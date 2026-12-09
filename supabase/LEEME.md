@@ -80,6 +80,7 @@ En **SQL Editor**, en este orden:
 1. `04-llenadero.sql`: tablas del llenadero con sus reglas.
 2. `05-llenadero-migrar.sql`: copia los datos del llenadero viejo (no lo cambia). Se puede repetir sin duplicar.
 3. `06-gerentes.sql`: agrega el nivel **gerente** y sus permisos.
+4. `07-permisos-funcion.sql`: deja que la función "usuarios" lea los perfiles. Sin esto, crear usuarios responde "Solo un administrador o gerente puede hacer esto". (Ejecutado el 9 dic 2026.)
 
 Después, en la página → **Usuarios**, cree a cada operador con su cédula y el puesto "Llenadero de agua".
 Los usuarios y claves del llenadero viejo no se copian.

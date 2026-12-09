@@ -7,4 +7,4 @@ img/servicom/*.jpg
 .claude/settings.local.json
 
 # app vieja del llenadero (solo referencia para el rediseño; tiene contraseña y datos reales)
-llenadero/
+/llenadero/

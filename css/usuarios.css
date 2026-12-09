@@ -39,8 +39,8 @@
 .us-filtros button:active{transform:scale(.97)}
 .us-filtros--puestos button[aria-pressed="true"]{background:var(--tinte);color:var(--petroleo-hondo);box-shadow:inset 0 0 0 1px rgba(14,124,134,.35)}
 
-/* Cuerpo: lista + ficha */
-.us-cuerpo{display:grid;gap:16px;align-items:start}
+/* Cuerpo: la lista ocupa todo el ancho */
+.us-cuerpo{display:block}
 .us-lista{display:flex;flex-direction:column;gap:18px;min-width:0}
 .us-grupo__t{font:600 13px "Inter",sans-serif;color:var(--petroleo);letter-spacing:.06em;text-transform:uppercase;margin:6px 2px 8px;display:flex;gap:8px;align-items:center}
 .us-grupo__t small{font-size:12px;letter-spacing:0;background:var(--tinte);color:var(--petroleo-hondo);border-radius:999px;padding:1px 8px}
@@ -87,8 +87,6 @@
 .us-vacio--grande b{color:var(--tinta);font-size:16px}
 
 /* Ficha (panel de la derecha; en celular, hoja a pantalla completa) */
-.ficha{display:none;background:#fff;border-radius:20px;box-shadow:0 0 0 1px var(--borde);padding:18px}
-.ficha[data-abierta]{display:block}
 .ficha__cab{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:6px}
 .ficha__cab h2{font-size:19px}
 .ficha__cab p{margin:2px 0 0;color:var(--tinta-suave);font-size:13.5px}
@@ -135,12 +133,23 @@
 .seg__op input:checked+span{background:#fff;color:var(--tinta);box-shadow:0 0 0 1px var(--borde),0 6px 14px -8px rgba(11,40,45,.4)}
 .seg__op input:focus-visible+span{outline:3px solid var(--petroleo);outline-offset:2px}
 
-/* Celular: la ficha es una hoja a pantalla completa */
+/* Ventana sobre la pantalla (Nuevo usuario y ficha de cada persona) */
+.ficha.dlg{width:min(520px,calc(100vw - 32px));max-height:calc(100dvh - 48px);overflow-y:auto;overscroll-behavior:contain}
+.ficha__in{padding:22px 24px 24px}
+.ficha__cab{position:sticky;top:-22px;z-index:2;background:#fff;margin:-22px -24px 6px;padding:22px 24px 10px}
+.ficha.dlg::backdrop{background:rgba(8,40,45,.5);backdrop-filter:blur(2px)}
+html:has(.ficha[open]){overflow:hidden}
+
+/* Resaltar a la persona recién creada */
+.us-fila--nueva{animation:nueva 4s var(--ease-out)}
+@keyframes nueva{0%,40%{background:#e3f4ef;box-shadow:inset 4px 0 0 var(--ok)}100%{background:transparent;box-shadow:inset 0 0 0 transparent}}
+
+/* Celular: la ventana ocupa la pantalla y el botón rojo flota abajo */
 @media (max-width:1023px){
   .us-cab .btn{position:fixed;right:16px;bottom:max(16px,env(safe-area-inset-bottom));z-index:50;height:54px;box-shadow:0 14px 30px -10px rgba(200,22,29,.6)}
-  .ficha[data-abierta]{position:fixed;inset:0;z-index:80;border-radius:0;overflow-y:auto;padding:max(16px,env(safe-area-inset-top)) 18px max(28px,env(safe-area-inset-bottom));animation:hoja 260ms var(--ease-out)}
-  html:not([data-ficha]) .ficha{display:none}
-  html[data-ficha]{overflow:hidden}
+  .ficha.dlg{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;animation:hoja 260ms var(--ease-out)}
+  .ficha__in{padding:max(16px,env(safe-area-inset-top)) 18px max(28px,env(safe-area-inset-bottom))}
+  .ficha__cab{top:calc(-1 * max(16px,env(safe-area-inset-top)));margin:calc(-1 * max(16px,env(safe-area-inset-top))) -18px 6px;padding:max(16px,env(safe-area-inset-top)) 18px 10px}
   .aviso{bottom:88px}
 }
 @keyframes hoja{from{transform:translateY(24px);opacity:0}}
@@ -153,8 +162,6 @@
   .us-kpis{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
   .us-barra{flex-direction:row;align-items:center;flex-wrap:wrap}
   .us-barra .buscar{flex:1 1 280px;max-width:420px}
-  .us-cuerpo{grid-template-columns:minmax(0,1fr) 380px}
-  .ficha{display:block;position:sticky;top:calc(var(--adm) + 16px);max-height:calc(100dvh - var(--adm) - 32px);overflow-y:auto}
   .us-fila{grid-template-columns:minmax(200px,1.4fr) minmax(130px,1fr) minmax(160px,1.4fr) 100px 20px;padding:12px 18px}
   .us-fila--cab{display:grid;padding:10px 18px;font-size:12px;font-weight:600;color:var(--tinta-suave);background:#fafcfc;border-bottom:1px solid #edf2f2}
   .us-fila__i,.us-fila__p{grid-column:auto;padding-left:0}
@@ -163,4 +170,7 @@
   .us-fila__f svg{width:18px;height:18px}
   .us-movil{display:none}
 }
-@media (prefers-reduced-motion:reduce){.ficha[data-abierta],.adm__menu{animation:none}}
+@media (prefers-reduced-motion:reduce){.ficha.dlg,.adm__menu,.us-fila--nueva{animation:none}}
+
+.ficha .opc{font-weight:400;color:var(--tinta-suave);font-size:12.5px}
+.us-sin{color:var(--tinta-suave);font-weight:400}

@@ -32,6 +32,8 @@
     abierto: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>',
     puestos: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
     flecha: '<path d="m9 6 6 6-6 6"/>',
+    correo: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 7 8.5-7"/>',
+    basura: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
   };
   const ic = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 
@@ -42,8 +44,11 @@
 
   /* ---------- Utilidades de interfaz ---------- */
   let tAviso = 0;
+  const AVISO = $('#aviso'); // se guarda: a veces vive dentro de la ventana abierta
   const avisar = (txt, tipo = '') => {
-    const a = $('#aviso'); a.hidden = false; a.className = 'aviso' + (tipo ? ' aviso--' + tipo : ''); a.textContent = txt;
+    const a = AVISO, f = $('#ficha');
+    (f?.open ? f : document.body).appendChild(a); // dentro de la ventana abierta, para que se vea encima
+    a.hidden = false; a.className = 'aviso' + (tipo ? ' aviso--' + tipo : ''); a.textContent = txt;
     a.style.animation = 'none'; void a.offsetWidth; a.style.animation = '';
     clearTimeout(tAviso); tAviso = setTimeout(() => { a.hidden = true; }, tipo === 'mal' ? 6000 : 3500);
   };
@@ -76,6 +81,12 @@
     if (error) {
       let msg = 'No se pudo completar la acción. Revise la conexión.';
       try { msg = (await error.context.json()).error || msg; } catch {}
+      if (error.context?.status === 401) { // la sesión venció: pedir que entre de nuevo
+        await sb.auth.signOut({ scope: 'local' }).catch(() => {});
+        if ($('#ficha').open) $('#ficha').close();
+        mostrar('entrar'); ponerEstado(formEntrar, 'Su sesión venció. Ingrese de nuevo.');
+        msg = 'Su sesión venció. Ingrese de nuevo.';
+      }
       throw new Error(msg);
     }
     return data;
@@ -158,8 +169,7 @@
     if (error) { $('#us-lista').innerHTML = '<p class="us-vacio">No se pudo cargar la lista. Revise la conexión.</p>'; return; }
     usuarios = data;
     pintar();
-    if (!sel && matchMedia('(min-width:1024px)').matches) abrir('nuevo', false);
-    else if (sel) abrir(sel, false);
+    if (ficha.open && sel && sel !== 'nuevo') abrir(sel, false); // refrescar la ficha abierta
   };
 
   /* ---------- Resumen y lista ---------- */
@@ -208,7 +218,7 @@
           ${l.map((u) => `
           <button type="button" class="us-fila${u.activo ? '' : ' us-fila--bloq'}" data-id="${u.id}"${sel === u.id ? ' aria-current="true"' : ''}>
             <span class="us-fila__n">${avatar(u)}<span><b>${esc(u.nombre)}${u.id === yo.id ? ' <small>(usted)</small>' : ''}</b><small class="us-movil">${insignia(u)}</small></span></span>
-            <span class="us-fila__i">${esc(u.correo || ocultarCedula(u.cedula))}</span>
+            <span class="us-fila__i">${esc(u.rol === 'admin' ? u.correo : ocultarCedula(u.cedula))}</span>
             <span class="us-fila__p">${chipsPuestos(u)}</span>
             <span class="us-fila__e"><span class="us-estado us-estado--${u.activo ? 'si' : 'no'}">${u.activo ? 'Activo' : 'Bloqueado'}</span></span>
             <span class="us-fila__f">${ic('flecha')}</span>
@@ -219,19 +229,28 @@
 
   /* ---------- Panel: nuevo usuario o detalle ---------- */
   const ficha = $('#ficha');
+  // Ventana sobre la pantalla (dialog): "Nuevo usuario" o la ficha de una persona
   const abrir = (id, mover = true) => {
     sel = id;
     $$('.us-fila[data-id]').forEach((f) => f.toggleAttribute('aria-current', f.dataset.id === id));
-    ficha.innerHTML = id === 'nuevo' ? fichaNuevo() : fichaUsuario(usuarios.find((u) => u.id === id));
-    ficha.dataset.abierta = '';
-    html.toggleAttribute('data-ficha', !matchMedia('(min-width:1024px)').matches);
-    if (mover) { ficha.scrollTop = 0; $('input:not([type=checkbox]):not([type=radio]), button', ficha)?.focus({ preventScroll: true }); }
+    ficha.innerHTML = `<div class="ficha__in">${id === 'nuevo' ? fichaNuevo() : fichaUsuario(usuarios.find((u) => u.id === id))}</div>`;
+    if (!AVISO.isConnected) ficha.appendChild(AVISO); // no perder el aviso al redibujar
+    if (!ficha.open) ficha.showModal();
+    if (mover) { ficha.scrollTop = 0; $('input:not([type=checkbox]):not([type=radio]), button:not(.ficha__x)', ficha)?.focus({ preventScroll: true }); }
   };
-  const cerrarFicha = () => {
-    html.removeAttribute('data-ficha');
-    if (matchMedia('(min-width:1024px)').matches) return abrir('nuevo', false);
-    delete ficha.dataset.abierta; sel = null; ficha.innerHTML = '';
+  const cerrarFicha = () => { if (ficha.open) ficha.close(); };
+  ficha.addEventListener('close', () => {
+    document.body.appendChild(AVISO);
+    sel = null; ficha.innerHTML = '';
     $$('.us-fila[aria-current]').forEach((f) => f.removeAttribute('aria-current'));
+  });
+  // Tocar fuera de la ventana la cierra
+  ficha.addEventListener('mousedown', (e) => { if (e.target === ficha) cerrarFicha(); });
+  // Resaltar en la lista a la persona recién creada
+  const resaltar = (id) => {
+    const f = $(`.us-fila[data-id="${id}"]`); if (!f) return;
+    f.classList.add('us-fila--nueva'); f.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setTimeout(() => f.classList.remove('us-fila--nueva'), 4000);
   };
   const cabFicha = (t, sub) => `<div class="ficha__cab"><div><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ''}</div>
     <button type="button" class="ficha__x" data-cerrar-ficha aria-label="Cerrar">${ic('cerrar')}</button></div>`;
@@ -249,8 +268,9 @@
       <input id="n-nombre" name="nombre" class="campo" autocomplete="off" maxlength="80" required>
       <div data-solo="empleado gerente"><label for="n-cedula">Cédula</label>
         <input id="n-cedula" name="cedula" class="campo" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="Solo números"></div>
-      <div data-solo="admin" hidden><label for="n-correo">Correo</label>
-        <input id="n-correo" name="correo" class="campo" type="email" autocomplete="off" autocapitalize="off"></div>
+      <label for="n-correo" data-etq-correo>Correo <small class="opc">(opcional)</small></label>
+      <input id="n-correo" name="correo" class="campo" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="nombre@correo.com">
+      <small class="nota" data-nota-correo>Para nómina y avisos. La persona sigue entrando con su cédula.</small>
       <label for="n-clave">Contraseña inicial</label>
       <div class="clave"><input id="n-clave" name="clave" class="campo" autocomplete="new-password" minlength="8">
         <button type="button" class="clave__ver" data-generar="n-clave">Generar</button></div>
@@ -269,7 +289,8 @@
       ${avatar(u, true)}
       <div>${insignia(u)} <span class="us-estado us-estado--${u.activo ? 'si' : 'no'}">${u.activo ? 'Activo' : 'Bloqueado'}</span>
         <dl class="ficha__datos">
-          <div><dt>Ingresa con</dt><dd>${esc(u.correo ? u.correo : ocultarCedula(u.cedula))}</dd></div>
+          <div><dt>Ingresa con</dt><dd>${esc(u.rol === 'admin' ? u.correo : ocultarCedula(u.cedula))}</dd></div>
+          ${u.rol !== 'admin' ? `<div><dt>Correo</dt><dd>${u.correo ? esc(u.correo) : '<span class="us-sin">Sin correo</span>'}</dd></div>` : ''}
           <div><dt>Creado</dt><dd>${fecha(u.creado_en)}</dd></div>
           <div><dt>Puestos</dt><dd class="us-fila__p">${chipsPuestos(u)}</dd></div>
         </dl>
@@ -286,6 +307,13 @@
       <button type="submit" class="btn btn--pet btn--chico">Guardar puestos</button>
     </form>` : ''}
 
+    ${puedePuestos ? `<form class="ficha__bloque" id="f-correo" novalidate>
+      <h3>${ic('correo')}Correo</h3>
+      <input name="correo" class="campo" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(u.correo || '')}" placeholder="nombre@correo.com" aria-label="Correo">
+      <small class="nota">Para nómina y avisos. Déjelo vacío para quitarlo. No cambia cómo entra (sigue con la cédula).</small>
+      <button type="submit" class="btn btn--pet btn--chico">Guardar correo</button>
+    </form>` : ''}
+
     <form class="ficha__bloque" id="f-clave" novalidate>
       <h3>${ic('llave')}${propio ? 'Mi contraseña' : 'Cambiar contraseña'}</h3>
       <div class="clave"><input name="clave" id="c-clave" class="campo" autocomplete="new-password" minlength="8" placeholder="Nueva contraseña (mín. 8)" aria-label="Nueva contraseña">
@@ -297,6 +325,12 @@
       <h3>${ic(u.activo ? 'candado' : 'abierto')}Acceso</h3>
       <p class="nota">${u.activo ? 'Si la bloquea, esta persona no podrá ingresar hasta que la desbloquee. Sus registros se conservan.' : 'Esta cuenta está bloqueada y no puede ingresar.'}</p>
       <button type="button" class="btn ${u.activo ? 'btn--claro us-btn-bloq' : 'btn--pet'} btn--chico" data-estado="${!u.activo}">${u.activo ? 'Bloquear cuenta' : 'Desbloquear cuenta'}</button>
+    </div>` : ''}
+
+    ${!propio && esAdm() ? `<div class="ficha__bloque">
+      <h3>${ic('basura')}Eliminar cuenta</h3>
+      <p class="nota">Borra la cuenta para siempre; no se puede deshacer. Los turnos y registros que hizo se conservan. Si solo quiere quitarle el acceso, bloquéela.</p>
+      <button type="button" class="btn btn--claro us-btn-bloq btn--chico" data-eliminar>Eliminar cuenta</button>
     </div>` : ''}`;
   };
 
@@ -304,6 +338,9 @@
   const tipoNuevo = (rol) => {
     $$('#f-nuevo [data-solo]').forEach((d) => (d.hidden = !d.dataset.solo.split(' ').includes(rol)));
     const e = $('#f-nuevo [data-etq-puestos]'); if (e) e.textContent = rol === 'gerente' ? 'Puestos que maneja' : 'Puestos donde trabaja';
+    const adm = rol === 'admin';
+    $('#f-nuevo [data-etq-correo]').innerHTML = adm ? 'Correo <small class="opc">(con este entra)</small>' : 'Correo <small class="opc">(opcional)</small>';
+    $('#f-nuevo [data-nota-correo]').textContent = adm ? 'El administrador entra con este correo y aquí recupera su clave.' : 'Para nómina y avisos. La persona sigue entrando con su cédula.';
   };
   ficha.addEventListener('change', (e) => { if (e.target.name === 'rol' && e.target.closest('#f-nuevo')) tipoNuevo(e.target.value); });
   ficha.addEventListener('input', (e) => { if (e.target.id === 'n-cedula') e.target.value = e.target.value.replace(/\D/g, ''); });
@@ -311,6 +348,19 @@
     if (e.target.closest('[data-cerrar-ficha]')) return cerrarFicha();
     const g = e.target.closest('[data-generar]');
     if (g) { const i = document.getElementById(g.dataset.generar); i.value = generarClave(); i.type = 'text'; return; }
+    const x = e.target.closest('[data-eliminar]');
+    if (x) {
+      const u = usuarios.find((v) => v.id === sel);
+      if (!(await preguntar('¿Eliminar la cuenta?', `Se borrará la cuenta de ${u.nombre} para siempre. Esto no se puede deshacer.`, 'Eliminar'))) return;
+      ocupado(x, true);
+      try {
+        await llamar({ accion: 'eliminar', id: sel });
+        avisar(`Cuenta de ${u.nombre} eliminada.`, 'ok');
+        cerrarFicha();
+        await cargar();
+      } catch (err) { avisar(err.message, 'mal'); } finally { ocupado(x, false); }
+      return;
+    }
     const b = e.target.closest('[data-estado]');
     if (b) {
       const u = usuarios.find((x) => x.id === sel), activo = b.dataset.estado === 'true';
@@ -329,6 +379,7 @@
         cedula: String(fd.get('cedula') || ''), correo: String(fd.get('correo') || '').trim(), apps: rol === 'admin' ? [] : fd.getAll('apps') };
       const mal = d.nombre.length < 3 ? 'Escriba el nombre completo.'
         : rol === 'admin' && !esCorreo(d.correo) ? 'Escriba el correo del administrador.'
+        : rol !== 'admin' && d.correo && !esCorreo(d.correo) ? 'El correo no es válido (ej. nombre@correo.com).'
         : rol !== 'admin' && !/^\d{5,12}$/.test(d.cedula) ? 'Escriba la cédula (solo números, 5 a 12 dígitos).'
         : d.clave.length < 8 ? 'La contraseña debe tener al menos 8 caracteres.'
         : rol !== 'admin' && !d.apps.length ? (rol === 'gerente' ? 'Elija los puestos que maneja.' : 'Elija al menos un puesto.') : '';
@@ -337,7 +388,8 @@
       try {
         const r = await llamar(d);
         avisar(`${d.nombre} ya puede ingresar con ${rol === 'admin' ? 'su correo' : 'su cédula'}.`, 'ok');
-        await cargar(); if (r?.id) abrir(r.id, false);
+        cerrarFicha();
+        await cargar(); if (r?.id) resaltar(r.id);
       } catch (err) { ponerEstado(f, err.message); } finally { ocupado(btn, false); }
       return;
     }
@@ -347,6 +399,14 @@
       if (d.rol === 'gerente' && !d.apps.length) return avisar('Un gerente debe tener al menos un puesto.', 'mal');
       ocupado(btn, true);
       try { await llamar(d); avisar('Puestos guardados.', 'ok'); await cargar(); }
+      catch (err) { avisar(err.message, 'mal'); } finally { ocupado(btn, false); }
+      return;
+    }
+    if (f.id === 'f-correo') {
+      const correo = String(fd.get('correo') || '').trim().toLowerCase();
+      if (correo && !esCorreo(correo)) return avisar('El correo no es válido (ej. nombre@correo.com).', 'mal');
+      ocupado(btn, true);
+      try { await llamar({ accion: 'correo', id: sel, correo }); avisar(correo ? 'Correo guardado.' : 'Correo quitado.', 'ok'); await cargar(); }
       catch (err) { avisar(err.message, 'mal'); } finally { ocupado(btn, false); }
       return;
     }
@@ -371,7 +431,6 @@
     const b = e.target.closest('[data-puesto]'); if (!b) return;
     filtro.puesto = b.dataset.puesto; $$('[data-puesto]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); pintar();
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && html.hasAttribute('data-ficha') && !$('dialog[open]')) cerrarFicha(); });
 
   /* ---------- Arranque ---------- */
   (async () => {

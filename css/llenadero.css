@@ -132,14 +132,24 @@ html[data-admin] .cab__in{padding-top:12px}
 .t-sec small{text-transform:none;letter-spacing:0;color:var(--tinta-suave);font-weight:500}
 
 /* Franja del medidor */
-.medidor{margin-top:12px;background:var(--petroleo-hondo);color:#fff;border-radius:18px;padding:14px 16px;display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px}
+.medidor{margin-top:12px;background:var(--petroleo-hondo);color:#fff;border-radius:18px;padding:14px 16px;display:grid;grid-template-columns:repeat(2,1fr);gap:10px 12px}
 .medidor small{display:block;font-size:11.5px;color:#9fd2d7;font-weight:500}
 .medidor b{font:600 19px "Sora",sans-serif;font-variant-numeric:tabular-nums}
 .medidor .t{grid-column:1/-1;display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#cfe9ec;margin-bottom:4px}
 .medidor .t em{font-style:normal;background:rgba(255,255,255,.12);padding:2px 9px;border-radius:999px;color:#fff;white-space:nowrap}
 .medidor--sin{display:block}
 .medidor--sin p{margin:0 0 10px;color:#cfe9ec}
-.medidor--sin .abrir{display:flex;gap:8px}
+.medidor--sin .abrir{display:flex;flex-direction:column;gap:6px}
+.medidor--sin .abrir label{font-size:12.5px;font-weight:600;color:#cfe9ec}
+.abrir__fila{display:flex;gap:8px}
+.medidor--sin .sug{color:#9fd2d7}
+.medidor__ini{all:unset;box-sizing:border-box;cursor:pointer;display:block;border-radius:12px;padding:6px 8px;margin:-6px -8px;transition:background-color 150ms ease,transform 160ms var(--ease-out)}
+.medidor__ini i{display:block;font-style:normal;font-size:11px;color:#9fd2d7;text-decoration:underline;text-underline-offset:2px}
+.medidor__ini:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.medidor__ini:active{transform:scale(.97)}
+@media (hover:hover){.medidor__ini:hover{background:rgba(255,255,255,.08)}}
+.medidor__ini--falta{background:rgba(253,186,116,.16)}
+.medidor__ini--falta b{color:#fdba74}
 .medidor--sin .campo{background:#fff;color:var(--tinta)}
 .medidor--sin .btn{flex:none}
 
@@ -343,7 +353,7 @@ select.campo{appearance:none;background:#fff url("data:image/svg+xml,%3Csvg xmln
   .pestanas button svg{width:18px;height:18px}
   .pestanas button[aria-current]{background:var(--petroleo-hondo);color:#fff}
   .pestanas button:active{transform:scale(.97)}
-  .medidor{grid-template-columns:2fr repeat(3,1fr);align-items:end;padding:16px 22px}
+  .medidor{grid-template-columns:1.6fr repeat(4,1fr);align-items:end;padding:16px 22px}
   .medidor .t{grid-column:auto;flex-direction:column;align-items:flex-start;margin:0}
   .medidor--sin{display:flex;align-items:center;justify-content:space-between;gap:20px}
   .medidor--sin p{margin:0}

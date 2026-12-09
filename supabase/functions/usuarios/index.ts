@@ -1,5 +1,5 @@
 // Servisol Group · Edge Function "usuarios"
-// Crea cuentas, cambia contraseñas, bloquea o desbloquea usuarios.
+// Crea cuentas, cambia contraseñas, bloquea, desbloquea o elimina usuarios.
 // Corre en los servidores de Supabase con la clave service_role (nunca llega al navegador)
 // y SOLO atiende a un administrador o gerente activo (se verifica en cada llamada).
 //   Administrador: todo.
@@ -65,6 +65,9 @@ Deno.serve(async (req) => {
       cedula = texto(p.cedula).replace(/\D/g, '');
       if (!/^\d{5,12}$/.test(cedula)) return fallo('Escriba una cédula válida (solo números).');
       email = `${cedula}@${DOMINIO_CEDULA}`;
+      // Correo de contacto (opcional; para nómina). No sirve para entrar: el personal entra con la cédula.
+      correo = texto(p.correo).toLowerCase() || null;
+      if (correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) return fallo('El correo no es válido.');
     }
 
     const { data: nuevo, error } = await admin.auth.admin.createUser({ email, password: clave, email_confirm: true });
@@ -108,6 +111,31 @@ Deno.serve(async (req) => {
     const { error } = await admin.auth.admin.updateUserById(id, { ban_duration: activo ? 'none' : '876000h' });
     if (error) return fallo('No se pudo cambiar el estado.');
     await web.from('perfiles').update({ activo }).eq('id', id);
+    return resp({ ok: true });
+  }
+
+  // 4a. Correo de contacto del personal (para nómina). El de un administrador es su usuario: no se cambia aquí.
+  if (accion === 'correo') {
+    if (otro.rol === 'admin') return fallo('El correo de un administrador es su usuario para entrar; no se cambia aquí.');
+    const correo = texto(p.correo).toLowerCase() || null;
+    if (correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) return fallo('El correo no es válido.');
+    const { error } = await web.from('perfiles').update({ correo }).eq('id', id);
+    if (error) return fallo(/duplicate|unique/i.test(error.message) ? 'Ese correo ya está registrado en otra cuenta.' : 'No se pudo guardar el correo.');
+    return resp({ ok: true });
+  }
+
+  // 4b. Eliminar la cuenta (solo administrador; no se puede deshacer).
+  //     Los turnos y despachos del llenadero se conservan; solo se borran la cuenta y su perfil.
+  if (accion === 'eliminar') {
+    if (!esAdmin) return fallo('Solo un administrador puede eliminar cuentas. Puede bloquearla.', 403);
+    if (id === yo.id) return fallo('No puede eliminar su propia cuenta.');
+    if (otro.rol === 'admin' && otro.activo) {
+      const { count } = await web.from('perfiles').select('id', { count: 'exact', head: true }).eq('rol', 'admin').eq('activo', true);
+      if ((count ?? 0) <= 1) return fallo('Debe quedar al menos un administrador activo.');
+    }
+    const { error } = await admin.auth.admin.deleteUser(id);
+    if (error) return fallo('No se pudo eliminar la cuenta.');
+    await web.from('perfiles').delete().eq('id', id); // por si acaso (normalmente se borra en cascada)
     return resp({ ok: true });
   }
 

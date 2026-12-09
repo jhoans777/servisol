@@ -1,0 +1,132 @@
+// Servisol Group · Edge Function "usuarios"
+// Crea cuentas, cambia contraseñas, bloquea o desbloquea usuarios.
+// Corre en los servidores de Supabase con la clave service_role (nunca llega al navegador)
+// y SOLO atiende a un administrador o gerente activo (se verifica en cada llamada).
+//   Administrador: todo.
+//   Gerente: solo empleados de sus puestos (perfiles.apps); no crea gerentes ni administradores.
+import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
+
+const URL = Deno.env.get('SUPABASE_URL')!;
+// Clave secreta: la antigua (service_role) o, en proyectos con claves nuevas, la secreta por defecto.
+const secretas = (() => { try { return JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}'); } catch { return {}; } })();
+const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || secretas.default || Object.values(secretas)[0] as string;
+const DOMINIO_CEDULA = 'personal.servisol.com';
+const APPS_VALIDAS = ['llenadero', 'parqueadero'];
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const resp = (cuerpo: unknown, estado = 200) =>
+  new Response(JSON.stringify(cuerpo), { status: estado, headers: { ...CORS, 'Content-Type': 'application/json' } });
+const fallo = (mensaje: string, estado = 400) => resp({ error: mensaje }, estado);
+
+const admin = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
+const web = admin.schema('web');
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return fallo('Método no permitido', 405);
+
+  // 1. ¿Quién llama? Debe ser un administrador o gerente activo.
+  const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  const { data: quien, error: errQuien } = await admin.auth.getUser(token);
+  if (errQuien || !quien?.user) return fallo('Sesión no válida', 401);
+  const { data: yo } = await web.from('perfiles').select('id, rol, apps, activo').eq('id', quien.user.id).maybeSingle();
+  if (!yo || !yo.activo || (yo.rol !== 'admin' && yo.rol !== 'gerente')) return fallo('Solo un administrador o gerente puede hacer esto', 403);
+  const esAdmin = yo.rol === 'admin';
+  const misPuestos: string[] = esAdmin ? APPS_VALIDAS : (yo.apps || []).filter((a: string) => APPS_VALIDAS.includes(a));
+  const limpiarApps = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(String))].filter((a) => APPS_VALIDAS.includes(a));
+
+  let p: Record<string, unknown>;
+  try { p = await req.json(); } catch { return fallo('Datos no válidos'); }
+  const accion = String(p.accion || '');
+  const texto = (v: unknown) => String(v ?? '').trim();
+
+  // 2. Crear usuario
+  if (accion === 'crear') {
+    const rol = p.rol === 'admin' ? 'admin' : p.rol === 'gerente' ? 'gerente' : 'empleado';
+    if (!esAdmin && rol !== 'empleado') return fallo('Solo un administrador puede crear gerentes o administradores.', 403);
+    const nombre = texto(p.nombre);
+    const clave = String(p.clave ?? '');
+    const apps = limpiarApps(p.apps);
+    if (!esAdmin && (!apps.length || apps.some((a) => !misPuestos.includes(a)))) return fallo('Elija al menos uno de sus puestos.');
+    if (rol === 'gerente' && !apps.length) return fallo('Elija los puestos que maneja el gerente.');
+    if (nombre.length < 3) return fallo('Escriba el nombre completo.');
+    if (clave.length < 8) return fallo('La contraseña debe tener al menos 8 caracteres.');
+
+    let email: string, cedula: string | null = null, correo: string | null = null;
+    if (rol === 'admin') {
+      correo = texto(p.correo).toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) return fallo('Escriba un correo válido para el administrador.');
+      email = correo;
+    } else {
+      cedula = texto(p.cedula).replace(/\D/g, '');
+      if (!/^\d{5,12}$/.test(cedula)) return fallo('Escriba una cédula válida (solo números).');
+      email = `${cedula}@${DOMINIO_CEDULA}`;
+    }
+
+    const { data: nuevo, error } = await admin.auth.admin.createUser({ email, password: clave, email_confirm: true });
+    if (error || !nuevo.user) {
+      return fallo(/already|registered|exists/i.test(error?.message || '') ? 'Ya existe una cuenta con ese correo o cédula.' : 'No se pudo crear la cuenta.');
+    }
+    const { error: errPerfil } = await web.from('perfiles').insert({
+      id: nuevo.user.id, cedula, correo, nombre, rol, apps: rol === 'admin' ? APPS_VALIDAS : apps,
+    });
+    if (errPerfil) {
+      await admin.auth.admin.deleteUser(nuevo.user.id); // no dejar cuentas a medias
+      return fallo('No se pudo guardar el perfil. Revise que la cédula o el correo no estén repetidos.');
+    }
+    return resp({ ok: true, id: nuevo.user.id });
+  }
+
+  // Las demás acciones trabajan sobre un usuario existente
+  const id = texto(p.id);
+  const { data: otro } = await web.from('perfiles').select('id, rol, apps, activo').eq('id', id).maybeSingle();
+  if (!otro) return fallo('Usuario no encontrado.', 404);
+  // El gerente solo toca empleados que trabajan en alguno de sus puestos (o su propia clave)
+  const suyo = otro.rol === 'empleado' && (otro.apps || []).some((a: string) => misPuestos.includes(a));
+  if (!esAdmin && !suyo && !(accion === 'clave' && id === yo.id)) return fallo('Ese usuario no está en sus puestos.', 403);
+
+  // 3. Cambiar contraseña
+  if (accion === 'clave') {
+    const clave = String(p.clave ?? '');
+    if (clave.length < 8) return fallo('La contraseña debe tener al menos 8 caracteres.');
+    const { error } = await admin.auth.admin.updateUserById(id, { password: clave });
+    return error ? fallo('No se pudo cambiar la contraseña.') : resp({ ok: true });
+  }
+
+  // 4. Bloquear o desbloquear
+  if (accion === 'estado') {
+    const activo = p.activo === true;
+    if (id === yo.id && !activo) return fallo('No puede bloquear su propia cuenta.');
+    if (otro.rol === 'admin' && !activo) {
+      const { count } = await web.from('perfiles').select('id', { count: 'exact', head: true }).eq('rol', 'admin').eq('activo', true);
+      if ((count ?? 0) <= 1) return fallo('Debe quedar al menos un administrador activo.');
+    }
+    const { error } = await admin.auth.admin.updateUserById(id, { ban_duration: activo ? 'none' : '876000h' });
+    if (error) return fallo('No se pudo cambiar el estado.');
+    await web.from('perfiles').update({ activo }).eq('id', id);
+    return resp({ ok: true });
+  }
+
+  // 5. Cambiar puestos (y, solo el administrador, el nivel empleado ↔ gerente)
+  if (accion === 'apps') {
+    if (otro.rol === 'admin') return fallo('Los administradores entran a todos los puestos.');
+    let apps = limpiarApps(p.apps);
+    let rol = otro.rol;
+    if (esAdmin && (p.rol === 'empleado' || p.rol === 'gerente')) rol = p.rol;
+    if (!esAdmin) {
+      // El gerente cambia solo sus puestos; los demás del empleado se conservan
+      const otros = (otro.apps || []).filter((a: string) => !misPuestos.includes(a));
+      apps = [...new Set([...otros, ...apps.filter((a) => misPuestos.includes(a))])];
+    }
+    if (rol === 'gerente' && !apps.length) return fallo('Un gerente debe tener al menos un puesto.');
+    if (id === yo.id && rol !== otro.rol) return fallo('No puede cambiar su propio nivel.');
+    const { error } = await web.from('perfiles').update({ apps, rol }).eq('id', id);
+    return error ? fallo('No se pudieron guardar los puestos.') : resp({ ok: true });
+  }
+
+  return fallo('Acción desconocida.');
+});

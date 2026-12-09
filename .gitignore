@@ -5,3 +5,6 @@ shots/
 img/servicom/*.jpg
 # configuración local
 .claude/settings.local.json
+
+# app vieja del llenadero (solo referencia para el rediseño; tiene contraseña y datos reales)
+llenadero/

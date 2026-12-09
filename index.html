@@ -1,338 +1,216 @@
 <!doctype html>
-<html lang="es" data-type="service" data-radius="soft" data-buttons="block" data-motion>
+<html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Servisol Group: combustible, transporte de carga y residuos para la industria</title>
-<meta name="description" content="Suministro de diésel y gasolina, transporte en cisternas de 10 a 35 m³ y cama baja, y gestión de residuos industriales con licencia ambiental en Colombia.">
-<meta property="og:type" content="website">
-<meta property="og:title" content="Servisol Group: servicios integrales para la industria">
-<meta property="og:description" content="Combustible, transporte de carga líquida y seca, y disposición de residuos industriales.">
-<meta property="og:image" content="share.jpg">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="img/favicon.png" type="image/png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Servisol Group | Combustibles, transporte de carga y gestión de residuos industriales</title>
+<meta name="description" content="Distribución de combustibles, transporte en carrotanques de 10 a 35 m³ y cama baja, gestión de residuos con plantas licenciadas, baños portátiles, maquinaria y tanques.">
+<meta name="theme-color" content="#0b4f56">
+<link rel="icon" href="img/favicon.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
-<meta name="theme-color" content="#f5f5f3">
-<!-- <link rel="canonical" href="https://servisol.com/"> (cuando el dominio esté comprado) -->
-<meta name="site-kind" content="other">
-<meta name="page-type" content="service">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Servisol Group · Soluciones integrales para la industria">
+<meta property="og:description" content="Combustibles, transporte de carga, residuos y más servicios industriales con flota propia.">
+<meta property="og:image" content="img/fotos/carrotanque-planta.webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/system.css">
-<link rel="stylesheet" href="assets/ui/cards.css">
-<link rel="stylesheet" href="assets/motion/motion.css">
-<link rel="stylesheet" href="assets/layout/layout.css">
-<link rel="stylesheet" href="assets/icons/icon.css">
-<style>
-:root {
-  --p-bg: #f5f5f3; --p-surface: #e9eaea; --p-ink: #1a1a1a; --p-muted: #5b6470;
-  --p-accent: #c8161d; --p-accent-ink: #f5f5f3; --p-action: #c8161d; --p-action-ink: #f5f5f3;
-  --p-inv-bg: #1a1a1a; --p-inv-surface: #262626; --p-inv-ink: #f5f5f3; --p-inv-muted: #999998;
-  --p-inv-accent: #f5f5f3; --p-inv-accent-ink: #1a1a1a; --p-inv-action: #f5f5f3; --p-inv-action-ink: #1a1a1a;
-  --font-display: "Schibsted Grotesk", system-ui, sans-serif;
-  --font-text: "Schibsted Grotesk", system-ui, sans-serif;
-  --display-weight: 400;
-  --display-tracking: -0.035em;
-  --display-tracking-xl: -0.042em;
-  --ly-scale: 0.98;
-}
-</style>
-<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
-<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
-<link rel="modulepreload" href="assets/moments/moments.js">
-<link rel="modulepreload" href="assets/moments/lib.js">
-<link rel="modulepreload" href="assets/moments/photo-chapters/moment.js">
-<!-- page CSS: the client's logo in the bar and the footer, the phone lines and the consent box -->
-<style>
-  .nav__logo img { display: block; height: 40px; width: auto; }
-  .footer-logo img { display: block; height: 56px; width: auto; }
-  @media (max-width: 639px) { .nav__logo img { height: 34px; } }
-  .lines { list-style: none; margin: 0; padding: 0; }
-  .lines > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-2) var(--s-4);
-    padding-block: var(--s-3); border-bottom: 1px solid var(--line); }
-  .lines__num { display: inline-flex; align-items: center; gap: var(--s-3); font-size: var(--t-lead); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  @media (max-width: 419px) { .lines > li { grid-template-columns: minmax(0, 1fr); } }
-  .lines__acts { display: flex; gap: var(--s-4); }
-  .lines__acts .link { display: inline-flex; align-items: center; min-height: 44px; }
-  .mails { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
-  .mails a { display: inline-flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; max-width: 100%; }
-  .mails span { color: var(--muted); font-size: var(--t-small); display: block; }
-  #residuos .strip { margin-block: var(--s-6); height: 280px; border-radius: var(--r-lg); overflow: hidden; }
-  #residuos .strip img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 55%; display: block; }
-  @media (max-width: 639px) { #residuos .strip { height: 200px; margin-block: var(--s-5); } }
-  .field--check { display: flex; gap: var(--s-3); align-items: flex-start; font-weight: 400; }
-  .field--check input { width: 20px; height: 20px; margin-top: 2px; flex: none; accent-color: var(--action); }
-  #cotizar .form { background: var(--g-alt, var(--p-surface)); padding: var(--s-7); border-radius: var(--r-lg); }
-  @media (max-width: 639px) { #cotizar .form { padding: var(--s-5); } }
-  /* tablet and phone: the stacked splits take two screens */
-  @media (min-width: 640px) and (max-width: 1023px) { #flota, #seguridad { --h: 2; } #residuos .strip { height: 180px; } }
-  @media (min-width: 640px) and (max-width: 1023px) { #cotizar textarea { min-height: 72px; } #cotizar .form { padding: var(--s-5); } }
-  /* the chapters at rest on a phone (reduced motion) fill two whole screens */
-  @media (max-width: 639px) { main > #servicios[data-moment]:not(.is-live) { height: 200svh; min-height: 0; } }
-  @media (min-width: 640px) and (max-width: 1023px) { #cotizar .span-5 { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--s-5); } #cotizar .span-5 > .section-head { grid-column: 1 / -1; } #cotizar .mails { margin-top: 0 !important; } }
-  @media (max-width: 639px) { #flota, #residuos, #seguridad, #cotizar { --hm: 2; } }
-</style>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/servisol.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"LocalBusiness","name":"Servisol Group","image":"img/logo-servisol.png",
+ "telephone":["+57 310 503 6080","+57 310 501 6930","+57 310 501 7944"],
+ "email":"servicios@servicomindustriales.com",
+ "description":"Distribución de combustibles, transporte de líquidos y carga seca, gestión de residuos y servicios industriales."}
+</script>
 </head>
 <body>
-<!-- type: service
-     deal: hero split, nav nav-mega, close close-type (close-photo dealt again: no further photograph of the
-     client's work), footer footer-columns (footer-visit dealt again: the brief gives no street), rhythm space,
-     buttons block, mark: the client's own logo. Palette from the logo (start.mjs brand): red #c8161d,
-     carbon ink #1a1a1a on a cool off-white. Type schibsted.
-     moments: photo-chapters in #servicios (the three services, one photograph each) -->
+<a class="saltar" href="#contenido">Saltar al contenido</a>
 
-<header class="nav">
-  <div class="wrap nav__bar">
-    <a class="skip-link" href="#top">Ir al contenido</a>
-    <a class="nav__logo" href="#top"><img src="img/logo-servisol-nav.png" alt="Servisol Group" width="1120" height="450"></a>
-    <nav class="nav__links" aria-label="Principal">
-      <div class="nav__item">
-        <a class="nav__link" href="#servicios">Servicios <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-        <div class="nav__menu">
-          <div class="wrap grid">
-            <div class="menu-col span-3">
-              <p class="t-label">Suministro</p>
-              <a href="#servicios">Combustibles<span>Diésel, gasolina e industriales</span></a>
-            </div>
-            <div class="menu-col span-3">
-              <p class="t-label">Transporte</p>
-              <a href="#flota">Carga líquida<span>Cisternas de 10 a 35 m³</span></a>
-              <a href="#flota">Carga seca y pesada<span>Estaca y cama baja</span></a>
-            </div>
-            <div class="menu-col span-3">
-              <p class="t-label">Ambiental</p>
-              <a href="#residuos">Residuos<span>Industriales y peligrosos</span></a>
-              <a href="#residuos">Licencias<span>Resoluciones de CARDIQUE</span></a>
-            </div>
-            <a class="menu-card span-3" href="#flota">
-              <div class="panel"><img class="frame__img" src="assets/img/photo-f91853588-500.webp" alt="Tractocamión con cama baja de tres ejes en una vía destapada" loading="eager"></div>
-              <span class="t-card">Cama baja de 2, 3 y 4 ejes</span>
-              <span class="t-small muted">Carga extralarga y extradimensionada</span>
-            </a>
-          </div>
-        </div>
-      </div>
-      <div class="nav__item"><a class="nav__link" href="#flota">Flota</a></div>
-      <div class="nav__item"><a class="nav__link" href="#residuos">Residuos</a></div>
-      <div class="nav__item"><a class="nav__link" href="#seguridad">Seguridad</a></div>
-      <div class="nav__item"><a class="nav__link" href="#cotizar">Contacto</a></div>
+<!-- ============ ENCABEZADO ============ -->
+<header class="enc" id="enc">
+  <div class="enc__in">
+    <a href="#inicio" class="enc__logo"><img src="img/logo-servisol-nav.png" alt="Servisol Group" width="1120" height="450"></a>
+    <nav class="enc__nav" id="nav" aria-label="Principal">
+      <a href="#servicios">Servicios</a>
+      <a href="#flota">Flota</a>
+      <a href="#respaldo">Respaldo</a>
+      <a href="#nosotros">Nosotros</a>
+      <a href="#contacto">Contacto</a>
     </nav>
-    <div class="nav__actions">
-      <a class="btn btn--primary" href="#cotizar">Solicitar cotización</a>
+    <div class="enc__acc">
+      <button class="btn btn--ingresar" type="button" data-ingresar>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+        <span>Ingresar</span>
+      </button>
+      <a class="btn btn--rojo enc__cot" href="#contacto" data-cotizar>Solicitar cotización</a>
     </div>
-    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menú">
-      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-    </button>
   </div>
 </header>
 
-<main id="top">
-  <section class="hero hero--split" data-enter aria-labelledby="hero-h">
-    <div class="wrap"><div class="hero-text grid hero__grid">
-      <div class="hero__text span-5">
-        <h1 id="hero-h">Combustible, carga y residuos para industrias</h1>
-        <p class="hero__lead">Entregamos diésel y gasolina en su planta, movemos carga en cisternas de 10 a 35 m³ y cama baja, y disponemos sus residuos con licencia ambiental.</p>
-        <div class="btn-row">
-          <a class="btn btn--primary" href="#cotizar">Solicitar cotización<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
-          <a class="btn btn--secondary" href="#lineas">Escribir por WhatsApp</a>
-        </div>
-      </div>
-      <div class="hero__media span-6 start-7">
-        <img src="assets/img/photo-f69725228.webp" srcset="assets/img/photo-f69725228-500.webp 500w, assets/img/photo-f69725228-960.webp 960w, assets/img/photo-f69725228.webp 1280w" sizes="(max-width: 1023px) 100vw, 1100px" width="1280" height="848" alt="Carrotanque descargando combustible por mangueras en una estación" style="--ly-pos: 30% 60%" fetchpriority="high" data-source="stand-in" data-subject="descarga de combustible desde carrotanque">
-        <div class="ly-float">
-          <div class="ly-float__row"><span class="ly-live">Rutas nacionales</span></div>
-          <div class="ly-float__title">Plan de contingencia en el 90 % de las rutas</div>
-        </div>
-      </div>
-    </div></div>
-  </section>
+<main id="contenido">
 
-  <section class="section" id="servicios" data-moment="photo-chapters" aria-labelledby="servicios-h">
-    <div class="wrap mo-ph">
-      <div class="mo-ph__head"><h2 id="servicios-h">Combustible, transporte y residuos</h2><p>Un proveedor para el combustible, la carga y los residuos.</p></div>
-      <ol class="mo-ph__list">
-        <li class="mo-ph__ch">
-          <figure class="mo-ph__pic"><img src="assets/img/photo-f57197981.webp" alt="Refinería con torres de proceso y vapor" width="1280" height="791"></figure>
-          <h3>Distribución de combustibles</h3>
-          <p>Diésel, gasolina e industriales para empresas, estaciones y flotas.</p>
-        </li>
-        <li class="mo-ph__ch">
-          <figure class="mo-ph__pic"><img src="assets/img/photo-f42561355.webp" alt="Cama baja llevando maquinaria con aviso de carga extradimensionada" width="1280" height="962"></figure>
-          <h3>Transporte de carga líquida y seca</h3>
-          <p>Cisternas, carrocería tipo estaca y cama baja en todo el país.</p>
-        </li>
-        <li class="mo-ph__ch">
-          <figure class="mo-ph__pic"><img src="assets/img/photo-f169252054.webp" alt="Camión de vacío con tanque rojo para recolección de residuos líquidos" width="1280" height="800" style="object-position: 70% 50%"></figure>
-          <h3>Gestión de residuos</h3>
-          <p>Recolección y entrega de residuos industriales a plantas autorizadas.</p>
-        </li>
-      </ol>
-    </div>
-  </section>
-
-  <section class="section" id="flota" aria-labelledby="flota-h">
-    <div class="wrap grid grid--top">
-      <div class="span-5">
-        <div class="section-head">
-          <h2 id="flota-h">Flota para carga líquida y seca</h2>
-          <p>Tractocamiones y doble troque con la carrocería que pide cada carga.</p>
-        </div>
-        <ul class="rows">
-          <li><span class="rows__name">Cisternas</span><p>Cargas líquidas, combustibles y aguas.</p><span class="rows__value">10, 22 y 35 m³</span></li>
-          <li><span class="rows__name">Cama baja</span><p>Carga extralarga y extradimensionada.</p><span class="rows__value">2, 3 y 4 ejes</span></li>
-          <li><span class="rows__name">Carrocería tipo estaca</span><p>Carga seca y cargas especiales.</p><span class="rows__value">Doble troque</span></li>
-          <li><span class="rows__name">Cabezote de enganche</span><p>Para mover su propio remolque.</p><span class="rows__value">Tractocamión</span></li>
-        </ul>
-      </div>
-      <div class="frame frame--photo span-6 start-7" style="aspect-ratio: 1 / 1">
-        <img class="frame__img" src="assets/img/photo-f91853588-960.webp" srcset="assets/img/photo-f91853588-500.webp 500w, assets/img/photo-f91853588-960.webp 960w" sizes="(max-width: 1023px) 100vw, 50vw" width="960" height="640" alt="Tractocamión con cama baja vacía en una curva entre árboles" loading="lazy" decoding="async" style="object-position: 40% 60%" data-source="stand-in" data-subject="cama baja">
-      </div>
-    </div>
-  </section>
-
-  <section class="section" id="residuos" aria-labelledby="residuos-h">
-    <div class="wrap">
-      <div class="section-head">
-        <h2 id="residuos-h">Residuos que recibimos</h2>
-        <p>Los entregamos a plantas y rellenos aliados para su tratamiento y disposición final.</p>
-      </div>
-      <div class="strip">
-        <img src="assets/img/photo-f27551610-960.webp" srcset="assets/img/photo-f27551610-500.webp 500w, assets/img/photo-f27551610-960.webp 960w" sizes="100vw" width="960" height="643" alt="Vista aérea de una planta de tratamiento de aguas residuales entre cultivos" loading="lazy" decoding="async" data-source="stand-in" data-subject="planta de tratamiento">
-      </div>
-      <div class="grid grid--top">
-        <ul class="rows rows--spec span-4">
-          <li><span class="rows__name">Aguas residuales, ARD y agua de producción</span></li>
-          <li><span class="rows__name">Salmueras, incluso sobre 12.000 ppm</span></li>
-          <li><span class="rows__name">Lodos y cortes base agua</span></li>
-        </ul>
-        <ul class="rows rows--spec span-4">
-          <li><span class="rows__name">Cementos y residuos sólidos</span></li>
-          <li><span class="rows__name">Residuos industriales y peligrosos</span></li>
-        </ul>
-        <div class="span-4">
-          <h3 class="t-card">Licencias Coral Azul y Bioger</h3>
-          <ul class="rows" style="margin-top: var(--s-3)">
-            <li><span class="rows__name">Coral Azul</span><span class="rows__value">Res. 394 de 2021</span></li>
-            <li><span class="rows__name">Bioger</span><span class="rows__value">Res. 398 de 2020</span></li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="section" id="seguridad" aria-labelledby="seguridad-h">
-    <div class="wrap grid grid--top">
-      <div class="span-5">
-        <div class="section-head">
-          <h2 id="seguridad-h">Seguridad en cada ruta</h2>
-          <p>Conductores y operarios formados para carga peligrosa, con vehículos certificados.</p>
-        </div>
-        <ul class="rows">
-          <li><span class="rows__name">Planes de contingencia</span><p>En el 90 % de las rutas nacionales.</p></li>
-          <li><span class="rows__name">Transporte certificado</span><p>Vehículos habilitados para combustibles y residuos.</p></li>
-          <li><span class="rows__name">Personal capacitado</span><p>Manejo de residuos peligrosos y normas vigentes.</p></li>
-          <li><span class="rows__name">Atención directa</span><p>Usted habla con quien programa el servicio.</p></li>
-        </ul>
-      </div>
-      <div class="frame frame--photo span-6 start-7" style="aspect-ratio: 1 / 1">
-        <img class="frame__img" src="assets/img/photo-f42194740.webp" srcset="assets/img/photo-f42194740-500.webp 500w, assets/img/photo-f42194740-960.webp 960w, assets/img/photo-f42194740.webp 1280w" sizes="(max-width: 1023px) 100vw, 50vw" width="1280" height="914" alt="Operario con casco, overol y arnés trabajando entre tuberías de una planta" loading="lazy" decoding="async" style="object-position: 25% 50%" data-source="stand-in" data-subject="operario con equipo de seguridad">
-      </div>
-    </div>
-  </section>
-
-  <section class="section" id="cotizar" aria-labelledby="cotizar-h">
-    <div class="wrap grid grid--top">
-      <div class="span-5">
-        <div class="section-head">
-          <h2 id="cotizar-h">Cotización y líneas de WhatsApp</h2>
-          <p>Escriba al área que necesita o llame a cualquiera de nuestras tres líneas.</p>
-        </div>
-        <ul class="lines" id="lineas">
-          <li><span class="lines__num"><img class="ic ic-24" src="assets/icons/whatsapp.svg" alt="" width="24" height="24">310 501 79 44</span><span class="lines__acts"><a class="link" href="tel:+573105017944">Llamar</a><a class="link" href="https://wa.me/573105017944">WhatsApp</a></span></li>
-          <li><span class="lines__num"><img class="ic ic-24" src="assets/icons/whatsapp.svg" alt="" width="24" height="24">310 503 60 80</span><span class="lines__acts"><a class="link" href="tel:+573105036080">Llamar</a><a class="link" href="https://wa.me/573105036080">WhatsApp</a></span></li>
-          <li><span class="lines__num"><img class="ic ic-24" src="assets/icons/whatsapp.svg" alt="" width="24" height="24">310 501 69 30</span><span class="lines__acts"><a class="link" href="tel:+573105016930">Llamar</a><a class="link" href="https://wa.me/573105016930">WhatsApp</a></span></li>
-        </ul>
-        <ul class="mails" style="margin-top: var(--s-5)">
-          <li><a class="link" href="mailto:servicios@servicomindustriales.com">servicios@servicomindustriales.com</a></li>
-          <li><a class="link" href="mailto:facturacion@servicomindustriales.com">facturacion@servicomindustriales.com</a></li>
-          <li><a class="link" href="mailto:gerencia@servicomindustriales.com">gerencia@servicomindustriales.com</a></li>
-        </ul>
-      </div>
-      <!-- the form writes to the area the visitor picks (servicios, facturacion or gerencia); data-endpoint stays
-           empty until the client's form service (Web3Forms or Formspree) is set up, so it opens the visitor's mail -->
-      <form class="form span-6 start-7" id="form-cotizar" action="mailto:servicios@servicomindustriales.com" method="post" enctype="text/plain" data-endpoint="" data-sent="Su solicitud de cotización fue enviada. Le respondemos por correo o teléfono." novalidate>
-        <div class="field field--full"><label for="f-area">Área</label>
-          <select id="f-area" name="area" required aria-describedby="f-area-err">
-            <option value="servicios" selected>Cotizaciones y servicios</option>
-            <option value="facturacion">Facturación</option>
-            <option value="gerencia">Gerencia</option>
-          </select>
-          <p class="field__error" id="f-area-err" hidden>Elija el área a la que escribe.</p></div>
-        <div class="field"><label for="f-name">Nombre</label>
-          <input id="f-name" name="nombre" type="text" autocomplete="name" required aria-describedby="f-name-err">
-          <p class="field__error" id="f-name-err" hidden>Escriba su nombre.</p></div>
-        <div class="field"><label for="f-company">Empresa</label>
-          <input id="f-company" name="empresa" type="text" autocomplete="organization"></div>
-        <div class="field"><label for="f-email">Correo</label>
-          <input id="f-email" name="correo" type="email" autocomplete="email" inputmode="email" required aria-describedby="f-email-err">
-          <p class="field__error" id="f-email-err" hidden>Escriba un correo con @, como nombre@empresa.com.</p></div>
-        <div class="field"><label for="f-tel">Teléfono</label>
-          <input id="f-tel" name="telefono" type="tel" autocomplete="tel" inputmode="tel" required aria-describedby="f-tel-err">
-          <p class="field__error" id="f-tel-err" hidden>Escriba un teléfono de contacto.</p></div>
-        <div class="field field--full"><label for="f-msg">Mensaje</label>
-          <textarea id="f-msg" name="mensaje" rows="3" required aria-describedby="f-msg-err"></textarea>
-          <p class="field__error" id="f-msg-err" hidden>Cuéntenos qué servicio necesita y dónde.</p></div>
-        <div class="field field--full field--check">
-          <input id="f-ok" name="autorizacion" type="checkbox" value="si" required aria-describedby="f-ok-err">
-          <label for="f-ok">Autorizo el tratamiento de mis datos para responder esta solicitud (Ley 1581 de 2012).</label>
-          <p class="field__error" id="f-ok-err" hidden>Marque la autorización para poder enviar.</p></div>
-        <div class="btn-row"><button class="btn btn--primary" type="submit">Solicitar cotización</button></div>
-        <p class="form__status" role="status" data-form-status></p>
-      </form>
-    </div>
-  </section>
-</main>
-
-<footer class="footer closing" id="contact" aria-labelledby="close-h">
-  <div class="wrap">
-    <div class="closing__cta close--type">
-      <div class="section-head">
-        <h2 id="close-h">Cotice su próximo despacho</h2>
-        <p>Combustible, transporte o residuos: díganos qué necesita y a dónde.</p>
-      </div>
-      <a class="btn btn--primary btn--xl" href="#cotizar">Solicitar cotización<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
-    </div>
-    <div class="closing__links">
-      <div class="grid">
-        <div class="span-4 stack-4">
-          <a class="nav__logo footer-logo" href="#top"><img src="img/logo-servisol-nav.png" alt="Servisol Group" width="1120" height="450" loading="lazy"></a>
-          <p class="footer__lede">Servicio y soluciones integrales para industrias.</p>
-        </div>
-        <div class="span-2 footer__col"><h3>Servicios</h3><ul><li><a href="#servicios">Combustibles</a></li><li><a href="#flota">Transporte</a></li></ul></div>
-        <div class="span-2 footer__col"><h3>Flota</h3><ul><li><a href="#flota">Cisternas</a></li><li><a href="#flota">Cama baja</a></li></ul></div>
-        <div class="span-2 footer__col"><h3>Residuos</h3><ul><li><a href="#residuos">Tipos</a></li><li><a href="#seguridad">Seguridad</a></li></ul></div>
-        <div class="span-2 footer__col"><h3>Contacto</h3><ul><li><a href="#lineas">WhatsApp</a></li><li><a href="#cotizar">Cotización</a></li></ul></div>
-      </div>
-      <div class="footer__legal">
-        <span>&copy; 2026 Servisol Group</span>
-        <div class="socials"></div>
-        <a class="credits" href="credits.html">Fotografías vía Wikimedia Commons</a>
+<!-- ============ PORTADA ============ -->
+<section class="hero" id="inicio">
+  <div class="hero__foto" data-revela>
+    <img data-foto="portada" src="img/fotos/carrotanque-planta.webp" srcset="img/fotos/carrotanque-planta-960.webp 960w, img/fotos/carrotanque-planta.webp 1600w" sizes="100vw"
+         alt="Tractocamión con tanque de acero en una planta industrial" width="1600" height="1067" fetchpriority="high">
+  </div>
+  <div class="hero__in">
+    <div class="panel" data-entra style="--d:180ms">
+      <span class="etiqueta"><i></i><span data-txt="portada.etiqueta">Licencia ambiental · CARDIQUE</span></span>
+      <h1 data-txt="portada.titulo">Comprometidos con tus <em>proyectos</em></h1>
+      <p class="hero__sub" data-txt="portada.texto">Alineados a tus necesidades, presupuesto y cumpliendo con los máximos estándares de calidad y seguridad.</p>
+      <div class="acciones">
+        <a class="btn btn--rojo" href="#contacto" data-cotizar>Solicitar cotización <span class="flecha" aria-hidden="true">→</span></a>
+        <button class="btn btn--claro" type="button" data-wa-menu><img class="wa" src="img/whatsapp.svg" alt="" width="18" height="18">Escribir por WhatsApp</button>
       </div>
     </div>
   </div>
+</section>
+
+<!-- ============ SERVICIOS · CATÁLOGO ============ -->
+<section class="cat" id="servicios" aria-labelledby="cat-titulo">
+  <div class="cat__pin">
+    <div class="cat__lado">
+      <span class="kicker" data-txt="servicios.kicker">Servicios</span>
+      <h2 id="cat-titulo"><span id="cat-cuenta">Nueve</span> servicios para su operación</h2>
+      <ol class="cat__indice" id="cat-indice"></ol>
+      <!-- Un solo botón de cotizar para todo el catálogo -->
+      <a class="btn btn--rojo cat__cotizar" href="#contacto" data-cotizar-cat>
+        <svg class="correo" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>
+        Solicitar cotización
+      </a>
+    </div>
+    <div class="cat__zona" id="cat-zona"></div>
+  </div>
+  <!-- Celular: lista de fichas -->
+  <div class="cat__lista" id="cat-lista"></div>
+  <div class="cat__movil-cot">
+    <a class="btn btn--rojo cat__cotizar" href="#contacto" data-cotizar-cat>
+      <svg class="correo" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>
+      Solicitar cotización
+    </a>
+  </div>
+</section>
+
+<!-- ============ FLOTA ============ -->
+<section class="flota" id="flota" aria-labelledby="flota-titulo">
+  <div class="envol flota__in">
+    <div class="flota__txt">
+      <span class="kicker" data-txt="flota.kicker">Flota y equipos</span>
+      <h2 id="flota-titulo" data-txt="flota.titulo">Flota propia para carga líquida, seca y extradimensionada</h2>
+      <p data-txt="flota.texto">Vehículos certificados y conductores capacitados en carga peligrosa, con planes de contingencia en el 90 % de las rutas nacionales.</p>
+      <ul class="specs">
+        <li><b data-txt="flota.d1">10, 22 y 35 m³</b><span data-txt="flota.d1t">Carrotanques tipo cisterna para cargas líquidas</span></li>
+        <li><b data-txt="flota.d2">2, 3 y 4 ejes</b><span data-txt="flota.d2t">Cama baja para carga extralarga y extradimensionada</span></li>
+        <li><b data-txt="flota.d3">Estaca</b><span data-txt="flota.d3t">Carrocería para carga seca</span></li>
+        <li><b data-txt="flota.d4">Tractocamión</b><span data-txt="flota.d4t">Doble troque y servicio de cabezote de enganche</span></li>
+      </ul>
+    </div>
+    <div class="flota__fotos">
+      <figure class="f1 foto-zoom"><img data-foto="flota1" src="img/fotos/carrotanque-servicom-960.webp" srcset="img/fotos/carrotanque-servicom-960.webp 960w, img/fotos/carrotanque-servicom.webp 1600w" sizes="(min-width:1024px) 40vw, 100vw" alt="Carrotanque con tanque de acero en el patio de cargue" loading="lazy" width="960" height="720"></figure>
+      <figure class="f2 foto-zoom"><img data-foto="flota2" src="img/fotos/camiones-servisol-960.webp" alt="Camiones de caja de la flota" loading="lazy" width="960" height="564"></figure>
+      <figure class="f3 foto-zoom"><img data-foto="flota3" src="img/fotos/camion-carretera-960.webp" alt="Camión de carga en carretera" loading="lazy" width="960" height="640"></figure>
+    </div>
+  </div>
+</section>
+
+<!-- ============ RESPALDO ============ -->
+<section class="respaldo" id="respaldo" aria-labelledby="resp-titulo">
+  <div class="envol">
+    <div class="respaldo__cab">
+      <span class="kicker kicker--claro" data-txt="respaldo.kicker">Respaldo y seguridad</span>
+      <h2 id="resp-titulo" data-txt="respaldo.titulo">Cumplimiento en cada servicio, de la carga a la disposición final</h2>
+    </div>
+    <div class="respaldo__grid">
+      <div class="pilar"><span class="pilar__ic" data-ic="escudo"></span><b data-txt="respaldo.p1">Seguridad primero</b><p data-txt="respaldo.p1t">Protocolos, rutas con plan de contingencia y vehículos certificados.</p></div>
+      <div class="pilar"><span class="pilar__ic" data-ic="doc"></span><b data-txt="respaldo.p2">Cumplimiento</b><p data-txt="respaldo.p2t">Licencias, permisos y normas vigentes en cada servicio.</p></div>
+      <div class="pilar"><span class="pilar__ic" data-ic="casco"></span><b data-txt="respaldo.p3">Personal calificado</b><p data-txt="respaldo.p3t">Conductores y operarios capacitados en carga peligrosa.</p></div>
+      <div class="pilar"><span class="pilar__ic" data-ic="charla"></span><b data-txt="respaldo.p4">Atención directa</b><p data-txt="respaldo.p4t">Usted habla con quien resuelve, sin intermediarios.</p></div>
+    </div>
+    <div class="licencias">
+      <div class="licencias__txt">
+        <b data-txt="respaldo.lic">Disposición final con plantas licenciadas por CARDIQUE</b>
+        <span data-txt="respaldo.lict">Corporación Autónoma Regional del Canal del Dique</span>
+      </div>
+      <div class="lic"><small data-txt="respaldo.l1">Coral Azul</small><b data-txt="respaldo.l1r">Resolución 394</b><span data-txt="respaldo.l1a">de 2021</span></div>
+      <div class="lic"><small data-txt="respaldo.l2">Bioger</small><b data-txt="respaldo.l2r">Resolución 398</b><span data-txt="respaldo.l2a">de 2020</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ NOSOTROS ============ -->
+<section class="nosotros" id="nosotros" aria-labelledby="nos-titulo">
+  <div class="envol nosotros__in">
+    <figure class="nosotros__foto foto-zoom"><img data-foto="nosotros" src="img/fotos/carrotanques-refineria-960.webp" alt="Carrotanques frente a una refinería" loading="lazy" width="960" height="640"></figure>
+    <div class="nosotros__txt">
+      <span class="kicker" data-txt="nosotros.kicker">Nosotros</span>
+      <h2 id="nos-titulo" data-txt="nosotros.titulo">Un aliado para sus proyectos, de principio a fin</h2>
+      <p data-txt="nosotros.texto">Servisol Group es la nueva etapa de Servicom Industriales. Nos adaptamos a las necesidades y al presupuesto de cada cliente, y cumplimos en cada servicio los requisitos de seguridad, cuidado del medio ambiente y personal calificado que exige la industria.</p>
+      <a class="btn btn--pet" href="#contacto" data-cotizar>Hablemos de su proyecto <span class="flecha" aria-hidden="true">→</span></a>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CONTACTO ============ -->
+<section class="contacto" id="contacto" aria-labelledby="con-titulo">
+  <div class="envol contacto__in">
+    <div class="contacto__lado">
+      <span class="kicker" data-txt="contacto.kicker">Contacto</span>
+      <h2 id="con-titulo" data-txt="contacto.titulo">Cotice o escríbanos al área que necesita</h2>
+      <p data-txt="contacto.texto">Escriba al correo del área que necesita y su mensaje le llega directo. También puede escribirnos por WhatsApp.</p>
+      <ul class="lineas" id="lineas"></ul>
+    </div>
+    <form class="form" id="form" novalidate>
+      <div class="campo campo--ancho">
+        <label for="f-area">¿A qué área escribe?</label>
+        <select id="f-area" name="area"></select>
+      </div>
+      <div class="campo"><label for="f-nombre">Nombre completo *</label><input id="f-nombre" name="nombre" autocomplete="name" required></div>
+      <div class="campo"><label for="f-empresa">Empresa</label><input id="f-empresa" name="empresa" autocomplete="organization"></div>
+      <div class="campo"><label for="f-correo">Correo *</label><input id="f-correo" name="correo" type="email" autocomplete="email" required></div>
+      <div class="campo"><label for="f-tel">Teléfono *</label><input id="f-tel" name="telefono" type="tel" autocomplete="tel" inputmode="tel" required></div>
+      <div class="campo campo--ancho"><label for="f-servicio">Servicio de interés</label><select id="f-servicio" name="servicio"></select></div>
+      <div class="campo campo--ancho"><label for="f-msj">Mensaje *</label><textarea id="f-msj" name="mensaje" rows="4" required></textarea></div>
+      <input type="checkbox" name="botcheck" class="trampa" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <label class="acepto campo--ancho"><input type="checkbox" id="f-acepto" required><span>Autorizo el tratamiento de mis datos personales según la <a href="politica-de-datos.html">política de datos</a> (Ley 1581 de 2012). *</span></label>
+      <div class="form__pie campo--ancho">
+        <button class="btn btn--rojo" type="submit" id="f-enviar">Enviar mensaje <span class="flecha" aria-hidden="true">→</span></button>
+        <p class="form__estado" id="f-estado" role="status" aria-live="polite"></p>
+      </div>
+    </form>
+  </div>
+</section>
+</main>
+
+<!-- ============ PIE ============ -->
+<footer class="pie">
+  <div class="envol pie__in">
+    <div class="pie__marca">
+      <img src="img/logo-servisol-claro.png" alt="Servisol Group" width="1120" height="520" loading="lazy">
+      <p data-txt="pie.texto">Comprometidos con sus proyectos, de principio a fin.</p>
+    </div>
+    <nav class="pie__col" aria-label="Secciones"><b>Página</b><a href="#servicios">Servicios</a><a href="#flota">Flota</a><a href="#respaldo">Respaldo</a><a href="#nosotros">Nosotros</a><a href="#contacto">Contacto</a></nav>
+    <div class="pie__col" id="pie-wa"><b>WhatsApp</b></div>
+    <div class="pie__col" id="pie-correos"><b>Correos</b></div>
+  </div>
+  <div class="envol pie__legal">
+    <span>© <span id="anio"></span> <span id="razon"></span> · Servisol Group</span>
+    <a href="politica-de-datos.html">Política de tratamiento de datos</a>
+  </div>
 </footer>
 
-<script>
-  // the form writes to the area the visitor picks
-  (() => {
-    const f = document.getElementById('form-cotizar'), a = document.getElementById('f-area');
-    const set = () => { f.action = 'mailto:' + a.value + '@servicomindustriales.com'; };
-    a.addEventListener('change', set); set();
-  })();
-</script>
-<script type="module" src="assets/system.js"></script>
-<script type="module" src="assets/motion/motion.js"></script>
-<script type="module" src="assets/layout/layout.js"></script>
+<!-- Menú de WhatsApp (se abre desde cualquier botón con data-wa-menu) -->
+<div class="wa-pop" id="wa-pop" role="dialog" aria-modal="false" aria-labelledby="wa-pop-t" hidden>
+  <header><b id="wa-pop-t">Escríbanos por WhatsApp</b><span>Elija el área y le respondemos directamente</span></header>
+  <ul id="wa-pop-lista"></ul>
+  <footer>Se abre WhatsApp con el mensaje listo para enviar</footer>
+</div>
+<div class="aviso-flot" id="aviso" role="status" aria-live="polite" hidden></div>
+
+<script src="js/datos.js"></script>
+<script src="js/supabase.js"></script>
+<script src="js/servisol.js"></script>
+<script src="js/sesion.js"></script>
 </body>
 </html>

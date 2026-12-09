@@ -162,7 +162,11 @@ Después de enviar: mensaje de confirmación en la misma página ("Recibimos su 
 Además: cada teléfono se puede tocar para llamar, botón de WhatsApp flotante en celular y enlaces directos a cada correo.
 
 **Pendiente (decisión):** cómo se envía el correo.
-- **Opción A (recomendada):** servicio de formularios (Web3Forms o Formspree, plan gratuito). El envío sale desde la página y llega a la cuenta elegida.
+- **Decidido (2026-12-09): Web3Forms**, una clave de acceso por correo (3 claves). El visitante elige el área y el mensaje llega solo a ese correo.
+  - Envío: `POST https://api.web3forms.com/submit` con `access_key` según el área, `subject`, `from_name`, `replyto` (correo del visitante) y la casilla oculta `botcheck` contra spam.
+  - La página muestra "Mensaje enviado" o el error sin recargar; si falla, ofrece WhatsApp como respaldo.
+  - Las claves son públicas por diseño (van en la página); solo permiten enviar a su correo.
+  - Al pasar a `@servisol.com` solo se reemplazan las 3 claves.
 - **Opción B:** el botón abre el programa de correo del visitante con el mensaje ya escrito. No requiere registro, pero falla si el visitante no tiene un correo configurado en su equipo.
 
 ---
@@ -207,7 +211,7 @@ Requisitos que implica (por eso es una fase aparte):
 
 | # | Tema | Estado |
 |---|---|---|
-| 1 | Método de envío del formulario (opción A o B) | Por decidir (se construye con A, recomendada) |
+| 1 | Método de envío del formulario | **Decidido:** Web3Forms, 3 claves (gerencia, servicios, facturación). Falta que el cliente cree las claves. |
 | 2 | Dominio | **Decidido:** se compra `servisol.com` (verificar disponibilidad al comprar). Los correos pasarían a `@servisol.com`; mientras se crean, se usan los actuales `@servicomindustriales.com`. |
 | 3 | Razón social: ¿la empresa sigue siendo "Servicom Industriales SAS" legalmente? (va en el pie de página) | Por confirmar |
 | 4 | Logo en PNG transparente | **Hecho:** versión sin fondo generada desde el JPEG (`img/logo-servisol.png`) |

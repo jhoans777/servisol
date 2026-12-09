@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Llenadero de agua · Servisol Group</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b4f56">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Llenadero">
+<link rel="icon" href="img/favicon.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/llenadero.css">
+</head>
+<body>
+
+<!-- Cargando -->
+<div class="cargando" id="cargando" role="status"><img src="img/logo-servisol-nav.png" alt="" width="1120" height="450"><span>Cargando…</span></div>
+
+<!-- Entrar -->
+<main class="entrar" id="entrar" hidden>
+  <div class="entrar__arriba">
+    <img src="img/logo-servisol-nav.png" alt="Servisol Group" width="1120" height="450">
+    <h1>Llenadero de agua</h1>
+    <p>Ingrese con su cédula</p>
+  </div>
+  <form class="entrar__caja" id="form-entrar" novalidate>
+    <label for="en-usuario">Número de cédula</label>
+    <input id="en-usuario" class="campo campo--grande" inputmode="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Sin puntos ni espacios" required>
+    <small class="entrar__nota">Administradores: escriban su correo.</small>
+    <label for="en-clave">Contraseña</label>
+    <div class="clave">
+      <input id="en-clave" class="campo campo--grande" type="password" autocomplete="current-password" required>
+      <button type="button" class="clave__ver" data-ver="en-clave" aria-label="Mostrar contraseña">Ver</button>
+    </div>
+    <label class="marca"><input type="checkbox" id="en-recordar" checked><span>Mantener la sesión en este celular</span></label>
+    <p class="estado" role="alert"></p>
+    <button type="submit" class="btn btn--rojo btn--bloque">Ingresar</button>
+    <p class="entrar__pie">¿Olvidó su contraseña? Pídale al administrador que se la cambie.</p>
+    <a class="entrar__volver" href="index.html">← Volver a la página de Servisol</a>
+  </form>
+</main>
+
+<!-- Sin permiso -->
+<main class="sinpermiso" id="sinpermiso" hidden>
+  <img src="img/logo-servisol-nav.png" alt="Servisol Group" width="1120" height="450">
+  <h1>No tiene acceso al llenadero</h1>
+  <p>Su cuenta está activa, pero el administrador todavía no le asignó el Llenadero de agua.</p>
+  <button type="button" class="btn btn--claro" data-salir>Cerrar sesión</button>
+  <a class="entrar__volver" href="index.html">← Volver a la página de Servisol</a>
+</main>
+
+<!-- Aplicación -->
+<div class="app" id="app" hidden>
+  <!-- Barra del administrador (igual a la de la página) -->
+  <nav class="adm" id="adm" hidden aria-label="Administración"></nav>
+
+  <header class="cab">
+    <div class="cab__in">
+      <a href="index.html" class="cab__logo" aria-label="Ir a la página de Servisol"><img src="img/logo-servisol-nav.png" alt="Servisol" width="1120" height="450"></a>
+      <span class="cab__app" id="cab-titulo">Llenadero</span>
+      <button type="button" class="red" id="red" aria-live="polite"><i></i><span>En línea</span></button>
+      <div class="cuenta">
+        <button type="button" class="av" id="av" aria-haspopup="true" aria-expanded="false" aria-label="Mi cuenta"></button>
+        <div class="cuenta__menu" id="cuenta-menu" hidden>
+          <b id="cuenta-nombre"></b><small id="cuenta-rol"></small>
+          <a href="index.html" class="cuenta__ir">Ir a la página de Servisol</a>
+          <button type="button" data-salir>Cerrar sesión</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="contenido">
+    <!-- Título y pestañas en computador -->
+    <div class="titulo">
+      <div><h1>Llenadero de agua</h1><p id="titulo-sub"></p></div>
+      <nav class="pestanas" id="pestanas-arriba" aria-label="Secciones"></nav>
+    </div>
+
+    <!-- Franja del medidor -->
+    <section class="medidor" id="medidor" aria-label="Turno y medidor"></section>
+
+    <main id="vistas">
+      <!-- 1 · DESPACHO -->
+      <section class="vista" data-vista="despacho" aria-label="Nuevo despacho">
+        <div id="editando"></div>
+        <div class="tarjeta" id="paso1">
+          <div class="paso"><span class="paso__n">1</span><b>Placa</b><button type="button" class="paso__acc" id="placa-limpiar" hidden>Cambiar</button></div>
+          <div class="placa-entrada">
+            <input id="placa" class="chapa-input" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABC-123" maxlength="7" aria-label="Placa del vehículo">
+            <div class="placa-estado" id="placa-estado"></div>
+          </div>
+          <div class="chips" id="sugerencias"></div>
+          <div id="placa-avisos"></div>
+          <button type="button" class="enlace" data-nueva-placa>+ Registrar o autorizar un vehículo nuevo</button>
+        </div>
+
+        <div class="tarjeta paso-bloq" id="paso2">
+          <div class="paso"><span class="paso__n">2</span><b>Lecturas del medidor</b></div>
+          <div class="dos">
+            <div><label for="ini">Inicial</label><input id="ini" class="campo campo--num" inputmode="numeric" autocomplete="off"></div>
+            <div><label for="fin">Final</label><input id="fin" class="campo campo--num" inputmode="numeric" autocomplete="off"></div>
+          </div>
+          <div class="resultado">
+            <div><small>Cantidad</small><b id="m3">— m³</b></div>
+            <div class="rapidos" id="rapidos" aria-label="Sumar m³ a la lectura inicial"></div>
+          </div>
+          <div id="lectura-avisos"></div>
+        </div>
+
+        <div class="tarjeta paso-bloq" id="paso3">
+          <div class="paso"><span class="paso__n">3</span><b>Pago</b></div>
+          <div class="seg seg--pet" role="group" aria-label="Modalidad de pago">
+            <button type="button" data-modo="Crédito">Crédito</button>
+            <button type="button" data-modo="Contado">Contado</button>
+          </div>
+          <div class="seg seg--sub" id="medios" role="group" aria-label="Medio de pago" hidden>
+            <button type="button" data-medio="Efectivo">Efectivo</button>
+            <button type="button" data-medio="Transferencia">Transferencia</button>
+          </div>
+          <div class="total" id="total"></div>
+          <div class="valor-otro" id="valor-otro" hidden>
+            <label for="valor">Otro valor (COP)</label>
+            <input id="valor" class="campo" inputmode="numeric" autocomplete="off">
+          </div>
+          <div class="chips" id="valor-botones"></div>
+          <div class="dos dos--txt">
+            <div><label for="emp">Empresa o conductor</label><input id="emp" class="campo" placeholder="Particular" autocomplete="off" maxlength="80"></div>
+            <div><label for="vale">Vale u observación</label><input id="vale" class="campo" placeholder="Opcional" autocomplete="off" maxlength="120"></div>
+          </div>
+        </div>
+        <div class="flot"><button type="button" class="btn btn--rojo btn--bloque btn--alto" id="guardar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><span>Guardar despacho</span></button></div>
+      </section>
+
+      <!-- 2 · TURNO -->
+      <section class="vista" data-vista="turno" aria-label="Turno y cierre" hidden>
+        <div class="kpis" id="turno-kpis"></div>
+        <div class="tarjeta">
+          <div class="dos">
+            <div><label for="t-ini">Lectura inicial del turno</label><input id="t-ini" class="campo campo--num" inputmode="numeric" autocomplete="off"></div>
+            <div><label for="t-fin">Lectura final REAL</label><input id="t-fin" class="campo campo--num" inputmode="numeric" autocomplete="off" placeholder="Al cerrar"></div>
+          </div>
+          <div id="cuadre"></div>
+        </div>
+
+        <h2 class="t-sec">Gastos del turno <small>se descuentan del efectivo</small></h2>
+        <div class="tarjeta">
+          <form class="gasto-nuevo" id="form-gasto" novalidate>
+            <input id="g-concepto" class="campo" placeholder="Concepto (almuerzo, combustible…)" autocomplete="off" maxlength="120" aria-label="Concepto del gasto">
+            <input id="g-valor" class="campo" inputmode="numeric" placeholder="Valor" autocomplete="off" aria-label="Valor del gasto">
+            <button type="submit" class="btn btn--pet">Agregar</button>
+          </form>
+          <div class="lista" id="gastos"></div>
+        </div>
+
+        <h2 class="t-sec">Despachos del turno</h2>
+        <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <input id="t-buscar" placeholder="Buscar placa, empresa o vale" autocomplete="off" aria-label="Buscar despacho"></div>
+        <div class="tarjeta lista" id="t-despachos"></div>
+
+        <h2 class="t-sec">Crédito del turno por empresa</h2>
+        <div class="tarjeta lista" id="t-credito"></div>
+        <div class="flot"><button type="button" class="btn btn--pet btn--bloque btn--alto" id="cerrar-turno">Cerrar turno</button></div>
+      </section>
+
+      <!-- 3 · PLACAS -->
+      <section class="vista" data-vista="placas" aria-label="Placas autorizadas" hidden>
+        <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <input id="p-buscar" placeholder="Buscar placa o empresa" autocomplete="off" aria-label="Buscar placa"></div>
+        <div class="seg seg--tres" id="p-filtro" role="group" aria-label="Filtrar placas">
+          <button type="button" data-filtro="todas" aria-pressed="true">Todas</button>
+          <button type="button" data-filtro="credito">Crédito</button>
+          <button type="button" data-filtro="contado">Contado</button>
+        </div>
+        <div class="placas" id="placas"></div>
+        <div class="flot"><button type="button" class="btn btn--rojo btn--bloque btn--alto" data-nueva-placa>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Agregar placa</span></button></div>
+      </section>
+
+      <!-- 4 · REPORTES -->
+      <section class="vista" data-vista="reportes" aria-label="Reportes" hidden>
+        <div id="reportes"></div>
+      </section>
+
+      <!-- 5 · RESUMEN (solo administrador) -->
+      <section class="vista" data-vista="resumen" aria-label="Resumen del llenadero" hidden>
+        <div id="resumen"></div>
+      </section>
+    </main>
+  </div>
+
+  <nav class="tabs" id="tabs" aria-label="Secciones"></nav>
+</div>
+
+<!-- Ventana: placa -->
+<dialog class="dlg" id="dlg-placa" aria-labelledby="dp-t">
+  <form class="dlg__caja" id="form-placa" novalidate>
+    <h2 id="dp-t">Vehículo</h2>
+    <label for="fp-placa">Placa</label>
+    <input id="fp-placa" class="campo chapa-campo" autocapitalize="characters" autocomplete="off" maxlength="7" required>
+    <label for="fp-empresa">Empresa o dueño</label>
+    <input id="fp-empresa" class="campo" autocomplete="off" maxlength="80" placeholder="Particular">
+    <div class="dos">
+      <div><label for="fp-color">Color</label><input id="fp-color" class="campo" autocomplete="off" maxlength="30"></div>
+      <div><label for="fp-vol">Lleva normalmente (m³)</label><input id="fp-vol" class="campo" inputmode="numeric" autocomplete="off"></div>
+    </div>
+    <span class="etq">Modalidad de pago</span>
+    <div class="seg" role="group" aria-label="Modalidad de pago de la placa">
+      <button type="button" data-fp-modo="credito">Crédito</button>
+      <button type="button" data-fp-modo="contado">Solo contado</button>
+    </div>
+    <label for="fp-sug">Valor sugerido por viaje (opcional)</label>
+    <input id="fp-sug" class="campo" inputmode="numeric" autocomplete="off">
+    <p class="estado" role="alert"></p>
+    <div class="dlg__acc">
+      <button type="button" class="btn btn--claro" data-cerrar>Cancelar</button>
+      <button type="submit" class="btn btn--rojo">Guardar placa</button>
+    </div>
+    <button type="button" class="enlace enlace--rojo" id="fp-borrar" hidden>Eliminar esta placa</button>
+  </form>
+</dialog>
+
+<!-- Ventana: confirmar -->
+<dialog class="dlg dlg--chico" id="dlg-preg">
+  <form class="dlg__caja" method="dialog">
+    <h2 id="pr-t"></h2>
+    <p id="pr-txt"></p>
+    <div class="dlg__acc">
+      <button value="no" class="btn btn--claro">Cancelar</button>
+      <button value="si" class="btn btn--rojo" id="pr-si">Sí</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="aviso" id="aviso" role="status" aria-live="polite" hidden></div>
+
+<script>
+  /* Datos que usan los cálculos copiados de la app anterior. Las tarifas reales vienen de Supabase. */
+  window.APP_CONFIG = { app: { empresa: 'Servicom Industriales S.A.S.' }, tarifas: { umbralM3: 4, tarifaMenor: 10000, tarifaMayor: 8000 } };
+</script>
+<script src="js/supabase.js"></script>
+<script src="js/llenadero/medidor.js"></script>
+<script src="js/llenadero/reportes.js"></script>
+<script src="js/llenadero/app.js"></script>
+</body>
+</html>

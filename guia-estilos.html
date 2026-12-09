@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Servisol Group · Guía de estilos para elegir</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..700&family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500&family=Red+Hat+Display:wght@400..800&family=Red+Hat+Text:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box} html,body{margin:0}
+  body{font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;color:#1a1a1a;background:#ececea}
+  .doc{max-width:1240px;margin:0 auto;padding:48px 24px 96px}
+  .doc-head{display:flex;gap:32px;align-items:center;flex-wrap:wrap;margin-bottom:40px}
+  .doc-head img{height:88px}
+  .doc-head h1{font-size:40px;line-height:1.1;margin:0 0 8px;font-weight:500;letter-spacing:-.02em}
+  .doc-head p{margin:0;color:#5b6470;max-width:62ch}
+  .common{background:#fff;border-radius:16px;padding:32px;margin-bottom:48px;display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+  .common h2{grid-column:1/-1;margin:0;font-size:22px;font-weight:500}
+  .common h3{margin:0 0 8px;font-size:15px;font-weight:600}
+  .common p,.common li{margin:0;color:#3b3f45;font-size:15px}
+  .common ul{margin:0;padding-left:18px}
+  .sw{display:flex;gap:8px;margin-top:6px}.sw i{width:44px;height:44px;border-radius:8px;display:block;border:1px solid #0001}
+  .opt{margin-bottom:64px}
+  .opt-label{display:flex;align-items:baseline;gap:16px;margin:0 0 16px}
+  .opt-label b{font-size:28px;font-weight:600}
+  .opt-label span{color:#5b6470}
+  .frame{border-radius:16px;overflow:hidden;box-shadow:0 1px 0 #0001,0 12px 40px -20px #0004}
+  .specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1px;background:#d9d9d6}
+  .specs>div{background:#fff;padding:20px}
+  .specs h4{margin:0 0 10px;font-size:13px;font-weight:600;color:#5b6470;text-transform:none}
+  .specs p{margin:0;font-size:14px;color:#3b3f45}
+  .pros{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+  .pros div{background:#fff;border-radius:12px;padding:16px 20px;font-size:15px}
+  .pros strong{display:block;margin-bottom:4px}
+  @media(max-width:720px){.pros{grid-template-columns:1fr}}
+
+  /* ---------- OPCIÓN A: Industrial claro ---------- */
+  .A{--bg:#f5f5f3;--ink:#1a1a1a;--mut:#5b6470;--acc:#c8161d;--line:#1a1a1a1f;font-family:"Schibsted Grotesk",sans-serif;background:var(--bg);color:var(--ink)}
+  .A .nav{display:flex;align-items:center;gap:28px;padding:16px 40px;border-bottom:1px solid var(--line)}
+  .A .nav img{height:36px}.A .nav a{font-size:14px;color:var(--ink);text-decoration:none}
+  .A .nav .btn{margin-left:auto}
+  .A .btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 22px;background:var(--acc);color:#fff;border-radius:6px;font-weight:500;font-size:15px;text-decoration:none}
+  .A .btn.sec{background:transparent;color:var(--ink);border:1px solid var(--ink)}
+  .A .hero{display:grid;grid-template-columns:5fr 6fr;gap:40px;padding:48px 40px}
+  .A h2.h1{font-size:56px;line-height:1.02;letter-spacing:-.035em;font-weight:400;margin:0 0 20px}
+  .A .lead{font-size:18px;color:var(--ink);margin:0 0 28px;max-width:40ch}
+  .A .hero img{width:100%;height:420px;object-fit:cover;border-radius:16px}
+  .A .row{display:flex;gap:12px}
+  .A .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;padding:0 40px 48px}
+  .A .card img{width:100%;height:180px;object-fit:cover;border-radius:12px}
+  .A .card h3{font-size:19px;font-weight:500;margin:14px 0 4px}.A .card p{margin:0;color:var(--mut);font-size:14px}
+
+  /* ---------- OPCIÓN B: Carbón y rojo ---------- */
+  .B{--bg:#141414;--ink:#f3f3f1;--mut:#a3a3a0;--acc:#e01e26;--teal:#14a3ae;font-family:"Barlow",sans-serif;background:var(--bg);color:var(--ink)}
+  .B .nav{display:flex;align-items:center;gap:28px;padding:16px 40px;border-bottom:1px solid #ffffff1a;background:#0d0d0d}
+  .B .nav img{height:36px}.B .nav a{font:600 15px "Barlow Condensed",sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--ink);text-decoration:none}
+  .B .nav .btn{margin-left:auto}
+  .B .btn{display:inline-flex;align-items:center;height:46px;padding:0 24px;background:var(--acc);color:#fff;border-radius:0;font:600 16px "Barlow Condensed",sans-serif;letter-spacing:.08em;text-transform:uppercase;text-decoration:none}
+  .B .btn.sec{background:transparent;border:2px solid var(--teal);color:var(--ink)}
+  .B .hero{position:relative;height:520px;display:flex;align-items:flex-end}
+  .B .hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .B .hero .txt{position:relative;padding:40px;background:linear-gradient(0deg,#141414 0,#141414cc 55%,#14141400);width:100%}
+  .B h2.h1{font:700 68px/0.95 "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.01em;margin:0 0 14px;max-width:14ch}
+  .B h2.h1 em{font-style:normal;color:var(--acc)}
+  .B .lead{font-size:18px;color:#d6d6d3;margin:0 0 24px;max-width:52ch}
+  .B .row{display:flex;gap:12px}
+  .B .bar{height:6px;background:linear-gradient(90deg,var(--acc) 0 40%,var(--teal) 40% 100%)}
+  .B .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;background:#000}
+  .B .card{position:relative;height:240px}
+  .B .card img{width:100%;height:100%;object-fit:cover;filter:grayscale(.25) contrast(1.05)}
+  .B .card h3{position:absolute;left:0;bottom:0;margin:0;padding:12px 20px;background:#141414;font:700 22px "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.03em;border-left:4px solid var(--acc)}
+
+  /* ---------- OPCIÓN C: Blanco y azul petróleo ---------- */
+  .C{--bg:#ffffff;--ink:#16252b;--mut:#4f6169;--acc:#c8161d;--teal:#0e7c86;--tint:#e8f4f5;font-family:"Red Hat Text",sans-serif;background:var(--bg);color:var(--ink)}
+  .C .nav{display:flex;align-items:center;gap:28px;padding:16px 40px}
+  .C .nav img{height:38px}.C .nav a{font-size:15px;color:var(--ink);text-decoration:none;font-weight:500}
+  .C .nav .btn{margin-left:auto}
+  .C .btn{display:inline-flex;align-items:center;height:46px;padding:0 26px;background:var(--acc);color:#fff;border-radius:999px;font-weight:500;font-size:15px;text-decoration:none}
+  .C .btn.sec{background:var(--tint);color:var(--teal)}
+  .C .hero{margin:0 24px;border-radius:28px;background:var(--teal);color:#fff;display:grid;grid-template-columns:1fr 1fr;overflow:hidden}
+  .C .hero .txt{padding:48px}
+  .C .pill{display:inline-block;background:#ffffff26;border-radius:999px;padding:6px 14px;font-size:13px;margin-bottom:18px}
+  .C h2.h1{font:700 52px/1.05 "Red Hat Display",sans-serif;letter-spacing:-.025em;margin:0 0 16px}
+  .C .lead{font-size:18px;color:#e3f2f3;margin:0 0 28px}
+  .C .hero img{width:100%;height:100%;min-height:440px;object-fit:cover}
+  .C .row{display:flex;gap:12px}
+  .C .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding:40px}
+  .C .card{background:var(--tint);border-radius:22px;padding:12px 12px 20px}
+  .C .card img{width:100%;height:170px;object-fit:cover;border-radius:16px}
+  .C .card h3{font:700 19px "Red Hat Display",sans-serif;margin:14px 8px 4px}.C .card p{margin:0 8px;color:var(--mut);font-size:14px}
+
+  .A .nav a.btn,.B .nav a.btn,.C .nav a.btn{color:#fff}
+  @media(max-width:860px){
+    .A .hero,.C .hero{grid-template-columns:1fr}.A .cards,.B .cards,.C .cards{grid-template-columns:1fr}
+    .A h2.h1,.C h2.h1{font-size:40px}.B h2.h1{font-size:48px}
+    .A .nav a:not(.btn),.B .nav a:not(.btn),.C .nav a:not(.btn){display:none}
+  }
+</style>
+</head>
+<body>
+<div class="doc">
+  <header class="doc-head">
+    <img src="img/logo-servisol.png" alt="Servisol Group">
+    <div>
+      <h1>Guía de estilos · elige una dirección</h1>
+      <p>Tres formas de vestir la nueva página con las <b>fotos de la página actual de Servicom</b> y los colores del logo. Cada opción muestra el menú, la portada y las tarjetas de servicios tal como se verían. Dime cuál prefieres, o mezcla (por ejemplo: "la A con los botones de la C").</p>
+    </div>
+  </header>
+
+  <section class="common">
+    <h2>Lo que se mantiene en las tres</h2>
+    <div><h3>Colores del logo</h3><div class="sw"><i style="background:#c8161d"></i><i style="background:#14a3ae"></i><i style="background:#1a1a1a"></i><i style="background:#f5f5f3"></i></div><p style="margin-top:8px">Rojo, azul petróleo, carbón y blanco roto.</p></div>
+    <div><h3>Fotos</h3><p>Solo las 11 fotos de la página de Servicom: carrotanques, camiones con marca, tanque, canecas, maquinaria, baños portátiles y metalmecánica.</p></div>
+    <div><h3>Contenido</h3><ul><li>Combustibles, transporte y residuos</li><li>3 líneas de WhatsApp</li><li>Formulario a gerencia, servicios o facturación</li></ul></div>
+  </section>
+
+  <!-- A -->
+  <section class="opt">
+    <p class="opt-label"><b>A · Industrial claro</b><span>Sobrio y corporativo · fondo claro, rojo solo en botones</span></p>
+    <div class="frame A">
+      <div class="nav"><img src="img/logo-servisol-nav.png" alt=""><a href="#">Servicios</a><a href="#">Flota</a><a href="#">Residuos</a><a href="#">Contacto</a><a class="btn" href="#">Solicitar cotización</a></div>
+      <div class="hero">
+        <div>
+          <h2 class="h1">Combustible, carga y residuos para industrias</h2>
+          <p class="lead">Entregamos diésel en su planta, movemos carga en cisternas de 10 a 35 m³ y disponemos sus residuos con licencia ambiental.</p>
+          <div class="row"><a class="btn" href="#">Solicitar cotización →</a><a class="btn sec" href="#">WhatsApp</a></div>
+        </div>
+        <img src="img/fotos/carrotanque-servicom-960.webp" alt="">
+      </div>
+      <div class="cards">
+        <div class="card"><img src="img/fotos/carrotanques-refineria-500.webp" alt=""><h3>Distribución de combustibles</h3><p>Diésel, gasolina e industriales.</p></div>
+        <div class="card"><img src="img/fotos/cama-plana-llantas-500.webp" alt=""><h3>Transporte de carga</h3><p>Cisternas, estaca y cama baja.</p></div>
+        <div class="card"><img src="img/fotos/canecas-500.webp" alt=""><h3>Gestión de residuos</h3><p>Con licencia ambiental.</p></div>
+      </div>
+    </div>
+    <div class="specs">
+      <div><h4>Letra</h4><p>Schibsted Grotesk: moderna y seria, títulos finos y grandes.</p></div>
+      <div><h4>Formas</h4><p>Esquinas suaves (6 a 16 px), fotos redondeadas.</p></div>
+      <div><h4>Botones</h4><p>Rectangulares rojos y secundarios con borde.</p></div>
+      <div><h4>Portada</h4><p>Texto a la izquierda y foto a la derecha.</p></div>
+    </div>
+    <div class="pros"><div><strong>Va bien si…</strong>quieres verte como una empresa grande y formal ante clientes corporativos.</div><div><strong>Ojo con…</strong>es la más tranquila de las tres; el azul petróleo casi no aparece.</div></div>
+  </section>
+
+  <!-- B -->
+  <section class="opt">
+    <p class="opt-label"><b>B · Carbón y rojo</b><span>Fuerte y de terreno · fondo oscuro, letras condensadas</span></p>
+    <div class="frame B">
+      <div class="nav"><img src="img/logo-servisol-claro.png" alt=""><a href="#">Servicios</a><a href="#">Flota</a><a href="#">Residuos</a><a href="#">Contacto</a><a class="btn" href="#">Cotizar</a></div>
+      <div class="hero">
+        <img src="img/fotos/carrotanque-planta-960.webp" alt="">
+        <div class="txt">
+          <h2 class="h1">Combustible, carga y <em>residuos</em> para industrias</h2>
+          <p class="lead">Cisternas de 10, 22 y 35 m³, cama baja de 2 a 4 ejes y disposición con licencia ambiental.</p>
+          <div class="row"><a class="btn" href="#">Solicitar cotización</a><a class="btn sec" href="#">WhatsApp</a></div>
+        </div>
+      </div>
+      <div class="bar"></div>
+      <div class="cards">
+        <div class="card"><img src="img/fotos/carrotanques-refineria-500.webp" alt=""><h3>Combustibles</h3></div>
+        <div class="card"><img src="img/fotos/camion-carretera-500.webp" alt=""><h3>Transporte</h3></div>
+        <div class="card"><img src="img/fotos/tanque-frac-500.webp" alt=""><h3>Residuos</h3></div>
+      </div>
+    </div>
+    <div class="specs">
+      <div><h4>Letra</h4><p>Barlow Condensed en mayúsculas para títulos, Barlow para el texto.</p></div>
+      <div><h4>Formas</h4><p>Esquinas rectas, fotos de borde a borde, franja roja y azul del logo.</p></div>
+      <div><h4>Botones</h4><p>Rectos, en mayúsculas; secundario con borde azul petróleo.</p></div>
+      <div><h4>Portada</h4><p>Foto a pantalla completa con el texto encima.</p></div>
+    </div>
+    <div class="pros"><div><strong>Va bien si…</strong>quieres transmitir fuerza, flota y operación pesada; es la que más impacta.</div><div><strong>Ojo con…</strong>el fondo oscuro se lee algo menos en celular a pleno sol.</div></div>
+  </section>
+
+  <!-- C -->
+  <section class="opt">
+    <p class="opt-label"><b>C · Blanco y azul petróleo</b><span>Limpia y cercana · bloques de color, formas redondeadas</span></p>
+    <div class="frame C">
+      <div class="nav"><img src="img/logo-servisol-nav.png" alt=""><a href="#">Servicios</a><a href="#">Flota</a><a href="#">Residuos</a><a href="#">Contacto</a><a class="btn" href="#">Solicitar cotización</a></div>
+      <div class="hero">
+        <div class="txt">
+          <span class="pill">Licencia ambiental · CARDIQUE</span>
+          <h2 class="h1">Combustible, carga y residuos para industrias</h2>
+          <p class="lead">Un solo aliado para el combustible que entra, la carga que sale y los residuos que quedan.</p>
+          <div class="row"><a class="btn" href="#">Solicitar cotización</a><a class="btn sec" href="#">WhatsApp</a></div>
+        </div>
+        <img src="img/fotos/camiones-servicom-960.webp" alt="">
+      </div>
+      <div class="cards">
+        <div class="card"><img src="img/fotos/carrotanque-planta-500.webp" alt=""><h3>Combustibles</h3><p>Entregas programadas o continuas.</p></div>
+        <div class="card"><img src="img/fotos/excavadora-500.webp" alt=""><h3>Transporte y maquinaria</h3><p>Carga seca, líquida y pesada.</p></div>
+        <div class="card"><img src="img/fotos/banos-portatiles-500.webp" alt=""><h3>Residuos y saneamiento</h3><p>Recolección y disposición final.</p></div>
+      </div>
+    </div>
+    <div class="specs">
+      <div><h4>Letra</h4><p>Red Hat Display: títulos gruesos y amables.</p></div>
+      <div><h4>Formas</h4><p>Muy redondeadas (16 a 28 px), tarjetas con fondo de color suave.</p></div>
+      <div><h4>Botones</h4><p>Píldora roja; secundario azul suave.</p></div>
+      <div><h4>Portada</h4><p>Bloque azul petróleo con la foto al lado.</p></div>
+    </div>
+    <div class="pros"><div><strong>Va bien si…</strong>quieres verte moderna y accesible, y que el azul del logo tenga protagonismo.</div><div><strong>Ojo con…</strong>se siente menos "pesada" que la B para un rubro industrial.</div></div>
+  </section>
+</div>
+</body>
+</html>

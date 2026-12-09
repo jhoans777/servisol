@@ -1,0 +1,7 @@
+﻿# capturas y archivos de trabajo
+shots/
+.taste-skill/
+# originales pesados de la página vieja (las versiones web están en img/fotos)
+img/servicom/*.jpg
+# configuración local
+.claude/settings.local.json

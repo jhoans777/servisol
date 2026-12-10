@@ -8,6 +8,15 @@ window.SERVISOL_SUPA = {
   dominioCuentas: 'personal.servisol.com', // la cédula se convierte en <cedula>@personal.servisol.com
 };
 
+/* Entrar. Las claves cortas de empleados y gerentes se guardan con un final fijo porque Supabase
+   no acepta menos de 6 caracteres (igual en supabase/functions/usuarios/index.ts: FINAL_CORTA). */
+window.SERVISOL_SUPA.entrar = async (sb, email, clave) => {
+  if (clave.length >= 8) return sb.auth.signInWithPassword({ email, password: clave });
+  const r = await sb.auth.signInWithPassword({ email, password: clave + '-Servisol#1' });
+  // Por si es una clave corta puesta antes directamente en Supabase
+  return r.error && /invalid/i.test(r.error.message) && clave.length >= 6 ? sb.auth.signInWithPassword({ email, password: clave }) : r;
+};
+
 /* Convierte una fila de web.servicios al formato que usa la página. */
 window.SERVISOL_MAPEAR = (s) => ({
   id: s.id, orden: s.orden, nombre: s.nombre, foto: s.foto, descripcion: s.descripcion,

@@ -4,6 +4,7 @@
 // y SOLO atiende a un administrador o gerente activo (se verifica en cada llamada).
 //   Administrador: todo.
 //   Gerente: solo empleados de sus puestos (perfiles.apps); no crea gerentes ni administradores.
+//   Celador: puesto que no entra a ninguna app; lo maneja también el gerente del parqueadero.
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 
 const URL = Deno.env.get('SUPABASE_URL')!;
@@ -12,6 +13,14 @@ const secretas = (() => { try { return JSON.parse(Deno.env.get('SUPABASE_SECRET_
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || secretas.default || Object.values(secretas)[0] as string;
 const DOMINIO_CEDULA = 'personal.servisol.com';
 const APPS_VALIDAS = ['llenadero', 'parqueadero'];
+const PUESTOS = [...APPS_VALIDAS, 'celador'];
+
+// Empleados y gerentes pueden usar claves desde 4 caracteres; el administrador, desde 8.
+// Supabase no acepta claves de menos de 6: a las cortas se les agrega este final, aquí y al
+// entrar (js/supabase.js). Deben ser iguales. No es un secreto ni hace más segura la clave.
+const FINAL_CORTA = '-Servisol#1';
+const minimoClave = (rol: string) => (rol === 'admin' ? 8 : 4);
+const claveReal = (c: string) => (c.length < 8 ? c + FINAL_CORTA : c);
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -36,8 +45,9 @@ Deno.serve(async (req) => {
   const { data: yo } = await web.from('perfiles').select('id, rol, apps, activo').eq('id', quien.user.id).maybeSingle();
   if (!yo || !yo.activo || (yo.rol !== 'admin' && yo.rol !== 'gerente')) return fallo('Solo un administrador o gerente puede hacer esto', 403);
   const esAdmin = yo.rol === 'admin';
-  const misPuestos: string[] = esAdmin ? APPS_VALIDAS : (yo.apps || []).filter((a: string) => APPS_VALIDAS.includes(a));
-  const limpiarApps = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(String))].filter((a) => APPS_VALIDAS.includes(a));
+  const misPuestos: string[] = esAdmin ? PUESTOS : (yo.apps || []).filter((a: string) => APPS_VALIDAS.includes(a));
+  if (!esAdmin && misPuestos.includes('parqueadero')) misPuestos.push('celador');
+  const limpiarApps = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(String))].filter((a) => PUESTOS.includes(a));
 
   let p: Record<string, unknown>;
   try { p = await req.json(); } catch { return fallo('Datos no válidos'); }
@@ -49,12 +59,16 @@ Deno.serve(async (req) => {
     const rol = p.rol === 'admin' ? 'admin' : p.rol === 'gerente' ? 'gerente' : 'empleado';
     if (!esAdmin && rol !== 'empleado') return fallo('Solo un administrador puede crear gerentes o administradores.', 403);
     const nombre = texto(p.nombre);
-    const clave = String(p.clave ?? '');
-    const apps = limpiarApps(p.apps);
+    const apps = limpiarApps(p.apps).filter((a) => rol === 'empleado' || a !== 'celador');
+    // Quien solo es celador no entra a la app: su clave es al azar y nadie la conoce
+    const soloCelador = rol === 'empleado' && apps.length === 1 && apps[0] === 'celador';
+    const clave = soloCelador ? crypto.randomUUID() : String(p.clave ?? '');
     if (!esAdmin && (!apps.length || apps.some((a) => !misPuestos.includes(a)))) return fallo('Elija al menos uno de sus puestos.');
     if (rol === 'gerente' && !apps.length) return fallo('Elija los puestos que maneja el gerente.');
     if (nombre.length < 3) return fallo('Escriba el nombre completo.');
-    if (clave.length < 8) return fallo('La contraseña debe tener al menos 8 caracteres.');
+    if (clave.length < minimoClave(rol)) return fallo(`La contraseña debe tener al menos ${minimoClave(rol)} caracteres.`);
+    const telefono = texto(p.telefono).replace(/\D/g, '');
+    if (telefono && !/^\d{7,15}$/.test(telefono)) return fallo('El teléfono no es válido (solo números).');
 
     let email: string, cedula: string | null = null, correo: string | null = null;
     if (rol === 'admin') {
@@ -70,12 +84,13 @@ Deno.serve(async (req) => {
       if (correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) return fallo('El correo no es válido.');
     }
 
-    const { data: nuevo, error } = await admin.auth.admin.createUser({ email, password: clave, email_confirm: true });
+    const { data: nuevo, error } = await admin.auth.admin.createUser({ email, password: claveReal(clave), email_confirm: true });
     if (error || !nuevo.user) {
       return fallo(/already|registered|exists/i.test(error?.message || '') ? 'Ya existe una cuenta con ese correo o cédula.' : 'No se pudo crear la cuenta.');
     }
     const { error: errPerfil } = await web.from('perfiles').insert({
       id: nuevo.user.id, cedula, correo, nombre, rol, apps: rol === 'admin' ? APPS_VALIDAS : apps,
+      ...(telefono ? { telefono } : {}),
     });
     if (errPerfil) {
       await admin.auth.admin.deleteUser(nuevo.user.id); // no dejar cuentas a medias
@@ -90,13 +105,13 @@ Deno.serve(async (req) => {
   if (!otro) return fallo('Usuario no encontrado.', 404);
   // El gerente solo toca empleados que trabajan en alguno de sus puestos (o su propia clave)
   const suyo = otro.rol === 'empleado' && (otro.apps || []).some((a: string) => misPuestos.includes(a));
-  if (!esAdmin && !suyo && !(accion === 'clave' && id === yo.id)) return fallo('Ese usuario no está en sus puestos.', 403);
+  if (!esAdmin && !suyo && !((accion === 'clave' || accion === 'telefono') && id === yo.id)) return fallo('Ese usuario no está en sus puestos.', 403);
 
   // 3. Cambiar contraseña
   if (accion === 'clave') {
     const clave = String(p.clave ?? '');
-    if (clave.length < 8) return fallo('La contraseña debe tener al menos 8 caracteres.');
-    const { error } = await admin.auth.admin.updateUserById(id, { password: clave });
+    if (clave.length < minimoClave(otro.rol)) return fallo(`La contraseña debe tener al menos ${minimoClave(otro.rol)} caracteres.`);
+    const { error } = await admin.auth.admin.updateUserById(id, { password: claveReal(clave) });
     return error ? fallo('No se pudo cambiar la contraseña.') : resp({ ok: true });
   }
 
@@ -122,6 +137,15 @@ Deno.serve(async (req) => {
     const { error } = await web.from('perfiles').update({ correo }).eq('id', id);
     if (error) return fallo(/duplicate|unique/i.test(error.message) ? 'Ese correo ya está registrado en otra cuenta.' : 'No se pudo guardar el correo.');
     return resp({ ok: true });
+  }
+
+  // 4a-2. Teléfono de contacto
+  if (accion === 'telefono') {
+    if (otro.rol === 'admin' && id !== yo.id) return fallo('Cada administrador cambia su propio teléfono.', 403);
+    const telefono = texto(p.telefono).replace(/\D/g, '') || null;
+    if (telefono && !/^\d{7,15}$/.test(telefono)) return fallo('El teléfono no es válido (solo números).');
+    const { error } = await web.from('perfiles').update({ telefono }).eq('id', id);
+    return error ? fallo('No se pudo guardar el teléfono.') : resp({ ok: true });
   }
 
   // 4b. Eliminar la cuenta (solo administrador; no se puede deshacer).
@@ -150,6 +174,7 @@ Deno.serve(async (req) => {
       const otros = (otro.apps || []).filter((a: string) => !misPuestos.includes(a));
       apps = [...new Set([...otros, ...apps.filter((a) => misPuestos.includes(a))])];
     }
+    if (rol === 'gerente') apps = apps.filter((a) => a !== 'celador');
     if (rol === 'gerente' && !apps.length) return fallo('Un gerente debe tener al menos un puesto.');
     if (id === yo.id && rol !== otro.rol) return fallo('No puede cambiar su propio nivel.');
     const { error } = await web.from('perfiles').update({ apps, rol }).eq('id', id);

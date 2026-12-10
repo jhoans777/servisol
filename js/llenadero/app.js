@@ -98,7 +98,7 @@
     ocupado(btn, true); ponerEstado(formEntrar, '');
     try {
       sb = sb || await obtenerCliente();
-      const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
+      const { data, error } = await window.SERVISOL_SUPA.entrar(sb, email, pass);
       if (error) {
         ponerEstado(formEntrar, /invalid/i.test(error.message) ? 'Cédula o contraseña incorrectas.'
           : /banned/i.test(error.message) ? 'Su cuenta está bloqueada. Hable con el administrador.' : 'No se pudo ingresar. Intente de nuevo.');
@@ -183,7 +183,7 @@
   })());
 
   const mapDesp = (r) => ({
-    id: r.id, ts: Date.parse(r.creado_en), fecha: r.fecha, turnoId: r.turno_id, placa: r.placa,
+    id: r.id, numero: r.numero ?? null, ts: Date.parse(r.creado_en), fecha: r.fecha, turnoId: r.turno_id, placa: r.placa,
     emp: r.empresa || 'Particular', ec: r.conductor || r.empresa || 'Particular', vale: r.vale || '', auth: !!r.autorizada,
     ini: Number(r.ini), fin: Number(r.fin), m3: Number(r.m3), modo: r.modo,
     medio: r.modo === 'Crédito' ? 'N/A - Crédito abierto' : (r.medio || 'Efectivo'),
@@ -201,7 +201,7 @@
     const turnos = filas.turnos.map((t) => ({ ...t }));
     const nombres = { ...(filas.config.nombres || {}) };
     for (const op of cola) {
-      if (op.t === 'desp') desp.set(op.d.id, { ...mapDesp(op.d), pend: true });
+      if (op.t === 'desp') desp.set(op.d.id, { ...mapDesp(op.d), numero: desp.get(op.d.id)?.numero ?? null, pend: true });
       else if (op.t === 'despBorrar') desp.delete(op.id);
       else if (op.t === 'gasto') gas.set(op.d.id, { ...mapGasto(op.d), pend: true });
       else if (op.t === 'gastoBorrar') gas.delete(op.id);
@@ -222,6 +222,7 @@
       })).sort((a, b) => b.cerradoEn - a.cerradoEn),
       plates: [...placas.values()].sort((a, b) => a.placa.localeCompare(b.placa)),
       nombres,
+      precios: filas.config.precios || {},
       tarifas: { umbralM3: Number(t.umbralM3) || 4, tarifaMenor: Number(t.tarifaMenor) || 0, tarifaMayor: Number(t.tarifaMayor) || 0 },
     };
     M.setTarifaProvider(() => S.tarifas);
@@ -301,6 +302,7 @@
     armarInterfaz();
     vista = esAdmin ? 'resumen' : 'despacho';
     irA(vista);
+    window.MiTurno.mostrar($('#mi-turno'), sb, yo);
     if (await cargar()) construir();
     pintar(); estadoRed(); vaciar();
     setInterval(() => { if (!document.hidden && !vaciando && !cola.length && navigator.onLine) cargar().then((ok) => { if (ok) { construir(); pintarSinTocarFormulario(); } }); }, 20000);
@@ -323,7 +325,7 @@
           <a class="adm__tab" href="index.html#inicio">${ic('inicio')}<span>Inicio</span></a>
           ${yo.rol === 'admin' ? `<a class="adm__tab" href="index.html">${ic('web')}<span>Página web</span></a>` : ''}
           <a class="adm__tab" href="llenadero.html" aria-current="page">${ic('despacho')}<span>Llenadero</span></a>
-          ${yo.rol === 'admin' || (yo.apps || []).includes('parqueadero') ? `<span class="adm__tab" aria-disabled="true">${ic('parqueadero')}<span>Parqueadero</span><small>Pronto</small></span>` : ''}
+          ${yo.rol === 'admin' || (yo.apps || []).includes('parqueadero') ? `<a class="adm__tab" href="parqueadero.html">${ic('parqueadero')}<span>Parqueadero</span></a>` : ''}
           ${yo.rol === 'admin' ? `<span class="adm__tab" aria-disabled="true">${ic('nomina')}<span>Nómina</span><small>Pronto</small></span>` : ''}
           <a class="adm__tab" href="usuarios.html">${ic('usuarios')}<span>Usuarios</span></a>
         </div>`;
@@ -420,10 +422,14 @@
      ========================================================= */
   const placaDe = (v) => S.plates.find((p) => p.placa === v) || null;
   const listaTurno = () => S.turno ? M.currentTurnDispatches(S, S.turno.id) : [];
+  // Precio por m³ acordado con una empresa; null = se cobra con la tarifa general
+  const normEmp = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const precioDe = (empresa) => { const k = normEmp(empresa); return (k && k !== 'particular' && Number(S.precios[k]?.precio)) || null; };
+  const valorCalculado = (m3, empresa) => { const x = precioDe(empresa); return x ? m3 * x : M.tarifa(m3); };
   const calc = () => {
-    const i = $('#ini').value, f = $('#fin').value, m = M.calcularM3(i, f), auto = m ? M.tarifa(m) : 0;
+    const i = $('#ini').value, f = $('#fin').value, m = M.calcularM3(i, f), p = placaDe($('#placa').value), auto = m ? valorCalculado(m, p?.empresa) : 0;
     const manual = $('#valor').value;
-    return { p: placaDe($('#placa').value), m, auto, val: ui.valorOtro && esEntero(manual) ? Number(manual) : auto, i, f };
+    return { p, m, auto, val: ui.valorOtro && esEntero(manual) ? Number(manual) : auto, i, f };
   };
   const finAnterior = () => {
     const l = listaTurno();
@@ -431,15 +437,27 @@
     return l.length ? l[l.length - 1].fin : null;
   };
 
+  // Se escriben los m³ y la lectura final sale sola: inicial + m³
+  const ponerFinal = () => {
+    if (!ui.m3) return;
+    const i = $('#ini').value; $('#fin').value = esEntero(i) ? String(Number(i) + ui.m3) : '';
+  };
+  const ver3 = (m) => {
+    const inp = $('#m3');
+    if (document.activeElement !== inp) inp.value = ui.m3 || m || '';
+  };
+
   const pintarDespacho = () => {
     const sinTurno = !S.turno;
-    const placa = $('#placa').value, c = calc(), p = c.p, ok = !sinTurno && (!!p || sinGuion(placa).length >= 5);
-    const credito = !!p && p.modo === 'credito';
-    if (!credito) { if (ok) ui.modo = 'Contado'; else if (ui.modo === 'Crédito') ui.modo = null; }
     if (!ui.iniManual && !ui.editId && S.turno && document.activeElement !== $('#ini')) {
       const sug = M.suggestInitial(S); $('#ini').value = sug == null ? '' : String(sug);
     }
+    ponerFinal();
+    const placa = $('#placa').value, c = calc(), p = c.p, ok = !sinTurno && (!!p || sinGuion(placa).length >= 5);
+    const credito = !!p && p.modo === 'credito';
+    if (!credito) { if (ok) ui.modo = 'Contado'; else if (ui.modo === 'Crédito') ui.modo = null; }
     $('#placa').disabled = sinTurno;
+    ver3(c.m);
     $('#paso1').classList.toggle('paso-bloq', sinTurno);
     $('#paso2').classList.toggle('paso-bloq', !ok);
     $('#paso3').classList.toggle('paso-bloq', !(ok && c.m > 0));
@@ -471,10 +489,7 @@
       ? `<div class="alerta">Este carro ya cargó ${repetidos.length} ${repetidos.length === 1 ? 'vez' : 'veces'} en el turno. Último: ${hora(ult.ts)} · ${ult.m3} m³ (${ult.modo}).</div>` : '';
 
     // Lecturas
-    $('#m3').textContent = c.m ? `${c.m} m³` : '— m³';
-    const rap = [5, 10, 20].map((n) => `<button type="button" data-sumar="${n}">+${n}</button>`);
-    if (p?.vol > 0 && ![5, 10, 20].includes(p.vol)) rap.unshift(`<button type="button" data-sumar="${p.vol}" title="Lo que lleva normalmente">${p.vol} hab.</button>`);
-    $('#rapidos').innerHTML = esEntero(c.i) ? rap.join('') : '';
+    $('#rapidos').innerHTML = p?.vol > 0 && esEntero(c.i) ? `<button type="button" data-sumar="${p.vol}" aria-pressed="${c.m === p.vol}" title="Lo que lleva normalmente">Habitual: ${p.vol} m³</button>` : '';
     let av = '';
     if (esEntero(c.i) && esEntero(c.f) && Number(c.f) <= Number(c.i)) av += '<div class="alerta alerta--mal">La lectura final debe ser mayor que la inicial: el medidor sube al despachar.</div>';
     const pf = finAnterior();
@@ -483,6 +498,7 @@
       else if (Number(c.i) < pf) av += `<div class="alerta">La lectura inicial (${M.num(c.i)}) es menor que la final del carro anterior (${M.num(pf)}).</div>`;
     }
     if (p?.vol && c.m && c.m !== p.vol) av += `<div class="alerta alerta--info">Este carro lleva normalmente ${p.vol} m³ (hoy registra ${c.m} m³).</div>`;
+    if (c.m > 100) av += `<div class="alerta">Son ${M.num(c.m)} m³. Revise que la cantidad esté bien.</div>`;
     $('#lectura-avisos').innerHTML = av;
 
     // Pago
@@ -492,27 +508,34 @@
     });
     $('#medios').hidden = ui.modo !== 'Contado';
     $$('[data-medio]').forEach((b) => b.setAttribute('aria-pressed', String(ui.medio === b.dataset.medio)));
-    const tarifa = c.m ? Math.round(c.auto / c.m) : 0;
+    const tarifa = c.m ? Math.round(c.auto / c.m) : 0, pactado = precioDe(p?.empresa);
+    // Con precio de empresa, el empleado vende a ese precio
+    const puedeValor = esAdmin || !pactado || ui.valorOtro;
     $('#total').innerHTML = c.m > 0 && ui.modo ? `
       <div><small>${ui.valorOtro ? 'Valor escrito a mano' : `Valor (${c.m} m³ × ${plata(tarifa)})`}</small><b>${plata(c.val)}</b></div>
       <div style="text-align:right"><small>${ui.modo === 'Crédito' ? 'Va a crédito (por cobrar)' : 'Pagado ahora · ' + ui.medio}</small><br>
-        <button type="button" class="enlace" data-valor-otro>${ui.valorOtro ? 'Usar el cálculo' : 'Cambiar valor'}</button></div>` : '';
+        ${puedeValor ? `<button type="button" class="enlace" data-valor-otro>${ui.valorOtro ? 'Usar el cálculo' : 'Otro valor'}</button>` : ''}</div>` : '';
     $('#valor-otro').hidden = !(ui.valorOtro && c.m > 0);
-    let vb = '';
-    if (c.m > 0 && p?.sugerido && c.val !== p.sugerido) vb += `<button type="button" class="chip" data-sugerido="${p.sugerido}">Usar sugerido de la placa · ${plata(p.sugerido)}</button>`;
-    $('#valor-botones').innerHTML = vb;
+    $('#valor-botones').innerHTML = p && normEmp(p.empresa) !== 'particular' && (pactado || esAdmin) && c.m > 0
+      ? `<span class="precio-emp">${pactado ? `Precio de ${esc(p.empresa)}: <b>${plata(pactado)}</b> por m³` : 'Se cobra con la tarifa general'}</span>${esAdmin ? `<button type="button" class="enlace" data-precio="${esc(p.empresa)}">Cambiar precio</button>` : ''}` : '';
 
     // Empresa: se llena sola con el nombre recordado o la empresa de la placa
     if (!ui.empTocado && document.activeElement !== $('#emp')) $('#emp').value = S.nombres[placa] || (p ? p.empresa : '');
 
     const pend = rechazados.length ? `<div class="alerta alerta--mal"><b>No se pudieron guardar ${rechazados.length} registro(s):</b> ${rechazados.map((x) => esc(x.que)).join('; ')}. Vuelva a anotarlos si hace falta. <button type="button" class="enlace" data-descartar-rech>Entendido</button></div>` : '';
-    $('#editando').innerHTML = pend + (ui.editId ? '<div class="alerta alerta--info"><b>Corrigiendo un despacho.</b> <button type="button" class="enlace" data-cancelar-edicion>Cancelar</button></div>' : '');
+    $('#editando').innerHTML = pend + (ui.editId ? '<div class="alerta alerta--info"><b>Corrigiendo un despacho.</b> <button type="button" class="enlace" data-cancelar-edicion>Cancelar</button></div>' : '') + ultimoHtml();
     $('#guardar span').textContent = ui.editId ? 'Guardar cambios' : 'Guardar despacho';
   };
 
+  // Tras guardar: el comprobante del último despacho, a la mano
+  const ultimoHtml = () => {
+    const d = !ui.editId && ui.ultimo && S.disp.find((x) => x.id === ui.ultimo);
+    return d ? `<div class="alerta alerta--info ultimo"><span>Guardado: <b>${esc(d.placa)}</b> · ${d.m3} m³ · ${plata(d.valor)}</span><button type="button" class="btn btn--pet btn--chico" data-comp="${esc(d.id)}">Comprobante</button></div>` : '';
+  };
+
   const limpiarFormulario = () => {
-    ui.editId = null; ui.iniManual = false; ui.valorOtro = false; ui.empTocado = false; ui.modo = null;
-    ['#placa', '#fin', '#valor', '#emp', '#vale'].forEach((s) => { $(s).value = ''; });
+    ui.editId = null; ui.iniManual = false; ui.m3 = null; ui.valorOtro = false; ui.empTocado = false; ui.modo = null;
+    ['#placa', '#m3', '#fin', '#valor', '#emp', '#vale'].forEach((s) => { $(s).value = ''; });
     $('#ini').value = '';
   };
 
@@ -520,6 +543,7 @@
     if (!S.turno) return avisar('Primero abra el turno.', 'mal');
     const placa = $('#placa').value, c = calc(), p = c.p;
     if (!(p || sinGuion(placa).length >= 5)) return avisar('Escriba la placa (mínimo 5 letras y números).', 'mal');
+    if (!c.m && !esEntero(c.f)) return avisar('Escriba cuántos m³ lleva.', 'mal');
     if (!esEntero(c.i) || !esEntero(c.f)) return avisar('Las lecturas deben ser números enteros.', 'mal');
     if (Number(c.f) <= Number(c.i)) return avisar('La lectura final debe ser mayor que la inicial.', 'mal');
     if (!ui.modo) return avisar('Elija crédito o contado.', 'mal');
@@ -540,6 +564,7 @@
     if (!S.turno.operador) ops.push({ t: 'turno', id: S.turno.id, cambios: { operador: yo.nombre } });
     if (ui.modo === 'Contado') localStorage.setItem('llen_medio', ui.medio);
     const editando = !!viejo;
+    ui.ultimo = d.id;
     limpiarFormulario();
     encolar(...ops);
     avisar(editando ? 'Despacho corregido.' : `Despacho guardado: ${c.m} m³${navigator.onLine ? '' : ' (se sube cuando vuelva la señal)'}`, 'ok');
@@ -549,10 +574,10 @@
   const editarDespacho = (id) => {
     const d = S.disp.find((x) => x.id === id); if (!d) return;
     if (d.turnoId !== S.turno?.id) return avisar('Ese despacho es de un turno cerrado: ya no se puede cambiar.', 'mal');
-    ui.editId = id; ui.iniManual = true; ui.empTocado = true; ui.modo = d.modo;
+    ui.editId = id; ui.iniManual = true; ui.m3 = null; ui.empTocado = true; ui.modo = d.modo;
     if (d.modo === 'Contado') ui.medio = d.medio === 'Transferencia' ? 'Transferencia' : 'Efectivo';
     $('#placa').value = d.placa; $('#ini').value = d.ini; $('#fin').value = d.fin; $('#emp').value = d.ec; $('#vale').value = d.vale || '';
-    const auto = M.tarifa(d.m3); ui.valorOtro = d.valor !== auto; $('#valor').value = ui.valorOtro ? d.valor : '';
+    const auto = valorCalculado(d.m3, placaDe(d.placa)?.empresa); ui.valorOtro = d.valor !== auto; $('#valor').value = ui.valorOtro ? d.valor : '';
     irA('despacho');
   };
   const borrarDespacho = async (id) => {
@@ -576,16 +601,23 @@
     $('#placa-limpiar').addEventListener('click', () => { placa.value = ''; ui.empTocado = false; pintarDespacho(); placa.focus(); });
     $('#sugerencias').addEventListener('click', (e) => {
       const b = e.target.closest('[data-elegir]'); if (!b) return;
-      placa.value = b.dataset.elegir; ui.empTocado = false; pintarDespacho(); $('#fin').focus();
+      placa.value = b.dataset.elegir; ui.empTocado = false; pintarDespacho(); $('#m3').focus();
     });
     ['#ini', '#fin', '#valor'].forEach((s) => $(s).addEventListener('input', (e) => {
       e.target.value = soloNum(e.target.value);
       if (s === '#ini') ui.iniManual = e.target.value !== '';
+      if (s === '#fin') ui.m3 = null;
       pintarDespacho();
     }));
     $('#rapidos').addEventListener('click', (e) => {
       const b = e.target.closest('[data-sumar]'); if (!b || !esEntero($('#ini').value)) return;
-      $('#fin').value = Number($('#ini').value) + Number(b.dataset.sumar); pintarDespacho();
+      ui.m3 = Number(b.dataset.sumar); $('#m3').value = ui.m3; pintarDespacho();
+    });
+    $('#m3').addEventListener('input', (e) => {
+      e.target.value = soloNum(e.target.value).slice(0, 4).replace(/^0+/, '');
+      ui.m3 = Number(e.target.value) || null;
+      if (!ui.m3) $('#fin').value = '';
+      pintarDespacho();
     });
     $('#paso3').addEventListener('click', (e) => {
       const m = e.target.closest('[data-modo]'); if (m && !m.disabled) { ui.modo = m.dataset.modo; pintarDespacho(); return; }
@@ -594,7 +626,6 @@
         ui.valorOtro = !ui.valorOtro; if (ui.valorOtro) $('#valor').value = String(calc().auto || ''); pintarDespacho();
         if (ui.valorOtro) $('#valor').focus(); return;
       }
-      const sg = e.target.closest('[data-sugerido]'); if (sg) { ui.valorOtro = true; $('#valor').value = sg.dataset.sugerido; pintarDespacho(); }
     });
     $('#emp').addEventListener('input', () => { ui.empTocado = true; });
     $('#guardar').addEventListener('click', guardarDespacho);
@@ -615,7 +646,7 @@
     <div class="fila"><span class="chapa">${esc(d.placa)}</span>
       <div class="fila__d"><b>${esc(d.ec || d.emp)}</b><small>${hora(d.ts)} · ${esc(d.operador)}${d.vale ? ' · ' + esc(d.vale) : ''}${d.pend ? ' · <span class="pendiente">por subir</span>' : ''}</small></div>
       <div class="fila__v"><b>${d.m3} m³</b>${badgePago(d)}</div>
-      ${acciones ? `<div class="fila__acc"><button type="button" data-editar="${esc(d.id)}" aria-label="Corregir">${ic('lapiz')}</button><button type="button" class="borrar" data-borrar="${esc(d.id)}" aria-label="Eliminar">${ic('basura')}</button></div>` : ''}
+      ${acciones ? `<div class="fila__acc"><button type="button" data-comp="${esc(d.id)}" aria-label="Comprobante de ${esc(d.placa)}">${ic('hoja')}</button><button type="button" data-editar="${esc(d.id)}" aria-label="Corregir">${ic('lapiz')}</button><button type="button" class="borrar" data-borrar="${esc(d.id)}" aria-label="Eliminar">${ic('basura')}</button></div>` : ''}
     </div>`;
 
   const cuadreHtml = (st) => {
@@ -690,7 +721,8 @@
     ocupado(btn, false);
     if (error) { avisar(/cerrado/.test(error.message) ? 'Ese turno ya lo cerró otra persona.' : /lectura/.test(error.message) ? error.message : 'No se pudo cerrar el turno. Intente de nuevo.', 'mal'); }
     else avisar('Turno cerrado. Ya empezó el turno nuevo.', 'ok');
-    await cargar(); construir(); pintar();
+    await cargar(); ui.ultimo = null; construir(); pintar();
+    if (!error && st.count && await preguntar('Turno cerrado', '¿Quiere hacer las facturas de las empresas?', 'Ver facturas')) { ui.facDia = null; irA('reportes'); }
   };
 
   const eventosTurno = () => {
@@ -751,7 +783,7 @@
     $('#dp-t').textContent = p ? 'Editar vehículo' : 'Registrar vehículo';
     $('#fp-placa').value = p ? p.placa : M.normPlate(sugerida || ''); $('#fp-placa').readOnly = !!p;
     $('#fp-empresa').value = p ? (p.empresa === 'Particular' ? '' : p.empresa) : '';
-    $('#fp-color').value = p?.color || ''; $('#fp-vol').value = p?.vol || ''; $('#fp-sug').value = p?.sugerido ?? '';
+    $('#fp-color').value = p?.color || ''; $('#fp-vol').value = p?.vol || '';
     fpModo = p ? p.modo : 'credito';
     $$('[data-fp-modo]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.fpModo === fpModo)));
     $('#fp-borrar').hidden = !(p && esAdmin);
@@ -769,15 +801,15 @@
       if (m) { fpModo = m.dataset.fpModo; $$('[data-fp-modo]').forEach((b) => b.setAttribute('aria-pressed', String(b === m))); }
     });
     $('#fp-placa').addEventListener('input', (e) => { e.target.value = M.normPlate(e.target.value); });
-    ['#fp-vol', '#fp-sug'].forEach((s) => $(s).addEventListener('input', (e) => { e.target.value = soloNum(e.target.value); }));
+    $('#fp-vol').addEventListener('input', (e) => { e.target.value = soloNum(e.target.value); });
     formPlaca.addEventListener('submit', (e) => {
       e.preventDefault();
       const placa = M.normPlate($('#fp-placa').value);
       if (sinGuion(placa).length < 5) return ponerEstado(formPlaca, 'Escriba la placa completa (ej. ABC-123).');
       if (!placaEditando && placaDe(placa)) return ponerEstado(formPlaca, 'Esa placa ya está registrada. Búsquela en la lista para editarla.');
-      const vol = soloNum($('#fp-vol').value), sug = soloNum($('#fp-sug').value);
+      const vol = soloNum($('#fp-vol').value);
       if (vol && Number(vol) > 100) return ponerEstado(formPlaca, 'Los m³ habituales deben ser 100 o menos.');
-      encolar({ t: 'placa', d: { placa, empresa: $('#fp-empresa').value.trim() || 'Particular', color: $('#fp-color').value.trim(), vol: vol ? Number(vol) : null, modo: fpModo, sugerido: sug ? Number(sug) : null } });
+      encolar({ t: 'placa', d: { placa, empresa: $('#fp-empresa').value.trim() || 'Particular', color: $('#fp-color').value.trim(), vol: vol ? Number(vol) : null, modo: fpModo } });
       dlgPlaca.close();
       avisar(placaEditando ? 'Placa actualizada.' : `Placa ${placa} registrada.`, 'ok');
       if (vista === 'despacho') { $('#placa').value = placa; ui.empTocado = false; pintarDespacho(); }
@@ -814,6 +846,10 @@
     h += `<div class="seg seg--pet ancho" role="group" aria-label="Qué turno ver">
       <button type="button" data-rep-modo="turno" aria-pressed="${ui.repModo === 'turno'}">Turno de hoy</button>
       <button type="button" data-rep-modo="anteriores" aria-pressed="${ui.repModo === 'anteriores'}">Turnos anteriores</button></div>`;
+    const fd = ui.facDia || M.todayStr(), gs = LlenComprobantes.agrupar(S.disp, fd, normEmp);
+    h += `<div class="tarjeta ancho"><div class="fac-cab"><h2 style="font-size:17px">Facturas del día</h2><input type="date" id="fac-dia" class="campo" value="${fd}" max="${M.todayStr()}" aria-label="Día de las facturas"></div>
+      <div class="lista">${gs.length ? gs.map((g) => `<div class="fila"><div class="fila__d"><b>${esc(g.nombre)}</b><small>${g.lista.length} viaje${g.lista.length === 1 ? '' : 's'} · ${M.num(g.m3)} m³${g.credito ? ` · debe ${plata(g.credito)}` : ' · pagado'}</small></div><div class="fila__v"><b>${plata(g.total)}</b></div>
+        <div class="fila__acc"><button type="button" data-fac="${esc(g.clave)}" aria-label="Factura de ${esc(g.nombre)}">${ic('hoja')}</button></div></div>`).join('') : '<p class="vacio">No hay ventas ese día.</p>'}</div></div>`;
     if (ui.repModo === 'turno') {
       if (!S.turno) h += '<p class="vacio ancho">No hay turno abierto.</p>';
       else {
@@ -848,6 +884,9 @@
           <button type="button" class="btn btn--claro btn--bloque" data-rep-admin-wa>${ic('wa')}<span>Resumen por WhatsApp</span></button>
         </div></div>`;
       const t = S.tarifas;
+      const conEmp = new Map(); empresas.forEach((x) => { const k = normEmp(x); if (k && k !== 'particular' && !conEmp.has(k)) conEmp.set(k, x); });
+      h += `<div class="tarjeta"><h2 style="font-size:17px">Precio por empresa</h2><p style="margin:4px 0 8px;color:var(--tinta-suave);font-size:13.5px">Lo que paga cada empresa por m³. La que no tenga precio paga la tarifa general.</p>
+        <div class="lista">${[...conEmp.values()].map((x) => { const v = precioDe(x); return `<div class="fila"><div class="fila__d"><b>${esc(x)}</b></div><div class="fila__v">${v ? `<b>${plata(v)}</b><small>por m³</small>` : '<small>Tarifa general</small>'}</div><div class="fila__acc"><button type="button" data-precio="${esc(x)}" aria-label="Cambiar el precio de ${esc(x)}">${ic('lapiz')}</button></div></div>`; }).join('') || '<p class="vacio">Aún no hay empresas.</p>'}</div></div>`;
       h += `<form class="tarjeta" id="form-tarifas" novalidate><h2 style="font-size:17px">Tarifas por m³</h2>
         <p style="margin:4px 0 12px;color:var(--tinta-suave);font-size:13.5px">El valor de cada despacho se calcula con esto. Cambiarlas no modifica despachos ya guardados.</p>
         <div class="dos"><div><label for="ta-menor">Menos de ${t.umbralM3} m³ (por m³)</label><input id="ta-menor" class="campo" inputmode="numeric" value="${t.tarifaMenor}"></div>
@@ -864,6 +903,7 @@
     : { type: 'rango', from: $('#r-desde')?.value, to: $('#r-hasta')?.value, empresa: $('#r-emp')?.value || '' };
   const eventosReportes = () => {
     const cont = $('#reportes');
+    cont.addEventListener('change', (e) => { if (e.target.id === 'fac-dia') { ui.facDia = e.target.value || null; pintarReportes(); } });
     cont.addEventListener('click', (e) => {
       const b = (s) => e.target.closest(s);
       if (b('[data-rep-modo]')) { ui.repModo = b('[data-rep-modo]').dataset.repModo; return pintarReportes(); }
@@ -895,6 +935,90 @@
       filas.config.tarifas = valor; construir(); pintar(); avisar('Tarifas guardadas.', 'ok');
     });
   };
+
+  /* ---------- Precio por m³ de una empresa ---------- */
+  let empPrecio = '';
+  const dlgPrecio = $('#dlg-precio'), formPrecio = $('#form-precio');
+  const notaPrecio = () => {
+    const v = Number(soloNum($('#pe-precio').value));
+    $('#pe-nota').textContent = v ? `Ejemplo: 18 m³ = ${plata(18 * v)}. No cambia las ventas ya guardadas.` : 'Vacío: paga la tarifa general.';
+  };
+  const abrirPrecio = (emp) => {
+    empPrecio = emp;
+    $('#pe-t').textContent = `Precio para ${emp}`;
+    $('#pe-precio').value = precioDe(emp) ? M.num(precioDe(emp)) : '';
+    ponerEstado(formPrecio, ''); notaPrecio(); dlgPrecio.showModal(); $('#pe-precio').select();
+  };
+  $('#pe-precio').addEventListener('input', (e) => { const v = soloNum(e.target.value).replace(/^0+/, '').slice(0, 7); e.target.value = v ? M.num(v) : ''; notaPrecio(); });
+  dlgPrecio.addEventListener('click', (e) => { if (e.target === dlgPrecio || e.target.closest('[data-cerrar]')) dlgPrecio.close(); });
+  formPrecio.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!navigator.onLine) return ponerEstado(formPrecio, 'Para cambiar el precio necesita conexión.');
+    const btn = $('button[type=submit]', formPrecio), v = Number(soloNum($('#pe-precio').value)) || null, emp = empPrecio;
+    if (btn.getAttribute('aria-busy')) return;
+    ocupado(btn, true);
+    try {
+      // Se lee antes de guardar, por si otro jefe acaba de cambiar el de otra empresa
+      const { data, error } = await sb.from('llen_config').select('valor').eq('clave', 'precios').maybeSingle();
+      if (error) throw error;
+      const valor = { ...(data?.valor || {}) };
+      if (v) valor[normEmp(emp)] = { nombre: emp, precio: v }; else delete valor[normEmp(emp)];
+      const r = await sb.from('llen_config').upsert({ clave: 'precios', valor, actualizado_en: new Date().toISOString() });
+      if (r.error) throw r.error;
+      filas.config.precios = valor; construir(); pintar(); dlgPrecio.close();
+      avisar(v ? `${emp} paga ${plata(v)} por m³.` : `${emp} paga la tarifa general.`, 'ok');
+    } catch (err) { console.warn('[Llenadero] precio:', err); ponerEstado(formPrecio, 'No se pudo guardar el precio. Intente de nuevo.'); }
+    finally { ocupado(btn, false); }
+  });
+
+  /* ---------- Comprobantes en PDF ---------- */
+  const dlgComp = $('#dlg-comp');
+  let pdf = null, vezPdf = 0;
+  const abrirComprobante = async (titulo, lineas, hacer, texto) => {
+    const t = ++vezPdf, est = $('.estado', dlgComp); pdf = null;
+    $('#co-t').textContent = titulo;
+    $('#co-datos').innerHTML = lineas.map(([a, b]) => `<div class="co-l"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('');
+    est.textContent = ''; $('#co-wa').disabled = $('#co-bajar').disabled = true;
+    if (!dlgComp.open) dlgComp.showModal();
+    try {
+      const f = await hacer();
+      if (t !== vezPdf) return;
+      pdf = { f, texto }; $('#co-wa').disabled = $('#co-bajar').disabled = false;
+    } catch (e) { console.warn('[Llenadero] PDF:', e); if (t === vezPdf) est.textContent = 'No se pudo hacer el PDF. Revise la conexión e intente de nuevo.'; }
+  };
+  const porSubir = (l) => l.some((d) => d.pend) && (avisar('Espere a que se suba el despacho para que tenga número.', 'mal'), true);
+  const compVenta = (id) => {
+    const d = S.disp.find((x) => x.id === id); if (!d || porSubir([d])) return;
+    abrirComprobante(`Comprobante ${LlenComprobantes.numero(d)}`.trim(), [['Cliente', d.emp], ['Placa', d.placa], ['Cantidad', `${M.num(d.m3)} m³`], [d.modo === 'Crédito' ? 'Total por pagar' : 'Total pagado', plata(d.valor)]],
+      () => LlenComprobantes.venta(d), `Servisol Group: comprobante de ${d.m3} m³ de agua, placa ${d.placa}, ${plata(d.valor)}.`);
+  };
+  const compDia = (k) => {
+    const fd = ui.facDia || M.todayStr(), g = LlenComprobantes.agrupar(S.disp, fd, normEmp).find((x) => x.clave === k);
+    if (!g || porSubir(g.lista)) return;
+    abrirComprobante(g.nombre, [['Día', M.dateLabel(fd)], ['Viajes', String(g.lista.length)], ['Cantidad', `${M.num(g.m3)} m³`], ['Total', plata(g.total)], ...(g.credito ? [['Por pagar', plata(g.credito)]] : [])],
+      () => LlenComprobantes.dia(g), `Servisol Group: ventas del ${M.dateLabel(fd)} para ${g.nombre}, ${M.num(g.m3)} m³, ${plata(g.total)}.`);
+  };
+  const bajarPdf = () => {
+    const a = document.createElement('a'), u = URL.createObjectURL(pdf.f);
+    a.href = u; a.download = pdf.f.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+  };
+  $('#co-bajar').addEventListener('click', () => { if (pdf) bajarPdf(); });
+  $('#co-wa').addEventListener('click', async () => {
+    if (!pdf) return;
+    // En el celular se comparte el archivo; si el navegador no puede, se descarga y se abre WhatsApp
+    if (navigator.canShare?.({ files: [pdf.f] })) {
+      try { await navigator.share({ files: [pdf.f], title: pdf.f.name }); return; }
+      catch (e) { if (e.name === 'AbortError') return; }
+    }
+    bajarPdf(); window.open('https://wa.me/?text=' + encodeURIComponent(pdf.texto), '_blank', 'noopener');
+    $('.estado', dlgComp).textContent = 'El PDF quedó en Descargas: adjúntelo en el chat de WhatsApp.';
+  });
+  dlgComp.addEventListener('click', (e) => { if (e.target === dlgComp || e.target.closest('[data-cerrar]')) dlgComp.close(); });
+  dlgComp.addEventListener('close', () => { vezPdf++; pdf = null; });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-comp],[data-fac],[data-precio]'); if (!b) return;
+    if (b.dataset.comp) compVenta(b.dataset.comp); else if (b.dataset.fac) compDia(b.dataset.fac); else if (esAdmin) abrirPrecio(b.dataset.precio);
+  });
 
   /* =========================================================
      5 · RESUMEN (administrador)

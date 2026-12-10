@@ -363,6 +363,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .barra-sesion__rol{font:600 11.5px "Sora",sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#7fd3da}
 .barra-sesion b{font-weight:600}
 .barra-sesion__app{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.08);color:#d9eff1}
+.barra-sesion__turno small{display:block;font-size:12px;color:#bfe3e6}
+.barra-sesion__turno span{margin-left:8px;color:#bfe3e6}
+.barra-sesion__turno[hidden]{display:none}
 a.barra-sesion__app{color:#fff;background:rgba(255,255,255,.14);text-decoration:none;transition:background-color 200ms ease}
 @media (hover:hover){a.barra-sesion__app:hover{background:rgba(255,255,255,.22)}}
 .barra-sesion__app small{font-size:11px;background:rgba(255,255,255,.12);padding:2px 7px;border-radius:999px;color:#bfe3e6}

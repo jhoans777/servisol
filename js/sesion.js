@@ -123,8 +123,8 @@
   };
   const ic = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
   const MODULOS = [
-    { id: 'llenadero', nombre: 'Llenadero', titulo: 'Llenadero de agua', txt: 'Despachos, placas, lecturas y cierres de turno.', listo: 'llenadero.html' },
-    { id: 'parqueadero', nombre: 'Parqueadero', titulo: 'Parqueadero', txt: 'Entradas, salidas y cobro de vehículos de carga.' },
+    { id: 'llenadero', nombre: 'Llenadero', titulo: 'Llenadero de agua', txt: 'Despachos, placas, lecturas y cierres de turno.', listo: 'llenadero.html', dato: 'despachos hoy' },
+    { id: 'parqueadero', nombre: 'Parqueadero', titulo: 'Parqueadero', txt: 'Entradas, salidas y cobro de vehículos de carga.', listo: 'parqueadero.html', dato: 'carros adentro' },
     { id: 'nomina', nombre: 'Nómina', titulo: 'Nómina de empleados', txt: 'Datos del personal, pagos y novedades.' },
   ];
   let adm = null, hub = null;
@@ -181,7 +181,7 @@
           <a class="mod" href="${m.listo}">
             <span class="mod__ic">${ic(m.id)}</span><b>${m.titulo}</b>
             <span class="mod__txt">${m.txt}</span>
-            <span class="mod__datos mod__datos--claro"><span><strong data-cuenta="${m.id}">–</strong><small>despachos hoy</small></span></span>
+            <span class="mod__datos mod__datos--claro"><span><strong data-cuenta="${m.id}">–</strong><small>${m.dato}</small></span></span>
             <span class="mod__ir">Abrir →</span>
           </a>` : `
           <div class="mod mod--pronto">
@@ -236,7 +236,10 @@
       if (typeof count === 'number') $('[data-cuenta="usuarios"]', hub).textContent = perfil?.rol === 'gerente' ? Math.max(0, count - 1) : count;
       const d = new Date(), hoy = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const r = await sb.from('llen_despachos').select('id', { count: 'exact', head: true }).eq('fecha', hoy);
-      if (typeof r.count === 'number') $('[data-cuenta="llenadero"]', hub).textContent = r.count;
+      const poner = (mod, n) => { const el = $(`[data-cuenta="${mod}"]`, hub); if (el && typeof n === 'number') el.textContent = n; };
+      poner('llenadero', r.count);
+      const q = await sb.from('parq_estadias').select('id', { count: 'exact', head: true }).eq('estado', 'abierta');
+      poner('parqueadero', q.error ? null : q.count);
     } catch {}
   };
   const irModulo = (id) => {
@@ -308,17 +311,20 @@
     }
     if (txt) txt.textContent = perfil.nombre.split(' ')[0];
     btn?.setAttribute('aria-label', `Sesión de ${perfil.nombre}`);
-    const LISTAS = { llenadero: 'llenadero.html' };
+    const LISTAS = { llenadero: 'llenadero.html', parqueadero: 'parqueadero.html' };
     const apps = perfil.apps.filter((a) => APPS[a])
       .map((a) => LISTAS[a] ? `<a class="barra-sesion__app" href="${LISTAS[a]}">${APPS[a]}<small>Abrir</small></a>`
         : `<span class="barra-sesion__app" title="Disponible pronto">${APPS[a]}<small>Próximamente</small></span>`).join('');
     barra.innerHTML = `
       <span class="barra-sesion__rol">Personal</span>
       <b>${esc(perfil.nombre)}</b>
+      <span class="barra-sesion__turno" hidden></span>
       ${apps}
       <button type="button" class="barra-sesion__salir" id="btn-salir">Cerrar sesión</button>`;
     barra.hidden = false;
     $('#btn-salir').addEventListener('click', salir);
+    const quien = perfil;
+    obtenerCliente().then((sb) => { if (perfil === quien) return window.MiTurno.mostrar($('.barra-sesion__turno', barra), sb, quien); }).catch(() => {});
   };
 
   const entrarCon = async (sb, user) => {
@@ -356,7 +362,7 @@
     ocupado(btn, true); poner(f, '');
     try {
       const sb = await obtenerCliente();
-      const { data, error } = await sb.auth.signInWithPassword({ email, password: clave });
+      const { data, error } = await window.SERVISOL_SUPA.entrar(sb, email, clave);
       if (error) {
         poner(f, /invalid/i.test(error.message) ? 'Usuario o contraseña incorrectos.'
           : /banned/i.test(error.message) ? 'Su cuenta está bloqueada. Hable con el administrador.'

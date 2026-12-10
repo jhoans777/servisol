@@ -88,6 +88,21 @@ Los usuarios y claves del llenadero viejo no se copian.
 Cuando todos trabajen en el llenadero nuevo, hay que cerrar el acceso abierto de la tabla vieja
 `public.agua_servicom` (quitar sus reglas públicas) y dejar de usar la app vieja.
 
+## Paso 7d · Parqueadero (etapa 1)
+En **SQL Editor**, pegue `08-parqueadero.sql` y dele **Run**. Se puede repetir sin borrar nada.
+Después, en la página → **Parqueadero** → **Tarifas**, escriba el valor de la hora: mientras esté
+vacío no se puede cobrar por horas. A los empleados se les asigna el puesto en **Usuarios**.
+
+## Paso 7e · Parqueadero: turnos y cierre
+En **SQL Editor**, pegue `09-parqueadero-turnos.sql` y dele **Run** (después del 08). Desde ahí,
+para cobrar una salida hay que abrir turno en la pestaña **Turno**.
+
+## Paso 7f · Parqueadero: hora de entrada, horarios y celadores
+1. En **SQL Editor**, pegue `10-parqueadero-horarios.sql` y dele **Run**. Si alguna vez repite el
+   08 o el 09, repita también el 10 al final.
+2. En **Edge Functions → usuarios**, vuelva a pegar `functions/usuarios/index.ts` y dele **Deploy**:
+   sin eso no se puede guardar el puesto **Celador**.
+
 ## Paso 8 · Probar
 1. En la página toque **Ingresar**, escriba su correo y contraseña.
    Arriba aparece la barra oscura del administrador y la pantalla de Inicio.
@@ -104,3 +119,27 @@ Cuando todos trabajen en el llenadero nuevo, hay que cerrar el acceso abierto de
 - Crear cuentas y cambiar claves solo lo hace la función `usuarios`: el administrador con todos,
   el gerente solo con los empleados de sus puestos. La función comprueba la sesión y el nivel en cada llamada.
 - Nunca ponga en la página la clave **secret / service_role** ni la contraseña de aplicación de Gmail.
+
+### Parqueadero: salidas de días anteriores (11)
+
+En **SQL Editor**, pegue `11-parqueadero-fechas.sql` y dele **Run** (después del 08, 09 y 10). Si
+alguna vez repite uno de esos, repita también este al final. Solo gerente y administrador: en
+Turno → Cierre del día agregan una salida que no se anotó o cambian las fechas de una ya cobrada.
+
+## Llenadero: número de comprobante
+En **SQL Editor**, pegue `12-llenadero-comprobantes.sql` y dele **Run** (después del 04). Le pone un
+número único a cada despacho para el comprobante en PDF. Sin esto el PDF sale igual, pero sin número.
+
+## Teléfono del personal, claves cortas y celadores de noche
+1. En **SQL Editor**, pegue `13-usuarios-telefono-celadores.sql` y dele **Run** (después del 10).
+   Si vuelve a ejecutar el 10, ejecute también este al final.
+2. En **Edge Functions → usuarios**, pegue de nuevo `functions/usuarios/index.ts` y dele **Deploy**.
+   Permite claves desde 4 caracteres para empleados y gerentes (el administrador sigue con 8) y guarda el celular.
+
+## Parqueadero: turno obligatorio y próximo turno
+En **SQL Editor**, pegue `14-parqueadero-registro.sql` y dele **Run** (después del 10). No deja registrar
+carros sin turno abierto y le muestra a cada empleado su próximo turno al entrar.
+
+## Parqueadero: celador de día y borrar horario
+En **SQL Editor**, pegue `15-parqueadero-horario-libre.sql` y dele **Run** (después del 13 y del 14). Deja poner
+al celador de día y activa el botón Borrar horario. Si repite el 10 o el 13, repita también este al final.

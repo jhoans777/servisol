@@ -83,6 +83,7 @@
       <nav class="pestanas" id="pestanas-arriba" aria-label="Secciones"></nav>
     </div>
 
+    <div class="mi-turno" id="mi-turno" hidden></div>
     <!-- Franja del medidor -->
     <section class="medidor" id="medidor" aria-label="Turno y medidor"></section>
 
@@ -102,14 +103,15 @@
         </div>
 
         <div class="tarjeta paso-bloq" id="paso2">
-          <div class="paso"><span class="paso__n">2</span><b>Lecturas del medidor</b></div>
-          <div class="dos">
-            <div><label for="ini">Inicial</label><input id="ini" class="campo campo--num" inputmode="numeric" autocomplete="off"></div>
-            <div><label for="fin">Final</label><input id="fin" class="campo campo--num" inputmode="numeric" autocomplete="off"></div>
+          <div class="paso"><span class="paso__n">2</span><b><label for="m3">¿Cuántos m³ lleva?</label></b></div>
+          <div class="m3-fila">
+            <div class="m3-campo"><input id="m3" class="campo campo--num" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="0"><span aria-hidden="true">m³</span></div>
+            <div class="rapidos" id="rapidos" role="group" aria-label="Cantidades rápidas"></div>
           </div>
-          <div class="resultado">
-            <div><small>Cantidad</small><b id="m3">— m³</b></div>
-            <div class="rapidos" id="rapidos" aria-label="Sumar m³ a la lectura inicial"></div>
+          <p class="m3-lect" id="m3-lect">O escriba cuánto marca el medidor:</p>
+          <div class="dos" id="lecturas">
+            <div><label for="ini">Medidor al empezar</label><input id="ini" class="campo campo--num" inputmode="numeric" autocomplete="off"></div>
+            <div><label for="fin">Medidor al terminar</label><input id="fin" class="campo campo--num" inputmode="numeric" autocomplete="off"></div>
           </div>
           <div id="lectura-avisos"></div>
         </div>
@@ -216,8 +218,6 @@
       <button type="button" data-fp-modo="credito">Crédito</button>
       <button type="button" data-fp-modo="contado">Solo contado</button>
     </div>
-    <label for="fp-sug">Valor sugerido por viaje (opcional)</label>
-    <input id="fp-sug" class="campo" inputmode="numeric" autocomplete="off">
     <p class="estado" role="alert"></p>
     <div class="dlg__acc">
       <button type="button" class="btn btn--claro" data-cerrar>Cancelar</button>
@@ -225,6 +225,35 @@
     </div>
     <button type="button" class="enlace enlace--rojo" id="fp-borrar" hidden>Eliminar esta placa</button>
   </form>
+</dialog>
+
+<!-- Ventana: precio por m³ de una empresa (gerente y administrador) -->
+<dialog class="dlg dlg--chico" id="dlg-precio" aria-labelledby="pe-t">
+  <form class="dlg__caja" id="form-precio" novalidate>
+    <h2 id="pe-t">Precio</h2>
+    <label for="pe-precio">Precio por m³</label>
+    <input id="pe-precio" class="campo campo--num" inputmode="numeric" autocomplete="off" maxlength="9">
+    <p class="nota-precio" id="pe-nota"></p>
+    <p class="estado" role="alert"></p>
+    <div class="dlg__acc">
+      <button type="button" class="btn btn--claro" data-cerrar>Cancelar</button>
+      <button type="submit" class="btn btn--rojo">Guardar precio</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Ventana: comprobante en PDF -->
+<dialog class="dlg dlg--chico" id="dlg-comp" aria-labelledby="co-t">
+  <div class="dlg__caja">
+    <h2 id="co-t">Comprobante</h2>
+    <div id="co-datos"></div>
+    <p class="estado" role="alert"></p>
+    <button type="button" class="btn btn--pet btn--bloque" id="co-wa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/></svg><span>Enviar por WhatsApp</span></button>
+    <div class="dlg__acc">
+      <button type="button" class="btn btn--claro" data-cerrar>Cerrar</button>
+      <button type="button" class="btn btn--claro" id="co-bajar">Descargar PDF</button>
+    </div>
+  </div>
 </dialog>
 
 <!-- Ventana: confirmar -->
@@ -246,8 +275,10 @@
   window.APP_CONFIG = { app: { empresa: 'Servicom Industriales S.A.S.' }, tarifas: { umbralM3: 4, tarifaMenor: 10000, tarifaMayor: 8000 } };
 </script>
 <script src="js/supabase.js"></script>
+<script src="js/mi-turno.js"></script>
 <script src="js/llenadero/medidor.js"></script>
 <script src="js/llenadero/reportes.js"></script>
+<script src="js/llenadero/comprobantes.js"></script>
 <script src="js/llenadero/app.js"></script>
 </body>
 </html>

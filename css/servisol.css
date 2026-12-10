@@ -557,3 +557,22 @@ html[data-editando] .linea{position:relative;box-shadow:0 0 0 2px #f0d48a}
   .ed-foto{right:10px;top:10px;height:36px;font-size:13px}
 }
 @media (prefers-reduced-motion:reduce){.hub,.adm__menu{animation:none}}
+
+/* ---------- Modo oscuro: solo Inicio del administrador (js/tema.js) ---------- */
+.adm .tema-btn{width:38px;height:38px;border-radius:50%;border:0;display:grid;place-items:center;background:transparent;color:#cfe9ec;cursor:pointer;flex:none;transition:transform var(--t-press) var(--ease-out),background-color 150ms ease}
+.adm .tema-btn:active{transform:scale(.94)}
+.adm .tema-btn svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.adm .tema-btn .sol{display:none}
+html[data-tema="oscuro"] .adm .tema-btn .sol{display:block}
+html[data-tema="oscuro"] .adm .tema-btn .luna{display:none}
+@media (hover:hover){.adm .tema-btn:hover{background:rgba(255,255,255,.08)}}
+html[data-tema="oscuro"] .hub{background:#081a1e;color:#e2eef0;color-scheme:dark}
+html[data-tema="oscuro"] .hub h1{color:#e2eef0}
+html[data-tema="oscuro"] .hub__sub,html[data-tema="oscuro"] .mod__txt,html[data-tema="oscuro"] .mod__datos--claro small,html[data-tema="oscuro"] .mod--pronto .mod__ir{color:#9db4b9}
+html[data-tema="oscuro"] .mod:not(.mod--grande){background:#0f282d;color:#e2eef0;box-shadow:0 0 0 1px rgba(207,233,236,.13)}
+html[data-tema="oscuro"] .mod:not(.mod--grande) .mod__ic{background:#123a40;color:#86d4db}
+html[data-tema="oscuro"] .mod:not(.mod--grande) .mod__ir{color:#5cc4cd}
+html[data-tema="oscuro"] .mod--grande{box-shadow:0 0 0 1px rgba(134,212,219,.2)}
+html[data-tema="oscuro"] .mod__marca{background:#382a0a;color:#f5d48a}
+@media (hover:hover) and (pointer:fine){html[data-tema="oscuro"] button.mod:hover,html[data-tema="oscuro"] a.mod:hover{box-shadow:0 0 0 1px rgba(207,233,236,.25),0 20px 40px -24px rgba(0,0,0,.8)}}
+html[data-tema="oscuro"] .adm__menu{background:#0f282d;color:#e2eef0;box-shadow:0 0 0 1px rgba(207,233,236,.13),0 18px 40px -16px rgba(0,0,0,.7)}

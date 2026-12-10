@@ -136,6 +136,8 @@
     if (adm) return;
     const ger = perfil.rol === 'gerente';
     const mods = ger ? MODULOS.filter((m) => perfil.apps.includes(m.id)) : MODULOS;
+    // Modo claro/oscuro: solo para la zona de trabajo (la página pública sigue clara)
+    if (!window.SERVISOL_TEMA) { const s = document.createElement('script'); s.src = 'js/tema.js'; document.head.appendChild(s); }
     document.body.insertAdjacentHTML('afterbegin', `
     <div class="adm" id="adm" role="navigation" aria-label="Administración">
       <img class="adm__logo" src="img/logo-servisol-nav.png" alt="Servisol" width="1120" height="450">
@@ -148,6 +150,7 @@
       <div class="adm__der">
         ${ger ? '' : `<button type="button" class="adm__edit" data-editar aria-pressed="false">${ic('lapiz')}<span>Editar página</span></button>
         <button type="button" class="adm__ver" data-cliente title="Ver la página como la ven los clientes">${ic('ojo')}<span>Ver como cliente</span></button>`}
+        <button type="button" class="tema-btn" data-tema-btn aria-label="Cambiar modo claro u oscuro"><svg class="luna" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
         <div class="adm__cuenta">
           <button type="button" class="adm__av" data-menu aria-expanded="false" aria-haspopup="true" aria-label="Mi cuenta"></button>
           <div class="adm__menu" hidden>

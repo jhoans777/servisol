@@ -116,7 +116,7 @@
     if (!p || !p.activo) { await sb.auth.signOut().catch(() => {}); mostrar('entrar'); ponerEstado(formEntrar, 'Su cuenta no tiene acceso.'); return; }
     yo = p;
     if (p.rol !== 'admin' && p.rol !== 'gerente') { mostrar('sinpermiso'); return; }
-    armar();
+    armar(); window.SERVISOL_TEMA?.aplicar();
     mostrar('app');
     await cargar();
   };
@@ -140,6 +140,7 @@
         ${tab('usuarios.html', 'usuarios', 'Usuarios', ' aria-current="page"')}
       </div>
       <div class="adm__der">
+        ${window.SERVISOL_TEMA ? SERVISOL_TEMA.boton('tema-btn--barra') : ''}
         <button type="button" class="adm__av" id="av" aria-haspopup="true" aria-expanded="false" aria-label="Mi cuenta">${esc((yo.nombre.trim()[0] || '?').toUpperCase())}</button>
         <div class="adm__menu" id="cuenta-menu" hidden>
           <b>${esc(yo.nombre)}</b><small>${NIVELES[yo.rol]}${yo.rol === 'gerente' ? ' · ' + misPuestos().map((a) => PUESTOS[a]).join(', ') : ''}</small>

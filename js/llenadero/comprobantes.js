@@ -49,7 +49,8 @@
   const encabezado = async (p, W, m, titulo, sub) => {
     const l = await cargarLogo();
     if (l) p.addImage(l, 'PNG', m, 7, 34, 13.7); else { letra(p, 15, PET, 'bold'); p.text('Servisol Group', m, 17); }
-    letra(p, 7.5, SUAVE); p.text(limpio(window.APP_CONFIG?.app?.empresa || 'Servisol Group'), m, 25.5);
+    letra(p, 7.5, SUAVE); const E = window.SERVISOL_EMPRESA?.lineas || []; // js/empresa.js
+    p.text(limpio(E.length ? `${E[0]} · ${E[1]}` : 'Servisol Group'), m, 25.5);
     letra(p, 11, PET, 'bold'); p.text(titulo, W - m, 14, der);
     if (sub) { letra(p, 10, TINTA, 'bold'); p.text(sub, W - m, 20, der); }
     p.setDrawColor(...PET); p.setLineWidth(0.5); p.line(m, 29, W - m, 29);

@@ -6,12 +6,8 @@
    - La cédula se muestra enmascarada (dato personal). */
 (() => {
   'use strict';
-  const CFG = window.SERVISOL_SUPA;
-  const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js';
-  const $ = (s, r = document) => r.querySelector(s);
-  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const html = document.documentElement;
+  const Z = window.Zona;
+  const { $, $$, esc, mostrar, ponerEstado } = Z;
   const esCorreo = (t) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t);
   const ocultarCedula = (c) => (c ? `CC ••••${String(c).slice(-4)}` : '');
   const fecha = (f) => (f ? new Date(f).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -22,14 +18,7 @@
   const NIVELES = { admin: 'Administrador', gerente: 'Gerente', empleado: 'Empleado' };
   const PLURAL = { admin: 'Administradores', gerente: 'Gerentes', empleado: 'Empleados' };
   const IC = {
-    inicio: '<path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
-    web: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
-    llenadero: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
-    parqueadero: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/>',
-    remisiones: '<path d="M2 6h12v10H2zM14 10h4l4 3v3h-8"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
     celador: '<path d="M12 3 4 6v6c0 5 3.500 8 8 9 4.500-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
-    nomina: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
-    usuarios: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
     cerrar: '<path d="M6 6l12 12M18 6 6 18"/>',
     llave: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/>',
     candado: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
@@ -40,7 +29,7 @@
     telefono: '<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18.500h2"/>',
     basura: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
   };
-  const ic = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
+  const ic = Z.iconos(IC);
 
   let sb = null, yo = null, usuarios = [], sel = null; // sel: id del usuario abierto, 'nuevo' o null
   const filtro = { nivel: 'todos', puesto: '', texto: '' };
@@ -63,24 +52,12 @@
     d.addEventListener('close', () => ok(d.returnValue === 'si'), { once: true });
   });
   const ocupado = (b, si) => (si ? b.setAttribute('aria-busy', 'true') : b.removeAttribute('aria-busy'));
-  const mostrar = (id) => ['cargando', 'entrar', 'sinpermiso', 'app'].forEach((x) => { $('#' + x).hidden = x !== id; });
   const generarClave = () => {
     const letras = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
     return Array.from(crypto.getRandomValues(new Uint32Array(10)), (n) => letras[n % letras.length]).join('');
   };
-  document.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-ver]'); if (!b) return;
-    const inp = document.getElementById(b.dataset.ver), ver = inp.type === 'password';
-    inp.type = ver ? 'text' : 'password'; b.textContent = ver ? 'Ocultar' : 'Ver';
-  });
 
   /* ---------- Conexión y sesión ---------- */
-  const obtenerCliente = () => new Promise((ok, mal) => {
-    const crear = () => ok(window.supabase.createClient(CFG.url, CFG.clave, { db: { schema: 'web' } }));
-    if (window.supabase?.createClient) return crear();
-    const s = document.createElement('script'); s.src = LIB; s.onload = crear; s.onerror = () => mal(new Error('sin conexión'));
-    document.head.appendChild(s);
-  });
   const llamar = async (cuerpo) => {
     const { data, error } = await sb.functions.invoke('usuarios', { body: cuerpo });
     if (error) {
@@ -89,7 +66,7 @@
       if (error.context?.status === 401) { // la sesión venció: pedir que entre de nuevo
         await sb.auth.signOut({ scope: 'local' }).catch(() => {});
         if ($('#ficha').open) $('#ficha').close();
-        mostrar('entrar'); ponerEstado(formEntrar, 'Su sesión venció. Ingrese de nuevo.');
+        mostrar('entrar'); ponerEstado($('#form-entrar'), 'Su sesión venció. Ingrese de nuevo.');
         msg = 'Su sesión venció. Ingrese de nuevo.';
       }
       throw new Error(msg);
@@ -97,54 +74,9 @@
     return data;
   };
 
-  const formEntrar = $('#form-entrar');
-  const ponerEstado = (f, t, ok = false) => { const e = $('.estado', f); e.textContent = t; e.classList.toggle('ok', ok); };
-  formEntrar.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = $('button[type=submit]', formEntrar), u = $('#en-usuario').value.trim(), pass = $('#en-clave').value;
-    const ced = u.replace(/[\s.]/g, '');
-    const email = esCorreo(u) ? u.toLowerCase() : /^\d{5,12}$/.test(ced) ? `${ced}@${CFG.dominioCuentas}` : '';
-    if (!email) return ponerEstado(formEntrar, 'Escriba su correo o su cédula (solo números).');
-    if (!pass) return ponerEstado(formEntrar, 'Escriba su contraseña.');
-    ocupado(btn, true); ponerEstado(formEntrar, '');
-    try {
-      const { data, error } = await window.SERVISOL_SUPA.entrar(sb, email, pass);
-      if (error) return ponerEstado(formEntrar, /banned/i.test(error.message) ? 'Su cuenta está bloqueada.' : 'Usuario o contraseña incorrectos.');
-      $('#en-clave').value = '';
-      await conSesion(data.user);
-    } catch { ponerEstado(formEntrar, 'No hay conexión con el servidor.'); }
-    finally { ocupado(btn, false); }
-  });
-
-  const conSesion = async (user) => {
-    const { data: p } = await sb.from('perfiles').select('id, nombre, rol, apps, activo').eq('id', user.id).maybeSingle();
-    if (!p || !p.activo) { await sb.auth.signOut().catch(() => {}); mostrar('entrar'); ponerEstado(formEntrar, 'Su cuenta no tiene acceso.'); return; }
-    yo = p;
-    if (p.rol !== 'admin' && p.rol !== 'gerente') { mostrar('sinpermiso'); return; }
-    armar(); window.SERVISOL_TEMA?.aplicar();
-    mostrar('app');
-    await cargar();
-  };
-  const salir = async () => { try { await sb?.auth.signOut(); } catch {} location.href = 'index.html'; };
-  document.addEventListener('click', (e) => { if (e.target.closest('[data-salir]')) salir(); });
-
   /* ---------- Barra superior ---------- */
   const armar = () => {
-    html.setAttribute('data-admin', '');
-    const tab = (href, icono, txt, extra = '') => `<a class="adm__tab" href="${href}"${extra}>${ic(icono)}<span>${txt}</span></a>`;
-    const pronto = (icono, txt) => `<span class="adm__tab" aria-disabled="true">${ic(icono)}<span>${txt}</span><small>Pronto</small></span>`;
-    const p = misPuestos();
-    $('#adm').innerHTML = `
-      <img class="adm__logo" src="img/logo-servisol-nav.png" alt="Servisol" width="1120" height="450">
-      <div class="adm__tabs">
-        ${tab('index.html#inicio', 'inicio', 'Inicio')}
-        ${esAdm() ? tab('index.html', 'web', 'Página web') : ''}
-        ${p.includes('llenadero') ? tab('llenadero.html', 'llenadero', 'Llenadero') : ''}
-        ${p.includes('parqueadero') ? tab('parqueadero.html', 'parqueadero', 'Parqueadero') : ''}
-        ${p.includes('remisiones') ? tab('remisiones.html', 'remisiones', 'Remisiones') : ''}
-        ${esAdm() ? pronto('nomina', 'Nómina') : ''}
-        ${tab('usuarios.html', 'usuarios', 'Usuarios', ' aria-current="page"')}
-      </div>
+    Z.barraAdmin(yo, 'usuarios', `
       <div class="adm__der">
         ${window.SERVISOL_TEMA ? SERVISOL_TEMA.boton('tema-btn--barra') : ''}
         <button type="button" class="adm__av" id="av" aria-haspopup="true" aria-expanded="false" aria-label="Mi cuenta">${esc((yo.nombre.trim()[0] || '?').toUpperCase())}</button>
@@ -153,11 +85,9 @@
           <button type="button" data-mio>Cambiar mi contraseña</button>
           <button type="button" data-salir class="rojo">Cerrar sesión</button>
         </div>
-      </div>`;
-    const menu = $('#cuenta-menu'), av = $('#av');
-    av.addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; av.setAttribute('aria-expanded', String(!menu.hidden)); });
-    document.addEventListener('click', (e) => { if (!e.target.closest('.adm__der')) { menu.hidden = true; av.setAttribute('aria-expanded', 'false'); } });
-    $('[data-mio]', menu).addEventListener('click', () => { menu.hidden = true; abrir(yo.id); });
+      </div>`);
+    Z.menuCuenta('.adm__der');
+    $('[data-mio]').addEventListener('click', () => { $('#cuenta-menu').hidden = true; abrir(yo.id); });
     $('#us-sub').textContent = esAdm()
       ? 'Administradores, gerentes y empleados con acceso. Cree cuentas, asigne puestos, cambie claves y bloquee.'
       : `Las personas que trabajan en ${misPuestos().map((a) => PUESTOS[a]).join(' y ')}.`;
@@ -477,12 +407,6 @@
   });
 
   /* ---------- Arranque ---------- */
-  (async () => {
-    try {
-      sb = await obtenerCliente();
-      const { data } = await sb.auth.getSession();
-      if (data.session) return await conSesion(data.session.user);
-    } catch (e) { console.warn('[Usuarios] Sin conexión al iniciar:', e); }
-    mostrar('entrar');
-  })();
+  Z.sesion({ etiqueta: 'Usuarios', salirA: 'index.html', puede: (p) => p.rol === 'admin' || p.rol === 'gerente',
+    alEntrar: async (cliente, p) => { sb = cliente; yo = p; armar(); window.SERVISOL_TEMA?.aplicar(); mostrar('app'); await cargar(); } });
 })();

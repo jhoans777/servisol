@@ -7,20 +7,8 @@
    - Para guardar se necesita conexión. Sin señal se ve la última lista de este equipo. */
 (() => {
   'use strict';
-  const CFG = window.SERVISOL_SUPA, C = window.ParqCobro;
-  const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js';
-  const $ = (s, r = document) => r.querySelector(s);
-  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const soloNum = (v) => String(v ?? '').replace(/\D/g, '');
-  const num = (n) => Number(n || 0).toLocaleString('es-CO');
-  const plata = (n) => '$ ' + num(n);
-  const TZ = { timeZone: 'America/Bogota' };
-  const hoyStr = (t = Date.now()) => new Date(t).toLocaleDateString('en-CA', TZ);
-  const hora = (t) => new Date(t).toLocaleTimeString('es-CO', { ...TZ, hour: 'numeric', minute: '2-digit' });
-  const cuando = (t) => (hoyStr(t) === hoyStr() ? 'Hoy' : new Date(t).toLocaleDateString('es-CO', { ...TZ, day: 'numeric', month: 'short' })) + ' · ' + hora(t);
-  const plural = (n, uno, varios) => `${num(n)} ${n === 1 ? uno : varios}`;
-  const sinTildes = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const Z = window.Zona, C = window.ParqCobro;
+  const { $, $$, esc, soloNum, num, plata, TZ, hoyStr, hora, cuando, plural, sinTildes, avisar, ocupado, mostrar, ponerEstado } = Z;
   const chapa = (p) => `<span class="chapa${/^OBJ\d{4,}$/.test(p) ? ' chapa--obj' : ''}">${esc(C.mostrar(p))}</span>`;
   const badge = (t) => t === 'mensual' ? '<span class="badge badge--ok">Mensual</span>' : '<span class="badge badge--co">Diario</span>';
 
@@ -31,23 +19,15 @@
     mensual: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     horario: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 8.500-6.200"/><circle cx="17" cy="16" r="5"/><path d="M17 13.500V16l1.600 1.200"/>',
     tarifas: '<circle cx="12" cy="12" r="9"/><path d="M15 9c-1-2-6-2-6 .5s6 2.500 6 5-5 2.500-6 .5M12 6v12"/>',
-    inicio: '<path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
-    web: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
-    llenadero: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
-    parqueadero: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/>',
-    remisiones: '<path d="M2 6h12v10H2zM14 10h4l4 3v3h-8"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
-    nomina: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
-    usuarios: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
     lapiz: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/>',
     calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v3l2 1"/>',
     basura: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
-    ok: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
     alerta: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
     foto: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 8"/>',
     wa: '<path d="M4 20l1.3-3.900A8 8 0 1 1 8.200 18.900z"/><path d="M9 9.500c0 3 2.500 5.500 5.500 5.500l1-1.500-2-1-1 .800a4 4 0 0 1-1.800-1.800l.800-1-1-2z"/>',
     camara: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
   };
-  const ic = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
+  const ic = Z.iconos(IC);
 
   /* ---------- Estado ---------- */
   const VACIO = { turno: null, estadias: [], mensuales: [], tarifas: [], ultimos: [] };
@@ -67,12 +47,6 @@
   const badgeV = (e) => `<span class="badge">${tipoV(e.vehiculo).join(' ')}</span>`;
 
   /* ---------- Avisos, errores y ventanas ---------- */
-  let tAviso = 0;
-  const avisar = (txt, tipo = '') => {
-    const a = $('#aviso'); a.hidden = false; a.className = 'aviso' + (tipo ? ' aviso--' + tipo : ''); a.textContent = txt;
-    clearTimeout(tAviso); tAviso = setTimeout(() => { a.hidden = true; }, tipo === 'mal' ? 6000 : 3200);
-  };
-  const ocupado = (b, si) => { if (si) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy'); b.disabled = si; };
   const ERRORES = {
     SIN_PERMISO: 'No tiene permiso para hacer esto.',
     PLACA_NO_VALIDA: 'Esa placa no es válida: use de 3 a 9 letras y números.',
@@ -133,57 +107,12 @@
     SOLO_MAS_TEMPRANO: 'Solo puede poner una hora más temprana. Para ponerla más tarde, pídaselo al gerente.',
     SOLO_JEFE_MENOS: 'Cobrar menos de lo calculado solo lo puede hacer el gerente o el administrador.',
   };
-  const sinInstalar = (e) => ['PGRST202', 'PGRST205', '42P01'].includes(e?.code);
-  const textoError = (e) => {
-    const m = String(e?.message || e || '');
-    const k = Object.keys(ERRORES).find((x) => m.includes(x));
-    if (k) return ERRORES[k];
-    if (!navigator.onLine || /fetch|network|load failed|timeout|abort/i.test(m)) return 'No hay conexión: no se guardó. Intente de nuevo cuando vuelva la señal.';
-    if (sinInstalar(e)) return 'Falta instalar el parqueadero en Supabase (archivos 08, 09, 10, 11, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25 y 26).';
-    console.warn('[Parqueadero]', e);
-    return 'No se pudo guardar. Intente de nuevo.';
-  };
+  const sinInstalar = Z.sinInstalar;
+  const textoError = Z.errores(ERRORES, { etiqueta: 'Parqueadero', sinRed: 'No hay conexión: no se guardó. Intente de nuevo cuando vuelva la señal.',
+    instalar: 'Falta instalar el parqueadero en Supabase (archivos 08, 09, 10, 11, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25 y 26).' });
   const textoLectura = (e) => sinInstalar(e) ? textoError(e) : 'No se pudo cargar. Revise la conexión.';
-  const rpc = async (nombre, datos) => {
-    if (!navigator.onLine) throw new Error('network');
-    const { data, error } = await sb.rpc(nombre, datos);
-    if (error) throw error;
-    return data;
-  };
-
-  const dlg = $('#dlg');
-  let dlgTurno = 0;
-  dlg.addEventListener('cancel', (e) => { if ($('[aria-busy="true"]', dlg)) e.preventDefault(); }); // no cerrar a mitad de un cobro
-  dlg.addEventListener('click', (e) => {
-    if (e.target.closest('[data-cerrar]')) return dlg.close();
-    const b = e.target.closest('[data-medio]');
-    if (b) $$('[data-medio]', dlg).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-  });
-
-  /* Muestra un formulario en la ventana. `enviar` guarda; si falla, la ventana sigue abierta con lo escrito.
-     Si devuelve false, tampoco se cierra. */
-  const abrir = (htmlCaja, enviar, chica = false) => {
-    dlg.className = 'dlg' + (chica ? ' dlg--chico' : '');
-    dlg.innerHTML = `<form class="dlg__caja" novalidate>${htmlCaja}</form>`;
-    const f = $('form', dlg), turno = ++dlgTurno;
-    if (!dlg.open) dlg.showModal();
-    const vigente = () => dlg.open && turno === dlgTurno;
-    f.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const b = $('button[type=submit]', f), est = $('.estado', f), cancelar = $('[data-cerrar]', f);
-      if (!b || b.disabled) return;
-      ocupado(b, true); cancelar.disabled = true; est.textContent = '';
-      try {
-        const r = await enviar(f);
-        if (r !== false && vigente()) dlg.close();
-      } catch (err) {
-        if (vigente()) est.textContent = textoError(err); else avisar(textoError(err), 'mal');
-      } finally { ocupado(b, false); cancelar.disabled = false; }
-    });
-    return { f, vigente };
-  };
-  const pie = (si, no = 'Cancelar') => `<p class="estado" role="alert"></p>
-    <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>${no}</button><button type="submit" class="btn btn--rojo">${si}</button></div>`;
+  const rpc = (nombre, datos) => Z.rpc(sb, nombre, datos);
+  const { dlg, abrir, pie } = Z.ventana(textoError);
   const segMedio = (m) => `<div class="seg seg--tres seg--medio" role="group" aria-label="Medio de pago">${['Efectivo', 'Transferencia', 'Tarjeta'].map((x) => `<button type="button" data-medio="${x}" aria-pressed="${x === m}">${x}</button>`).join('')}</div>`;
   const medioDe = (f) => $('[data-medio][aria-pressed="true"]', f)?.dataset.medio || null;
   // Los campos de plata se ven con puntos: 20.000
@@ -193,76 +122,6 @@
     e.target.value = v ? num(v) : '';
   }, true);
   const valorDe = (inp) => { const v = soloNum(inp.value); return v === '' ? null : Number(v); };
-
-  /* ---------- Entrar ---------- */
-  const cargarScript = (src, glob) => new Promise((ok, mal) => {
-    if (window[glob]) return ok(window[glob]);
-    const s = document.createElement('script'); s.src = src;
-    s.onload = () => ok(window[glob]); s.onerror = () => mal(new Error('sin conexión'));
-    document.head.appendChild(s);
-  });
-  const obtenerCliente = async () => (await cargarScript(LIB, 'supabase')).createClient(CFG.url, CFG.clave, { db: { schema: 'web' } });
-  const mostrar = (id) => ['cargando', 'entrar', 'sinpermiso', 'app'].forEach((x) => { $('#' + x).hidden = x !== id; });
-  const formEntrar = $('#form-entrar');
-  const ponerEstado = (f, t, ok = false) => { const e = $('.estado', f); e.textContent = t; e.classList.toggle('ok', ok); };
-  document.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-ver]'); if (!b) return;
-    const inp = document.getElementById(b.dataset.ver), ver = inp.type === 'password';
-    inp.type = ver ? 'text' : 'password'; b.textContent = ver ? 'Ocultar' : 'Ver';
-  });
-  formEntrar.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = $('button[type=submit]', formEntrar);
-    const u = $('#en-usuario').value.trim(), pass = $('#en-clave').value, ced = u.replace(/[\s.]/g, '');
-    let email;
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(u)) email = u.toLowerCase();
-    else if (/^\d{5,12}$/.test(ced)) email = `${ced}@${CFG.dominioCuentas}`;
-    else { ponerEstado(formEntrar, 'Escriba su número de cédula (solo números).'); $('#en-usuario').focus(); return; }
-    if (!pass) { ponerEstado(formEntrar, 'Escriba su contraseña.'); $('#en-clave').focus(); return; }
-    ocupado(btn, true); ponerEstado(formEntrar, '');
-    try {
-      sb = sb || await obtenerCliente();
-      const { data, error } = await window.SERVISOL_SUPA.entrar(sb, email, pass);
-      if (error) {
-        ponerEstado(formEntrar, /invalid/i.test(error.message) ? 'Cédula o contraseña incorrectas.'
-          : /banned/i.test(error.message) ? 'Su cuenta está bloqueada. Hable con el administrador.' : 'No se pudo ingresar. Intente de nuevo.');
-        return;
-      }
-      // Las mismas marcas del llenadero: es la misma sesión
-      localStorage.setItem('llen_recordar', $('#en-recordar').checked ? '1' : '0');
-      sessionStorage.setItem('llen_viva', '1');
-      $('#en-clave').value = '';
-      await conSesion(data.user);
-    } catch { ponerEstado(formEntrar, 'No hay conexión con el servidor. Revise su internet e intente de nuevo.'); }
-    finally { ocupado(btn, false); }
-  });
-
-  const borrarCache = () => Object.keys(localStorage).filter((k) => k.startsWith('parq_')).forEach((k) => localStorage.removeItem(k));
-  const conSesion = async (user) => {
-    let p = null;
-    const k = 'parq_perfil_' + user.id;
-    try {
-      const { data, error } = await sb.from('perfiles').select('id, nombre, rol, apps, activo').eq('id', user.id).maybeSingle();
-      if (error) throw error;
-      p = data;
-      if (p) localStorage.setItem(k, JSON.stringify(p));
-    } catch { try { p = JSON.parse(localStorage.getItem(k)); } catch { p = null; } } // sin señal: el último perfil conocido
-    if (!p || !p.activo) {
-      await sb.auth.signOut().catch(() => {});
-      borrarCache(); mostrar('entrar');
-      ponerEstado(formEntrar, !p ? 'Su cuenta todavía no tiene acceso. Hable con el administrador.' : 'Su cuenta está bloqueada. Hable con el administrador.');
-      return;
-    }
-    const tiene = (p.apps || []).includes('parqueadero');
-    yo = p; jefe = p.rol === 'admin' || (p.rol === 'gerente' && tiene);
-    if (!jefe && !tiene) { yo = null; mostrar('sinpermiso'); return; }
-    await iniciarApp();
-  };
-  document.addEventListener('click', async (e) => {
-    if (!e.target.closest('[data-salir]')) return;
-    try { await sb?.auth.signOut(); } catch {}
-    borrarCache(); location.reload();
-  });
 
   /* ---------- Datos ---------- */
   const todas = async (hacer) => {
@@ -337,39 +196,19 @@
 
   const TABS = () => [['placa', 'Placa'], ['adentro', 'Adentro'], ['turno', 'Turno'], ['mensual', 'Mensuales'], ...(jefe ? [['horario', 'Horarios'], ['tarifas', 'Tarifas']] : [])];
   const armar = () => {
-    $('#av').textContent = (yo.nombre.trim()[0] || '?').toUpperCase();
-    $('#cuenta-nombre').textContent = yo.nombre;
-    $('#cuenta-rol').textContent = yo.rol === 'admin' ? 'Administrador' : yo.rol === 'gerente' ? 'Gerente del parqueadero' : 'Empleado del parqueadero';
-    const botones = TABS().map(([id, n]) => `<button type="button" data-tab="${id}">${ic(id)}<span>${n}</span></button>`).join('');
-    $('#tabs').innerHTML = botones; $('#pestanas-arriba').innerHTML = botones;
+    Z.cuenta(yo, yo.rol === 'admin' ? 'Administrador' : yo.rol === 'gerente' ? 'Gerente del parqueadero' : 'Empleado del parqueadero');
+    Z.pestanas(TABS(), ic);
     $('#m-agregar').hidden = !jefe;
     $('#m-excel').hidden = !jefe;
     if (jefe) {
       // El horario tiene su propio apartado para quien lo arma
       $('[data-vista=horario]').append($('#turno-horario')); $('#turno-horario').hidden = false;
       $('[data-sub=horario]').remove(); $('#t-sub').classList.remove('seg--tres');
-      document.documentElement.setAttribute('data-admin', '');
-      const admin = yo.rol === 'admin', tiene = (a) => admin || (yo.apps || []).includes(a);
-      $('#adm').hidden = false;
-      $('#adm').innerHTML = `
-        <img class="adm__logo" src="img/logo-servisol-nav.png" alt="Servisol" width="1120" height="450">
-        <div class="adm__tabs">
-          <a class="adm__tab" href="index.html#inicio">${ic('inicio')}<span>Inicio</span></a>
-          ${admin ? `<a class="adm__tab" href="index.html">${ic('web')}<span>Página web</span></a>` : ''}
-          ${tiene('llenadero') ? `<a class="adm__tab" href="llenadero.html">${ic('llenadero')}<span>Llenadero</span></a>` : ''}
-          <a class="adm__tab" href="parqueadero.html" aria-current="page">${ic('parqueadero')}<span>Parqueadero</span></a>
-          ${tiene('remisiones') ? `<a class="adm__tab" href="remisiones.html">${ic('remisiones')}<span>Remisiones</span></a>` : ''}
-          ${admin ? `<span class="adm__tab" aria-disabled="true">${ic('nomina')}<span>Nómina</span><small>Pronto</small></span>` : ''}
-          <a class="adm__tab" href="usuarios.html">${ic('usuarios')}<span>Usuarios</span></a>
-        </div>`;
+      Z.barraAdmin(yo, 'parqueadero');
     }
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#red').addEventListener('click', async () => { if (await cargar()) avisar('Lista actualizada.'); else avisar('No se pudo actualizar.', 'mal'); });
-    const menu = $('#cuenta-menu'), av = $('#av');
-    const cerrarMenu = () => { menu.hidden = true; av.setAttribute('aria-expanded', 'false'); };
-    av.addEventListener('click', () => { menu.hidden = !menu.hidden; av.setAttribute('aria-expanded', String(!menu.hidden)); });
-    document.addEventListener('click', (e) => { if (!e.target.closest('.cuenta')) cerrarMenu(); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarMenu(); });
+    Z.menuCuenta();
     eventosPlaca(); eventosAdentro(); eventosTurno(); eventosHorario(); eventosMensuales(); eventosTarifas();
   };
 
@@ -383,8 +222,7 @@
   };
   const pintar = () => {
     if (!yo) return;
-    const hoy = new Date().toLocaleDateString('es-CO', { ...TZ, weekday: 'long', day: 'numeric', month: 'long' });
-    $('#titulo-sub').textContent = hoy.charAt(0).toUpperCase() + hoy.slice(1);
+    $('#titulo-sub').textContent = Z.hoyLargo();
     const a = abiertas(), d = a.filter((e) => e.tipo === 'diario').length, n = (x) => cargado ? num(x) : '–';
     $('#franja').innerHTML = `<div><small>Adentro</small><b>${n(a.length)}</b></div><div><small>Diarios</small><b>${n(d)}</b></div><div><small>Mensuales</small><b>${n(a.length - d)}</b></div>`;
     ({ placa: pintarPlaca, adentro: pintarAdentro, turno: pintarTurno, mensual: pintarMensuales, horario: pintarSemana, tarifas: llenarTarifas })[vista]();
@@ -2039,15 +1877,6 @@
   };
 
   /* ---------- Arranque ---------- */
-  (async () => {
-    try {
-      sb = await obtenerCliente();
-      // Sin "mantener la sesión": dura solo mientras el navegador esté abierto
-      if (localStorage.getItem('llen_recordar') === '0' && !sessionStorage.getItem('llen_viva')) await sb.auth.signOut({ scope: 'local' }).catch(() => {});
-      const { data } = await sb.auth.getSession();
-      if (data.session) { sessionStorage.setItem('llen_viva', '1'); return await conSesion(data.session.user); }
-    } catch (e) { console.warn('[Parqueadero] Sin conexión al iniciar:', e); }
-    mostrar('entrar');
-    $('#en-usuario').focus();
-  })();
+  Z.sesion({ etiqueta: 'Parqueadero', app: 'parqueadero', cache: 'parq_',
+    alEntrar: async (cliente, p, j) => { sb = cliente; yo = p; jefe = j; await iniciarApp(); } });
 })();

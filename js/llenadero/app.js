@@ -10,14 +10,9 @@
      (js/llenadero/medidor.js y reportes.js). */
 (() => {
   'use strict';
-  const CFG = window.SERVISOL_SUPA, M = window.SCMeter, R = window.SCReports;
-  const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js';
+  const Z = window.Zona, M = window.SCMeter, R = window.SCReports;
   const LIB_XLSX = 'https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js';
-  const $ = (s, r = document) => r.querySelector(s);
-  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const html = document.documentElement;
-  const soloNum = (v) => String(v ?? '').replace(/\D/g, '');
+  const { $, $$, esc, soloNum, avisar, mostrar, ponerEstado, cargarScript } = Z;
   const esEntero = (v) => /^\d+$/.test(String(v ?? ''));
   const plata = (n) => '$ ' + M.num(n);
   const hora = (ts) => new Date(ts).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
@@ -30,22 +25,15 @@
     placas: '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h10"/>',
     reportes: '<path d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6"/>',
     resumen: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
-    inicio: '<path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
-    web: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
-    parqueadero: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/>',
-    remisiones: '<path d="M2 6h12v10H2zM14 10h4l4 3v3h-8"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
-    nomina: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
-    usuarios: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
     lapiz: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/>',
     basura: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
     hoja: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
     wa: '<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/>',
     candado: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
     alerta: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
-    ok: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
     mal: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16h.01"/>',
   };
-  const ic = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
+  const ic = Z.iconos(IC);
 
   /* ---------- Estado ---------- */
   let sb = null, yo = null, esAdmin = false;
@@ -58,94 +46,16 @@
   const clave = (n) => `llen_${n}_${yo?.id || ''}`;
 
   /* ---------- Avisos y preguntas ---------- */
-  let tAviso = 0;
-  const avisar = (txt, tipo = '') => {
-    const a = $('#aviso'); a.hidden = false; a.className = 'aviso' + (tipo ? ' aviso--' + tipo : ''); a.textContent = txt;
-    a.style.animation = 'none'; void a.offsetWidth; a.style.animation = '';
-    clearTimeout(tAviso); tAviso = setTimeout(() => { a.hidden = true; }, tipo === 'mal' ? 6000 : 3200);
-  };
   const preguntar = (titulo, texto, si = 'Sí') => new Promise((ok) => {
     const d = $('#dlg-preg'); $('#pr-t').textContent = titulo; $('#pr-txt').textContent = texto; $('#pr-si').textContent = si;
     d.returnValue = ''; d.showModal();
     d.addEventListener('close', () => ok(d.returnValue === 'si'), { once: true });
   });
   const ocupado = (b, si) => (si ? b.setAttribute('aria-busy', 'true') : b.removeAttribute('aria-busy'));
-  const cargarScript = (src, glob) => new Promise((ok, mal) => {
-    if (window[glob]) return ok(window[glob]);
-    const s = document.createElement('script'); s.src = src;
-    s.onload = () => ok(window[glob]); s.onerror = () => mal(new Error('sin conexión'));
-    document.head.appendChild(s);
-  });
-  const mostrar = (id) => ['cargando', 'entrar', 'sinpermiso', 'app'].forEach((x) => { $('#' + x).hidden = x !== id; });
-
-  /* ---------- Entrar ---------- */
-  const formEntrar = $('#form-entrar');
-  const ponerEstado = (f, t, ok = false) => { const e = $('.estado', f); e.textContent = t; e.classList.toggle('ok', ok); };
-  document.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-ver]'); if (!b) return;
-    const inp = document.getElementById(b.dataset.ver), ver = inp.type === 'password';
-    inp.type = ver ? 'text' : 'password'; b.textContent = ver ? 'Ocultar' : 'Ver';
-  });
-  formEntrar.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = $('button[type=submit]', formEntrar);
-    const u = $('#en-usuario').value.trim(), pass = $('#en-clave').value;
-    const ced = u.replace(/[\s.]/g, '');
-    let email;
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(u)) email = u.toLowerCase();
-    else if (/^\d{5,12}$/.test(ced)) email = `${ced}@${CFG.dominioCuentas}`;
-    else { ponerEstado(formEntrar, 'Escriba su número de cédula (solo números).'); $('#en-usuario').focus(); return; }
-    if (!pass) { ponerEstado(formEntrar, 'Escriba su contraseña.'); $('#en-clave').focus(); return; }
-    ocupado(btn, true); ponerEstado(formEntrar, '');
-    try {
-      sb = sb || await obtenerCliente();
-      const { data, error } = await window.SERVISOL_SUPA.entrar(sb, email, pass);
-      if (error) {
-        ponerEstado(formEntrar, /invalid/i.test(error.message) ? 'Cédula o contraseña incorrectas.'
-          : /banned/i.test(error.message) ? 'Su cuenta está bloqueada. Hable con el administrador.' : 'No se pudo ingresar. Intente de nuevo.');
-        return;
-      }
-      localStorage.setItem('llen_recordar', $('#en-recordar').checked ? '1' : '0');
-      sessionStorage.setItem('llen_viva', '1');
-      $('#en-clave').value = '';
-      await conSesion(data.user);
-    } catch { ponerEstado(formEntrar, 'No hay conexión con el servidor. Revise su internet e intente de nuevo.'); }
-    finally { ocupado(btn, false); }
-  });
-
-  const obtenerCliente = async () => {
-    const lib = await cargarScript(LIB, 'supabase');
-    return lib.createClient(CFG.url, CFG.clave, { db: { schema: 'web' } });
-  };
-
-  const conSesion = async (user) => {
-    let p = null;
-    try {
-      const { data, error } = await sb.from('perfiles').select('id, nombre, rol, apps, activo').eq('id', user.id).maybeSingle();
-      if (error) throw error;
-      p = data;
-      if (p) localStorage.setItem('llen_perfil_' + user.id, JSON.stringify(p));
-    } catch {
-      try { p = JSON.parse(localStorage.getItem('llen_perfil_' + user.id)); } catch { p = null; } // sin señal: el último perfil conocido
-    }
-    if (!p || !p.activo) {
-      await sb.auth.signOut().catch(() => {});
-      mostrar('entrar');
-      ponerEstado(formEntrar, !p ? 'Su cuenta todavía no tiene acceso. Hable con el administrador.' : 'Su cuenta está bloqueada. Hable con el administrador.');
-      return;
-    }
-    yo = p; esAdmin = p.rol === 'admin' || (p.rol === 'gerente' && (p.apps || []).includes('llenadero')); // jefe del puesto
-    if (!esAdmin && !(p.apps || []).includes('llenadero')) { mostrar('sinpermiso'); return; }
-    await iniciarApp();
-  };
-
   const salir = async () => {
-    if (cola.length && !(await preguntar('Hay cambios sin subir', `Este celular tiene ${cola.length} cambio(s) que todavía no llegan al servidor. Si cierra la sesión se pierden.`, 'Cerrar de todos modos'))) return;
-    try { await sb?.auth.signOut(); } catch {}
-    [clave('cola'), clave('cache'), clave('rechazados')].forEach((k) => localStorage.removeItem(k));
-    location.reload();
+    if (!cola.length) return true;
+    return preguntar('Hay cambios sin subir', `Este celular tiene ${cola.length} cambio(s) que todavía no llegan al servidor. Si cierra la sesión se pierden.`, 'Cerrar de todos modos');
   };
-  document.addEventListener('click', (e) => { if (e.target.closest('[data-salir]')) salir(); });
 
   /* ---------- Datos ---------- */
   const leerCola = () => {
@@ -312,33 +222,13 @@
 
   const TABS = () => [...(esAdmin ? [['resumen', 'Resumen']] : []), ['despacho', 'Despacho'], ['turno', 'Turno'], ['placas', 'Placas'], ['reportes', 'Reportes']];
   const armarInterfaz = () => {
-    $('#av').textContent = (yo.nombre.trim()[0] || '?').toUpperCase();
-    $('#cuenta-nombre').textContent = yo.nombre;
-    $('#cuenta-rol').textContent = yo.rol === 'admin' ? 'Administrador' : yo.rol === 'gerente' ? 'Gerente del llenadero' : 'Operador del llenadero';
-    const botones = TABS().map(([id, n]) => `<button type="button" data-tab="${id}">${ic(id)}<span>${n}</span></button>`).join('');
-    $('#tabs').innerHTML = botones; $('#pestanas-arriba').innerHTML = botones;
-    if (esAdmin) {
-      html.setAttribute('data-admin', '');
-      const adm = $('#adm'); adm.hidden = false;
-      adm.innerHTML = `
-        <img class="adm__logo" src="img/logo-servisol-nav.png" alt="Servisol" width="1120" height="450">
-        <div class="adm__tabs">
-          <a class="adm__tab" href="index.html#inicio">${ic('inicio')}<span>Inicio</span></a>
-          ${yo.rol === 'admin' ? `<a class="adm__tab" href="index.html">${ic('web')}<span>Página web</span></a>` : ''}
-          <a class="adm__tab" href="llenadero.html" aria-current="page">${ic('despacho')}<span>Llenadero</span></a>
-          ${yo.rol === 'admin' || (yo.apps || []).includes('parqueadero') ? `<a class="adm__tab" href="parqueadero.html">${ic('parqueadero')}<span>Parqueadero</span></a>` : ''}
-          ${yo.rol === 'admin' || (yo.apps || []).includes('remisiones') ? `<a class="adm__tab" href="remisiones.html">${ic('remisiones')}<span>Remisiones</span></a>` : ''}
-          ${yo.rol === 'admin' ? `<span class="adm__tab" aria-disabled="true">${ic('nomina')}<span>Nómina</span><small>Pronto</small></span>` : ''}
-          <a class="adm__tab" href="usuarios.html">${ic('usuarios')}<span>Usuarios</span></a>
-        </div>`;
-    }
+    Z.cuenta(yo, yo.rol === 'admin' ? 'Administrador' : yo.rol === 'gerente' ? 'Gerente del llenadero' : 'Operador del llenadero');
+    Z.pestanas(TABS(), ic);
+    if (esAdmin) Z.barraAdmin(yo, 'llenadero');
     $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#pestanas-arriba').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#red').addEventListener('click', () => { vaciar(); cargar().then((ok) => { if (ok) { construir(); pintar(); avisar('Datos actualizados.'); } }); });
-    const menu = $('#cuenta-menu'), av = $('#av');
-    av.addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; av.setAttribute('aria-expanded', String(!menu.hidden)); });
-    document.addEventListener('click', (e) => { if (!e.target.closest('.cuenta')) { menu.hidden = true; av.setAttribute('aria-expanded', 'false'); } });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { menu.hidden = true; av.setAttribute('aria-expanded', 'false'); } });
+    Z.menuCuenta();
     eventosDespacho(); eventosTurno(); eventosPlacas(); eventosReportes();
   };
 
@@ -1085,15 +975,7 @@
   $('#resumen').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
 
   /* ---------- Arranque ---------- */
-  (async () => {
-    try {
-      // Sin "mantener la sesión": la sesión dura solo mientras el navegador esté abierto
-      sb = await obtenerCliente();
-      if (localStorage.getItem('llen_recordar') === '0' && !sessionStorage.getItem('llen_viva')) await sb.auth.signOut({ scope: 'local' }).catch(() => {});
-      const { data } = await sb.auth.getSession();
-      if (data.session) { sessionStorage.setItem('llen_viva', '1'); return await conSesion(data.session.user); }
-    } catch (e) { console.warn('[Llenadero] Sin conexión al iniciar:', e); }
-    mostrar('entrar');
-    $('#en-usuario').focus();
-  })();
+  Z.sesion({ etiqueta: 'Llenadero', app: 'llenadero', antesDeSalir: salir,
+    alSalir: () => [clave('cola'), clave('cache'), clave('rechazados')].forEach((k) => localStorage.removeItem(k)),
+    alEntrar: async (cliente, p, j) => { sb = cliente; yo = p; esAdmin = j; await iniciarApp(); } });
 })();

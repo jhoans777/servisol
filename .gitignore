@@ -1,10 +1,9 @@
-﻿# capturas y archivos de trabajo
-shots/
-.taste-skill/
-# originales pesados de la página vieja (las versiones web están en img/fotos)
-img/servicom/*.jpg
-# configuración local
-.claude/settings.local.json
+# originales de la página vieja y del logo (se guardan en el computador, no en GitHub)
+img/servicom/
+img/logo servisol.jpeg
 
-# app vieja del llenadero (solo referencia para el rediseño; tiene contraseña y datos reales)
+# configuración de este computador
+.claude/
+
+# app vieja del llenadero (solo referencia; tiene contraseña y datos reales)
 /llenadero/

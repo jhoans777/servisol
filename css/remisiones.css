@@ -1,4 +1,4 @@
-/* Servisol Group · Remisiones: solo lo que no está en css/llenadero.css */
+/* Servisol Group · Remisiones: solo lo que no está en css/zona.css */
 .app{padding-top:var(--adm)} /* la barra del administrador es fija: se le deja su espacio */
 #falla{margin-top:12px}
 #viaje,.vista__g,.pila{display:flex;flex-direction:column;gap:12px}

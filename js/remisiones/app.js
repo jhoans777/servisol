@@ -7,20 +7,9 @@
      si se va la señal con la app abierta, no se pierde. El número lo pone el servidor al recibirla. */
 (() => {
   'use strict';
-  const CFG = window.SERVISOL_SUPA;
-  const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js';
+  const Z = window.Zona;
   const TRANSPORTADOR = 'Servisol Group';
-  const $ = (s, r = document) => r.querySelector(s);
-  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const soloNum = (v) => String(v ?? '').replace(/\D/g, '');
-  const num = (n) => Number(n || 0).toLocaleString('es-CO');
-  const TZ = { timeZone: 'America/Bogota' };
-  const hoyStr = (t = Date.now()) => new Date(t).toLocaleDateString('en-CA', TZ);
-  const hora = (t) => new Date(t).toLocaleTimeString('es-CO', { ...TZ, hour: 'numeric', minute: '2-digit' });
-  const cuando = (t) => (hoyStr(t) === hoyStr() ? 'Hoy' : new Date(t).toLocaleDateString('es-CO', { ...TZ, day: 'numeric', month: 'short' })) + ' · ' + hora(t);
-  const plural = (n, uno, varios) => `${num(n)} ${n === 1 ? uno : varios}`;
-  const sinTildes = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const { $, $$, esc, soloNum, num, TZ, hoyStr, hora, cuando, plural, sinTildes, avisar, ocupado, mostrar, ponerEstado } = Z;
   const placaTxt = (p) => (/^[A-Z]{3}\d{3}$/.test(p) ? p.slice(0, 3) + '-' + p.slice(3) : p);
   const chapa = (p) => `<span class="chapa">${esc(placaTxt(p))}</span>`;
   // 40 · 7,5 · 1.200 (el punto de miles no es decimal)
@@ -35,18 +24,11 @@
     viaje: '<path d="M2 6h12v10H2zM14 10h4l4 3v3h-8"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
     historial: '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/>',
     ajustes: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
-    inicio: '<path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
-    web: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
-    llenadero: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
-    parqueadero: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/>',
-    nomina: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
-    usuarios: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
-    ok: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
     mas: '<path d="M12 5v14M5 12h14"/>',
     wa: '<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/>',
     flecha: '<path d="m9 6 6 6-6 6"/>',
   };
-  const ic = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
+  const ic = Z.iconos(IC);
 
   /* ---------- Estado ---------- */
   const VACIO = { vehiculos: [], clientes: [], servicios: [], siguiente: null, salidas: [], remisiones: [] };
@@ -55,12 +37,6 @@
   const claveCache = () => 'rem_cache_' + yo.id;
 
   /* ---------- Avisos, errores y ventanas ---------- */
-  let tAviso = 0;
-  const avisar = (txt, tipo = '') => {
-    const a = $('#aviso'); a.hidden = false; a.className = 'aviso' + (tipo ? ' aviso--' + tipo : ''); a.textContent = txt;
-    clearTimeout(tAviso); tAviso = setTimeout(() => { a.hidden = true; }, tipo === 'mal' ? 6000 : 3200);
-  };
-  const ocupado = (b, si) => { if (si) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy'); b.disabled = si; };
   const ERRORES = {
     SIN_PERMISO: 'No tiene permiso para hacer esto.',
     REPETIDO: 'Ese registro ya existía. Intente de nuevo.',
@@ -84,47 +60,10 @@
     NUMERO_NO_VALIDO: 'Escriba un número válido.',
     NUMERO_USADO: 'Ese número es menor que el de una remisión ya hecha.',
   };
-  const sinInstalar = (e) => ['PGRST202', 'PGRST205', '42P01'].includes(e?.code);
-  const textoError = (e) => {
-    const m = String(e?.message || e || '');
-    const k = Object.keys(ERRORES).find((x) => m.includes(x));
-    if (k) return ERRORES[k];
-    if (!navigator.onLine || /fetch|network|load failed|timeout|abort/i.test(m)) return 'No hay conexión. Intente de nuevo cuando vuelva la señal.';
-    if (sinInstalar(e)) return 'Falta instalar Remisiones en Supabase (archivo 17).';
-    console.warn('[Remisiones]', e);
-    return 'No se pudo guardar. Intente de nuevo.';
-  };
-  const rpc = async (nombre, datos) => {
-    if (!navigator.onLine) throw new Error('network');
-    const { data, error } = await Promise.race([sb.rpc(nombre, datos), new Promise((_, mal) => setTimeout(() => mal(new Error('timeout')), 15000))]);
-    if (error) throw error;
-    return data;
-  };
-
-  const dlg = $('#dlg');
-  let dlgTurno = 0;
-  dlg.addEventListener('cancel', (e) => { if ($('[aria-busy="true"]', dlg)) e.preventDefault(); });
-  dlg.addEventListener('click', (e) => { if (e.target.closest('[data-cerrar]')) dlg.close(); });
-  /* Muestra un formulario en la ventana. Si guardar falla, sigue abierta con lo escrito. */
-  const abrir = (htmlCaja, enviarForm, chica = false) => {
-    dlg.className = 'dlg' + (chica ? ' dlg--chico' : '');
-    dlg.innerHTML = `<form class="dlg__caja" novalidate>${htmlCaja}</form>`;
-    const f = $('form', dlg), turno = ++dlgTurno;
-    if (!dlg.open) dlg.showModal();
-    const vigente = () => dlg.open && turno === dlgTurno;
-    f.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const b = $('button[type=submit]', f);
-      if (!b || b.disabled) return;
-      ocupado(b, true); $('.estado', f).textContent = '';
-      try { if ((await enviarForm(f)) !== false && vigente()) dlg.close(); }
-      catch (err) { if (vigente()) $('.estado', f).textContent = textoError(err); else avisar(textoError(err), 'mal'); }
-      finally { ocupado(b, false); }
-    });
-    return f;
-  };
-  const pie = (si, no = 'Cancelar') => `<p class="estado" role="alert"></p>
-    <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>${no}</button><button type="submit" class="btn btn--rojo">${si}</button></div>`;
+  const sinInstalar = Z.sinInstalar;
+  const textoError = Z.errores(ERRORES, { etiqueta: 'Remisiones', instalar: 'Falta instalar Remisiones en Supabase (archivo 17).' });
+  const rpc = (nombre, datos) => Z.rpc(sb, nombre, datos, 15000);
+  const { abrir, pie } = Z.ventana(textoError);
   const pedirMotivo = (titulo, texto, boton, hacer) => abrir(`<h2 id="dlg-t">${titulo}</h2><p>${texto}</p>
     <label for="x-motivo">Motivo</label><input id="x-motivo" class="campo" maxlength="200" autocomplete="off">${pie(boton)}`, async (f) => {
     const m = $('#x-motivo', f).value.trim();
@@ -138,76 +77,6 @@
     e.target.value = v ? num(v) : '';
   }, true);
   const numeroDe = (inp) => { const v = soloNum(inp.value); return v === '' ? null : Number(v); };
-
-  /* ---------- Entrar ---------- */
-  const cargarScript = (src, glob) => new Promise((ok, mal) => {
-    if (window[glob]) return ok(window[glob]);
-    const s = document.createElement('script'); s.src = src;
-    s.onload = () => ok(window[glob]); s.onerror = () => mal(new Error('sin conexión'));
-    document.head.appendChild(s);
-  });
-  const obtenerCliente = async () => (await cargarScript(LIB, 'supabase')).createClient(CFG.url, CFG.clave, { db: { schema: 'web' } });
-  const mostrar = (id) => ['cargando', 'entrar', 'sinpermiso', 'app'].forEach((x) => { $('#' + x).hidden = x !== id; });
-  const formEntrar = $('#form-entrar');
-  const ponerEstado = (f, t, ok = false) => { const e = $('.estado', f); e.textContent = t; e.classList.toggle('ok', ok); };
-  document.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-ver]'); if (!b) return;
-    const inp = document.getElementById(b.dataset.ver), ver = inp.type === 'password';
-    inp.type = ver ? 'text' : 'password'; b.textContent = ver ? 'Ocultar' : 'Ver';
-  });
-  formEntrar.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = $('button[type=submit]', formEntrar);
-    const u = $('#en-usuario').value.trim(), pass = $('#en-clave').value, ced = u.replace(/[\s.]/g, '');
-    let email;
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(u)) email = u.toLowerCase();
-    else if (/^\d{5,12}$/.test(ced)) email = `${ced}@${CFG.dominioCuentas}`;
-    else { ponerEstado(formEntrar, 'Escriba su número de cédula (solo números).'); $('#en-usuario').focus(); return; }
-    if (!pass) { ponerEstado(formEntrar, 'Escriba su contraseña.'); $('#en-clave').focus(); return; }
-    ocupado(btn, true); ponerEstado(formEntrar, '');
-    try {
-      sb = sb || await obtenerCliente();
-      const { data, error } = await window.SERVISOL_SUPA.entrar(sb, email, pass);
-      if (error) {
-        ponerEstado(formEntrar, /invalid/i.test(error.message) ? 'Cédula o contraseña incorrectas.'
-          : /banned/i.test(error.message) ? 'Su cuenta está bloqueada. Hable con el administrador.' : 'No se pudo ingresar. Intente de nuevo.');
-        return;
-      }
-      // Las mismas marcas del llenadero: es la misma sesión
-      localStorage.setItem('llen_recordar', $('#en-recordar').checked ? '1' : '0');
-      sessionStorage.setItem('llen_viva', '1');
-      $('#en-clave').value = '';
-      await conSesion(data.user);
-    } catch { ponerEstado(formEntrar, 'No hay conexión con el servidor. Revise su internet e intente de nuevo.'); }
-    finally { ocupado(btn, false); }
-  });
-
-  const borrarCache = () => Object.keys(localStorage).filter((k) => k.startsWith('rem_')).forEach((k) => localStorage.removeItem(k));
-  const conSesion = async (user) => {
-    let p = null;
-    const k = 'rem_perfil_' + user.id;
-    try {
-      const { data, error } = await sb.from('perfiles').select('id, nombre, rol, apps, activo').eq('id', user.id).maybeSingle();
-      if (error) throw error;
-      p = data;
-      if (p) localStorage.setItem(k, JSON.stringify(p));
-    } catch { try { p = JSON.parse(localStorage.getItem(k)); } catch { p = null; } } // sin señal: el último perfil conocido
-    if (!p || !p.activo) {
-      await sb.auth.signOut().catch(() => {});
-      borrarCache(); mostrar('entrar');
-      ponerEstado(formEntrar, !p ? 'Su cuenta todavía no tiene acceso. Hable con el administrador.' : 'Su cuenta está bloqueada. Hable con el administrador.');
-      return;
-    }
-    const tiene = (p.apps || []).includes('remisiones');
-    yo = p; jefe = p.rol === 'admin' || (p.rol === 'gerente' && tiene);
-    if (!jefe && !tiene) { yo = null; mostrar('sinpermiso'); return; }
-    await iniciarApp();
-  };
-  document.addEventListener('click', async (e) => {
-    if (!e.target.closest('[data-salir]')) return;
-    try { await sb?.auth.signOut(); } catch {}
-    borrarCache(); location.reload();
-  });
 
   /* ---------- Lo que falta por enviar (cada cosa en su propia casilla del celular) ---------- */
   const preCola = () => 'remcola_' + yo.id + '_';
@@ -340,37 +209,13 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) ponerse(); });
   };
   const armar = () => {
-    $('#av').textContent = (yo.nombre.trim()[0] || '?').toUpperCase();
-    $('#cuenta-nombre').textContent = yo.nombre;
-    $('#cuenta-rol').textContent = yo.rol === 'admin' ? 'Administrador' : yo.rol === 'gerente' ? 'Gerente' : 'Conductor';
-    const botones = [['viaje', 'Mi salida'], ['historial', 'Historial'], ...(jefe ? [['ajustes', 'Ajustes']] : [])]
-      .map(([id, n]) => `<button type="button" data-tab="${id}">${ic(id)}<span>${n}</span></button>`).join('');
-    $('#tabs').innerHTML = botones; $('#pestanas-arriba').innerHTML = botones;
-    if (jefe) {
-      document.documentElement.setAttribute('data-admin', '');
-      const admin = yo.rol === 'admin', tiene = (a) => admin || (yo.apps || []).includes(a);
-      $('#adm').hidden = false;
-      $('#adm').innerHTML = `
-        <img class="adm__logo" src="img/logo-servisol-nav.png" alt="Servisol" width="1120" height="450">
-        <div class="adm__tabs">
-          <a class="adm__tab" href="index.html#inicio">${ic('inicio')}<span>Inicio</span></a>
-          ${admin ? `<a class="adm__tab" href="index.html">${ic('web')}<span>Página web</span></a>` : ''}
-          ${tiene('llenadero') ? `<a class="adm__tab" href="llenadero.html">${ic('llenadero')}<span>Llenadero</span></a>` : ''}
-          ${tiene('parqueadero') ? `<a class="adm__tab" href="parqueadero.html">${ic('parqueadero')}<span>Parqueadero</span></a>` : ''}
-          <a class="adm__tab" href="remisiones.html" aria-current="page">${ic('viaje')}<span>Remisiones</span></a>
-          ${admin ? `<span class="adm__tab" aria-disabled="true">${ic('nomina')}<span>Nómina</span><small>Pronto</small></span>` : ''}
-          <a class="adm__tab" href="usuarios.html">${ic('usuarios')}<span>Usuarios</span></a>
-        </div>`;
-    }
+    Z.cuenta(yo, yo.rol === 'admin' ? 'Administrador' : yo.rol === 'gerente' ? 'Gerente' : 'Conductor');
+    Z.pestanas([['viaje', 'Mi salida'], ['historial', 'Historial'], ...(jefe ? [['ajustes', 'Ajustes']] : [])], ic);
+    if (jefe) Z.barraAdmin(yo, 'remisiones');
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#red').addEventListener('click', async () => { if (await ponerse()) avisar('Lista actualizada.'); else avisar('No se pudo actualizar.', 'mal'); });
-    const menu = $('#cuenta-menu'), av = $('#av');
-    const cerrarMenu = () => { menu.hidden = true; av.setAttribute('aria-expanded', 'false'); };
-    av.addEventListener('click', () => { menu.hidden = !menu.hidden; av.setAttribute('aria-expanded', String(!menu.hidden)); });
-    document.addEventListener('click', (e) => { if (!e.target.closest('.cuenta')) cerrarMenu(); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarMenu(); });
-    const hoy = new Date().toLocaleDateString('es-CO', { ...TZ, weekday: 'long', day: 'numeric', month: 'long' });
-    $('#titulo-sub').textContent = hoy.charAt(0).toUpperCase() + hoy.slice(1);
+    Z.menuCuenta();
+    $('#titulo-sub').textContent = Z.hoyLargo();
     eventosViaje(); eventosHistorial(); eventosAjustes();
   };
   const irA = (v) => {
@@ -669,7 +514,7 @@
   const co = (l) => l.filter(([, b]) => b !== '' && b != null).map(([a, b]) => `<div class="co-l"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('');
   const verRemision = (r) => {
     if (!r) return;
-    const f = abrir(`<h2 id="dlg-t">${r.numero ? 'Remisión No. ' + r.numero : 'Remisión por enviar'}</h2>
+    const { f } = abrir(`<h2 id="dlg-t">${r.numero ? 'Remisión No. ' + r.numero : 'Remisión por enviar'}</h2>
       ${r.estado === 'anulada' ? `<div class="alerta alerta--mal">Anulada: ${esc(r.motivo)}</div>` : ''}
       ${co([['Cliente', r.cliente], ['Dirección', r.direccion], ['Ciudad', r.ciudad], ['Teléfono', r.telefono], ['Transportador', r.transportador], ['Conductor', r.conductor_nombre], ['Placa', placaTxt(r.placa)],
         ...r.items.map((i) => [i.servicio, `${num(i.cantidad)} ${i.unidad}`]), ['Salida', r.salio_en && hora(r.salio_en)], ['Entrega', cuando(r.entregado_en)], ['Observaciones', r.observaciones]])}
@@ -683,7 +528,7 @@
   const verSalida = (s) => {
     if (!s) return;
     const listo = (t) => { cambio++; cargar(); cargarHistorial(); avisar(t, 'ok'); };
-    const f = abrir(`<h2 id="dlg-t">Salida de ${esc(placaTxt(s.placa))}</h2>
+    const { f } = abrir(`<h2 id="dlg-t">Salida de ${esc(placaTxt(s.placa))}</h2>
       ${s.estado === 'anulada' ? `<div class="alerta alerta--mal">Anulada: ${esc(s.motivo)}</div>` : ''}
       ${co([['Conductor', s.conductor_nombre], ['Servicio', s.servicio], ['Salió', cuando(s.salio_en)], ['Volvió', s.volvio_en && cuando(s.volvio_en)], ['Km al salir', num(s.km_inicial)],
         ['El sistema decía', s.km_sugerido && s.km_sugerido !== s.km_inicial ? num(s.km_sugerido) + ' km' : ''], ['Km al llegar', s.km_final != null ? num(s.km_final) : ''], ['Recorrido', s.km_final != null ? num(s.km_final - s.km_inicial) + ' km' : '']])}
@@ -758,15 +603,6 @@
   });
 
   /* ---------- Arranque ---------- */
-  (async () => {
-    try {
-      sb = await obtenerCliente();
-      // Sin "mantener la sesión": dura solo mientras el navegador esté abierto
-      if (localStorage.getItem('llen_recordar') === '0' && !sessionStorage.getItem('llen_viva')) await sb.auth.signOut({ scope: 'local' }).catch(() => {});
-      const { data } = await sb.auth.getSession();
-      if (data.session) { sessionStorage.setItem('llen_viva', '1'); return await conSesion(data.session.user); }
-    } catch (e) { console.warn('[Remisiones] Sin conexión al iniciar:', e); }
-    mostrar('entrar');
-    $('#en-usuario').focus();
-  })();
+  Z.sesion({ etiqueta: 'Remisiones', app: 'remisiones', cache: 'rem_',
+    alEntrar: async (cliente, p, j) => { sb = cliente; yo = p; jefe = j; await iniciarApp(); } });
 })();

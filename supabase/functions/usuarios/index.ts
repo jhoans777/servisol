@@ -5,6 +5,7 @@
 //   Administrador: todo.
 //   Gerente: solo empleados de sus puestos (perfiles.apps); no crea gerentes ni administradores.
 //   Celador: puesto que no entra a ninguna app; lo maneja también el gerente del parqueadero.
+//   Nómina: tiene salarios. Solo el administrador la asigna, y solo a gerentes.
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 
 const URL = Deno.env.get('SUPABASE_URL')!;
@@ -12,7 +13,7 @@ const URL = Deno.env.get('SUPABASE_URL')!;
 const secretas = (() => { try { return JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}'); } catch { return {}; } })();
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || secretas.default || Object.values(secretas)[0] as string;
 const DOMINIO_CEDULA = 'personal.servisol.com';
-const APPS_VALIDAS = ['llenadero', 'parqueadero', 'remisiones'];
+const APPS_VALIDAS = ['llenadero', 'parqueadero', 'remisiones', 'nomina'];
 const PUESTOS = [...APPS_VALIDAS, 'celador'];
 
 // Empleados y gerentes pueden usar claves desde 4 caracteres; el administrador, desde 8.
@@ -45,7 +46,7 @@ Deno.serve(async (req) => {
   const { data: yo } = await web.from('perfiles').select('id, rol, apps, activo').eq('id', quien.user.id).maybeSingle();
   if (!yo || !yo.activo || (yo.rol !== 'admin' && yo.rol !== 'gerente')) return fallo('Solo un administrador o gerente puede hacer esto', 403);
   const esAdmin = yo.rol === 'admin';
-  const misPuestos: string[] = esAdmin ? PUESTOS : (yo.apps || []).filter((a: string) => APPS_VALIDAS.includes(a));
+  const misPuestos: string[] = esAdmin ? PUESTOS : (yo.apps || []).filter((a: string) => APPS_VALIDAS.includes(a) && a !== 'nomina');
   if (!esAdmin && misPuestos.includes('parqueadero')) misPuestos.push('celador');
   const limpiarApps = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(String))].filter((a) => PUESTOS.includes(a));
 
@@ -59,7 +60,7 @@ Deno.serve(async (req) => {
     const rol = p.rol === 'admin' ? 'admin' : p.rol === 'gerente' ? 'gerente' : 'empleado';
     if (!esAdmin && rol !== 'empleado') return fallo('Solo un administrador puede crear gerentes o administradores.', 403);
     const nombre = texto(p.nombre);
-    const apps = limpiarApps(p.apps).filter((a) => rol === 'empleado' || a !== 'celador');
+    const apps = limpiarApps(p.apps).filter((a) => (rol === 'empleado' || a !== 'celador') && (rol !== 'empleado' || a !== 'nomina'));
     // Quien solo es celador no entra a la app: su clave es al azar y nadie la conoce
     const soloCelador = rol === 'empleado' && apps.length === 1 && apps[0] === 'celador';
     const clave = soloCelador ? crypto.randomUUID() : String(p.clave ?? '');
@@ -175,6 +176,7 @@ Deno.serve(async (req) => {
       apps = [...new Set([...otros, ...apps.filter((a) => misPuestos.includes(a))])];
     }
     if (rol === 'gerente') apps = apps.filter((a) => a !== 'celador');
+    if (rol === 'empleado') apps = apps.filter((a) => a !== 'nomina');
     if (rol === 'gerente' && !apps.length) return fallo('Un gerente debe tener al menos un puesto.');
     if (id === yo.id && rol !== otro.rol) return fallo('No puede cambiar su propio nivel.');
     const { error } = await web.from('perfiles').update({ apps, rol }).eq('id', id);

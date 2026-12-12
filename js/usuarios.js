@@ -12,7 +12,7 @@
   const ocultarCedula = (c) => (c ? `CC ••••${String(c).slice(-4)}` : '');
   const fecha = (f) => (f ? new Date(f).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
-  const PUESTOS = { llenadero: 'Llenadero de agua', parqueadero: 'Parqueadero', remisiones: 'Remisiones (conductor)', celador: '👮 Celador' };
+  const PUESTOS = { llenadero: 'Llenadero de agua', parqueadero: 'Parqueadero', remisiones: 'Remisiones (conductor)', nomina: 'Nómina (solo gerentes)', celador: '👮 Celador' };
   const soloCelador = (apps) => apps?.length === 1 && apps[0] === 'celador'; // no entra a la app
   const minClave = (rol) => (rol === 'admin' ? 8 : 4);
   const NIVELES = { admin: 'Administrador', gerente: 'Gerente', empleado: 'Empleado' };
@@ -34,7 +34,7 @@
   let sb = null, yo = null, usuarios = [], sel = null; // sel: id del usuario abierto, 'nuevo' o null
   const filtro = { nivel: 'todos', puesto: '', texto: '' };
   const esAdm = () => yo?.rol === 'admin';
-  const misPuestos = () => (esAdm() ? Object.keys(PUESTOS) : [...(yo?.apps || []).filter((a) => PUESTOS[a]), ...(yo?.apps?.includes('parqueadero') ? ['celador'] : [])]);
+  const misPuestos = () => (esAdm() ? Object.keys(PUESTOS) : [...(yo?.apps || []).filter((a) => PUESTOS[a] && a !== 'nomina'), ...(yo?.apps?.includes('parqueadero') ? ['celador'] : [])]);
 
   /* ---------- Utilidades de interfaz ---------- */
   let tAviso = 0;
@@ -293,10 +293,13 @@
     $('#f-nuevo [data-etq-correo]').innerHTML = adm ? 'Correo <small class="opc">(con este entra)</small>' : 'Correo <small class="opc">(opcional)</small>';
     $('#f-nuevo [data-nota-correo]').textContent = adm ? 'El administrador entra con este correo y aquí recupera su clave.' : 'Para nómina y avisos. La persona sigue entrando con su cédula.';
   };
-  // El gerente no puede ser celador; y quien solo es celador no necesita contraseña
+  // El gerente no puede ser celador; el empleado no puede tener Nómina; quien solo es celador no necesita contraseña
   const ajustarCelador = (f) => {
     const fd = new FormData(f), rol = fd.get('rol'), c = $('input[name="apps"][value="celador"]', f);
     if (c) { c.closest('label').hidden = rol === 'gerente'; if (rol === 'gerente') c.checked = false; }
+    // Nómina tiene salarios: solo un gerente puede tenerla (y solo el administrador la asigna)
+    const n = $('input[name="apps"][value="nomina"]', f);
+    if (n) { n.closest('label').hidden = rol === 'empleado'; if (rol === 'empleado') n.checked = false; }
     if (f.id !== 'f-nuevo') return;
     const sin = rol === 'empleado' && soloCelador(new FormData(f).getAll('apps'));
     $('[data-con-clave]', f).hidden = sin; $('[data-sin-clave]', f).hidden = !sin;

@@ -1,0 +1,42 @@
+/* Servisol Group · Nómina: solo lo que no está en css/zona.css */
+.app{padding-top:var(--adm)} /* la barra del administrador es fija: se le deja su espacio */
+#falla{margin-top:12px}
+.vista[data-vista=empleados]{display:flex;flex-direction:column;gap:12px}
+.vista[hidden]{display:none!important}
+.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+.kpi--aviso b{color:var(--amb)}
+.e-barra{display:flex;gap:10px;align-items:center}
+.e-barra .seg{flex:1}
+.e-barra .btn{flex:none}
+.fila--btn{width:100%;border-width:1px 0 0;border-style:solid;border-color:var(--sep);background:none;color:inherit;text-align:left;align-items:flex-start;padding:12px 0}
+.fila--btn:first-child{border-top:0;padding-top:0}
+.fila--btn>svg{width:18px;height:18px;flex:none;align-self:center;color:var(--tinta-suave)}
+.fila__d small{display:block;overflow-wrap:anywhere}
+.fila__v b{display:block;font-variant-numeric:tabular-nums}
+.fila__v small{display:block;font-size:12px;color:var(--tinta-suave);white-space:nowrap}
+.av-e{width:38px;height:38px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--tinte);color:var(--pet-t);font:600 15px "Sora",sans-serif}
+.faltas{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.retirado{opacity:.65}
+.fila--nueva{background:var(--tinte);border-radius:12px;transition:background-color 600ms ease}
+.pronto h2{font-size:19px;margin-bottom:6px}
+.pronto p{margin:0 0 8px;color:var(--tinta-suave)}
+/* Ficha */
+.dlg:has(.sec){width:min(620px,calc(100vw - 24px))}
+.dlg__caja .sec{font:600 14px "Inter",sans-serif;text-transform:uppercase;letter-spacing:.04em;color:var(--pet-t);margin:22px 0 0;padding-top:14px;border-top:1px solid var(--sep)}
+.dlg__caja>.faltas{margin:0 0 4px}
+.dlg__caja h2+.sec,.dlg__caja .faltas+.sec{border-top:0;padding-top:0;margin-top:12px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.g2>div{display:flex;flex-direction:column;min-width:0}
+.g2[hidden],.g2>[hidden]{display:none}
+.dlg__caja label .opc,.dlg__caja label small{font-weight:400;color:var(--tinta-suave)}
+textarea.campo{height:auto;min-height:64px;padding:10px 14px;resize:vertical;font:inherit;font-size:16px;color:inherit}
+.dlg__caja .estado{color:var(--mal);margin-top:10px}
+.borrar{margin-top:14px;align-self:center}
+@media (min-width:1024px){.vista[data-vista=empleados]{max-width:820px}}
+@media (max-width:640px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .kpis .kpi:first-child{grid-column:1/-1}
+  .e-barra{flex-direction:column;align-items:stretch}
+}
+@media (max-width:479px){.g2{grid-template-columns:1fr}}
+.fila--btn .fila__d b{white-space:normal}

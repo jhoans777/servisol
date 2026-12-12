@@ -159,7 +159,7 @@ window.Zona = (() => {
   };
 
   /* ---------- Barra superior ---------- */
-  const APPS = [['llenadero', 'Llenadero'], ['parqueadero', 'Parqueadero'], ['remisiones', 'Remisiones']];
+  const APPS = [['llenadero', 'Llenadero'], ['parqueadero', 'Parqueadero'], ['remisiones', 'Remisiones'], ['nomina', 'Nómina']];
   // Barra oscura del administrador y los gerentes. `actual`: la app de esta página. `der`: lo que va a la derecha.
   const barraAdmin = (yo, actual, der = '') => {
     const admin = yo.rol === 'admin', tiene = (a) => admin || a === actual || (yo.apps || []).includes(a);
@@ -172,7 +172,6 @@ window.Zona = (() => {
         ${tab('index.html#inicio', 'inicio', 'Inicio')}
         ${admin ? tab('index.html', 'web', 'Página web') : ''}
         ${APPS.filter(([a]) => tiene(a)).map(([a, t]) => tab(a + '.html', a, t, a)).join('')}
-        ${admin ? `<span class="adm__tab" aria-disabled="true">${ic('nomina')}<span>Nómina</span><small>Pronto</small></span>` : ''}
         ${tab('usuarios.html', 'usuarios', 'Usuarios', 'usuarios')}
       </div>${der}`;
   };

@@ -127,7 +127,7 @@
     { id: 'llenadero', nombre: 'Llenadero', titulo: 'Llenadero de agua', txt: 'Despachos, placas, lecturas y cierres de turno.', listo: 'llenadero.html', dato: 'despachos hoy' },
     { id: 'parqueadero', nombre: 'Parqueadero', titulo: 'Parqueadero', txt: 'Entradas, salidas y cobro de vehículos de carga.', listo: 'parqueadero.html', dato: 'carros adentro' },
     { id: 'remisiones', nombre: 'Remisiones', titulo: 'Remisiones', txt: 'Salidas de los vehículos, kilometraje y remisiones de los clientes.', listo: 'remisiones.html', dato: 'remisiones hoy' },
-    { id: 'nomina', nombre: 'Nómina', titulo: 'Nómina de empleados', txt: 'Datos del personal, pagos y novedades.' },
+    { id: 'nomina', nombre: 'Nómina', titulo: 'Nómina de empleados', txt: 'Datos del personal, pagos y novedades.', listo: 'nomina.html', dato: 'empleados activos' },
   ];
   let adm = null, hub = null;
   const html = document.documentElement;
@@ -244,6 +244,8 @@
       poner('parqueadero', q.error ? null : q.count);
       const m = await sb.from('rem_remisiones').select('id', { count: 'exact', head: true }).eq('estado', 'vigente').gte('entregado_en', new Date(hoy + 'T00:00:00-05:00').toISOString());
       poner('remisiones', m.error ? null : m.count);
+      const n = await sb.from('nom_empleados').select('id', { count: 'exact', head: true }).eq('activo', true);
+      poner('nomina', n.error ? null : n.count);
     } catch {}
   };
   const irModulo = (id) => {

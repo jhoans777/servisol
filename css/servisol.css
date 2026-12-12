@@ -278,10 +278,10 @@ button,input,select,textarea{font:inherit;color:inherit}
   .enc__logo img{height:34px}
   .enc__acc{grid-row:1;grid-column:2}
   .enc__cot{display:none}
-  .enc__nav{grid-row:2;grid-column:1/-1;gap:8px;align-items:center;overflow-x:auto;scrollbar-width:none;
+  .enc__nav{grid-row:2;grid-column:1/-1;gap:6px;align-items:center;overflow-x:auto;scrollbar-width:none;
     margin:0 calc(-1 * var(--margen));padding:0 var(--margen) 10px}
   .enc__nav::-webkit-scrollbar{display:none}
-  .enc__nav a{flex:none;padding:8px 15px;border-radius:999px;background:var(--tinte);font-size:14.5px;transition:background-color 150ms ease,color 150ms ease}
+  .enc__nav a{flex:1 0 auto;text-align:center;padding:8px 10px;border-radius:999px;background:var(--tinte);font-size:14.5px;transition:background-color 150ms ease,color 150ms ease}
   .enc__nav a::after{display:none}
   .enc__nav a[aria-current="true"]{background:var(--petroleo);color:#fff}
   .hero{height:auto;min-height:calc(100svh - var(--enc))}

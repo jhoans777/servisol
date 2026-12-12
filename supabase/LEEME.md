@@ -143,3 +143,57 @@ carros sin turno abierto y le muestra a cada empleado su próximo turno al entra
 ## Parqueadero: celador de día y borrar horario
 En **SQL Editor**, pegue `15-parqueadero-horario-libre.sql` y dele **Run** (después del 13 y del 14). Deja poner
 al celador de día y activa el botón Borrar horario. Si repite el 10 o el 13, repita también este al final.
+
+## Parqueadero: tipos de vehículo, objetos y tarjeta
+En **SQL Editor**, pegue `16-parqueadero-vehiculos.sql` y dele **Run** (después del 14). Pone una tarifa por cada
+tipo, los objetos a $5.000 el día y el pago con tarjeta. Si repite el 08, 09, 10 u 11, repita también este al final.
+
+## Remisiones (conductores, vehículos y kilometraje)
+1. En **SQL Editor**, pegue `17-remisiones.sql` y dele **Run** (después del 06).
+2. En **Edge Functions → usuarios**, pegue de nuevo `functions/usuarios/index.ts` y dele **Deploy**:
+   así se puede dar el puesto **Remisiones** desde Usuarios.
+3. Entre a `remisiones.html` como administrador → **Ajustes**: agregue los vehículos y escriba el último
+   número usado del talonario. Sin ese número no se pueden hacer remisiones.
+
+### Remisiones: clientes nuevos (18)
+En **SQL Editor**, pegue `18-remisiones-clientes.sql` y dele **Run** (después del 17). Guarda el cliente
+nuevo apenas el conductor toma los datos. Sin esto se guarda igual, pero al hacer la remisión.
+
+### Mensualidades del parqueadero
+En **SQL Editor**, pegue `19-parqueadero-mensualidades.sql` y dele **Run** (después del 16). Pone el valor del mes en
+cada tipo de vehículo ($ 350.000), la fecha del próximo pago de cada placa mensual y el registro de los pagos.
+
+### Fotos de los comprobantes de las mensualidades (20)
+En **SQL Editor**, pegue `20-parqueadero-comprobantes.sql` y dele **Run** (después del 19). Crea el almacenamiento
+privado `parq-comprobantes` y desde ahí todo pago mensual pide la foto del recibo o el pantallazo de la transferencia.
+Las fotos las ven gerentes y administradores, y cada empleado las de los pagos que cobró. Si vuelve a ejecutar
+el 19, ejecute también el 20.
+
+### Datos de cliente y conductor en los mensualizados (21)
+En **SQL Editor**, pegue `21-parqueadero-mensuales-datos.sql` y dele **Run** (después del 20). Agrega a cada placa
+mensual el NIT o cédula, teléfonos, conductor, fecha de ingreso y una nota.
+
+### Quitar meses pagados a un mensualizado (22)
+En **SQL Editor**, pegue `22-parqueadero-quitar-meses.sql` y dele **Run** (después del 21). Permite que un jefe deje
+debiendo a una placa que sale al día sin haber pagado: la fecha de pago se devuelve 1 a 3 meses, con motivo. Si ese mes
+tiene un pago registrado en la app, hay que anular el pago.
+
+### Un pago para varios carros (23)
+
+En **SQL Editor**, pegue `23-parqueadero-pago-varios.sql` y dele **Run** (después del 22). Supabase avisa que tiene una
+operación destructiva: es un índice que se cambia, no borra datos. Con el botón **Realizar pago** de Mensuales, una empresa
+paga varios carros con un solo comprobante; cada carro queda con su propio pago y se puede anular uno sin tocar los demás.
+
+### Otro valor en un pago de varios carros (24)
+En **SQL Editor**, pegue `24-parqueadero-pago-varios-valor.sql` y dele **Run** (después del 23). En **Realizar pago**, un jefe
+puede cobrarle a un carro otro valor (por ejemplo $251.000 en vez de $300.000) escribiendo el motivo, que queda en el pago.
+
+### Permisos para cobrar menos y tolerancia de 15 minutos (25)
+En **SQL Editor**, pegue `25-parqueadero-permisos-tolerancia.sql` y dele **Run** (después del 24). Desde ahí, cobrar menos
+de lo calculado y poner la hora de entrada más tarde solo lo hacen gerente y administrador (el empleado puede ponerla más
+temprano). Además, los primeros 15 minutos de cada hora y de cada día no se cobran; no aparece en ninguna pantalla.
+
+### Número de recibo y recibo perdido (26)
+En **SQL Editor**, pegue `26-parqueadero-recibos.sql` y dele **Run** (después del 25). Cada carro diario que entra recibe
+un número consecutivo para su recibo (los que ya están adentro también reciben uno). Al dar la salida, "Perdió el recibo"
+pide la cédula y el nombre de quien retira el vehículo, y queda en "Para revisar" del cierre del día.

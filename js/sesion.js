@@ -11,7 +11,7 @@
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js';
-  const APPS = { llenadero: 'Llenadero de agua', parqueadero: 'Parqueadero' };
+  const APPS = { llenadero: 'Llenadero de agua', parqueadero: 'Parqueadero', remisiones: 'Remisiones' };
   const esCorreo = (t) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t);
   const avisar = (t) => (window.SERVISOL_AVISAR ? window.SERVISOL_AVISAR(t) : alert(t));
   const ocupado = (btn, si) => (si ? btn.setAttribute('aria-busy', 'true') : btn.removeAttribute('aria-busy'));
@@ -116,6 +116,7 @@
     web: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>',
     llenadero: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
     parqueadero: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/>',
+    remisiones: '<path d="M2 6h12v10H2zM14 10h4l4 3v3h-8"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
     nomina: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/><path d="M8 6V4h8v2"/>',
     usuarios: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
     lapiz: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/>',
@@ -125,6 +126,7 @@
   const MODULOS = [
     { id: 'llenadero', nombre: 'Llenadero', titulo: 'Llenadero de agua', txt: 'Despachos, placas, lecturas y cierres de turno.', listo: 'llenadero.html', dato: 'despachos hoy' },
     { id: 'parqueadero', nombre: 'Parqueadero', titulo: 'Parqueadero', txt: 'Entradas, salidas y cobro de vehículos de carga.', listo: 'parqueadero.html', dato: 'carros adentro' },
+    { id: 'remisiones', nombre: 'Remisiones', titulo: 'Remisiones', txt: 'Salidas de los vehículos, kilometraje y remisiones de los clientes.', listo: 'remisiones.html', dato: 'remisiones hoy' },
     { id: 'nomina', nombre: 'Nómina', titulo: 'Nómina de empleados', txt: 'Datos del personal, pagos y novedades.' },
   ];
   let adm = null, hub = null;
@@ -240,6 +242,8 @@
       poner('llenadero', r.count);
       const q = await sb.from('parq_estadias').select('id', { count: 'exact', head: true }).eq('estado', 'abierta');
       poner('parqueadero', q.error ? null : q.count);
+      const m = await sb.from('rem_remisiones').select('id', { count: 'exact', head: true }).eq('estado', 'vigente').gte('entregado_en', new Date(hoy + 'T00:00:00-05:00').toISOString());
+      poner('remisiones', m.error ? null : m.count);
     } catch {}
   };
   const irModulo = (id) => {
@@ -311,7 +315,7 @@
     }
     if (txt) txt.textContent = perfil.nombre.split(' ')[0];
     btn?.setAttribute('aria-label', `Sesión de ${perfil.nombre}`);
-    const LISTAS = { llenadero: 'llenadero.html', parqueadero: 'parqueadero.html' };
+    const LISTAS = { llenadero: 'llenadero.html', parqueadero: 'parqueadero.html', remisiones: 'remisiones.html' };
     const apps = perfil.apps.filter((a) => APPS[a])
       .map((a) => LISTAS[a] ? `<a class="barra-sesion__app" href="${LISTAS[a]}">${APPS[a]}<small>Abrir</small></a>`
         : `<span class="barra-sesion__app" title="Disponible pronto">${APPS[a]}<small>Próximamente</small></span>`).join('');

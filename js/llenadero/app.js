@@ -33,6 +33,7 @@
     inicio: '<path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
     web: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
     parqueadero: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/>',
+    remisiones: '<path d="M2 6h12v10H2zM14 10h4l4 3v3h-8"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
     nomina: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
     usuarios: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
     lapiz: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/>',
@@ -326,6 +327,7 @@
           ${yo.rol === 'admin' ? `<a class="adm__tab" href="index.html">${ic('web')}<span>Página web</span></a>` : ''}
           <a class="adm__tab" href="llenadero.html" aria-current="page">${ic('despacho')}<span>Llenadero</span></a>
           ${yo.rol === 'admin' || (yo.apps || []).includes('parqueadero') ? `<a class="adm__tab" href="parqueadero.html">${ic('parqueadero')}<span>Parqueadero</span></a>` : ''}
+          ${yo.rol === 'admin' || (yo.apps || []).includes('remisiones') ? `<a class="adm__tab" href="remisiones.html">${ic('remisiones')}<span>Remisiones</span></a>` : ''}
           ${yo.rol === 'admin' ? `<span class="adm__tab" aria-disabled="true">${ic('nomina')}<span>Nómina</span><small>Pronto</small></span>` : ''}
           <a class="adm__tab" href="usuarios.html">${ic('usuarios')}<span>Usuarios</span></a>
         </div>`;

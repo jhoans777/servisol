@@ -93,6 +93,17 @@
         <div id="placa-turno" hidden></div>
         <form id="form-entrada" class="entrada" novalidate>
           <div class="tarjeta">
+            <div class="paso"><b>¿Qué entra?</b></div>
+            <div class="tipos" id="tipos" role="group" aria-label="Qué entra"></div>
+          </div>
+          <div class="tarjeta" id="caja-objeto" hidden>
+            <label for="o-que">Qué es</label><input id="o-que" class="campo" autocomplete="off" maxlength="60" placeholder="Carpa azul, llantas, caja…">
+            <div class="dos">
+              <div><label for="o-nombre">Quién lo deja</label><input id="o-nombre" class="campo" autocomplete="off" maxlength="60"></div>
+              <div><label for="o-tel">Teléfono <small class="opc">(opcional)</small></label><input id="o-tel" class="campo" type="tel" inputmode="tel" autocomplete="off" maxlength="20"></div>
+            </div>
+          </div>
+          <div class="tarjeta" id="caja-placa">
             <div class="paso"><label for="placa">Placa o tráiler</label><button type="button" class="paso__acc" id="placa-limpiar" hidden>Cambiar</button></div>
             <div class="placa-entrada">
               <input id="placa" class="chapa-input" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABC-123" maxlength="12">
@@ -122,7 +133,7 @@
           <button type="button" data-filtro="mensual" aria-pressed="false">Mensuales</button>
         </div>
         <div class="placas" id="adentro"></div>
-        <h2 class="t-sec">Salieron hoy <small id="salieron-sub"></small></h2>
+        <h2 class="t-sec"><span id="salieron-t">Salieron hoy</span> <small id="salieron-sub"></small></h2>
         <div class="tarjeta lista" id="salieron"></div>
       </section>
 
@@ -151,6 +162,7 @@
           <div class="tarjeta lista" id="dia-turnos"></div>
           <button type="button" class="btn btn--claro btn--bloque" id="dia-agregar" data-agregar-salida hidden>Agregar salida de este día</button>
           <div class="vista__g" id="dia-carros"></div>
+          <div class="vista__g" id="dia-meses"></div>
           <div class="vista__g" id="dia-especiales"></div>
         </div>
         <div class="vista__g" id="turno-horario" hidden>
@@ -172,7 +184,18 @@
 
       <!-- 4 · MENSUALES -->
       <section class="vista" data-vista="mensual" aria-label="Carros mensualizados" hidden>
-        <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="m-buscar" placeholder="Buscar placa o empresa" autocomplete="off" aria-label="Buscar mensualizado"></div>
+        <div class="buscar m-buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="m-buscar" type="search" enterkeyhint="search" placeholder="Buscar placa, empresa o conductor" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Buscar mensualizado"><button type="button" class="buscar__x" id="m-buscar-x" hidden aria-label="Borrar la búsqueda"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+        <div id="m-resumen"></div>
+        <div class="m-filtros">
+          <button type="button" class="btn btn--pet btn--bloque m-pagar" id="m-pagar-varios"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/></svg><span>Realizar pago</span></button>
+          <div class="seg seg--tres" id="m-filtro" role="group" aria-label="Filtrar mensualizados">
+            <button type="button" data-mfiltro="todos" aria-pressed="true">Todos</button>
+            <button type="button" data-mfiltro="deben" aria-pressed="false">Deben</button>
+            <button type="button" data-mfiltro="aldia" aria-pressed="false">Al día</button>
+          </div>
+          <div class="m-filtros__d"><select class="campo" id="m-fempresa" aria-label="Filtrar por empresa"><option value="">Todas las empresas</option></select>
+          <button type="button" class="btn btn--claro" id="m-excel" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg><span>Excel del mes</span></button></div>
+        </div>
         <div class="placas" id="mensuales"></div>
         <div class="flot" id="m-agregar" hidden><button type="button" class="btn btn--rojo btn--bloque btn--alto" data-mensual-nuevo>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Agregar placa mensual</span></button></div>
@@ -184,11 +207,8 @@
       <!-- 5 · TARIFAS (solo gerente y administrador) -->
       <section class="vista" data-vista="tarifas" aria-label="Tarifas" hidden>
         <form class="tarjeta tarifas" id="form-tarifas" novalidate>
-          <div class="dos">
-            <div><label for="t-dia">Valor del día</label><input id="t-dia" class="campo campo--num" inputmode="numeric" autocomplete="off" maxlength="11" data-plata></div>
-            <div><label for="t-hora">Valor de la hora</label><input id="t-hora" class="campo campo--num" inputmode="numeric" autocomplete="off" maxlength="11" placeholder="Falta" data-plata></div>
-          </div>
-          <p class="nota">Menos de 10 horas se cobra por horas (la hora empezada cuenta completa). De 10 a 24 horas se cobra el día. Después de cada 24 horas se cuenta igual. Las horas nunca cuestan más que un día.</p>
+          <div id="t-tipos"></div>
+          <p class="nota">Los objetos y carpas se cobran por días completos, mínimo uno. Lo demás: menos de 10 horas se cobra por horas (la hora empezada cuenta completa). De 10 a 24 horas se cobra el día. Después de cada 24 horas se cuenta igual. Las horas nunca cuestan más que un día.</p>
           <div class="resultado" id="t-ejemplo"></div>
           <p class="estado" role="alert"></p>
           <button type="submit" class="btn btn--rojo btn--bloque">Guardar tarifas</button>
@@ -209,6 +229,9 @@
 <script src="js/mi-turno.js"></script>
 <script src="js/parqueadero/cobro.js"></script>
 <script src="js/parqueadero/reparto.js"></script>
+<script src="js/parqueadero/excel.js"></script>
+<script src="js/empresa.js"></script>
+<script src="js/parqueadero/recibo.js"></script>
 <script src="js/parqueadero/app.js"></script>
 </body>
 </html>

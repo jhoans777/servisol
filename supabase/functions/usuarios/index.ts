@@ -12,7 +12,7 @@ const URL = Deno.env.get('SUPABASE_URL')!;
 const secretas = (() => { try { return JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}'); } catch { return {}; } })();
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || secretas.default || Object.values(secretas)[0] as string;
 const DOMINIO_CEDULA = 'personal.servisol.com';
-const APPS_VALIDAS = ['llenadero', 'parqueadero'];
+const APPS_VALIDAS = ['llenadero', 'parqueadero', 'remisiones'];
 const PUESTOS = [...APPS_VALIDAS, 'celador'];
 
 // Empleados y gerentes pueden usar claves desde 4 caracteres; el administrador, desde 8.

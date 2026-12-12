@@ -1,0 +1,53 @@
+/* Servisol Group · Remisiones: solo lo que no está en css/llenadero.css */
+.app{padding-top:var(--adm)} /* la barra del administrador es fija: se le deja su espacio */
+#falla{margin-top:12px}
+#viaje,.vista__g,.pila{display:flex;flex-direction:column;gap:12px}
+.pila>.t-sec{margin-bottom:-4px}
+.vista h2.t-grande{font-size:21px;margin:4px 2px 0}
+.nota{margin:8px 0 0;font-size:13px;color:var(--tinta-suave)}
+.nota--0{margin:0}
+.nota--c{text-align:center}
+.cab-paso{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px}
+.cab-paso h2{font-size:21px}
+.tarjeta label:not(:first-child),.tarjeta .etq:not(:first-child){margin-top:14px}
+.carros{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.carros button{min-height:64px;padding:8px;border:0;border-radius:14px;background:var(--fondo);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;box-shadow:inset 0 0 0 1px var(--borde);transition:transform 160ms var(--ease-out)}
+.carros button:active{transform:scale(.97)}
+.carros button[aria-pressed=true]{background:var(--tinte);box-shadow:inset 0 0 0 2px var(--pet-t)}
+.carros small{font-size:12px;color:var(--tinta-suave);overflow-wrap:anywhere}
+.con-u{position:relative}
+.con-u span{position:absolute;right:16px;top:50%;transform:translateY(-50%);font-weight:600;color:var(--tinta-suave);pointer-events:none}
+.ruta{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ruta small{display:block;color:var(--tinta-suave);font-size:13px}
+.ruta b{font:600 22px "Sora",sans-serif}
+.acc{display:grid;gap:10px;margin-top:4px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:8px;align-items:end}
+.item+.item{margin-top:12px;padding-top:12px;border-top:1px solid var(--sep)}
+.item .enlace{grid-column:1/-1;justify-self:start;padding:0;font-size:13px}
+.item .campo--num{font-size:18px;height:46px;padding-right:46px}
+.tarjeta .item label{margin:0 0 5px}
+.lista-num{text-align:center;padding:14px 0 2px}
+.lista-num svg{width:46px;height:46px;color:var(--ok);margin:0 auto 4px}
+.lista-num small{display:block;color:var(--tinta-suave)}
+.lista-num b{font:600 36px "Sora",sans-serif}
+.recorrido{text-align:center;background:var(--tinte);color:var(--pet-t);box-shadow:none}
+.recorrido b{display:block;font:600 34px "Sora",sans-serif}
+textarea.campo{height:auto;min-height:76px;padding:10px 14px;resize:vertical;font:inherit;font-size:16px;color:inherit}
+.fila--btn{width:100%;border-width:1px 0 0;border-style:solid;border-color:var(--sep);background:none;color:inherit;text-align:left}
+.fila--btn:first-child{border-top:0}
+.fila__d small{display:block;overflow-wrap:anywhere}
+.fila__v .badge{margin-top:3px}
+.h-mes{display:flex;align-items:center;gap:10px}
+.h-mes label{margin:0}.h-mes .campo{flex:1;max-width:240px;min-width:0}
+.anulada{opacity:.6}.anulada .fila__d b{text-decoration:line-through}
+.dlg__caja .estado{color:var(--mal);margin-top:10px}
+.dlg__caja .co-l{margin:0}
+.dlg__caja .co-l b{overflow-wrap:anywhere}
+.dlg-acc2{display:grid;gap:10px;margin-top:16px}
+.panel h2 .btn{flex:none}
+.campo.falta{border-color:var(--mal)}
+.pasos-falta{margin:0;padding-left:18px}
+@media (min-width:1024px){
+  .vista[data-vista=viaje],.vista[data-vista=historial],.vista[data-vista=ajustes]{max-width:680px}
+}
+@media (max-width:479px){.item{grid-template-columns:minmax(0,1fr)}}

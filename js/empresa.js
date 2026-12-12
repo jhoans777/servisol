@@ -1,0 +1,12 @@
+/* Servisol Group · datos de la empresa para los recibos y tiquetes impresos.
+   Los usan el tiquete de Remisiones y los recibos del Parqueadero: si cambian, se cambian aquí. */
+(function (raiz) {
+  'use strict';
+  const EMPRESA = {
+    nombre: 'Servisol Group',
+    lineas: ['SERVICOM INDUSTRIALES S.A.S.', 'NIT 900.614.330-6', 'Br. Arroz Barato Cl 71 56 116', 'Zona Industrial Mamonal',
+      'Cartagena, Bolívar', '3105017944 - 3105016930', '3105036080'],
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = EMPRESA;
+  else raiz.SERVISOL_EMPRESA = EMPRESA;
+})(typeof window !== 'undefined' ? window : globalThis);

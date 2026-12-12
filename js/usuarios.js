@@ -16,7 +16,7 @@
   const ocultarCedula = (c) => (c ? `CC ••••${String(c).slice(-4)}` : '');
   const fecha = (f) => (f ? new Date(f).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
-  const PUESTOS = { llenadero: 'Llenadero de agua', parqueadero: 'Parqueadero', celador: '👮 Celador' };
+  const PUESTOS = { llenadero: 'Llenadero de agua', parqueadero: 'Parqueadero', remisiones: 'Remisiones (conductor)', celador: '👮 Celador' };
   const soloCelador = (apps) => apps?.length === 1 && apps[0] === 'celador'; // no entra a la app
   const minClave = (rol) => (rol === 'admin' ? 8 : 4);
   const NIVELES = { admin: 'Administrador', gerente: 'Gerente', empleado: 'Empleado' };
@@ -26,6 +26,7 @@
     web: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
     llenadero: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
     parqueadero: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/>',
+    remisiones: '<path d="M2 6h12v10H2zM14 10h4l4 3v3h-8"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
     celador: '<path d="M12 3 4 6v6c0 5 3.500 8 8 9 4.500-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
     nomina: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
     usuarios: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
@@ -140,6 +141,7 @@
         ${esAdm() ? tab('index.html', 'web', 'Página web') : ''}
         ${p.includes('llenadero') ? tab('llenadero.html', 'llenadero', 'Llenadero') : ''}
         ${p.includes('parqueadero') ? tab('parqueadero.html', 'parqueadero', 'Parqueadero') : ''}
+        ${p.includes('remisiones') ? tab('remisiones.html', 'remisiones', 'Remisiones') : ''}
         ${esAdm() ? pronto('nomina', 'Nómina') : ''}
         ${tab('usuarios.html', 'usuarios', 'Usuarios', ' aria-current="page"')}
       </div>

@@ -30,7 +30,7 @@ with x as (
   from web.parq_estadias e where e.numero is null and e.estado = 'abierta' and e.tipo = 'diario'
 )
 update web.parq_estadias e set numero = x.r from x where e.id = x.id;
-update web.parq_contador set n = greatest(n, (select coalesce(max(numero), 0) from web.parq_estadias));
+update web.parq_contador set n = greatest(n, (select coalesce(max(numero), 0) from web.parq_estadias)) where id;
 
 -- Al entrar un diario se le pone el siguiente número. Va en la misma operación que la entrada:
 -- si la entrada falla, el contador vuelve atrás y no quedan huecos.
@@ -38,7 +38,8 @@ create or replace function web.parq_numero_recibo() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if new.numero is null and new.estado = 'abierta' and new.tipo = 'diario' then
-    update web.parq_contador set n = n + 1 returning n into new.numero;
+    -- "where id": Supabase no deja hacer UPDATE sin WHERE desde la app (la tabla tiene una sola fila)
+    update web.parq_contador set n = n + 1 where id returning n into new.numero;
   end if;
   return new;
 end;

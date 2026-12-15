@@ -94,7 +94,7 @@
 <!-- ============ FLOTA ============ -->
 <section class="flota" id="flota" aria-labelledby="flota-titulo">
   <div class="envol flota__in">
-    <div class="flota__txt">
+    <div class="flota__txt" data-revelar>
       <span class="kicker" data-txt="flota.kicker">Flota y equipos</span>
       <h2 id="flota-titulo" data-txt="flota.titulo">Flota propia para carga líquida, seca y extradimensionada</h2>
       <p data-txt="flota.texto">Vehículos certificados y conductores capacitados en carga peligrosa, con planes de contingencia en el 90 % de las rutas nacionales.</p>
@@ -106,9 +106,9 @@
       </ul>
     </div>
     <div class="flota__fotos">
-      <figure class="f1 foto-zoom"><img data-foto="flota1" src="img/fotos/carrotanque-servicom-960.webp" srcset="img/fotos/carrotanque-servicom-960.webp 960w, img/fotos/carrotanque-servicom.webp 1600w" sizes="(min-width:1024px) 40vw, 100vw" alt="Carrotanque con tanque de acero en el patio de cargue" loading="lazy" width="960" height="720"></figure>
-      <figure class="f2 foto-zoom"><img data-foto="flota2" src="img/fotos/camiones-servisol-960.webp" alt="Camiones de caja de la flota" loading="lazy" width="960" height="564"></figure>
-      <figure class="f3 foto-zoom"><img data-foto="flota3" src="img/fotos/camion-carretera-960.webp" alt="Camión de carga en carretera" loading="lazy" width="960" height="640"></figure>
+      <figure class="f1 foto-zoom" data-revelar style="--d:80ms"><img data-foto="flota1" src="img/fotos/carrotanque-servicom-960.webp" srcset="img/fotos/carrotanque-servicom-960.webp 960w, img/fotos/carrotanque-servicom.webp 1600w" sizes="(min-width:1024px) 40vw, 100vw" alt="Carrotanque con tanque de acero en el patio de cargue" loading="lazy" width="960" height="720"></figure>
+      <figure class="f2 foto-zoom" data-revelar style="--d:180ms"><img data-foto="flota2" src="img/fotos/camiones-servisol-960.webp" alt="Camiones de caja de la flota" loading="lazy" width="960" height="564"></figure>
+      <figure class="f3 foto-zoom" data-revelar style="--d:280ms"><img data-foto="flota3" src="img/fotos/camion-carretera-960.webp" alt="Camión de carga en carretera" loading="lazy" width="960" height="640"></figure>
     </div>
   </div>
 </section>
@@ -116,17 +116,17 @@
 <!-- ============ RESPALDO ============ -->
 <section class="respaldo" id="respaldo" aria-labelledby="resp-titulo">
   <div class="envol">
-    <div class="respaldo__cab">
+    <div class="respaldo__cab" data-revelar>
       <span class="kicker kicker--claro" data-txt="respaldo.kicker">Respaldo y seguridad</span>
       <h2 id="resp-titulo" data-txt="respaldo.titulo">Cumplimiento en cada servicio, de la carga a la disposición final</h2>
     </div>
     <div class="respaldo__grid">
-      <div class="pilar"><span class="pilar__ic" data-ic="escudo"></span><b data-txt="respaldo.p1">Seguridad primero</b><p data-txt="respaldo.p1t">Protocolos, rutas con plan de contingencia y vehículos certificados.</p></div>
-      <div class="pilar"><span class="pilar__ic" data-ic="doc"></span><b data-txt="respaldo.p2">Cumplimiento</b><p data-txt="respaldo.p2t">Licencias, permisos y normas vigentes en cada servicio.</p></div>
-      <div class="pilar"><span class="pilar__ic" data-ic="casco"></span><b data-txt="respaldo.p3">Personal calificado</b><p data-txt="respaldo.p3t">Conductores y operarios capacitados en carga peligrosa.</p></div>
-      <div class="pilar"><span class="pilar__ic" data-ic="charla"></span><b data-txt="respaldo.p4">Atención directa</b><p data-txt="respaldo.p4t">Usted habla con quien resuelve, sin intermediarios.</p></div>
+      <div class="pilar" data-revelar style="--d:0ms"><span class="pilar__ic" data-ic="escudo"></span><b data-txt="respaldo.p1">Seguridad primero</b><p data-txt="respaldo.p1t">Protocolos, rutas con plan de contingencia y vehículos certificados.</p></div>
+      <div class="pilar" data-revelar style="--d:80ms"><span class="pilar__ic" data-ic="doc"></span><b data-txt="respaldo.p2">Cumplimiento</b><p data-txt="respaldo.p2t">Licencias, permisos y normas vigentes en cada servicio.</p></div>
+      <div class="pilar" data-revelar style="--d:160ms"><span class="pilar__ic" data-ic="casco"></span><b data-txt="respaldo.p3">Personal calificado</b><p data-txt="respaldo.p3t">Conductores y operarios capacitados en carga peligrosa.</p></div>
+      <div class="pilar" data-revelar style="--d:240ms"><span class="pilar__ic" data-ic="charla"></span><b data-txt="respaldo.p4">Atención directa</b><p data-txt="respaldo.p4t">Usted habla con quien resuelve, sin intermediarios.</p></div>
     </div>
-    <div class="licencias">
+    <div class="licencias" data-revelar>
       <div class="licencias__txt">
         <b data-txt="respaldo.lic">Disposición final con plantas licenciadas por CARDIQUE</b>
         <span data-txt="respaldo.lict">Corporación Autónoma Regional del Canal del Dique</span>
@@ -140,8 +140,8 @@
 <!-- ============ NOSOTROS ============ -->
 <section class="nosotros" id="nosotros" aria-labelledby="nos-titulo">
   <div class="envol nosotros__in">
-    <figure class="nosotros__foto foto-zoom"><img data-foto="nosotros" src="img/fotos/carrotanques-refineria-960.webp" alt="Carrotanques frente a una refinería" loading="lazy" width="960" height="640"></figure>
-    <div class="nosotros__txt">
+    <figure class="nosotros__foto foto-zoom" data-revelar><img data-foto="nosotros" src="img/fotos/carrotanques-refineria-960.webp" alt="Carrotanques frente a una refinería" loading="lazy" width="960" height="640"></figure>
+    <div class="nosotros__txt" data-revelar style="--d:120ms">
       <span class="kicker" data-txt="nosotros.kicker">Nosotros</span>
       <h2 id="nos-titulo" data-txt="nosotros.titulo">Un aliado para sus proyectos, de principio a fin</h2>
       <p data-txt="nosotros.texto">Servisol Group es la nueva etapa de Servicom Industriales. Nos adaptamos a las necesidades y al presupuesto de cada cliente, y cumplimos en cada servicio los requisitos de seguridad, cuidado del medio ambiente y personal calificado que exige la industria.</p>
@@ -153,13 +153,13 @@
 <!-- ============ CONTACTO ============ -->
 <section class="contacto" id="contacto" aria-labelledby="con-titulo">
   <div class="envol contacto__in">
-    <div class="contacto__lado">
+    <div class="contacto__lado" data-revelar>
       <span class="kicker" data-txt="contacto.kicker">Contacto</span>
       <h2 id="con-titulo" data-txt="contacto.titulo">Cotice o escríbanos al área que necesita</h2>
       <p data-txt="contacto.texto">Escriba al correo del área que necesita y su mensaje le llega directo. También puede escribirnos por WhatsApp.</p>
       <ul class="lineas" id="lineas"></ul>
     </div>
-    <form class="form" id="form" novalidate>
+    <form class="form" id="form" novalidate data-revelar style="--d:120ms">
       <div class="campo campo--ancho">
         <label for="f-area">¿A qué área escribe?</label>
         <select id="f-area" name="area"></select>

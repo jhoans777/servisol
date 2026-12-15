@@ -90,6 +90,19 @@
   }), { rootMargin: '-45% 0px -50% 0px' });
   $$('main > section[id]').forEach((s) => io.observe(s));
 
+  /* ---------- Entrada al hacer scroll ---------- */
+  const elementosRevelar = $$('[data-revelar]');
+  if (reducir.matches) {
+    elementosRevelar.forEach((el) => el.classList.add('en-vista'));
+  } else if (elementosRevelar.length) {
+    const ioRevelar = new IntersectionObserver((es) => es.forEach((e) => {
+      if (!e.isIntersecting) return;
+      e.target.classList.add('en-vista');
+      ioRevelar.unobserve(e.target);
+    }), { rootMargin: '0px 0px -10% 0px', threshold: 0.15 });
+    elementosRevelar.forEach((el) => ioRevelar.observe(el));
+  }
+
   /* ---------- Menú de WhatsApp (3 áreas) ---------- */
   const pop = $('#wa-pop');
   let disparador = null;
@@ -216,6 +229,13 @@
   const cat = $('#servicios'), zona = $('#cat-zona'), indice = $('#cat-indice');
 
   const fotoSrc = (s, tam) => /^https:/.test(s.foto) ? s.foto : `img/fotos/${s.foto}${tam}.webp`;
+  // Precarga las fotos grandes del catálogo para que la transición no "pise" una imagen a medio cargar
+  const fotosCargadas = new Set();
+  const precargarFotos = () => servicios.forEach((s) => {
+    if (!s.foto || fotosCargadas.has(s.id)) return;
+    fotosCargadas.add(s.id);
+    const img = new Image(); img.src = fotoSrc(s, '');
+  });
   const fotoHTML = (s, tam) => s.foto
     ? `<img src="${esc(fotoSrc(s, tam))}" alt="${esc(s.nombre)}" loading="lazy">`
     : `<div class="sin-foto">${svg(icoServicio[s.id] || 'servicio')}</div>`;
@@ -237,17 +257,22 @@
     return el;
   };
 
-  let actual = -1;
+  let actual = -1, ultimoCambio = 0;
   const mostrar = (i, forzar) => {
     if ((i === actual && !forzar) || i < 0 || i >= N) return;
     const dir = i > actual ? 1 : -1, previa = zona.lastElementChild;
+    // Si venimos de un cambio hace menos de 260ms (scroll rápido entre varios servicios),
+    // usamos un fundido corto en vez de la transición completa: evita el "tirón" de cortar
+    // a la mitad una animación larga y volver a empezar otra en cada paso del scroll.
+    const ahora = performance.now(), rapido = ahora - ultimoCambio < 260;
+    ultimoCambio = ahora;
     zona.getAnimations({ subtree: true }).forEach((a) => a.finish());
     while (zona.children.length > 1) zona.firstElementChild.remove();
     const nueva = ficha(i); zona.appendChild(nueva);
     if (forzar) { previa?.remove(); }
     else if (previa && actual !== -1) {
-      if (reducir.matches) {
-        nueva.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease' }).finished.then(() => previa.remove());
+      if (reducir.matches || rapido) {
+        nueva.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease' }).finished.then(() => previa.remove());
       } else {
         // la ficha nueva entra como página de catálogo; la anterior se funde con leve desenfoque
         nueva.animate([{ clipPath: dir > 0 ? 'inset(0 0 0 100%)' : 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }],
@@ -305,7 +330,7 @@
     fServ.value = [...fServ.options].some((o) => o.value === antes) ? antes : '';
     let i = irAlId ? servicios.findIndex((s) => s.id === irAlId) : actual;
     if (i < 0) i = 0;
-    if (N) { actual = -1; mostrar(Math.min(i, N - 1), true); } else zona.innerHTML = '';
+    if (N) { actual = -1; mostrar(Math.min(i, N - 1), true); precargarFotos(); } else zona.innerHTML = '';
   };
   // Actualiza solo los textos que se repiten (índice, lista y formulario) sin redibujar la ficha que se edita
   const refrescarNombres = () => {

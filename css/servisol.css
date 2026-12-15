@@ -84,9 +84,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .hero{position:relative;height:clamp(640px,calc(100svh - var(--enc)),860px);display:flex;flex-direction:column;overflow:hidden}
 .hero__foto{position:absolute;inset:0}
 .hero__foto img{width:100%;height:100%;object-fit:cover;object-position:60% 50%}
-.hero__foto::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(11,79,86,.55) 0,rgba(11,79,86,.15) 45%,transparent 70%);pointer-events:none}
-.hero__in{position:relative;flex:1;max-width:1440px;width:100%;margin:0 auto;padding:0 var(--margen);display:flex;align-items:center}
-.panel{width:min(600px,100%);background:#fff;border-radius:24px;padding:44px 48px 48px;box-shadow:0 30px 70px -30px rgba(11,40,45,.55)}
+.hero__foto::after{content:"";position:absolute;inset:0;background:radial-gradient(60% 65% at 50% 52%,rgba(11,40,45,.45),transparent 72%);pointer-events:none}
+.hero__in{position:relative;flex:1;max-width:1440px;width:100%;margin:0 auto;padding:0 var(--margen);display:flex;align-items:center;justify-content:center}
+.panel{width:min(560px,100%);background:rgba(255,255,255,.68);backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);border:1px solid rgba(255,255,255,.5);border-radius:24px;padding:44px 48px 48px;box-shadow:0 30px 70px -30px rgba(11,40,45,.55)}
 .etiqueta{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--petroleo);background:var(--tinte);height:30px;padding:0 12px;border-radius:999px}
 .etiqueta i{width:7px;height:7px;border-radius:50%;background:var(--petroleo)}
 .hero h1{font-size:clamp(36px,3.8vw,54px);line-height:1.06;letter-spacing:-.035em;margin:22px 0 18px}
@@ -102,6 +102,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 [data-entra]{animation:sube 640ms var(--ease-out) both;animation-delay:var(--d,0ms)}
 [data-revela]{animation:revela 900ms var(--ease-in-out) both}
 [data-revela] img{animation:asienta 1400ms var(--ease-out) backwards}
+
+/* Entrada al hacer scroll: el JS añade .en-vista cuando el elemento aparece */
+[data-revelar]:not(.en-vista){opacity:0;transform:translateY(32px)}
+[data-revelar].en-vista{animation:sube 760ms var(--ease-out) both;animation-delay:var(--d,0ms)}
 
 /* ---------- Catálogo de servicios ---------- */
 .cat{--n:9;position:relative;background:var(--fondo);height:calc(100vh + (var(--n) - 1) * 55vh)}
@@ -123,13 +127,14 @@ button,input,select,textarea{font:inherit;color:inherit}
 .ficha__precio{margin-top:14px;font-size:14px;color:var(--tinta-suave)}
 .ficha__precio strong{font:600 18px "Sora",sans-serif;color:var(--petroleo-hondo)}
 .cat__zona{position:relative;min-width:0}
-.ficha{position:absolute;inset:0;border-radius:28px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px var(--borde)}
+.ficha{position:absolute;inset:0;border-radius:28px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px var(--borde);z-index:1}
+.ficha:last-child{z-index:2}
 .ficha__foto{position:absolute;inset:0}
 .ficha__foto img{width:100%;height:100%;object-fit:cover}
-.ficha__foto::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(11,40,45,.55),transparent 45%);pointer-events:none}
+.ficha__foto::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,40,45,.6),transparent 52%);pointer-events:none}
 .sin-foto{position:absolute;inset:0;background:radial-gradient(120% 90% at 80% 10%,#14a3ae 0,var(--petroleo) 35%,var(--petroleo-hondo) 75%);display:grid;place-items:center}
 .sin-foto svg{width:min(220px,30%);height:auto;fill:none;stroke:rgba(255,255,255,.22);stroke-width:1.1}
-.ficha__panel{position:absolute;left:32px;bottom:32px;width:min(540px,calc(100% - 64px));background:#fff;border-radius:22px;padding:26px 30px 28px;box-shadow:0 30px 60px -30px rgba(11,40,45,.6)}
+.ficha__panel{position:absolute;left:32px;top:84px;width:min(540px,calc(100% - 64px));background:rgba(255,255,255,.7);backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%);border:1px solid rgba(255,255,255,.5);border-radius:22px;padding:26px 30px 28px;box-shadow:0 30px 60px -30px rgba(11,40,45,.6)}
 .ficha__num{font:600 13px "Sora",sans-serif;color:var(--petroleo)}
 .ficha h3{font-size:clamp(24px,2.2vw,30px);line-height:1.12;letter-spacing:-.025em;margin:8px 0 10px}
 .ficha p{margin:0 0 16px;font-size:15.5px;line-height:1.6;color:var(--tinta-suave)}
@@ -160,7 +165,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .respaldo{background:var(--petroleo-hondo);color:#fff;padding:clamp(72px,9vw,120px) 0}
 .respaldo__cab h2{max-width:22ch}
 .respaldo__grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:48px 0 24px}
-.pilar{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:26px 24px}
+.pilar{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:26px 24px;transition:transform 300ms var(--ease-out),background-color 300ms ease,border-color 300ms ease}
+@media (hover:hover) and (pointer:fine){.pilar:hover{transform:translateY(-4px);background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2)}}
 .pilar__ic{width:46px;height:46px;border-radius:14px;background:rgba(127,211,218,.14);display:grid;place-items:center;margin-bottom:18px;color:#7fd3da}
 .pilar__ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .pilar b{display:block;font:600 18px "Sora",sans-serif;margin-bottom:6px}
@@ -323,7 +329,9 @@ button,input,select,textarea{font:inherit;color:inherit}
   html{scroll-behavior:auto}
   [data-entra],[data-revela]{animation:aparece 300ms ease both}
   [data-revela] img{animation:none}
-  .foto-zoom img,.btn,.btn .flecha,.enc__nav a::after,.ficha__barra i{transition:none}
+  [data-revelar]:not(.en-vista){opacity:0;transform:none}
+  [data-revelar].en-vista{animation:aparece 300ms ease both}
+  .foto-zoom img,.btn,.btn .flecha,.enc__nav a::after,.ficha__barra i,.pilar{transition:none}
 }
 
 /* ---------- Ingresar (ventana de inicio de sesión) ---------- */

@@ -86,7 +86,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .hero__foto img{width:100%;height:100%;object-fit:cover;object-position:60% 50%}
 .hero__foto::after{content:"";position:absolute;inset:0;background:radial-gradient(60% 65% at 50% 52%,rgba(11,40,45,.3),transparent 72%);pointer-events:none}
 .hero__in{position:relative;flex:1;max-width:1440px;width:100%;margin:0 auto;padding:0 var(--margen);display:flex;align-items:center;justify-content:center}
-.hero-card{width:100%;max-width:480px;aspect-ratio:1/1;background:rgba(255,255,255,.46);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:28px;border:1px solid rgba(255,255,255,.5);padding:40px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-shadow:0 12px 36px rgba(0,0,0,.08);z-index:10;margin-top:-30px}
+.hero-card{width:100%;max-width:400px;background:rgba(255,255,255,.46);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:28px;border:1px solid rgba(255,255,255,.5);padding:32px 34px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-shadow:0 12px 36px rgba(0,0,0,.08);z-index:10}
 .hero-card h1{font-family:'Archivo Black','Rubik',sans-serif;font-size:40px;line-height:1.12;letter-spacing:-.5px;margin-bottom:18px;text-shadow:0 2px 6px rgba(255,255,255,.35)}
 .text-red{color:#C8102E}
 .text-dark{color:#0F172A}

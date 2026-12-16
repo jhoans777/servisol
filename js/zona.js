@@ -112,17 +112,20 @@ window.Zona = (() => {
       if (!(o.puede ? o.puede(p, jefe, tiene) : jefe || tiene)) { mostrar('sinpermiso'); return; }
       await o.alEntrar(sb, p, jefe);
     };
+    $('#en-usuario').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#en-clave').focus(); } });
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = $('button[type=submit]', form);
       const u = $('#en-usuario').value.trim(), pass = $('#en-clave').value, ced = u.replace(/[\s.]/g, '');
       const correo = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(u);
-      const email = correo ? u.toLowerCase() : /^\d{5,12}$/.test(ced) ? `${ced}@${CFG.dominioCuentas}` : '';
+      let email = correo ? u.toLowerCase() : /^\d{5,12}$/.test(ced) ? `${ced}@${CFG.dominioCuentas}` : '';
       if (!email) { ponerEstado(form, 'Escriba su número de cédula (solo números).'); $('#en-usuario').focus(); return; }
       if (!pass) { ponerEstado(form, 'Escriba su contraseña.'); $('#en-clave').focus(); return; }
       ocupado(btn, true); ponerEstado(form, '');
       try {
         sb = sb || await cliente();
+        // Si escribió una cédula, puede ser la de un administrador: entonces entra con su correo real
+        if (!correo) { try { const { data: ca } = await sb.rpc('correo_de_cedula_admin', { p_cedula: ced }); if (ca) email = ca; } catch {} }
         const { data, error } = await CFG.entrar(sb, email, pass);
         if (error) {
           ponerEstado(form, /invalid/i.test(error.message) ? (correo ? 'Correo o contraseña incorrectos.' : 'Cédula o contraseña incorrectas.')

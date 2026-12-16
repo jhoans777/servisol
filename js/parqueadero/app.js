@@ -10,7 +10,7 @@
   const Z = window.Zona, C = window.ParqCobro;
   const { $, $$, esc, soloNum, num, plata, TZ, hoyStr, hora, cuando, plural, sinTildes, avisar, ocupado, mostrar, ponerEstado } = Z;
   const chapa = (p) => `<span class="chapa${/^OBJ\d{4,}$/.test(p) ? ' chapa--obj' : ''}">${esc(C.mostrar(p))}</span>`;
-  const badge = (t) => t === 'mensual' ? '<span class="badge badge--ok">Mensual</span>' : '<span class="badge badge--co">Diario</span>';
+  const badge = (t) => t === 'mensual' ? '<span class="badge badge--ok">Mensual</span>' : t === 'credito' ? '<span class="badge badge--co">Crédito</span>' : '<span class="badge badge--co">Diario</span>';
 
   const IC = {
     placa: '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h10"/>',
@@ -26,11 +26,12 @@
     foto: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 8"/>',
     wa: '<path d="M4 20l1.3-3.900A8 8 0 1 1 8.200 18.900z"/><path d="M9 9.500c0 3 2.500 5.500 5.500 5.500l1-1.500-2-1-1 .800a4 4 0 0 1-1.800-1.800l.800-1-1-2z"/>',
     camara: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
+    credito: '<rect x="3" y="7" width="18" height="12" rx="2"/><path d="M3 11h18"/><path d="M7 15h4"/>',
   };
   const ic = Z.iconos(IC);
 
   /* ---------- Estado ---------- */
-  const VACIO = { turno: null, estadias: [], mensuales: [], tarifas: [], ultimos: [] };
+  const VACIO = { turno: null, estadias: [], mensuales: [], tarifas: [], ultimos: [], creditos: [] };
   // Qué se guarda en el parqueadero. Cada uno con su tarifa (pestaña Tarifas)
   const TIPOV = { carro: ['🚗', 'Carro'], moto: ['🏍️', 'Moto'], mula: ['🚛', 'Mula'], trailer: ['🚚', 'Tráiler'], objeto: ['📦', 'Objeto o carpa'] };
   const tipoV = (v) => TIPOV[v] || TIPOV.carro;
@@ -42,6 +43,8 @@
   const abiertas = () => D.estadias.filter((e) => e.estado === 'abierta');
   const mensualDe = (p) => D.mensuales.find((m) => m.placa === p);
   const adentroDe = (p) => abiertas().find((e) => e.placa === p);
+  const empresaDe = (id) => D.creditos.find((x) => x.id === id);
+  const empresasActivas = () => D.creditos.filter((x) => x.activo);
   const ms = (t) => Date.parse(t);
   const cuentaDe = (e) => cuentaTipo(e.vehiculo, ms(e.entrada_en), Date.now());
   const badgeV = (e) => `<span class="badge">${tipoV(e.vehiculo).join(' ')}</span>`;
@@ -106,6 +109,9 @@
     FALTA_RETIRA: 'Escriba el nombre de quien retira el vehículo.',
     SOLO_MAS_TEMPRANO: 'Solo puede poner una hora más temprana. Para ponerla más tarde, pídaselo al gerente.',
     SOLO_JEFE_MENOS: 'Cobrar menos de lo calculado solo lo puede hacer el gerente o el administrador.',
+    EMPRESA_NO_VALIDA: 'Esa empresa ya no existe o está inactiva.',
+    EMPRESA_REPETIDA: 'Ya hay una empresa con ese nombre.',
+    FALTA_TARIFA_CREDITO: 'Falta la tarifa de crédito de esa empresa.',
   };
   const sinInstalar = Z.sinInstalar;
   const textoError = Z.errores(ERRORES, { etiqueta: 'Parqueadero', sinRed: 'No hay conexión: no se guardó. Intente de nuevo cuando vuelva la señal.',
@@ -139,17 +145,18 @@
     const pTurno = rpc('parq_turno');
     // Las salidas de hoy y, si el turno abierto empezó ayer (el de la noche), también las de su turno
     const desde = (t) => t?.abierto_en && ms(t.abierto_en) < ms(inicioDia) ? new Date(ms(t.abierto_en)).toISOString() : inicioDia;
-    const [dentro, salidas, mensuales, tarifas, turno, ultimos] = await Promise.all([
+    const [dentro, salidas, mensuales, tarifas, turno, ultimos, creditos] = await Promise.all([
       todas(() => sb.from('parq_estadias').select('*').eq('estado', 'abierta').order('id')),
       pTurno.then((t) => todas(() => sb.from('parq_estadias').select('*').eq('estado', 'cerrada').gte('salida_en', desde(t)).order('id'))),
       todas(() => sb.from('parq_mensuales').select('*').order('placa')),
       sb.from('parq_tarifas').select('*').then(({ data, error }) => { if (error) throw error; return data; }),
       pTurno,
       rpc('parq_ultimos_pagos').catch(() => null), // último pago de cada placa mensual
+      rpc('parq_resumen_creditos').catch(() => D.creditos || []), // empresas a crédito y su saldo
     ]);
     if (otraVez) return; // se guardó algo mientras se leía: se vuelve a leer
     const fuera = new Set(salidas.map((e) => e.id));
-    D = { turno: turno || null, estadias: [...dentro.filter((e) => !fuera.has(e.id)), ...salidas], mensuales, tarifas, ultimos: ultimos || D.ultimos || [] };
+    D = { turno: turno || null, estadias: [...dentro.filter((e) => !fuera.has(e.id)), ...salidas], mensuales, tarifas, ultimos: ultimos || D.ultimos || [], creditos: creditos || [] };
     cargado = true;
     try { localStorage.setItem(claveCache(), JSON.stringify(D)); } catch {}
   };
@@ -194,12 +201,13 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) cargar(); });
   };
 
-  const TABS = () => [['placa', 'Placa'], ['adentro', 'Adentro'], ['turno', 'Turno'], ['mensual', 'Mensuales'], ...(jefe ? [['horario', 'Horarios'], ['tarifas', 'Tarifas']] : [])];
+  const TABS = () => [['placa', 'Placa'], ['adentro', 'Adentro'], ['turno', 'Turno'], ['mensual', 'Mensuales'], ...(jefe ? [['creditos', 'Créditos'], ['horario', 'Horarios'], ['tarifas', 'Tarifas']] : [])];
   const armar = () => {
     Z.cuenta(yo, yo.rol === 'admin' ? 'Administrador' : yo.rol === 'gerente' ? 'Gerente del parqueadero' : 'Empleado del parqueadero');
     Z.pestanas(TABS(), ic);
     $('#m-agregar').hidden = !jefe;
     $('#m-excel').hidden = !jefe;
+    $('#cr-agregar').hidden = !jefe;
     if (jefe) {
       // El horario tiene su propio apartado para quien lo arma
       $('[data-vista=horario]').append($('#turno-horario')); $('#turno-horario').hidden = false;
@@ -209,14 +217,14 @@
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#red').addEventListener('click', async () => { if (await cargar()) avisar('Lista actualizada.'); else avisar('No se pudo actualizar.', 'mal'); });
     Z.menuCuenta();
-    eventosPlaca(); eventosAdentro(); eventosTurno(); eventosHorario(); eventosMensuales(); eventosTarifas();
+    eventosPlaca(); eventosAdentro(); eventosTurno(); eventosHorario(); eventosMensuales(); eventosTarifas(); eventosCreditos();
   };
 
   const irA = (v) => {
     vista = v;
     $$('.vista').forEach((s) => { s.hidden = s.dataset.vista !== v; });
     $$('[data-tab]').forEach((b) => b.toggleAttribute('aria-current', b.dataset.tab === v));
-    $('#franja').hidden = ['turno', 'mensual', 'horario', 'tarifas'].includes(v);
+    $('#franja').hidden = ['turno', 'mensual', 'horario', 'tarifas', 'creditos'].includes(v);
     pintar(); if (v === 'turno') cargarSub(); else if (v === 'horario') cargarSemana(); window.scrollTo(0, 0);
     if (v === 'placa' && matchMedia('(min-width:1024px)').matches) $('#placa').focus();
   };
@@ -225,7 +233,7 @@
     $('#titulo-sub').textContent = Z.hoyLargo();
     const a = abiertas(), d = a.filter((e) => e.tipo === 'diario').length, n = (x) => cargado ? num(x) : '–';
     $('#franja').innerHTML = `<div><small>Adentro</small><b>${n(a.length)}</b></div><div><small>Diarios</small><b>${n(d)}</b></div><div><small>Mensuales</small><b>${n(a.length - d)}</b></div>`;
-    ({ placa: pintarPlaca, adentro: pintarAdentro, turno: pintarTurno, mensual: pintarMensuales, horario: pintarSemana, tarifas: llenarTarifas })[vista]();
+    ({ placa: pintarPlaca, adentro: pintarAdentro, turno: pintarTurno, mensual: pintarMensuales, horario: pintarSemana, tarifas: llenarTarifas, creditos: pintarCreditos })[vista]();
   };
 
   /* =========================================================
@@ -233,6 +241,7 @@
      ========================================================= */
   const placaEscrita = () => C.normalizar($('#placa').value);
   let guardando = false, queEntra = null, tipoElegido = false; // tipoElegido: lo tocaron; si no, se deduce de la placa
+  let modoCredito = false, empresaElegida = null;
   const pintarPlaca = () => {
     // Sin turno no se registra: así todo carro queda a nombre de alguien
     const falta = cargado && !puedeCaja();
@@ -252,14 +261,27 @@
     $$('#tipos button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tipo === queEntra)));
     $('#caja-placa').hidden = obj; $('#caja-objeto').hidden = !obj;
     if (obj) {
-      $('#quien').hidden = true; $('#placa-estado').innerHTML = $('#sugerencias').innerHTML = '';
+      $('#quien').hidden = true; $('#placa-estado').innerHTML = $('#sugerencias').innerHTML = ''; $('#caja-credito').hidden = true;
       $('#registrar').disabled = guardando || !cargado;
       $('#placa-info').innerHTML = cargado ? `<div class="alerta alerta--info">Paga al salir: ${plata(tar.dia)} por cada día.</div>` : '';
       return;
     }
     $('#placa-limpiar').hidden = !$('#placa').value;
-    $('#registrar').disabled = guardando || !ok || !!e || !cargado;
-    $('#quien').hidden = !ok || !!e || !!m || !cargado;
+    // Crédito: solo para placas diarias normales (no mensuales), con alguna empresa activa
+    const puedeCredito = cargado && ok && !e && !m && empresasActivas().length > 0;
+    $('#caja-credito').hidden = !puedeCredito;
+    if (!puedeCredito && modoCredito) { modoCredito = false; empresaElegida = null; }
+    if (puedeCredito) {
+      $$('#pago-modo button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.modo === 'credito') === modoCredito)));
+      $('#credito-empresa').hidden = !modoCredito;
+      if (modoCredito) {
+        const opts = `<option value="">Elija la empresa</option>${empresasActivas().map((x) => `<option value="${esc(x.id)}"${x.id === empresaElegida ? ' selected' : ''}>${esc(x.nombre)}</option>`).join('')}`;
+        if ($('#e-empresa').dataset.opts !== opts) { $('#e-empresa').innerHTML = opts; $('#e-empresa').dataset.opts = opts; $('#e-empresa').value = empresaElegida || ''; }
+      }
+    }
+    const credito = modoCredito && puedeCredito;
+    $('#registrar').disabled = guardando || !ok || !!e || !cargado || (credito && !empresaElegida);
+    $('#quien').hidden = !ok || !!e || !!m || !cargado || credito;
 
     let est = '', info = '';
     if (!cargado) est = p ? 'Cargando la lista…' : '';
@@ -270,6 +292,10 @@
     } else if (m) {
       est = `<b>${esc(m.empresa)}</b>${badgeMes(m)}`;
       info = avisoMes(m, true);
+    } else if (credito) {
+      const emp = empresaDe(empresaElegida);
+      est = `<b>A crédito</b>${badge('credito')}`;
+      info = emp ? `<div class="alerta alerta--info">${esc(emp.nombre)}: al salir se suma ${plata(Math.round(Number(emp.tarifa_credito) || 0))} a su deuda. No entra al efectivo ni a la caja.</div>` : '<div class="alerta">Elija la empresa.</div>';
     } else if (ok) {
       est = `<b>No es mensual</b>${badge('diario')}`;
       const dudosa = C.comun(p) ? '' : '<div class="alerta">Esta placa no tiene la forma de siempre. Revise que esté bien escrita.</div>';
@@ -287,18 +313,18 @@
     }
     $('#sugerencias').innerHTML = [...sug].slice(0, 6).map(([x, t]) => `<button type="button" class="chip" data-elegir="${esc(x)}">${esc(C.mostrar(x))}<small>${esc(t)}</small></button>`).join('');
   };
-  const limpiarPlaca = () => { $('#form-entrada').reset(); intento = null; queEntra = null; tipoElegido = false; pintarPlaca(); $('#placa').focus(); };
+  const limpiarPlaca = () => { $('#form-entrada').reset(); intento = null; queEntra = null; tipoElegido = false; modoCredito = false; empresaElegida = null; pintarPlaca(); $('#placa').focus(); };
   const registrar = async (placa) => {
     if (guardando || !puedeCaja()) return;
     guardando = true;
     const btn = $('#registrar'), campo = $('#placa');
     btn.setAttribute('aria-busy', 'true'); campo.readOnly = true; pintarPlaca();
-    const obj = queEntra === 'objeto', clave = obj ? [$('#o-que').value, $('#o-nombre').value, $('#o-tel').value].join('|') : placa;
+    const obj = queEntra === 'objeto', credito = modoCredito && !obj, clave = obj ? [$('#o-que').value, $('#o-nombre').value, $('#o-tel').value].join('|') : placa;
     if (intento?.placa !== clave) intento = { placa: clave, id: crypto.randomUUID() };
     try {
-      const r = await rpc('parq_entrar', { p_id: intento.id, p_vehiculo: queEntra, p_placa: obj ? '' : placa, p_objeto: obj ? $('#o-que').value : '', p_nombre: $(obj ? '#o-nombre' : '#q-nombre').value, p_telefono: $(obj ? '#o-tel' : '#q-tel').value });
+      const r = await rpc('parq_entrar', { p_id: intento.id, p_vehiculo: queEntra, p_placa: obj ? '' : placa, p_objeto: obj ? $('#o-que').value : '', p_nombre: $(obj ? '#o-nombre' : '#q-nombre').value, p_telefono: $(obj ? '#o-tel' : '#q-tel').value, ...(credito ? { p_empresa_credito_id: empresaElegida } : {}) });
       ponerEstadia(r); limpiarPlaca();
-      avisar(`Entró ${r.objeto ? r.objeto + ' · ' : ''}${C.mostrar(r.placa)}${r.tipo === 'mensual' ? ' · mensual' : ''}.`, 'ok');
+      avisar(`Entró ${r.objeto ? r.objeto + ' · ' : ''}${C.mostrar(r.placa)}${r.tipo === 'mensual' ? ' · mensual' : r.tipo === 'credito' ? ' · a crédito' : ''}.`, 'ok');
       if (r.tipo === 'diario') verRecibo(r, 'entrada'); // el recibo que se le entrega al cliente
     } catch (err) {
       avisar(textoError(err), 'mal');
@@ -308,6 +334,8 @@
   const eventosPlaca = () => {
     $('#placa').addEventListener('input', pintarPlaca);
     $('#tipos').addEventListener('click', (e) => { const b = e.target.closest('[data-tipo]'); if (!b || guardando) return; queEntra = b.dataset.tipo; tipoElegido = true; pintarPlaca(); (queEntra === 'objeto' ? $('#o-que') : $('#placa')).focus(); });
+    $('#pago-modo').addEventListener('click', (e) => { const b = e.target.closest('[data-modo]'); if (!b || guardando) return; modoCredito = b.dataset.modo === 'credito'; if (!modoCredito) empresaElegida = null; pintarPlaca(); });
+    $('#e-empresa').addEventListener('change', (e) => { empresaElegida = e.target.value || null; pintarPlaca(); });
     $('#placa-limpiar').addEventListener('click', limpiarPlaca);
     $('#sugerencias').addEventListener('click', (e) => {
       const b = e.target.closest('[data-elegir]'); if (!b) return;
@@ -323,7 +351,8 @@
       if (adentroDe(p)) return;
       if (!C.valida(p)) return avisar('Escriba la placa completa.', 'mal');
       if (!queEntra) { $('#tipos').scrollIntoView({ block: 'center' }); return avisar(ERRORES.FALTA_TIPO, 'mal'); }
-      if (C.comun(p) || mensualDe(p)) return registrar(p);
+      if (modoCredito && !empresaElegida) { $('#e-empresa').focus(); return avisar(ERRORES.FALTA_EMPRESA, 'mal'); }
+      if (C.comun(p) || mensualDe(p) || modoCredito) return registrar(p);
       abrir(`<h2 id="dlg-t">¿La placa está bien?</h2><div class="dlg__placa">${chapa(p)}</div><p>No tiene la forma de siempre (ABC-123 o R-40457).</p>${pie('Sí, registrar', 'Corregir')}`,
         () => { registrar(p); }, true);
     };
@@ -333,7 +362,7 @@
   /* =========================================================
      2 · ADENTRO: lista y salidas
      ========================================================= */
-  const deQuien = (e) => e.tipo === 'mensual' ? e.empresa : [e.objeto, e.nombre, e.telefono].filter(Boolean).join(' · ');
+  const deQuien = (e) => e.tipo === 'mensual' ? e.empresa : e.tipo === 'credito' ? (empresaDe(e.empresa_credito_id)?.nombre || '') : [e.objeto, e.nombre, e.telefono].filter(Boolean).join(' · ');
   const accionesCobro = (e) => {
     const pl = esc(C.mostrar(e.placa)), id = esc(e.id);
     return `<div class="fila__acc"><button type="button" data-fechas="${id}" aria-label="Cambiar las fechas de ${pl}">${ic('calendario')}</button><button type="button" data-corregir="${id}" aria-label="Corregir el cobro de ${pl}">${ic('lapiz')}</button>${e.cobro_anulado ? '' : `<button type="button" class="borrar" data-anular-cobro="${id}" aria-label="Anular el cobro de ${pl}">${ic('basura')}</button>`}</div>`;
@@ -530,12 +559,19 @@
     const cab = `<div class="dlg__placa">${chapa(e.placa)}<b>${esc(deQuien(e) || 'Sin nombre')}</b>${e.vehiculo === 'objeto' ? '' : badgeV(e)}</div>`;
     const alSalir = (r) => {
       ponerEstadia(r);
-      avisar(r.tipo === 'mensual' ? `Salió ${C.mostrar(r.placa)}, sin cobro.` : `Salió ${C.mostrar(r.placa)} · ${plata(r.cobrado)}.`, 'ok');
+      avisar(r.tipo === 'mensual' ? `Salió ${C.mostrar(r.placa)}, sin cobro.` : r.tipo === 'credito' ? `Salió ${C.mostrar(r.placa)} · ${plata(r.cobrado)} a la deuda de ${esc(empresaDe(r.empresa_credito_id)?.nombre || '')}.` : `Salió ${C.mostrar(r.placa)} · ${plata(r.cobrado)}.`, 'ok');
       if (vista === 'placa' && placaEscrita() === r.placa) limpiarPlaca();
       if (r.tipo === 'diario') verRecibo(r, 'pago'); // el recibo de pago sale siempre
     };
     if (e.tipo === 'mensual') {
       abrir(`<h2 id="dlg-t">Dar salida</h2>${cab}${linea('Entró', cuando(e.entrada_en))}<p>Es mensualizado: la salida no se cobra.</p>${mensualDe(e.placa) ? avisoMes(mensualDe(e.placa), true) : ''}${pie('Dar salida')}`,
+        async () => { alSalir(await rpc('parq_salida', { p_id: id })); }, true);
+      return;
+    }
+    if (e.tipo === 'credito') {
+      const emp = empresaDe(e.empresa_credito_id), tarifa = Math.round(Number(emp?.tarifa_credito) || 0);
+      abrir(`<h2 id="dlg-t">Dar salida</h2>${cab}${linea('Entró', cuando(e.entrada_en))}${linea('Empresa', esc(emp?.nombre || ''))}
+        <p>Se suma ${plata(tarifa)} a la deuda de la empresa. No entra al efectivo ni a la caja del turno.</p>${pie('Dar salida')}`,
         async () => { alSalir(await rpc('parq_salida', { p_id: id })); }, true);
       return;
     }
@@ -1837,6 +1873,94 @@
       if (jefe && el) { const m = mensualDe(el.dataset.eliminarPlaca); return m && ventanaEliminar(m); }
       const b = e.target.closest('[data-mensual]');
       if (b) ventanaFicha(b.dataset.mensual);
+    });
+  };
+
+  /* =========================================================
+     6 · CRÉDITOS: empresas a crédito y sus abonos (solo gerente y administrador)
+     ========================================================= */
+  let creditoAbierto = null; // id de la empresa con el historial desplegado
+  const historiales = new Map(); // empresa id → su historial (se limpia al registrar un abono)
+  const saldoDe = (x) => Number(x.saldo || 0);
+  const ponerCreditos = (actualizar) => { D = { ...D, creditos: actualizar(D.creditos) }; pintar(); cargar(); };
+  const pintarCreditos = () => {
+    const l = D.creditos;
+    $('#cr-lista').innerHTML = !cargado ? '<p class="vacio">Cargando…</p>' : !l.length ? '<p class="vacio">Todavía no hay empresas a crédito.</p>'
+      : l.map((x) => {
+        const ver = x.id === creditoAbierto;
+        return `<div class="tarjeta cr${x.activo ? '' : ' cr--inactiva'}">
+          <div class="cr__cab"><b>${esc(x.nombre)}</b>${x.activo ? '' : '<span class="badge">Inactiva</span>'}<button type="button" class="enlace" data-cr-editar="${esc(x.id)}">Editar</button></div>
+          ${x.contacto ? `<small>${esc(x.contacto)}</small>` : ''}
+          <div class="kpis kpis--tres"><div class="kpi"><small>Placas vinculadas</small><b>${num((x.placas || []).length)}</b></div><div class="kpi"><small>Total causado</small><b>${plata(x.causado)}</b></div><div class="kpi"><small>Total abonado</small><b>${plata(x.abonado)}</b></div></div>
+          <div class="resultado"><div><small>Saldo pendiente</small><b class="${saldoDe(x) > 0 ? 'cr__debe' : ''}">${plata(saldoDe(x))}</b></div>
+            <button type="button" class="btn btn--pet" data-cr-abono="${esc(x.id)}">+ Registrar Abono</button></div>
+          <button type="button" class="enlace" data-cr-historial="${esc(x.id)}">${ver ? 'Ocultar' : 'Ver'} historial y movimientos</button>
+          ${ver ? `<div class="lista" id="cr-hist-${esc(x.id)}"><p class="vacio">Cargando…</p></div>` : ''}
+        </div>`;
+      }).join('');
+    if (creditoAbierto) verHistorial(creditoAbierto);
+  };
+  const filaHistorial = (l) => !l.length ? '<p class="vacio">Sin movimientos.</p>' : l.map((x) => x.tipo === 'abono'
+    ? `<div class="fila"><div class="fila__d"><b>Abono · ${esc(x.medio)}</b><small>${esc(cuando(x.fecha))} · ${esc(x.por)}${x.referencia ? ` · ${esc(x.referencia)}` : ''}</small>${x.observacion ? `<small>${esc(x.observacion)}</small>` : ''}</div><div class="fila__v"><b>${plata(x.valor)}</b></div></div>`
+    : `<div class="fila">${chapa(x.placa)}<div class="fila__d"><b>${x.estado === 'abierta' ? 'Adentro' : x.anulado ? 'Anulado' : 'Movimiento'}</b><small>${esc(cuando(x.fecha))} · ${esc(x.por)}</small></div><div class="fila__v"><b${x.anulado ? ' class="tachado"' : ''}>${x.valor != null ? plata(x.valor) : '—'}</b></div></div>`
+  ).join('');
+  const verHistorial = async (id) => {
+    const cont = () => $(`#cr-hist-${id}`);
+    const cache = historiales.get(id);
+    if (cache) { if (cont()) cont().innerHTML = filaHistorial(cache); return; }
+    try {
+      const l = await rpc('parq_historial_credito', { p_empresa: id });
+      historiales.set(id, l);
+      if (id === creditoAbierto && cont()) cont().innerHTML = filaHistorial(l);
+    } catch (e) { if (id === creditoAbierto && cont()) cont().innerHTML = `<p class="vacio">${esc(textoLectura(e))}</p>`; }
+  };
+  const ventanaEmpresa = (x) => {
+    abrir(`<h2 id="dlg-t">${x ? 'Editar empresa' : 'Nueva empresa'}</h2>
+      <label for="ce-nombre">Nombre</label><input id="ce-nombre" class="campo" autocomplete="off" maxlength="80" value="${esc(x?.nombre)}">
+      <label for="ce-tarifa">Tarifa por movimiento a crédito</label><input id="ce-tarifa" class="campo campo--num" inputmode="numeric" autocomplete="off" data-plata value="${x?.tarifa_credito ? num(Math.round(Number(x.tarifa_credito))) : ''}">
+      <label for="ce-contacto">Contacto <small class="opc">(opcional)</small></label><input id="ce-contacto" class="campo" autocomplete="off" maxlength="80" value="${esc(x?.contacto)}">
+      ${x ? `<label class="marca"><input type="checkbox" id="ce-activo"${x.activo ? ' checked' : ''}><span>Activa</span></label>` : ''}
+      ${pie('Guardar')}`, async () => {
+      const nombre = $('#ce-nombre').value.trim(), tarifa = valorDe($('#ce-tarifa'));
+      if (!nombre) throw new Error('FALTA_EMPRESA');
+      if (tarifa == null) throw new Error('VALOR_NO_VALIDO');
+      const r = await rpc('parq_guardar_empresa_credito', { p_id: x?.id || null, p_nombre: nombre, p_tarifa: tarifa, p_contacto: $('#ce-contacto').value, p_activo: x ? $('#ce-activo').checked : true });
+      ponerCreditos((l) => [...l.filter((y) => y.id !== r.id),
+        { ...r, placas: x?.placas || [], causado: x?.causado || 0, abonado: x?.abonado || 0, saldo: (x?.causado || 0) - (x?.abonado || 0) }].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')));
+      avisar('Empresa guardada.', 'ok');
+    }, true);
+  };
+  const ventanaAbono = (x) => {
+    const saldo = saldoDe(x);
+    const { f } = abrir(`<h2 id="dlg-t">Registrar abono</h2><p class="nota nota--0"><b>${esc(x.nombre)}</b> · saldo pendiente ${plata(saldo)}</p>
+      <label for="ab-monto">Monto</label><input id="ab-monto" class="campo campo--num" inputmode="numeric" autocomplete="off" data-plata>
+      ${saldo > 0 ? '<button type="button" class="enlace" data-saldar>Saldar deuda completa</button>' : ''}
+      ${segMedio(null)}
+      <label for="ab-ref">Referencia o comprobante <small class="opc">(opcional)</small></label><input id="ab-ref" class="campo" autocomplete="off" maxlength="100">
+      <label for="ab-fecha">Fecha</label><input id="ab-fecha" class="campo" type="date" max="${hoyStr()}" value="${hoyStr()}">
+      <label for="ab-obs">Observación <small class="opc">(opcional)</small></label><input id="ab-obs" class="campo" autocomplete="off" maxlength="300">
+      ${pie('Guardar abono')}`, async (fm) => {
+      const monto = valorDe($('#ab-monto')), medio = medioDe(fm);
+      if (!monto || monto <= 0) throw new Error('VALOR_NO_VALIDO');
+      if (!medio) throw new Error('FALTA_MEDIO');
+      const id = crypto.randomUUID();
+      const fecha = $('#ab-fecha').value ? new Date($('#ab-fecha').value + 'T12:00:00-05:00').toISOString() : new Date().toISOString();
+      await rpc('parq_registrar_abono', { p_id: id, p_empresa: x.id, p_monto: monto, p_medio: medio, p_referencia: $('#ab-ref').value, p_fecha: fecha, p_observacion: $('#ab-obs').value });
+      historiales.delete(x.id);
+      ponerCreditos((l) => l.map((y) => y.id === x.id ? { ...y, abonado: Number(y.abonado || 0) + monto, saldo: Number(y.saldo || 0) - monto } : y));
+      avisar('Abono guardado.', 'ok');
+    });
+    $('[data-saldar]', f)?.addEventListener('click', () => { $('#ab-monto').value = num(saldo); });
+  };
+  const eventosCreditos = () => {
+    document.addEventListener('click', (e) => {
+      if (jefe && e.target.closest('[data-credito-nuevo]')) return ventanaEmpresa(null);
+      const ed = e.target.closest('[data-cr-editar]');
+      if (jefe && ed) { const x = empresaDe(ed.dataset.crEditar); return x && ventanaEmpresa(x); }
+      const ab = e.target.closest('[data-cr-abono]');
+      if (jefe && ab) { const x = empresaDe(ab.dataset.crAbono); return x && ventanaAbono(x); }
+      const hs = e.target.closest('[data-cr-historial]');
+      if (hs) { const id = hs.dataset.crHistorial; creditoAbierto = creditoAbierto === id ? null : id; pintarCreditos(); }
     });
   };
 

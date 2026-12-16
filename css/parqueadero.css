@@ -138,8 +138,15 @@ input[type=date].campo,input[type=time].campo{min-width:0;padding:0 10px;-webkit
 .dlg__caja .cuadre .btn{margin-top:10px}
 .t-mes{margin-top:10px}
 .tachado{text-decoration:line-through;color:var(--tinta-suave)}
+#cr-lista{display:grid;gap:12px}
+.cr{display:flex;flex-direction:column;gap:8px}
+.cr--inactiva{opacity:.6}
+.cr__cab{display:flex;align-items:center;gap:8px}
+.cr__cab b{flex:1;font-size:1.05em}
+.cr__debe{color:var(--rojo)}
 @media (min-width:1024px){
   .placas{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #cr-lista{grid-template-columns:repeat(2,minmax(0,1fr))}
   .vista[data-vista="placa"],.vista[data-vista="turno"],.vista[data-vista="tarifas"]{max-width:640px}
   .hs{font-size:12.5px}.hs tr>:first-child{width:170px}
   .hs .cor{display:none}.hs .lar{display:inline}

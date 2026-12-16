@@ -102,7 +102,7 @@
   });
   const mapGasto = (r) => ({ id: r.id, ts: Date.parse(r.creado_en), fecha: r.fecha, turnoId: r.turno_id, desc: r.concepto, valor: Number(r.valor) || 0, operador: r.operador });
   const mapPlaca = (r) => ({ placa: r.placa, empresa: r.empresa || 'Particular', color: r.color || '', vol: Number(r.vol) || 0,
-    modo: r.modo === 'contado' ? 'contado' : 'credito', sugerido: r.sugerido == null ? null : Number(r.sugerido) });
+    modo: r.modo === 'contado' ? 'contado' : 'credito', sugerido: r.sugerido == null ? null : Number(r.sugerido), tarifaM3: Number(r.tarifa_m3) || 7000 });
 
   /* Arma el estado: lo que vino del servidor + lo que está en la cola de este celular */
   const construir = () => {
@@ -229,7 +229,7 @@
     $('#pestanas-arriba').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#red').addEventListener('click', () => { vaciar(); cargar().then((ok) => { if (ok) { construir(); pintar(); avisar('Datos actualizados.'); } }); });
     Z.menuCuenta();
-    eventosDespacho(); eventosTurno(); eventosPlacas(); eventosReportes();
+    eventosDespacho(); eventosTurno(); eventosPlacas(); eventosReportes(); eventosHistorico();
   };
 
   const TITULOS = { resumen: 'Llenadero', despacho: 'Llenadero', turno: 'Turno de hoy', placas: 'Placas', reportes: 'Reportes' };
@@ -317,9 +317,9 @@
   // Precio por m³ acordado con una empresa; null = se cobra con la tarifa general
   const normEmp = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
   const precioDe = (empresa) => { const k = normEmp(empresa); return (k && k !== 'particular' && Number(S.precios[k]?.precio)) || null; };
-  const valorCalculado = (m3, empresa) => { const x = precioDe(empresa); return x ? m3 * x : M.tarifa(m3); };
+  const valorCalculado = (m3, p) => { const x = p?.tarifaM3 || precioDe(p?.empresa); return x ? m3 * x : M.tarifa(m3); };
   const calc = () => {
-    const i = $('#ini').value, f = $('#fin').value, m = M.calcularM3(i, f), p = placaDe($('#placa').value), auto = m ? valorCalculado(m, p?.empresa) : 0;
+    const i = $('#ini').value, f = $('#fin').value, m = M.calcularM3(i, f), p = placaDe($('#placa').value), auto = m ? valorCalculado(m, p) : 0;
     const manual = $('#valor').value;
     return { p, m, auto, val: ui.valorOtro && esEntero(manual) ? Number(manual) : auto, i, f };
   };
@@ -469,7 +469,7 @@
     ui.editId = id; ui.iniManual = true; ui.m3 = null; ui.empTocado = true; ui.modo = d.modo;
     if (d.modo === 'Contado') ui.medio = d.medio === 'Transferencia' ? 'Transferencia' : 'Efectivo';
     $('#placa').value = d.placa; $('#ini').value = d.ini; $('#fin').value = d.fin; $('#emp').value = d.ec; $('#vale').value = d.vale || '';
-    const auto = valorCalculado(d.m3, placaDe(d.placa)?.empresa); ui.valorOtro = d.valor !== auto; $('#valor').value = ui.valorOtro ? d.valor : '';
+    const auto = valorCalculado(d.m3, placaDe(d.placa)); ui.valorOtro = d.valor !== auto; $('#valor').value = ui.valorOtro ? d.valor : '';
     irA('despacho');
   };
   const borrarDespacho = async (id) => {
@@ -675,7 +675,7 @@
     $('#dp-t').textContent = p ? 'Editar vehículo' : 'Registrar vehículo';
     $('#fp-placa').value = p ? p.placa : M.normPlate(sugerida || ''); $('#fp-placa').readOnly = !!p;
     $('#fp-empresa').value = p ? (p.empresa === 'Particular' ? '' : p.empresa) : '';
-    $('#fp-color').value = p?.color || ''; $('#fp-vol').value = p?.vol || '';
+    $('#fp-color').value = p?.color || ''; $('#fp-vol').value = p?.vol || ''; $('#fp-tarifa').value = p?.tarifaM3 || 7000;
     fpModo = p ? p.modo : 'credito';
     $$('[data-fp-modo]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.fpModo === fpModo)));
     $('#fp-borrar').hidden = !(p && esAdmin);
@@ -694,6 +694,7 @@
     });
     $('#fp-placa').addEventListener('input', (e) => { e.target.value = M.normPlate(e.target.value); });
     $('#fp-vol').addEventListener('input', (e) => { e.target.value = soloNum(e.target.value); });
+    $('#fp-tarifa').addEventListener('input', (e) => { e.target.value = soloNum(e.target.value); });
     formPlaca.addEventListener('submit', (e) => {
       e.preventDefault();
       const placa = M.normPlate($('#fp-placa').value);
@@ -701,7 +702,8 @@
       if (!placaEditando && placaDe(placa)) return ponerEstado(formPlaca, 'Esa placa ya está registrada. Búsquela en la lista para editarla.');
       const vol = soloNum($('#fp-vol').value);
       if (vol && Number(vol) > 100) return ponerEstado(formPlaca, 'Los m³ habituales deben ser 100 o menos.');
-      encolar({ t: 'placa', d: { placa, empresa: $('#fp-empresa').value.trim() || 'Particular', color: $('#fp-color').value.trim(), vol: vol ? Number(vol) : null, modo: fpModo } });
+      const tarifa = soloNum($('#fp-tarifa').value);
+      encolar({ t: 'placa', d: { placa, empresa: $('#fp-empresa').value.trim() || 'Particular', color: $('#fp-color').value.trim(), vol: vol ? Number(vol) : null, modo: fpModo, tarifa_m3: tarifa ? Number(tarifa) : 7000 } });
       dlgPlaca.close();
       avisar(placaEditando ? 'Placa actualizada.' : `Placa ${placa} registrada.`, 'ok');
       if (vista === 'despacho') { $('#placa').value = placa; ui.empTocado = false; pintarDespacho(); }
@@ -764,7 +766,9 @@
     if (esAdmin) {
       const hoy = M.todayStr();
       const empresas = [...new Set([...S.plates.map((p) => p.empresa), ...S.disp.map((d) => d.emp)])].filter(Boolean).sort((a, b) => a.localeCompare(b));
-      h += `<div class="tarjeta"><h2 style="font-size:17px">Reportes en Excel</h2>
+      h += `<div class="tarjeta"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+        <h2 style="font-size:17px;margin:0">Reportes en Excel</h2>
+        <button type="button" class="enlace" id="btn-historico">+ Carga histórica</button></div>
         <div class="seg seg--tres" style="margin-top:12px" role="group" aria-label="Tipo de reporte">
           ${[['dia', 'Diario'], ['mes', 'Mensual'], ['rango', 'Por rango']].map(([k, n]) => `<button type="button" data-rep-tipo="${k}" aria-pressed="${ui.repTipo === k}">${n}</button>`).join('')}</div>
         <div class="filtros">
@@ -790,6 +794,58 @@
     }
     cont.innerHTML = h + '</div>';
   };
+  /* ---------- Carga histórica de ventas de días pasados (admin y gerente) ---------- */
+  const diaAnterior = (f) => { const [y, m, d] = f.split('-').map(Number); const x = new Date(y, m - 1, d); x.setDate(x.getDate() - 1);
+    return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const filaHistorico = () => `<tr>
+    <td><input type="time" class="campo" data-c="hora" value="12:00"></td>
+    <td><input class="campo chapa-campo" data-c="placa" maxlength="7" autocapitalize="characters" placeholder="Placa"></td>
+    <td><input class="campo" data-c="empresa" maxlength="80" placeholder="Particular"></td>
+    <td><input class="campo" inputmode="numeric" data-c="m3" placeholder="m³"></td>
+    <td><input class="campo" inputmode="numeric" data-c="valor" placeholder="Valor"></td>
+    <td><select class="campo" data-c="pago"><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option><option value="Crédito">Crédito</option></select></td>
+    <td><input class="campo" data-c="vale" maxlength="120" placeholder="Opcional"></td>
+    <td><button type="button" class="enlace enlace--rojo" data-quitar aria-label="Quitar fila">✕</button></td></tr>`;
+  const abrirHistorico = () => {
+    if (!esAdmin) return;
+    const d = $('#dlg-historico'), hoy = M.todayStr();
+    $('#ch-fecha').value = diaAnterior(hoy); $('#ch-fecha').max = diaAnterior(hoy);
+    $('#ch-filas').innerHTML = filaHistorico();
+    $('.estado', d).textContent = '';
+    d.showModal();
+  };
+  const eventosHistorico = () => {
+    const d = $('#dlg-historico');
+    d.addEventListener('click', (e) => {
+      if (e.target.closest('[data-cerrar]')) return d.close();
+      if (e.target.closest('#ch-agregar')) return $('#ch-filas').insertAdjacentHTML('beforeend', filaHistorico());
+      const q = e.target.closest('[data-quitar]');
+      if (q) { const tr = q.closest('tr'), cuerpo = $('#ch-filas'); if ($$('tr', cuerpo).length > 1) tr.remove(); }
+    });
+    $('#form-historico').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const est = $('.estado', d), btn = $('button[type=submit]', d), fecha = $('#ch-fecha').value, hoy = M.todayStr();
+      if (!fecha || fecha >= hoy) { est.textContent = 'Elija una fecha anterior a hoy.'; return; }
+      const filas = $$('tr', $('#ch-filas')).map((tr) => {
+        const g = (c) => $(`[data-c="${c}"]`, tr).value.trim();
+        return { hora: g('hora') || '12:00', placa: sinGuion(g('placa')).toUpperCase(), empresa: g('empresa') || 'Particular',
+          m3: Number(g('m3')) || 0, valor: Number(g('valor')) || 0, modo: g('pago') === 'Crédito' ? 'Crédito' : 'Contado',
+          medio: g('pago') === 'Transferencia' ? 'Transferencia' : 'Efectivo', vale: g('vale') };
+      }).filter((f) => f.placa && f.m3 > 0);
+      if (!filas.length) { est.textContent = 'Agregue al menos una fila con placa y m³.'; return; }
+      if (!navigator.onLine) { est.textContent = 'Para cargar ventas históricas necesita conexión.'; return; }
+      ocupado(btn, true); est.textContent = '';
+      try {
+        const { error } = await sb.rpc('llen_cargar_historico', { p_fecha: fecha, p_filas: filas });
+        if (error) throw error;
+        d.close();
+        avisar(`${filas.length} venta(s) histórica(s) guardada(s) en el ${fecha}.`, 'ok');
+        if (await cargar()) { construir(); pintar(); }
+      } catch (err) {
+        est.textContent = /permiso|denied|403/i.test(err.message || '') ? 'No tiene permiso para esto.' : 'No se pudo guardar. Revise los datos y su conexión.';
+      } finally { ocupado(btn, false); }
+    });
+  };
   const filtroAdmin = () => ui.repTipo === 'dia' ? { type: 'dia', day: $('#r-dia')?.value }
     : ui.repTipo === 'mes' ? { type: 'mes', month: $('#r-mes')?.value }
     : { type: 'rango', from: $('#r-desde')?.value, to: $('#r-hasta')?.value, empresa: $('#r-emp')?.value || '' };
@@ -809,6 +865,7 @@
         const res = R.resolve(estadoDeTurno(cierre), { type: 'turno' });
         return c.dataset.repWaC ? enviarWhatsApp(R.whatsapp(res)) : descargarExcel(res, c);
       }
+      if (b('#btn-historico')) return abrirHistorico();
       if (b('[data-rep-admin]')) return descargarExcel(R.resolve(S, filtroAdmin()), b('[data-rep-admin]'));
       if (b('[data-rep-admin-wa]')) return enviarWhatsApp(R.whatsapp(R.resolve(S, filtroAdmin())));
     });

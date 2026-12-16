@@ -34,9 +34,11 @@ create table if not exists web.llen_placas (
   vol             int  check (vol is null or vol between 0 and 100),   -- m³ que lleva normalmente
   modo            text not null default 'contado' check (modo in ('credito', 'contado')),
   sugerido        int  check (sugerido is null or sugerido >= 0),       -- valor sugerido por viaje
+  tarifa_m3       numeric not null default 7000 check (tarifa_m3 >= 0), -- precio por m³ de este cliente
   actualizado_en  timestamptz not null default now(),
   actualizado_por uuid default auth.uid()
 );
+alter table web.llen_placas add column if not exists tarifa_m3 numeric not null default 7000 check (tarifa_m3 >= 0);
 
 create table if not exists web.llen_turnos (
   id           text primary key check (length(id) between 1 and 60),

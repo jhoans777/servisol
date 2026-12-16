@@ -111,6 +111,13 @@
             </div>
             <div class="chips" id="sugerencias"></div>
           </div>
+          <div class="tarjeta" id="caja-credito" hidden>
+            <div class="seg seg--0" id="pago-modo" role="group" aria-label="Cómo paga">
+              <button type="button" data-modo="normal" aria-pressed="true">Normal</button>
+              <button type="button" data-modo="credito" aria-pressed="false">Crédito</button>
+            </div>
+            <div id="credito-empresa" hidden><label for="e-empresa">Empresa</label><select id="e-empresa" class="campo"></select></div>
+          </div>
           <div id="placa-info"></div>
           <div class="tarjeta" id="quien" hidden>
             <div class="paso"><b>Quién lo deja</b><span class="opc">Opcional</span></div>
@@ -199,6 +206,13 @@
         <div class="placas" id="mensuales"></div>
         <div class="flot" id="m-agregar" hidden><button type="button" class="btn btn--rojo btn--bloque btn--alto" data-mensual-nuevo>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Agregar placa mensual</span></button></div>
+      </section>
+
+      <!-- 6 · CRÉDITOS (solo gerente y administrador) -->
+      <section class="vista" data-vista="creditos" aria-label="Empresas a crédito" hidden>
+        <div id="cr-lista"></div>
+        <div class="flot" id="cr-agregar" hidden><button type="button" class="btn btn--rojo btn--bloque btn--alto" data-credito-nuevo>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Nueva empresa</span></button></div>
       </section>
 
       <!-- Horarios (solo gerente y administrador; aquí se muda #turno-horario) -->

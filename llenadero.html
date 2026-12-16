@@ -213,6 +213,8 @@
       <div><label for="fp-color">Color</label><input id="fp-color" class="campo" autocomplete="off" maxlength="30"></div>
       <div><label for="fp-vol">Lleva normalmente (m³)</label><input id="fp-vol" class="campo" inputmode="numeric" autocomplete="off"></div>
     </div>
+    <label for="fp-tarifa">Tarifa por m³</label>
+    <input id="fp-tarifa" class="campo" inputmode="numeric" autocomplete="off" placeholder="7000">
     <span class="etq">Modalidad de pago</span>
     <div class="seg" role="group" aria-label="Modalidad de pago de la placa">
       <button type="button" data-fp-modo="credito">Crédito</button>
@@ -254,6 +256,27 @@
       <button type="button" class="btn btn--claro" id="co-bajar">Descargar PDF</button>
     </div>
   </div>
+</dialog>
+
+<!-- Ventana: carga histórica de ventas de días pasados (solo administrador y gerente) -->
+<dialog class="dlg" id="dlg-historico" aria-labelledby="ch-t">
+  <form class="dlg__caja" id="form-historico" novalidate>
+    <h2 id="ch-t">Carga histórica</h2>
+    <label for="ch-fecha">Fecha (un día anterior a hoy)</label>
+    <input type="date" id="ch-fecha" class="campo" required>
+    <div style="overflow-x:auto">
+      <table class="ch-tab" style="width:100%;border-collapse:collapse;margin-top:10px">
+        <thead><tr><th>Hora</th><th>Placa</th><th>Cliente/empresa</th><th>m³</th><th>Valor</th><th>Pago</th><th>Vale</th><th></th></tr></thead>
+        <tbody id="ch-filas"></tbody>
+      </table>
+    </div>
+    <button type="button" class="enlace" id="ch-agregar" style="margin-top:8px">+ Agregar fila</button>
+    <p class="estado" role="alert"></p>
+    <div class="dlg__acc">
+      <button type="button" class="btn btn--claro" data-cerrar>Cancelar</button>
+      <button type="submit" class="btn btn--rojo">Guardar todas</button>
+    </div>
+  </form>
 </dialog>
 
 <!-- Ventana: confirmar -->

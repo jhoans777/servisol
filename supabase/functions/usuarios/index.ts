@@ -9,6 +9,10 @@
 //     crea gerentes ni administradores.
 //   Celador: puesto que no entra a ninguna app; lo maneja también el gerente del parqueadero.
 //   Nómina: tiene salarios. Solo el administrador la asigna, y solo a gerentes.
+//   Zona/proyecto de trabajo: solo el administrador o el gerente de nómina la asignan al
+//     crear o editar un usuario; activa el permiso de app de esa zona cuando aplica
+//     (llenadero, parqueadero, remisiones) y, vía trigger en la base de datos
+//     (supabase/32-sync-usuarios-nomina.sql), crea o actualiza su ficha en Nómina.
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 
 const URL = Deno.env.get('SUPABASE_URL')!;
@@ -18,6 +22,8 @@ const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || secretas.default ||
 const DOMINIO_CEDULA = 'personal.servisol.com';
 const APPS_VALIDAS = ['llenadero', 'parqueadero', 'remisiones', 'nomina'];
 const PUESTOS = [...APPS_VALIDAS, 'celador'];
+const ZONAS_VALIDAS = ['llenadero', 'parqueadero', 'remisiones', 'proyecto', 'administracion'];
+const ZONA_APP: Record<string, string | null> = { llenadero: 'llenadero', parqueadero: 'parqueadero', remisiones: 'remisiones', proyecto: null, administracion: null };
 
 // Empleados y gerentes pueden usar claves desde 4 caracteres; el administrador, desde 8.
 // Supabase no acepta claves de menos de 6: a las cortas se les agrega este final, aquí y al
@@ -67,7 +73,15 @@ Deno.serve(async (req) => {
     const rol = p.rol === 'admin' ? 'admin' : p.rol === 'gerente' ? 'gerente' : 'empleado';
     if (!esAdmin && rol !== 'empleado') return fallo('Solo un administrador puede crear gerentes o administradores.', 403);
     const nombre = texto(p.nombre);
-    const apps = limpiarApps(p.apps).filter((a) => (rol === 'empleado' || a !== 'celador') && (rol !== 'empleado' || a !== 'nomina'));
+    let apps = limpiarApps(p.apps).filter((a) => (rol === 'empleado' || a !== 'celador') && (rol !== 'empleado' || a !== 'nomina'));
+    const zonaTrabajo = (esAdmin || esNomina) ? (texto(p.zona_trabajo) || null) : null;
+    if (zonaTrabajo && !ZONAS_VALIDAS.includes(zonaTrabajo)) return fallo('Elija una zona de trabajo válida.');
+    const nombreProyecto = zonaTrabajo === 'proyecto' ? texto(p.nombre_proyecto).slice(0, 120) : '';
+    if (zonaTrabajo === 'proyecto' && !nombreProyecto) return fallo('Escriba el nombre del proyecto.');
+    if (zonaTrabajo && rol !== 'admin') {
+      apps = apps.filter((a) => !ZONA_APP[zonaTrabajo] || a !== ZONA_APP[zonaTrabajo]); // evita duplicar
+      if (ZONA_APP[zonaTrabajo]) apps.push(ZONA_APP[zonaTrabajo]!);
+    }
     // Quien solo es celador no entra a la app: su clave es al azar y nadie la conoce
     const soloCelador = rol === 'empleado' && apps.length === 1 && apps[0] === 'celador';
     const clave = soloCelador ? crypto.randomUUID() : String(p.clave ?? '');
@@ -101,6 +115,7 @@ Deno.serve(async (req) => {
     const { error: errPerfil } = await web.from('perfiles').insert({
       id: nuevo.user.id, cedula, correo, nombre, rol, apps: rol === 'admin' ? APPS_VALIDAS : apps,
       ...(telefono ? { telefono } : {}),
+      ...(zonaTrabajo && rol !== 'admin' ? { zona_trabajo: zonaTrabajo, nombre_proyecto: nombreProyecto } : {}),
     });
     if (errPerfil) {
       await admin.auth.admin.deleteUser(nuevo.user.id); // no dejar cuentas a medias
@@ -191,6 +206,14 @@ Deno.serve(async (req) => {
     let apps = limpiarApps(p.apps);
     let rol = otro.rol;
     if (esAdmin && (p.rol === 'empleado' || p.rol === 'gerente')) rol = p.rol;
+    const zonaTrabajo = (esAdmin || esNomina) && p.zona_trabajo !== undefined ? (texto(p.zona_trabajo) || null) : undefined;
+    if (zonaTrabajo && !ZONAS_VALIDAS.includes(zonaTrabajo)) return fallo('Elija una zona de trabajo válida.');
+    const nombreProyecto = zonaTrabajo === 'proyecto' ? texto(p.nombre_proyecto).slice(0, 120) : '';
+    if (zonaTrabajo === 'proyecto' && !nombreProyecto) return fallo('Escriba el nombre del proyecto.');
+    if (zonaTrabajo !== undefined) {
+      apps = apps.filter((a) => a !== 'llenadero' && a !== 'parqueadero' && a !== 'remisiones');
+      if (zonaTrabajo && ZONA_APP[zonaTrabajo]) apps.push(ZONA_APP[zonaTrabajo]!);
+    }
     if (!esAdmin) {
       // El gerente cambia solo sus puestos; los demás del empleado se conservan
       const otros = (otro.apps || []).filter((a: string) => !misPuestos.includes(a));
@@ -200,23 +223,10 @@ Deno.serve(async (req) => {
     if (rol === 'empleado') apps = apps.filter((a) => a !== 'nomina');
     if (rol === 'gerente' && !apps.length) return fallo('Un gerente debe tener al menos un puesto.');
     if (id === yo.id && rol !== otro.rol) return fallo('No puede cambiar su propio nivel.');
-    const { error } = await web.from('perfiles').update({ apps, rol }).eq('id', id);
+    const upd: Record<string, unknown> = { apps, rol };
+    if (zonaTrabajo !== undefined) { upd.zona_trabajo = zonaTrabajo; upd.nombre_proyecto = nombreProyecto; }
+    const { error } = await web.from('perfiles').update(upd).eq('id', id);
     return error ? fallo('No se pudieron guardar los puestos.') : resp({ ok: true });
-  }
-
-  // 6. Sincronizar el acceso de un empleado de Nómina con su zona de trabajo
-  //    (solo si esa persona ya tiene cuenta, identificada por su cédula).
-  if (accion === 'sincronizar_zona') {
-    if (!esAdmin && !esNomina) return fallo('Solo nómina puede sincronizar accesos.', 403);
-    const cedula = texto(p.cedula).replace(/\D/g, '');
-    const zona = texto(p.zona);
-    if (!/^\d{5,12}$/.test(cedula)) return resp({ ok: true, sincronizado: false });
-    if (!APPS_VALIDAS.includes(zona) || zona === 'nomina') return resp({ ok: true, sincronizado: false });
-    const { data: encontrado } = await web.from('perfiles').select('id, rol, apps, activo').eq('cedula', cedula).maybeSingle();
-    if (!encontrado || encontrado.rol !== 'empleado' || !encontrado.activo) return resp({ ok: true, sincronizado: false });
-    const apps = [...new Set([...(encontrado.apps || []), zona])];
-    const { error } = await web.from('perfiles').update({ apps }).eq('id', encontrado.id);
-    return error ? fallo('No se pudo sincronizar el acceso.') : resp({ ok: true, sincronizado: true });
   }
 
   return fallo('Acción desconocida.');

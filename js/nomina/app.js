@@ -20,7 +20,6 @@
   const CONTRATOS = { fijo: 'Fijo mensual', diario: 'Trabajador diario', proyecto: 'Por proyecto / Temporal' };
   const ZONAS = { parqueadero: 'Parqueadero', llenadero: 'Llenadero', remisiones: 'Remisiones', proyecto: 'Obra/Proyecto', administracion: 'Administración' };
   const MEDIOS = { Bancolombia: 'Bancolombia', Nequi: 'Nequi', Efectivo: 'Efectivo' };
-  const ZONAS_USUARIO = ['parqueadero', 'llenadero', 'remisiones'];
 
   /* ---------- Estado ---------- */
   let sb = null, yo = null, lista = [], cargado = false, vista = 'empleados', filtro = 'activos';
@@ -244,9 +243,6 @@
       await cargar();
       avisar(e ? 'Cambios guardados.' : 'Empleado agregado.', 'ok');
       resaltar(nuevo);
-      if (cedula && ZONAS_USUARIO.includes(zona)) {
-        sb.functions.invoke('usuarios', { body: { accion: 'sincronizar_zona', cedula, zona } }).catch(() => {});
-      }
     });
     // Mostrar solo los campos de la modalidad elegida
     const ajustarContrato = (porCambio) => {

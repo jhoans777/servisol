@@ -13,6 +13,7 @@
   const fecha = (f) => (f ? new Date(f).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
   const PUESTOS = { llenadero: 'Llenadero de agua', parqueadero: 'Parqueadero', remisiones: 'Remisiones (conductor)', nomina: 'Nómina (solo gerentes)', celador: '👮 Celador' };
+  const ZONAS = { llenadero: 'Llenadero de agua', parqueadero: 'Parqueadero', remisiones: 'Remisiones', proyecto: 'Proyecto independiente (Obra/Pozo)', administracion: 'Administración' };
   const soloCelador = (apps) => apps?.length === 1 && apps[0] === 'celador'; // no entra a la app
   const minClave = (rol) => (rol === 'admin' ? 8 : 4);
   const NIVELES = { admin: 'Administrador', gerente: 'Gerente', empleado: 'Empleado' };
@@ -34,6 +35,9 @@
   let sb = null, yo = null, usuarios = [], sel = null; // sel: id del usuario abierto, 'nuevo' o null
   const filtro = { nivel: 'todos', puesto: '', texto: '' };
   const esAdm = () => yo?.rol === 'admin';
+  const esGteNomina = () => yo?.rol === 'gerente' && (yo?.apps || []).includes('nomina');
+  const puedeZona = () => esAdm() || esGteNomina();
+  const opcionesZona = (actual) => Object.entries(ZONAS).map(([k, v]) => `<option value="${k}"${k === actual ? ' selected' : ''}>${v}</option>`).join('');
   const misPuestos = () => (esAdm() ? Object.keys(PUESTOS) : [...(yo?.apps || []).filter((a) => PUESTOS[a] && a !== 'nomina'), ...(yo?.apps?.includes('parqueadero') ? ['celador'] : [])]);
 
   /* ---------- Utilidades de interfaz ---------- */
@@ -103,7 +107,8 @@
   const cargar = async () => {
     $('#us-lista').innerHTML = '<p class="us-vacio">Cargando usuarios…</p>';
     const COLS = 'id, nombre, cedula, correo, rol, apps, activo, creado_en';
-    let { data, error } = await sb.from('perfiles').select(COLS + ', telefono');
+    let { data, error } = await sb.from('perfiles').select(COLS + ', telefono, zona_trabajo, nombre_proyecto');
+    if (error?.code === '42703') ({ data, error } = await sb.from('perfiles').select(COLS + ', telefono')); // falta ejecutar 32-sync-usuarios-nomina.sql
     if (error?.code === '42703') ({ data, error } = await sb.from('perfiles').select(COLS)); // falta ejecutar 13-usuarios-telefono-celadores.sql
     if (error) { $('#us-lista').innerHTML = '<p class="us-vacio">No se pudo cargar la lista. Revise la conexión.</p>'; return; }
     usuarios = data;
@@ -123,6 +128,7 @@
   const insignia = (u) => `<span class="us-nivel us-nivel--${u.rol}">${NIVELES[u.rol]}</span>`;
   const chipsPuestos = (u) => u.rol === 'admin' ? '<span class="us-pchip us-pchip--todos">Todos los puestos</span>'
     : (u.apps || []).filter((a) => PUESTOS[a]).map((a) => `<span class="us-pchip">${ic(a)}${PUESTOS[a]}</span>`).join('') || '<span class="us-pchip us-pchip--sin">Sin puesto</span>';
+  const chipZona = (u) => u.rol === 'admin' || !u.zona_trabajo ? '' : `<span class="us-pchip">${esc(u.zona_trabajo === 'proyecto' ? `Proyecto: ${u.nombre_proyecto || 'sin nombre'}` : ZONAS[u.zona_trabajo])}</span>`;
 
   const pintar = () => {
     const otros = usuarios.filter((u) => esAdm() || u.id !== yo.id);
@@ -158,7 +164,7 @@
           <button type="button" class="us-fila${u.activo ? '' : ' us-fila--bloq'}" data-id="${u.id}"${sel === u.id ? ' aria-current="true"' : ''}>
             <span class="us-fila__n">${avatar(u)}<span><b>${esc(u.nombre)}${u.id === yo.id ? ' <small>(usted)</small>' : ''}</b><small class="us-movil">${insignia(u)}</small></span></span>
             <span class="us-fila__i">${esc(u.rol === 'admin' ? u.correo : ocultarCedula(u.cedula))}</span>
-            <span class="us-fila__p">${chipsPuestos(u)}</span>
+            <span class="us-fila__p">${chipsPuestos(u)}${chipZona(u)}</span>
             <span class="us-fila__e"><span class="us-estado us-estado--${u.activo ? 'si' : 'no'}">${u.activo ? 'Activo' : 'Bloqueado'}</span></span>
             <span class="us-fila__f">${ic('flecha')}</span>
           </button>`).join('')}
@@ -206,7 +212,7 @@
       </div>` : '<input type="hidden" name="rol" value="empleado">'}
       <label for="n-nombre">Nombre completo</label>
       <input id="n-nombre" name="nombre" class="campo" autocomplete="off" maxlength="80" required>
-      <div data-solo="empleado gerente"><label for="n-cedula">Cédula</label>
+      <div data-solo="empleado gerente admin"><label for="n-cedula">Cédula <small class="opc" data-cedula-opc hidden>(opcional; también podrá entrar con ella)</small></label>
         <input id="n-cedula" name="cedula" class="campo" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="Solo números"></div>
       <label for="n-telefono">Número de celular <small class="opc">(opcional)</small></label>
       <input id="n-telefono" name="telefono" class="campo" type="tel" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="Ej. 3001234567">
@@ -219,6 +225,13 @@
       <small class="nota"><span data-min-clave>Mínimo 4 caracteres.</span> Entréguesela a la persona; puede cambiarse después.</small></div>
       <small class="nota" data-sin-clave hidden>El celador no entra a la app: no necesita contraseña. Su horario se arma en Parqueadero → Horarios.</small>
       <div data-solo="empleado gerente"><span class="etq" data-etq-puestos>Puestos donde trabaja</span>${casillasPuestos(misPuestos().filter((a) => a !== 'celador').length === 1 ? misPuestos().filter((a) => a !== 'celador') : [])}</div>
+      ${puedeZona() ? `<div data-solo="empleado gerente">
+        <label for="n-zona">Zona / Proyecto de trabajo</label>
+        <select id="n-zona" name="zona_trabajo" class="campo"><option value="">Sin asignar</option>${opcionesZona('')}</select>
+        <div data-si-proyecto hidden><label for="n-proyecto">Nombre del proyecto</label>
+          <input id="n-proyecto" name="nombre_proyecto" class="campo" maxlength="120" placeholder="Ej. Ingreso al Pozo"></div>
+        <small class="nota">Este trabajador quedará registrado automáticamente en Nómina con esta zona/proyecto.</small>
+      </div>` : ''}
       <p class="estado" role="alert"></p>
       <button type="submit" class="btn btn--rojo btn--bloque">Crear usuario</button>
     </form>`;
@@ -232,11 +245,12 @@
       ${avatar(u, true)}
       <div>${insignia(u)} <span class="us-estado us-estado--${u.activo ? 'si' : 'no'}">${u.activo ? 'Activo' : 'Bloqueado'}</span>
         <dl class="ficha__datos">
-          <div><dt>Ingresa con</dt><dd>${soloCelador(u.apps) ? 'No entra a la app' : esc(u.rol === 'admin' ? u.correo : ocultarCedula(u.cedula))}</dd></div>
+          <div><dt>Ingresa con</dt><dd>${soloCelador(u.apps) ? 'No entra a la app' : u.rol === 'admin' ? esc(u.correo) + (u.cedula ? ` o ${ocultarCedula(u.cedula)}` : '') : esc(ocultarCedula(u.cedula))}</dd></div>
           ${u.rol !== 'admin' ? `<div><dt>Correo</dt><dd>${u.correo ? esc(u.correo) : '<span class="us-sin">Sin correo</span>'}</dd></div>` : ''}
           <div><dt>Celular</dt><dd>${u.telefono ? `<a href="tel:${esc(u.telefono)}">${esc(u.telefono)}</a>` : '<span class="us-sin">Sin número</span>'}</dd></div>
           <div><dt>Creado</dt><dd>${fecha(u.creado_en)}</dd></div>
           <div><dt>Puestos</dt><dd class="us-fila__p">${chipsPuestos(u)}</dd></div>
+          ${u.rol !== 'admin' ? `<div><dt>Zona</dt><dd class="us-fila__p">${chipZona(u) || '<span class="us-sin">Sin asignar</span>'}</dd></div>` : ''}
         </dl>
       </div>
     </div>
@@ -248,6 +262,11 @@
       </div>` : ''}
       ${casillasPuestos(u.apps || [])}
       ${!esAdm() && (u.apps || []).some((a) => !misPuestos().includes(a)) ? '<small class="nota">También trabaja en otros puestos que usted no maneja; esos se conservan.</small>' : ''}
+      ${puedeZona() ? `<label for="u-zona">Zona / Proyecto de trabajo</label>
+        <select id="u-zona" name="zona_trabajo" class="campo"><option value="">Sin asignar</option>${opcionesZona(u.zona_trabajo || '')}</select>
+        <div data-si-proyecto${u.zona_trabajo === 'proyecto' ? '' : ' hidden'}><label for="u-proyecto">Nombre del proyecto</label>
+          <input id="u-proyecto" name="nombre_proyecto" class="campo" maxlength="120" value="${esc(u.nombre_proyecto || '')}" placeholder="Ej. Ingreso al Pozo"></div>
+        <small class="nota">Este trabajador quedará registrado automáticamente en Nómina con esta zona/proyecto.</small>` : ''}
       <button type="submit" class="btn btn--pet btn--chico">Guardar puestos</button>
     </form>` : ''}
 
@@ -262,6 +281,13 @@
       <h3>${ic('telefono')}Celular</h3>
       <input name="telefono" class="campo" type="tel" inputmode="numeric" autocomplete="off" maxlength="15" value="${esc(u.telefono || '')}" placeholder="Ej. 3001234567" aria-label="Número de celular">
       <button type="submit" class="btn btn--pet btn--chico">Guardar celular</button>
+    </form>` : ''}
+
+    ${esAdm() ? `<form class="ficha__bloque" id="f-cedula" novalidate>
+      <h3>Cédula</h3>
+      <input name="cedula" class="campo" inputmode="numeric" autocomplete="off" maxlength="12" value="${esc(u.cedula || '')}" placeholder="Solo números" aria-label="Cédula">
+      <small class="nota">${u.rol === 'admin' ? 'Con ella también puede entrar, igual que con su correo.' : 'Así entra a la aplicación.'}</small>
+      <button type="submit" class="btn btn--pet btn--chico">Guardar cédula</button>
     </form>` : ''}
 
     <form class="ficha__bloque" id="f-clave" novalidate>
@@ -292,6 +318,7 @@
     $('#f-nuevo [data-min-clave]').textContent = `Mínimo ${minClave(rol)} caracteres.`;
     $('#f-nuevo [data-etq-correo]').innerHTML = adm ? 'Correo <small class="opc">(con este entra)</small>' : 'Correo <small class="opc">(opcional)</small>';
     $('#f-nuevo [data-nota-correo]').textContent = adm ? 'El administrador entra con este correo y aquí recupera su clave.' : 'Para nómina y avisos. La persona sigue entrando con su cédula.';
+    $('#f-nuevo [data-cedula-opc]').hidden = !adm;
   };
   // El gerente no puede ser celador; el empleado no puede tener Nómina; quien solo es celador no necesita contraseña
   const ajustarCelador = (f) => {
@@ -308,8 +335,24 @@
     if (e.target.name === 'rol' && e.target.closest('#f-nuevo')) tipoNuevo(e.target.value);
     const f = e.target.closest('#f-nuevo, #f-puestos');
     if (f && (e.target.name === 'rol' || e.target.name === 'apps')) ajustarCelador(f);
+    if (e.target.name === 'zona_trabajo') {
+      const d = e.target.parentElement.querySelector('[data-si-proyecto]');
+      if (d) d.hidden = e.target.value !== 'proyecto';
+    }
   });
   ficha.addEventListener('input', (e) => { if (e.target.id === 'n-cedula' || e.target.name === 'telefono') e.target.value = e.target.value.replace(/\D/g, ''); });
+  // Enter en un campo: pasa al siguiente campo visible del mismo formulario, hasta el botón de guardar
+  ficha.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const el = e.target;
+    if (!el.matches('input:not([type=checkbox]):not([type=radio])')) return;
+    const f = el.closest('form'); if (!f) return;
+    e.preventDefault();
+    const campos = $$('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([disabled]), select:not([disabled])', f).filter((x) => x.offsetParent !== null);
+    const i = campos.indexOf(el);
+    if (i > -1 && i < campos.length - 1) campos[i + 1].focus();
+    else $('button[type=submit]', f)?.focus();
+  });
   ficha.addEventListener('click', async (e) => {
     if (e.target.closest('[data-cerrar-ficha]')) return cerrarFicha();
     const g = e.target.closest('[data-generar]');
@@ -342,13 +385,16 @@
     if (f.id === 'f-nuevo') {
       const rol = fd.get('rol');
       const d = { accion: 'crear', rol, nombre: String(fd.get('nombre') || '').trim(), clave: String(fd.get('clave') || ''),
-        cedula: String(fd.get('cedula') || ''), telefono: String(fd.get('telefono') || ''), correo: String(fd.get('correo') || '').trim(), apps: rol === 'admin' ? [] : fd.getAll('apps') };
+        cedula: String(fd.get('cedula') || ''), telefono: String(fd.get('telefono') || ''), correo: String(fd.get('correo') || '').trim(), apps: rol === 'admin' ? [] : fd.getAll('apps'),
+        zona_trabajo: String(fd.get('zona_trabajo') || ''), nombre_proyecto: String(fd.get('nombre_proyecto') || '').trim() };
       const mal = d.nombre.length < 3 ? 'Escriba el nombre completo.'
         : rol === 'admin' && !esCorreo(d.correo) ? 'Escriba el correo del administrador.'
         : rol !== 'admin' && d.correo && !esCorreo(d.correo) ? 'El correo no es válido (ej. nombre@correo.com).'
         : rol !== 'admin' && !/^\d{5,12}$/.test(d.cedula) ? 'Escriba la cédula (solo números, 5 a 12 dígitos).'
+        : rol === 'admin' && d.cedula && !/^\d{5,12}$/.test(d.cedula) ? 'La cédula no es válida (solo números, 5 a 12 dígitos).'
         : !(rol === 'empleado' && soloCelador(d.apps)) && d.clave.length < minClave(rol) ? `La contraseña debe tener al menos ${minClave(rol)} caracteres.`
         : d.telefono && !/^\d{7,15}$/.test(d.telefono) ? 'Escriba el celular completo (solo números).'
+        : d.zona_trabajo === 'proyecto' && !d.nombre_proyecto ? 'Escriba el nombre del proyecto.'
         : rol !== 'admin' && !d.apps.length ? (rol === 'gerente' ? 'Elija los puestos que maneja.' : 'Elija al menos un puesto.') : '';
       if (mal) return ponerEstado(f, mal);
       ocupado(btn, true); ponerEstado(f, '');
@@ -363,6 +409,11 @@
     if (f.id === 'f-puestos') {
       const d = { accion: 'apps', id: sel, apps: fd.getAll('apps') };
       if (fd.get('rol')) d.rol = fd.get('rol');
+      if (fd.has('zona_trabajo')) {
+        const zt = String(fd.get('zona_trabajo') || ''), np = String(fd.get('nombre_proyecto') || '').trim();
+        if (zt === 'proyecto' && !np) return avisar('Escriba el nombre del proyecto.', 'mal');
+        d.zona_trabajo = zt; d.nombre_proyecto = np;
+      }
       if (d.rol === 'gerente' && !d.apps.length) return avisar('Un gerente debe tener al menos un puesto.', 'mal');
       ocupado(btn, true);
       const antes = usuarios.find((x) => x.id === sel);
@@ -375,6 +426,14 @@
       if (correo && !esCorreo(correo)) return avisar('El correo no es válido (ej. nombre@correo.com).', 'mal');
       ocupado(btn, true);
       try { await llamar({ accion: 'correo', id: sel, correo }); avisar(correo ? 'Correo guardado.' : 'Correo quitado.', 'ok'); await cargar(); }
+      catch (err) { avisar(err.message, 'mal'); } finally { ocupado(btn, false); }
+      return;
+    }
+    if (f.id === 'f-cedula') {
+      const cedula = String(fd.get('cedula') || '').trim();
+      if (cedula && !/^\d{5,12}$/.test(cedula)) return avisar('La cédula no es válida (solo números, 5 a 12 dígitos).', 'mal');
+      ocupado(btn, true);
+      try { await llamar({ accion: 'cedula', id: sel, cedula }); avisar(cedula ? 'Cédula guardada.' : 'Cédula quitada.', 'ok'); await cargar(); }
       catch (err) { avisar(err.message, 'mal'); } finally { ocupado(btn, false); }
       return;
     }

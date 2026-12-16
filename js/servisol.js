@@ -257,35 +257,43 @@
     return el;
   };
 
-  let actual = -1, ultimoCambio = 0;
+  let actual = -1, ultimoCambio = 0, bloqueado = false, temporizador = null;
   const mostrar = (i, forzar) => {
     if ((i === actual && !forzar) || i < 0 || i >= N) return;
+    if (bloqueado && !forzar) return; // ignora clics mientras la transición esté activa
     const dir = i > actual ? 1 : -1, previa = zona.lastElementChild;
     // Si venimos de un cambio hace menos de 260ms (scroll rápido entre varios servicios),
     // usamos un fundido corto en vez de la transición completa: evita el "tirón" de cortar
     // a la mitad una animación larga y volver a empezar otra en cada paso del scroll.
     const ahora = performance.now(), rapido = ahora - ultimoCambio < 260;
     ultimoCambio = ahora;
+    clearTimeout(temporizador);
     zona.getAnimations({ subtree: true }).forEach((a) => a.finish());
     while (zona.children.length > 1) zona.firstElementChild.remove();
     const nueva = ficha(i); zona.appendChild(nueva);
+    // actualiza el índice lateral y la ficha principal en el mismo instante, antes de animar
+    actual = i;
+    $$('button', indice).forEach((b, k) => b.setAttribute('aria-current', String(k === i)));
     if (forzar) { previa?.remove(); }
-    else if (previa && actual !== -1) {
+    else if (previa) {
       if (reducir.matches || rapido) {
-        nueva.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease' }).finished.then(() => previa.remove());
+        bloqueado = true;
+        nueva.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease' }).finished.then(() => { previa.remove(); bloqueado = false; });
       } else {
-        // la ficha nueva entra como página de catálogo; la anterior se funde con leve desenfoque
+        bloqueado = true;
+        // la ficha nueva entra como página de catálogo; la anterior se oculta de inmediato (texto)
+        // y se funde completa (foto + texto) para que nunca queden dos fichas superpuestas
         nueva.animate([{ clipPath: dir > 0 ? 'inset(0 0 0 100%)' : 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }],
           { duration: 560, easing: 'cubic-bezier(0.77,0,0.175,1)' });
         $('.ficha__panel', nueva).animate([{ opacity: 0, transform: `translateX(${dir * 24}px)` }, { opacity: 1, transform: 'none' }],
           { duration: 420, delay: 180, easing: 'cubic-bezier(0.23,1,0.32,1)', fill: 'backwards' });
-        $('.ficha__panel', previa)?.animate([{ opacity: 1, filter: 'blur(0)' }, { opacity: 0, filter: 'blur(2px)' }],
+        $('.ficha__panel', previa).style.visibility = 'hidden';
+        const salida = previa.animate([{ opacity: 1, filter: 'blur(0)' }, { opacity: 0, filter: 'blur(2px)' }],
           { duration: 260, easing: 'ease', fill: 'forwards' });
-        setTimeout(() => previa.isConnected && previa !== zona.lastElementChild && previa.remove(), 600);
+        salida.finished.then(() => { previa.remove(); bloqueado = false; }).catch(() => { bloqueado = false; });
+        temporizador = setTimeout(() => { if (previa.isConnected) previa.remove(); bloqueado = false; }, 600);
       }
-    } else previa?.remove();
-    actual = i;
-    $$('button', indice).forEach((b, k) => b.setAttribute('aria-current', String(k === i)));
+    }
   };
 
   // Desplazamiento: el catálogo queda fijo y avanza ficha por ficha

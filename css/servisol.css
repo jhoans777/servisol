@@ -81,17 +81,17 @@ button,input,select,textarea{font:inherit;color:inherit}
 .hero__sub:last-child{margin-bottom:0}
 
 /* ---------- Portada ---------- */
-.hero{position:relative;height:clamp(640px,calc(100svh - var(--enc)),860px);display:flex;flex-direction:column;overflow:hidden}
+.hero{background:url('../img/fotos/patio-operaciones.webp') no-repeat center center / cover;height:100vh;min-height:580px;max-height:720px;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .hero__foto{position:absolute;inset:0}
 .hero__foto img{width:100%;height:100%;object-fit:cover;object-position:60% 50%}
-.hero__foto::after{content:"";position:absolute;inset:0;background:radial-gradient(60% 65% at 50% 52%,rgba(11,40,45,.45),transparent 72%);pointer-events:none}
+.hero__foto::after{content:"";position:absolute;inset:0;background:radial-gradient(60% 65% at 50% 52%,rgba(11,40,45,.3),transparent 72%);pointer-events:none}
 .hero__in{position:relative;flex:1;max-width:1440px;width:100%;margin:0 auto;padding:0 var(--margen);display:flex;align-items:center;justify-content:center}
-.panel{width:min(560px,100%);background:rgba(255,255,255,.68);backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);border:1px solid rgba(255,255,255,.5);border-radius:24px;padding:44px 48px 48px;box-shadow:0 30px 70px -30px rgba(11,40,45,.55)}
-.etiqueta{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--petroleo);background:var(--tinte);height:30px;padding:0 12px;border-radius:999px}
-.etiqueta i{width:7px;height:7px;border-radius:50%;background:var(--petroleo)}
-.hero h1{font-size:clamp(36px,3.8vw,54px);line-height:1.06;letter-spacing:-.035em;margin:22px 0 18px}
-.hero h1 em{font-style:normal;color:var(--petroleo)}
-.hero__sub{font-size:17px;line-height:1.65;color:var(--tinta-suave);margin:0 0 30px}
+.hero-card{width:100%;max-width:400px;background:rgba(255,255,255,.46);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:28px;border:1px solid rgba(255,255,255,.5);padding:32px 34px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-shadow:0 12px 36px rgba(0,0,0,.08);z-index:10}
+.hero-card h1{font-family:'Archivo Black','Rubik',sans-serif;font-size:40px;line-height:1.12;letter-spacing:-.5px;margin-bottom:18px;text-shadow:0 2px 6px rgba(255,255,255,.35)}
+.text-red{color:#C8102E}
+.text-dark{color:#0F172A}
+.text-cyan{color:#00A8A8}
+.hero-card p{font-size:14.5px;color:#1E293B;font-weight:500;line-height:1.5;max-width:370px;margin:0}
 .acciones{display:flex;gap:12px;flex-wrap:wrap}
 
 /* Entrada de la portada: una vez, al cargar */
@@ -127,7 +127,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .ficha__precio{margin-top:14px;font-size:14px;color:var(--tinta-suave)}
 .ficha__precio strong{font:600 18px "Sora",sans-serif;color:var(--petroleo-hondo)}
 .cat__zona{position:relative;min-width:0}
-.ficha{position:absolute;inset:0;border-radius:28px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px var(--borde)}
+.ficha{position:absolute;inset:0;border-radius:28px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px var(--borde);z-index:1}
+.ficha:last-child{z-index:2}
 .ficha__foto{position:absolute;inset:0}
 .ficha__foto img{width:100%;height:100%;object-fit:cover}
 .ficha__foto::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,40,45,.6),transparent 52%);pointer-events:none}
@@ -289,9 +290,9 @@ button,input,select,textarea{font:inherit;color:inherit}
   .enc__nav a{flex:1 0 auto;text-align:center;padding:8px 10px;border-radius:999px;background:var(--tinte);font-size:14.5px;transition:background-color 150ms ease,color 150ms ease}
   .enc__nav a::after{display:none}
   .enc__nav a[aria-current="true"]{background:var(--petroleo);color:#fff}
-  .hero{height:auto;min-height:calc(100svh - var(--enc))}
+  .hero{height:auto;min-height:calc(100svh - var(--enc));max-height:none}
   .hero__in{padding-top:28px;padding-bottom:28px}
-  .panel{padding:30px 26px 30px}
+  .hero-card{padding:30px 26px;aspect-ratio:auto;margin-top:0}
   .cat{height:auto;padding:72px 0}
   .cat__pin{position:static;height:auto;display:block;padding-top:0;padding-bottom:0}
   .cat__indice,.cat__lado>.cat__cotizar,.cat__zona{display:none}

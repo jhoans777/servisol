@@ -4,6 +4,9 @@
 // y SOLO atiende a un administrador o gerente activo (se verifica en cada llamada).
 //   Administrador: todo.
 //   Gerente: solo empleados de sus puestos (perfiles.apps); no crea gerentes ni administradores.
+//   Gerente de Nómina: igual alcance que el administrador sobre empleados operativos de
+//     cualquier zona (crear, editar, trasladar, bloquear/desbloquear, eliminar); tampoco
+//     crea gerentes ni administradores.
 //   Celador: puesto que no entra a ninguna app; lo maneja también el gerente del parqueadero.
 //   Nómina: tiene salarios. Solo el administrador la asigna, y solo a gerentes.
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
@@ -46,8 +49,12 @@ Deno.serve(async (req) => {
   const { data: yo } = await web.from('perfiles').select('id, rol, apps, activo').eq('id', quien.user.id).maybeSingle();
   if (!yo || !yo.activo || (yo.rol !== 'admin' && yo.rol !== 'gerente')) return fallo('Solo un administrador o gerente puede hacer esto', 403);
   const esAdmin = yo.rol === 'admin';
-  const misPuestos: string[] = esAdmin ? PUESTOS : (yo.apps || []).filter((a: string) => APPS_VALIDAS.includes(a) && a !== 'nomina');
-  if (!esAdmin && misPuestos.includes('parqueadero')) misPuestos.push('celador');
+  // Gerente de Nómina: mismo alcance que el administrador sobre empleados operativos de
+  // cualquier zona (crear, editar, trasladar, bloquear/desbloquear y eliminar), pero sin
+  // poder crear gerentes ni administradores.
+  const esNomina = !esAdmin && yo.rol === 'gerente' && (yo.apps || []).includes('nomina');
+  const misPuestos: string[] = (esAdmin || esNomina) ? PUESTOS : (yo.apps || []).filter((a: string) => APPS_VALIDAS.includes(a) && a !== 'nomina');
+  if (!esAdmin && !esNomina && misPuestos.includes('parqueadero')) misPuestos.push('celador');
   const limpiarApps = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(String))].filter((a) => PUESTOS.includes(a));
 
   let p: Record<string, unknown>;
@@ -64,7 +71,7 @@ Deno.serve(async (req) => {
     // Quien solo es celador no entra a la app: su clave es al azar y nadie la conoce
     const soloCelador = rol === 'empleado' && apps.length === 1 && apps[0] === 'celador';
     const clave = soloCelador ? crypto.randomUUID() : String(p.clave ?? '');
-    if (!esAdmin && (!apps.length || apps.some((a) => !misPuestos.includes(a)))) return fallo('Elija al menos uno de sus puestos.');
+    if (!esAdmin && !esNomina && (!apps.length || apps.some((a) => !misPuestos.includes(a)))) return fallo('Elija al menos uno de sus puestos.');
     if (rol === 'gerente' && !apps.length) return fallo('Elija los puestos que maneja el gerente.');
     if (nombre.length < 3) return fallo('Escriba el nombre completo.');
     if (clave.length < minimoClave(rol)) return fallo(`La contraseña debe tener al menos ${minimoClave(rol)} caracteres.`);
@@ -76,6 +83,8 @@ Deno.serve(async (req) => {
       correo = texto(p.correo).toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) return fallo('Escriba un correo válido para el administrador.');
       email = correo;
+      cedula = texto(p.cedula).replace(/\D/g, '') || null; // opcional: también puede entrar con su cédula
+      if (cedula && !/^\d{5,12}$/.test(cedula)) return fallo('La cédula no es válida (solo números, 5 a 12 dígitos).');
     } else {
       cedula = texto(p.cedula).replace(/\D/g, '');
       if (!/^\d{5,12}$/.test(cedula)) return fallo('Escriba una cédula válida (solo números).');
@@ -149,10 +158,22 @@ Deno.serve(async (req) => {
     return error ? fallo('No se pudo guardar el teléfono.') : resp({ ok: true });
   }
 
+  // 4a-3. Cédula (con ella también se puede entrar, igual que los demás roles)
+  if (accion === 'cedula') {
+    if (!esAdmin) return fallo('Solo un administrador puede cambiar la cédula.', 403);
+    const cedula = texto(p.cedula).replace(/\D/g, '') || null;
+    if (cedula && !/^\d{5,12}$/.test(cedula)) return fallo('La cédula no es válida (solo números, 5 a 12 dígitos).');
+    if (!cedula && otro.rol !== 'admin') return fallo('Solo un administrador puede quedar sin cédula.');
+    const { error } = await web.from('perfiles').update({ cedula }).eq('id', id);
+    if (error) return fallo(/duplicate|unique/i.test(error.message) ? 'Esa cédula ya está registrada en otra cuenta.' : 'No se pudo guardar la cédula.');
+    return resp({ ok: true });
+  }
+
   // 4b. Eliminar la cuenta (solo administrador; no se puede deshacer).
   //     Los turnos y despachos del llenadero se conservan; solo se borran la cuenta y su perfil.
   if (accion === 'eliminar') {
-    if (!esAdmin) return fallo('Solo un administrador puede eliminar cuentas. Puede bloquearla.', 403);
+    if (!esAdmin && !esNomina) return fallo('Solo un administrador o el gerente de nómina puede eliminar cuentas. Puede bloquearla.', 403);
+    if (!esAdmin && otro.rol !== 'empleado') return fallo('Solo un administrador puede eliminar gerentes o administradores.', 403);
     if (id === yo.id) return fallo('No puede eliminar su propia cuenta.');
     if (otro.rol === 'admin' && otro.activo) {
       const { count } = await web.from('perfiles').select('id', { count: 'exact', head: true }).eq('rol', 'admin').eq('activo', true);
@@ -181,6 +202,21 @@ Deno.serve(async (req) => {
     if (id === yo.id && rol !== otro.rol) return fallo('No puede cambiar su propio nivel.');
     const { error } = await web.from('perfiles').update({ apps, rol }).eq('id', id);
     return error ? fallo('No se pudieron guardar los puestos.') : resp({ ok: true });
+  }
+
+  // 6. Sincronizar el acceso de un empleado de Nómina con su zona de trabajo
+  //    (solo si esa persona ya tiene cuenta, identificada por su cédula).
+  if (accion === 'sincronizar_zona') {
+    if (!esAdmin && !esNomina) return fallo('Solo nómina puede sincronizar accesos.', 403);
+    const cedula = texto(p.cedula).replace(/\D/g, '');
+    const zona = texto(p.zona);
+    if (!/^\d{5,12}$/.test(cedula)) return resp({ ok: true, sincronizado: false });
+    if (!APPS_VALIDAS.includes(zona) || zona === 'nomina') return resp({ ok: true, sincronizado: false });
+    const { data: encontrado } = await web.from('perfiles').select('id, rol, apps, activo').eq('cedula', cedula).maybeSingle();
+    if (!encontrado || encontrado.rol !== 'empleado' || !encontrado.activo) return resp({ ok: true, sincronizado: false });
+    const apps = [...new Set([...(encontrado.apps || []), zona])];
+    const { error } = await web.from('perfiles').update({ apps }).eq('id', encontrado.id);
+    return error ? fallo('No se pudo sincronizar el acceso.') : resp({ ok: true, sincronizado: true });
   }
 
   return fallo('Acción desconocida.');

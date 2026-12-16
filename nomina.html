@@ -100,12 +100,24 @@
         <div class="tarjeta lista" id="empleados"></div>
       </section>
       <section class="vista" data-vista="quincenas" aria-label="Quincenas" hidden>
-        <div class="tarjeta pronto">
-          <h2>Liquidar la quincena</h2>
-          <p>Aquí se van a digitar las novedades de cada quincena (días, dominicales, anticipos) y el programa calcula el pago, los comprobantes en PDF y la lista de consignaciones.</p>
-          <p>Primero hay que dejar completa la ficha de cada empleado.</p>
-          <span class="badge badge--co">Paso 2 · Pronto</span>
+        <div class="q-barra tarjeta">
+          <div class="g2 q-periodo">
+            <div><label for="q-anio">Año</label><input id="q-anio" class="campo" inputmode="numeric" maxlength="4" data-solo-num></div>
+            <div><label for="q-mes">Mes</label><select id="q-mes" class="campo"></select></div>
+            <div><label for="q-num">Quincena</label><select id="q-num" class="campo"><option value="1">1Q · 1-15</option><option value="2">2Q · 16-fin</option></select></div>
+            <div><label for="q-smmlv">SMMLV</label><input id="q-smmlv" class="campo" inputmode="numeric" data-plata placeholder="$"></div>
+            <div><label for="q-aux">Aux. transporte</label><input id="q-aux" class="campo" inputmode="numeric" data-plata placeholder="$"></div>
+          </div>
+          <div class="q-acciones">
+            <button type="button" class="btn btn--rojo" data-cargar>Cargar / Actualizar borrador</button>
+            <button type="button" class="btn btn--claro" data-prestamos>Préstamos y anticipos</button>
+            <button type="button" class="btn btn--claro" data-imprimir hidden>Comprobantes / Imprimir</button>
+            <button type="button" class="btn btn--claro" data-consignar hidden>Consignaciones (CSV)</button>
+            <button type="button" class="btn btn--rojo" data-cerrar hidden>Cerrar quincena</button>
+          </div>
         </div>
+        <div class="kpis" id="q-kpis" hidden></div>
+        <div class="tarjeta lista" id="q-lista"></div>
       </section>
     </main>
   </div>

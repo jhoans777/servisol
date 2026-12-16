@@ -40,3 +40,24 @@ textarea.campo{height:auto;min-height:64px;padding:10px 14px;resize:vertical;fon
 }
 @media (max-width:479px){.g2{grid-template-columns:1fr}}
 .fila--btn .fila__d b{white-space:normal}
+
+/* Quincenas */
+.q-barra{display:flex;flex-direction:column;gap:12px}
+.q-periodo{grid-template-columns:repeat(5,minmax(0,1fr))}
+.q-acciones{display:flex;flex-wrap:wrap;gap:8px}
+.q-acciones .btn{flex:none}
+.campo--mini{padding:8px 10px;font-size:14px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 12px;margin-top:10px}
+.g4>div{display:flex;flex-direction:column;min-width:0}
+.g4 label{font-size:12px;color:var(--tinta-suave)}
+.q-emp{border-top:1px solid var(--sep);padding:10px 0}
+.q-emp:first-child{border-top:0}
+.q-emp summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none}
+.q-emp summary::-webkit-details-marker{display:none}
+.q-emp[open] summary{margin-bottom:12px}
+.q-emp .fila__v small{display:block;font-size:12px;color:var(--tinta-suave)}
+.q-totales{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:14px;padding-top:10px;border-top:1px dashed var(--sep)}
+.q-totales b{font-variant-numeric:tabular-nums;margin-left:4px}
+.q-totales .btn{margin-left:auto}
+@media (max-width:640px){.q-periodo{grid-template-columns:1fr 1fr}.g4{grid-template-columns:1fr 1fr}}
+@media (max-width:479px){.g4{grid-template-columns:1fr}}

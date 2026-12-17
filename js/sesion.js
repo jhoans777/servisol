@@ -372,6 +372,8 @@
     ocupado(btn, true); poner(f, '');
     try {
       const sb = await obtenerCliente();
+      // Si escribió una cédula, puede ser la de un administrador: entonces entra con su correo real
+      if (!esCorreo(u)) { try { const { data: ca } = await sb.rpc('correo_de_cedula_admin', { p_cedula: ced }); if (ca) email = ca; } catch {} }
       const { data, error } = await window.SERVISOL_SUPA.entrar(sb, email, clave);
       if (error) {
         poner(f, /invalid/i.test(error.message) ? 'Usuario o contraseña incorrectos.'

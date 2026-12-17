@@ -209,6 +209,13 @@ input[type=date].campo,input[type=time].campo{min-width:0;padding:0 10px;-webkit
 .ml__no{color:var(--tinta-suave)}
 .ml__est{display:flex;flex-direction:column;align-items:flex-end;gap:3px}
 .ml__debe{font-size:13px;font-weight:700;color:var(--rojo);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ml__est small{font-size:12px;color:var(--tinta-suave);white-space:nowrap}
+/* Mensuales: confirmar si siguen e inactivas */
+.seg--cuatro{grid-template-columns:repeat(4,1fr)}
+.m-conf{margin-top:10px}
+.m-conf .btn{margin-top:10px}
+.m-conf-cab{border-top:0;background:var(--amb-f);color:var(--amb-t)}
+.m-conf-cab .enlace{padding:0;font-size:13px}
 .ml__pie{margin:0;padding:10px 16px;border-top:1px solid var(--sep);font-size:13px;color:var(--tinta-suave)}
 .m-buscar{position:sticky;top:calc(var(--adm) + var(--cab-alto, 64px) + 8px);z-index:30;box-shadow:0 0 0 1px var(--borde),0 8px 18px -12px rgba(11,40,45,.45),0 -9px 0 1px var(--fondo)}
 .m-buscar input::-webkit-search-cancel-button{display:none}
@@ -330,3 +337,7 @@ input[type=date].campo,input[type=time].campo{min-width:0;padding:0 10px;-webkit
 .perdio{margin:8px 0;padding:10px 12px;border-radius:10px;background:var(--fondo)}
 .perdio[hidden]{display:none}
 .fila__v .enlace{display:block;margin-left:auto;font-size:12.5px}
+
+/* Puesto del celador: P parqueadero, B bomba (Servi 10) */
+.pto{display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 3px;margin-right:3px;border-radius:5px;font:700 10px/1 Inter,sans-serif;font-style:normal;vertical-align:1px;color:#fff;background:#0f5e63}
+.pto--bomba{background:#d9261c}

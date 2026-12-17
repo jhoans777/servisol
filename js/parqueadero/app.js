@@ -31,7 +31,7 @@
   const ic = Z.iconos(IC);
 
   /* ---------- Estado ---------- */
-  const VACIO = { turno: null, estadias: [], mensuales: [], tarifas: [], ultimos: [], creditos: [] };
+  const VACIO = { turno: null, estadias: [], mensuales: [], inactivos: [], tarifas: [], ultimos: [], creditos: [] };
   // Qué se guarda en el parqueadero. Cada uno con su tarifa (pestaña Tarifas)
   const TIPOV = { carro: ['🚗', 'Carro'], moto: ['🏍️', 'Moto'], mula: ['🚛', 'Mula'], trailer: ['🚚', 'Tráiler'], objeto: ['📦', 'Objeto o carpa'] };
   const tipoV = (v) => TIPOV[v] || TIPOV.carro;
@@ -42,6 +42,7 @@
   const claveCache = () => 'parq_cache_' + yo.id;
   const abiertas = () => D.estadias.filter((e) => e.estado === 'abierta');
   const mensualDe = (p) => D.mensuales.find((m) => m.placa === p);
+  const inactivoDe = (p) => (D.inactivos || []).find((x) => x.placa === p);
   const adentroDe = (p) => abiertas().find((e) => e.placa === p);
   const empresaDe = (id) => D.creditos.find((x) => x.id === id);
   const empresasActivas = () => D.creditos.filter((x) => x.activo);
@@ -81,6 +82,7 @@
     HORARIO_NO_VALIDO: 'Escriba el nombre y las dos horas del turno.',
     PERSONA_NO_VALIDA: 'Esa persona ya no tiene ese puesto. Revíselo en Usuarios.',
     FALTA_HORARIO: 'Elija qué poner.',
+    PUESTO_NO_VALIDO: 'El celador es del parqueadero o de la bomba.',
     CELADOR_NOCHE: 'El celador solo trabaja de noche, de 6 p. m. a 6 a. m.',
     DOS_TURNOS: 'Hay alguien puesto dos veces el mismo día. Cámbielo antes de guardar.',
     FALTA_PERSONA: 'Elija la persona.',
@@ -112,6 +114,9 @@
     EMPRESA_NO_VALIDA: 'Esa empresa ya no existe o está inactiva.',
     EMPRESA_REPETIDA: 'Ya hay una empresa con ese nombre.',
     FALTA_TARIFA_CREDITO: 'Falta la tarifa de crédito de esa empresa.',
+    DEBE_MENSUALIDAD: 'Esa placa debe meses: primero tiene que pagar. Después sí se puede dejar inactiva.',
+    FALTA_FECHA_PAGO: 'Escriba la fecha del próximo pago.',
+    ESTA_INACTIVA: 'Esa placa está en Inactivos: reactívela desde allí y conserva sus datos.',
   };
   const sinInstalar = Z.sinInstalar;
   const textoError = Z.errores(ERRORES, { etiqueta: 'Parqueadero', sinRed: 'No hay conexión: no se guardó. Intente de nuevo cuando vuelva la señal.',
@@ -145,7 +150,7 @@
     const pTurno = rpc('parq_turno');
     // Las salidas de hoy y, si el turno abierto empezó ayer (el de la noche), también las de su turno
     const desde = (t) => t?.abierto_en && ms(t.abierto_en) < ms(inicioDia) ? new Date(ms(t.abierto_en)).toISOString() : inicioDia;
-    const [dentro, salidas, mensuales, tarifas, turno, ultimos, creditos] = await Promise.all([
+    const [dentro, salidas, mensuales, tarifas, turno, ultimos, creditos, inactivos] = await Promise.all([
       todas(() => sb.from('parq_estadias').select('*').eq('estado', 'abierta').order('id')),
       pTurno.then((t) => todas(() => sb.from('parq_estadias').select('*').eq('estado', 'cerrada').gte('salida_en', desde(t)).order('id'))),
       todas(() => sb.from('parq_mensuales').select('*').order('placa')),
@@ -153,10 +158,11 @@
       pTurno,
       rpc('parq_ultimos_pagos').catch(() => null), // último pago de cada placa mensual
       rpc('parq_resumen_creditos').catch(() => D.creditos || []), // empresas a crédito y su saldo
+      jefe ? todas(() => sb.from('parq_mensuales_inactivos').select('*').order('placa')).catch(() => D.inactivos || []) : [], // mensuales que no siguieron
     ]);
     if (otraVez) return; // se guardó algo mientras se leía: se vuelve a leer
     const fuera = new Set(salidas.map((e) => e.id));
-    D = { turno: turno || null, estadias: [...dentro.filter((e) => !fuera.has(e.id)), ...salidas], mensuales, tarifas, ultimos: ultimos || D.ultimos || [], creditos: creditos || [] };
+    D = { turno: turno || null, estadias: [...dentro.filter((e) => !fuera.has(e.id)), ...salidas], mensuales, tarifas, ultimos: ultimos || D.ultimos || [], creditos: creditos || [], inactivos: inactivos || [] };
     cargado = true;
     try { localStorage.setItem(claveCache(), JSON.stringify(D)); } catch {}
   };
@@ -824,10 +830,11 @@
     } catch (e) { if (vale() && semana?.lunes !== l) { semana = { lunes: l, error: textoLectura(e) }; pintarSemana(); } }
   };
   // Guarda un día de una persona. q: id de turno, tipo (libre, vacaciones…) o '' para dejarlo sin asignar
-  const agendar = (persona, dia, q, como, nota = '', falto = false) => {
+  // puesto (solo celador): 'parqueadero' o 'bomba'; null = el servidor pone el que falte esa noche
+  const agendar = (persona, dia, q, como, nota = '', falto = false, puesto = null) => {
     const tipo = !q ? null : TIPOS[q] ? q : 'turno';
     enCola++; pedSem++;
-    const r = cola.then(() => rpc('parq_agendar', { p_persona: persona, p_dia: dia, p_tipo: tipo, p_horario: tipo === 'turno' ? q : null, p_como: como, p_nota: nota, p_falto: falto }));
+    const r = cola.then(() => rpc('parq_agendar', { p_persona: persona, p_dia: dia, p_tipo: tipo, p_horario: tipo === 'turno' ? q : null, p_como: como, p_nota: nota, p_falto: falto, p_puesto: como === 'celador' && tipo === 'turno' ? puesto : null }));
     cola = r.then(() => {}, () => {}).then(() => { enCola--; });
     return r;
   };
@@ -872,11 +879,13 @@
   /* Cubrimiento: los empleados, las 24 horas; los celadores, la noche de 6 p. m. a 6 a. m. (siempre debe haber uno).
      Devuelve los ratos sin nadie, en minutos desde las 0 horas del día. */
   const enMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
-  const sinCubrir = (dia, como, agenda = [...semana.antes, ...semana.agenda]) => {
+  const PUESTO = { parqueadero: 'del parqueadero', bomba: 'de la bomba' };
+  const sinCubrir = (dia, como, agenda = [...semana.antes, ...semana.agenda], puesto = null) => {
     const [desde, fin] = como === 'celador' ? [1080, 1800] : [0, 1440];
     const t = [], vispera = masDias(dia, -1), hoy = hoyStr();
     for (const a of agenda) {
       if (a.tipo !== 'turno' || a.falto || a.como !== como) continue;
+      if (puesto && R.puestoDe(a) !== puesto) continue;
       if (a.dia >= hoy && semana.personas.find((p) => p.id === a.persona)?.activa === false) continue;
       const i = enMin(a.inicia), f = enMin(a.termina);
       if (a.dia === dia) t.push([i, f > i ? f : f + 1440]);
@@ -902,15 +911,17 @@
     const fila = (p) => `<tr${p.id === yo.id ? ' class="yo"' : ''}><th scope="row" title="${esc(p.nombre)}">${jefe && p.activa ? `<button type="button" data-persona="${esc(p.id)}" aria-label="Agendar varios días a ${esc(p.nombre)}">${esc(conEmoji(p))}</button>` : esc(conEmoji(p))}</th>${dias.map((d) => {
       const a = agendado(p.id, d);
       const t = !a ? '' : a.falto ? 'Faltó' : a.tipo === 'turno' ? a.horario : TIPOS[a.tipo];
-      const dice = `${p.nombre}, ${fechaLarga(d)}: ${!a ? 'sin turno' : a.tipo === 'turno' ? `${a.horario}, ${doce(a.inicia)} a ${doce(a.termina)}${a.falto ? ', faltó' : ''}` : TIPOS[a.tipo]}`;
-      const guardia = a?.como === 'celador' && p.empleado && a.tipo === 'turno' ? '👮 ' : ''; // ese día trabaja como celador
+      const dice = `${p.nombre}, ${fechaLarga(d)}: ${!a ? 'sin turno' : a.tipo === 'turno' ? `${a.horario}, ${doce(a.inicia)} a ${doce(a.termina)}${a.como === 'celador' ? ', celador ' + PUESTO[R.puestoDe(a)] : ''}${a.falto ? ', faltó' : ''}` : TIPOS[a.tipo]}`;
+      const guardia = (a?.como === 'celador' && p.empleado && a.tipo === 'turno' ? '👮 ' : '') // ese día trabaja como celador
+        + (a?.como === 'celador' && a.tipo === 'turno' ? `<i class="pto pto--${R.puestoDe(a)}" title="Celador ${PUESTO[R.puestoDe(a)]}">${R.puestoDe(a) === 'bomba' ? 'B' : 'P'}</i>` : '');
       const celda = `${guardia}<span class="cor">${esc(a?.falto ? t : t.slice(0, 3))}</span><span class="lar">${esc(t)}</span>`;
       return `<td class="${a ? colorDe(a) : ''}">${jefe && (p.activa || a) ? `<button type="button" data-celda="${esc(p.id)}|${d}" aria-label="${esc(dice)}">${celda}</button>` : `<div title="${esc(dice)}">${celda}</div>`}</td>`;
     }).join('')}</tr>`;
-    const pieCubre = (como) => !jefe || !s.horarios.length ? '' : `<tfoot><tr><th scope="row">Sin cubrir</th>${dias.map((d) => {
-      const hs = sinCubrir(d, como), m = hs.reduce((x, [i, f]) => x + f - i, 0);
-      return `<td class="${m ? 'f' : 'bien'}"><button type="button" data-dia="${d}|${como}" aria-label="${esc(`${fechaLarga(d)}: ${m ? 'sin cubrir ' + textoHuecos(hs) : como === 'celador' ? 'hay celador toda la noche' : 'cubierto las 24 horas'}`)}">${m ? `${Math.ceil(m / 60)} h` : '✓'}</button></td>`;
-    }).join('')}</tr></tfoot>`;
+    const filaCubre = (como, puesto) => `<tr><th scope="row">${puesto ? `Sin celador ${puesto === 'bomba' ? 'bomba' : 'parq.'}` : 'Sin cubrir'}</th>${dias.map((d) => {
+      const hs = sinCubrir(d, como, undefined, puesto), m = hs.reduce((x, [i, f]) => x + f - i, 0);
+      return `<td class="${m ? 'f' : 'bien'}"><button type="button" data-dia="${d}|${como}" aria-label="${esc(`${fechaLarga(d)}: ${m ? 'sin cubrir ' + (puesto ? 'el celador ' + PUESTO[puesto] + ' ' : '') + textoHuecos(hs) : como === 'celador' ? 'hay celador ' + PUESTO[puesto] + ' toda la noche' : 'cubierto las 24 horas'}`)}">${m ? `${Math.ceil(m / 60)} h` : '✓'}</button></td>`;
+    }).join('')}</tr>`;
+    const pieCubre = (como) => !jefe || !s.horarios.length ? '' : `<tfoot>${como === 'celador' ? R.PUESTOS.map((x) => filaCubre(como, x)).join('') : filaCubre(como)}</tfoot>`;
     const cuadro = (titulo, l2, como) => l2.length || (como === 'celador' && jefe && s.horarios.length) ? `<h2 class="t-sec">${titulo}</h2><div class="tarjeta hs-caja"><table class="hs"><thead><tr><td></td>${dias.map((d, i) => `<th scope="col"${d === hoy ? ' class="hoy"' : ''}>${LET[i]}<br>${Number(d.slice(8))}</th>`).join('')}</tr></thead><tbody>${l2.map(fila).join('')}</tbody>${pieCubre(como)}</table></div>` : '';
     const emp = s.personas.filter((p) => p.empleado), cel = s.personas.filter((p) => p.celador && !p.empleado);
     const hayMixto = emp.some((p) => p.celador);
@@ -927,7 +938,7 @@
     $('#sem-pincel').innerHTML = !jefe || !s.personas.length || !s.horarios.length ? '' : `<div class="tarjeta pincel"><div class="paso"><b>1. Elija qué poner</b></div><div class="pincel__l" role="group" aria-label="Qué poner">${s.horarios.map((h, i) => chip(h.id, h.nombre, 'h' + i % 4)).join('')}${chip('libre', TIPOS.libre, 'd')}${chip('', 'Borrar', 'v')}</div>
       <p class="nota">${pincel === null ? '<b>2. Toque las casillas.</b> Si toca una sin elegir nada, la abre. Toque un nombre para agendar varios días.' : `<b>2. Toque las casillas</b> para ${esc(dePincel)}. ${pincel ? 'Si la toca otra vez, se quita.' : ''}`}</p></div>`;
     $('#sem-cuadro').innerHTML = (jefe && !s.horarios.length ? `<div class="tarjeta"><div class="paso"><b>Primero, los turnos de las 24 horas</b></div><p class="nota nota--0">Elija cómo se reparte el día. Después puede cambiar las horas en Editar turnos.</p><div class="sem-acc sem-acc--2"><button type="button" class="btn btn--pet" data-preparar="3">3 turnos de 8 horas</button><button type="button" class="btn btn--claro" data-preparar="2">2 turnos de 12 horas</button></div></div>` : '')
-      + cuadro('Empleados' + (hayMixto ? ' <small>algunos también son celadores</small>' : ''), emp, 'empleado') + cuadro('👮 Celadores' + (jefe ? ' <small>obligatorio todas las noches, de 6 p. m. a 6 a. m.</small>' : ''), cel, 'celador')
+      + cuadro('Empleados' + (hayMixto ? ' <small>algunos también son celadores</small>' : ''), emp, 'empleado') + cuadro('👮 Celadores' + (jefe ? ' <small>obligatorios 2 cada noche, de 6 p. m. a 6 a. m.: <i class="pto pto--parqueadero">P</i> parqueadero y <i class="pto pto--bomba">B</i> bomba (Servi 10)</small>' : ''), cel, 'celador')
       + (jefe && s.horarios.length && !s.horarios.some((h) => h.inicia === '18:00' && h.termina === '06:00') ? '<div class="tarjeta"><p class="nota nota--0">No hay un turno de 6 p. m. a 6 a. m. para el celador.</p><button type="button" class="btn btn--pet btn--bloque" data-noche-celador>Crear el turno</button></div>' : '')
       + (jefe && !s.personas.some((p) => p.celador) ? '<p class="nota nota--0">Para agendar celadores, créelos en <a href="usuarios.html">Usuarios</a> con el puesto Celador.</p>' : '')
       + (s.personas.length ? '' : '<p class="vacio">No hay empleados ni celadores para agendar.</p>')
@@ -945,8 +956,12 @@
     if (!p) return;
     const op = (v, t, sub) => `<label class="op"><input type="radio" name="que" value="${esc(v)}"${(a ? (a.tipo === 'turno' ? a.horario_id : a.tipo) : '') === v ? ' checked' : ''}><span><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`;
     const viejo = a?.tipo === 'turno' && !semana.horarios.some((h) => h.id === a.horario_id);
+    // Puesto del celador: el que tenía; si no, el que falte esa noche
+    const otroParq = semana.agenda.some((x) => x.dia === d && x.persona !== id && x.como === 'celador' && x.tipo === 'turno' && !x.falto && R.puestoDe(x) === 'parqueadero');
+    const puesto0 = a?.como === 'celador' && a.tipo === 'turno' ? R.puestoDe(a) : otroParq ? 'bomba' : 'parqueadero';
     const { f } = abrir(`<h2 id="dlg-t">${esc(conEmoji(p))}</h2><p>${fechaLarga(d)}</p>
       ${p.empleado && p.celador ? `<div class="seg" role="group" aria-label="Trabaja como"><button type="button" data-como="empleado" aria-pressed="${a?.como !== 'celador'}">Empleado</button><button type="button" data-como="celador" aria-pressed="${a?.como === 'celador'}">👮 Celador</button></div>` : ''}
+      <div class="seg" role="group" aria-label="Puesto del celador" data-puestos hidden>${R.PUESTOS.map((x) => `<button type="button" data-puesto="${x}" aria-pressed="${x === puesto0}">${x === 'bomba' ? '⛽ Bomba (Servi 10)' : '🅿️ Parqueadero'}</button>`).join('')}</div>
       <div class="ops">${semana.horarios.map((h) => op(h.id, h.nombre, `${doce(h.inicia)} a ${doce(h.termina)}`)).join('')}${viejo ? op(a.horario_id, a.horario, 'Turno ya quitado') : ''}${op('libre', TIPOS.libre)}${a && TIPOS[a.tipo] && a.tipo !== 'libre' ? op(a.tipo, TIPOS[a.tipo]) : ''}</div>
       <div id="a-aviso" aria-live="polite"></div>
       ${a ? '<button type="button" class="enlace" data-quitar-dia>Quitar lo que tiene este día</button>' : ''}
@@ -955,7 +970,8 @@
       ${pie('Guardar')}`, async (fm) => {
       const que = new FormData(fm).get('que'), como = comoDe();
       if (!que) throw new Error('FALTA_HORARIO');
-      try { await agendar(id, d, que, como, $('#a-nota').value, !$('[data-falto]', fm).hidden && $('[name=falto]', fm).checked); }
+      const puesto = $('[data-puesto][aria-pressed="true"]', fm)?.dataset.puesto || null;
+      try { await agendar(id, d, que, como, $('#a-nota').value, !$('[data-falto]', fm).hidden && $('[name=falto]', fm).checked, puesto); }
       finally { await cola; await cargarSemana(); }
     });
     const comoDe = () => $('[data-como][aria-pressed="true"]', f)?.dataset.como || (p.empleado ? 'empleado' : 'celador');
@@ -967,6 +983,7 @@
         x.closest('label').hidden = no; if (no) x.checked = false;
       });
       const q = new FormData(f).get('que');
+      $('[data-puestos]', f).hidden = como !== 'celador' || !q || !!TIPOS[q];
       $('[data-falto]', f).hidden = !q || !!TIPOS[q] || d > hoyStr();
       const av = q && q !== queDe(a) ? avisosDe(p, d, q, como) : [];
       $('#a-aviso').innerHTML = cajaAvisos(av);
@@ -975,6 +992,7 @@
     f.addEventListener('change', ver); ver();
     f.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-como]'); if (b) { $$('[data-como]', f).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); return ver(); }
+      const pu = e.target.closest('[data-puesto]'); if (pu) { $$('[data-puesto]', f).forEach((x) => x.setAttribute('aria-pressed', String(x === pu))); return; }
       const x = e.target.closest('[data-quitar-dia]'); if (!x || x.disabled) return;
       ocupado(x, true); x.disabled = true;
       try { await agendar(id, d, '', comoDe()); dlg.close(); } catch (err) { $('.estado', f).textContent = textoError(err); x.disabled = false; ocupado(x, false); }
@@ -1055,7 +1073,10 @@
         const p = gente.find((y) => y.id === x.dataset.quien), fuera = ausente(p.id, dia), h = semana.horarios.find((y) => y.id === x.value);
         return h ? [...(fuera ? [`${p.nombre} está ${fuera} ese día.`] : []), ...avisosDe(p, dia, x.value, como, fin)] : [];
       }))];
-      $('#y-aviso').innerHTML = (hs.length ? `<div class="alerta">Sin cubrir: ${textoHuecos(hs)}</div>` : `<div class="alerta alerta--ok">${como === 'celador' ? 'Hay celador toda la noche.' : 'Las 24 horas están cubiertas.'}</div>`) + cajaAvisos(av);
+      const nCel = como === 'celador' ? sel.filter((x) => x.value && !TIPOS[x.value]).length + semana.agenda.filter((a) => a.dia === dia && !ids.includes(a.persona) && a.como === 'celador' && a.tipo === 'turno' && !a.falto).length : 0;
+      $('#y-aviso').innerHTML = (hs.length ? `<div class="alerta">Sin cubrir: ${textoHuecos(hs)}</div>`
+        : como === 'celador' && nCel < 2 ? `<div class="alerta">Falta ${nCel ? 'el segundo celador' : 'celador'}: cada noche van 2, uno del parqueadero y uno de la bomba.</div>`
+        : `<div class="alerta alerta--ok">${como === 'celador' ? 'Están los 2 celadores de la noche.' : 'Las 24 horas están cubiertas.'}</div>`) + cajaAvisos(av);
       $('button[type=submit]', f).textContent = av.length ? 'Guardar igual' : 'Guardar';
     };
     f.addEventListener('change', ver); ver();
@@ -1082,7 +1103,7 @@
       const van = plan.filter((e) => e.persona), des = faltaDescanso();
       if (!van.length && !des.length) throw new Error('FALTA_HORARIO');
       if (repetidos().length) { $('#u-aviso').scrollIntoView({ block: 'center' }); throw new Error('DOS_TURNOS'); }
-      try { for (const e of van) await agendar(e.persona, e.dia, e.horario.id, e.como); for (const e of des) await agendar(e.persona, e.dia, 'libre', e.como); }
+      try { for (const e of van) await agendar(e.persona, e.dia, e.horario.id, e.como, '', false, e.puesto || null); for (const e of des) await agendar(e.persona, e.dia, 'libre', e.como); }
       finally { await cola; await cargarSemana(); }
       avisar(`${plural(van.length, 'turno asignado', 'turnos asignados')} y ${plural(des.length, 'descanso', 'descansos')}.`, 'ok');
     });
@@ -1110,7 +1131,7 @@
     const pintarPlan = () => {
       $('#u-plan').innerHTML = dias.map((d) => {
         const es = plan.map((e, i) => [e, i]).filter(([e]) => e.dia === d);
-        return es.length ? `<h3 class="t-sec">${fechaLarga(d)}</h3><div class="lista">${es.map(([e, i]) => `<div class="fila"><div class="fila__d"><b>${e.como === 'celador' ? '👮 Celador' : esc(e.horario.nombre)}</b><small>${hora(e.horario)}</small></div>
+        return es.length ? `<h3 class="t-sec">${fechaLarga(d)}</h3><div class="lista">${es.map(([e, i]) => `<div class="fila"><div class="fila__d"><b>${e.como === 'celador' ? `👮 Celador ${e.puesto === 'bomba' ? 'de la bomba' : 'del parqueadero'}` : esc(e.horario.nombre)}</b><small>${hora(e.horario)}</small></div>
           <select class="campo${e.persona ? '' : ' falta'}" data-plan="${i}" aria-label="${esc(`${e.como === 'celador' ? 'Celador' : e.horario.nombre}, ${fechaLarga(d)}`)}"><option value="">Nadie</option>${s.personas.filter((p) => p.activa && (e.como === 'celador' ? p.celador : p.empleado)).map((p) => {
             const a = s.agenda.find((x) => x.persona === p.id && x.dia === d);
             return `<option value="${esc(p.id)}"${p.id === e.persona ? ' selected' : ''}${a ? ' disabled' : ''}>${esc(p.nombre)}${a ? ` (${esc(a.tipo === 'turno' ? a.horario : TIPOS[a.tipo])})` : ''}</option>`;
@@ -1334,6 +1355,9 @@
     const pagan = todos.filter((x) => x.m.vence), alDia = pagan.filter((x) => !x.s.meses), deben = pagan.filter((x) => x.s.meses);
     const suma = (l2, f) => l2.reduce((t, x) => t + f(x), 0);
     $('#m-resumen').innerHTML = !jefe || !cargado || !todos.length ? '' : `<div class="kpis kpis--tres">${kpi('Se recoge al mes', plata(suma(pagan, (x) => valorMes(x.m))), plural(pagan.length, 'placa', 'placas'), true)}${kpi('Al día', plata(suma(alDia, (x) => valorMes(x.m))), plural(alDia.length, 'placa', 'placas'))}${kpi('Deben', plata(suma(deben, (x) => x.s.meses * valorMes(x.m))), plural(deben.length, 'placa', 'placas'))}</div>`;
+    // Se les acabó el mes: el jefe confirma si siguen (se cobra) o no (queda inactiva)
+    const porConf = todos.filter((x) => porConfirmar(x.s)), modoConf = jefe && mFiltro === 'confirmar', modoInact = jefe && mFiltro === 'inactivos';
+    if (jefe && cargado && porConf.length && !modoConf && !modoInact) $('#m-resumen').insertAdjacentHTML('beforeend', `<div class="cuadre cuadre--amb m-conf">${ic('alerta')}<div><b>${porConf.length === 1 ? '1 placa terminó su mes' : `${porConf.length} placas terminaron su mes`}</b><p>Confirme si siguen: a las que siguen, cóbreles; a las que no, déjelas inactivas.</p><button type="button" class="btn btn--claro btn--bloque" data-mfiltro="confirmar">Ver y confirmar</button></div></div>`);
     // Empresas para el filtro (se conserva la elegida)
     const selE = $('#m-fempresa'), elegida = selE.value, empresas = [...new Set(D.mensuales.map((m) => (m.empresa || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
     const opts = `<option value="">Todas las empresas</option>${empresas.map((e) => `<option value="${esc(e)}">${esc(e)}</option>`).join('')}`;
@@ -1344,12 +1368,19 @@
     $('#m-resumen').hidden = $('.m-filtros').hidden = !!q; // al buscar, los resultados quedan justo debajo del buscador
     $('#m-filtro').hidden = $('.m-filtros__d').hidden = !jefe; // el empleado no ve quién debe ni filtra por empresa
     const conFiltro = mFiltro !== 'todos' || !!emp; // al buscar se busca en todas las placas, sin los filtros
-    const l = todos.filter(({ m, s }) => q || ((mFiltro === 'todos' || (mFiltro === 'deben' ? s.meses > 0 : s.k === 'ok' || s.k === 'amb'))
-      && (!emp || (m.empresa || '').trim() === emp)))
-      .filter(({ m }) => !q || (qp && m.placa.includes(qp)) || sinTildes(m.empresa).includes(q) || sinTildes(m.conductor).includes(q) || sinTildes(m.nit).includes(q))
+    const pasa = (s) => mFiltro === 'confirmar' ? porConfirmar(s) : mFiltro === 'deben' ? s.meses > 0 : mFiltro === 'aldia' ? s.k === 'ok' || s.k === 'amb' : true;
+    const busca = (m) => !q || (qp && m.placa.includes(qp)) || sinTildes(m.empresa).includes(q) || sinTildes(m.conductor).includes(q) || sinTildes(m.nit).includes(q);
+    $('#mensuales').classList.toggle('ml-simple', !jefe || (modoInact && !q));
+    if (modoInact && !q) { // las placas que no siguieron: sus datos y sus pagos quedan guardados
+      const li = (D.inactivos || []).filter((x) => !emp || (x.datos?.empresa || '').trim() === emp);
+      $('#mensuales').innerHTML = li.length ? `<div class="ml__cab" aria-hidden="true"><span>Placa</span><span>Empresa</span><span>Estado</span><span></span></div>${li.map(filaInactivo).join('')}`
+        : `<p class="vacio">${emp ? 'Ninguna placa inactiva de esa empresa.' : 'No hay placas inactivas.'}</p>`;
+      return;
+    }
+    const l = todos.filter(({ m, s }) => q || (pasa(s) && (!emp || (m.empresa || '').trim() === emp)))
+      .filter(({ m }) => busca(m))
       .sort((a, b) => (jefe ? (a.m.vence || '9999').localeCompare(b.m.vence || '9999') : 0) || a.m.placa.localeCompare(b.m.placa)); // jefes: primero el que vence antes
     const ult = new Map((D.ultimos || []).map((x) => [x.placa, x]));
-    $('#mensuales').classList.toggle('ml-simple', !jefe);
     if (!jefe) { // el empleado: placa, empresa y si está al día o debe
       $('#mensuales').innerHTML = l.length ? `<div class="ml__cab" aria-hidden="true"><span>Placa</span><span>Empresa</span><span>Estado</span><span></span></div>`
         + l.map(({ m }) => `<div class="ml"><button type="button" class="ml__toca" data-mensual="${esc(m.placa)}" aria-label="Ver ${esc(C.mostrar(m.placa))}">${chapa(m.placa)}
@@ -1370,11 +1401,23 @@
           <span class="ml__est">${badgeMes(m)}${mesDe(m).meses && v ? `<b class="ml__debe">${plata(mesDe(m).meses * v)}</b>` : ''}</span>
           <span class="ml__datos"><span class="ml__c"><small>Mes</small>${v ? plata(v) : 'Falta'}</span>
           <span class="ml__c ml__u"><small>Último</small>${pago}</span></span></button>
-          <div class="ml__acc">${(() => { const w = enlaceWa(m, m.tel_cliente) || enlaceWa(m, m.tel_conductor); return w ? `<a class="ml__wa" href="${esc(w)}" target="_blank" rel="noopener" aria-label="Escribirle por WhatsApp a ${esc(C.mostrar(m.placa))}">${ic('wa')}</a>` : ''; })()}${u ? botonFoto(u) : ''}${jefe ? `<button type="button" class="ml__borrar" data-eliminar-placa="${esc(m.placa)}" aria-label="Eliminar ${esc(C.mostrar(m.placa))} de mensualizados">${ic('basura')}</button>` : ''}<button type="button" class="btn btn--claro btn--chico" data-pagar-mes="${esc(m.placa)}" aria-label="Registrar el pago de ${esc(C.mostrar(m.placa))}">Pagar</button></div></div>`;
+          <div class="ml__acc">${(() => { const w = enlaceWa(m, m.tel_cliente) || enlaceWa(m, m.tel_conductor); return w ? `<a class="ml__wa" href="${esc(w)}" target="_blank" rel="noopener" aria-label="Escribirle por WhatsApp a ${esc(C.mostrar(m.placa))}">${ic('wa')}</a>` : ''; })()}${modoConf
+            ? `<button type="button" class="btn btn--claro btn--chico" data-eliminar-placa="${esc(m.placa)}" aria-label="${esc(C.mostrar(m.placa))} no sigue: dejarla inactiva">No sigue</button><button type="button" class="btn btn--rojo btn--chico" data-pagar-mes="${esc(m.placa)}" aria-label="${esc(C.mostrar(m.placa))} sigue: cobrar la mensualidad">Sigue</button>`
+            : `${u ? botonFoto(u) : ''}<button type="button" class="ml__borrar" data-eliminar-placa="${esc(m.placa)}" aria-label="Dejar inactiva ${esc(C.mostrar(m.placa))} (no sigue)">${ic('basura')}</button><button type="button" class="btn btn--claro btn--chico" data-pagar-mes="${esc(m.placa)}" aria-label="Registrar el pago de ${esc(C.mostrar(m.placa))}">Pagar</button>`}</div></div>`;
       }).join('')
-      : `<p class="vacio">${!cargado ? 'Cargando…' : D.mensuales.length ? (!q && !emp && mFiltro === 'deben' ? 'Ninguna placa debe. 🎉' : 'Ninguna placa coincide.') : 'Todavía no hay placas mensualizadas.'}</p>`;
+      : `<p class="vacio">${!cargado ? 'Cargando…' : modoConf && !q ? 'No hay placas por confirmar.' : D.mensuales.length ? (!q && !emp && mFiltro === 'deben' ? 'Ninguna placa debe. 🎉' : 'Ninguna placa coincide.') : 'Todavía no hay placas mensualizadas.'}</p>`;
+    if (modoConf && !q) $('#mensuales').insertAdjacentHTML('afterbegin', `<p class="ml__pie m-conf-cab">Se les acabó el mes. <b>Sigue</b>: se cobra la mensualidad. <b>No sigue</b>: queda inactiva (si debe, primero tiene que pagar). <button type="button" class="enlace" data-mfiltro="todos">Ver todas</button></p>`);
     if (l.length && l.length !== todos.length) $('#mensuales').insertAdjacentHTML('beforeend', `<p class="ml__pie">${q && conFiltro ? 'Buscando en todas las placas · ' : ''}${plural(l.length, 'placa', 'placas')} de ${todos.length}${l.some((x) => x.s.meses) ? ` · deben ${plata(l.reduce((t, x) => t + x.s.meses * valorMes(x.m), 0))}` : ''}</p>`);
+    // Al buscar también aparecen las inactivas, al final
+    const li = q ? (D.inactivos || []).filter((x) => busca({ ...(x.datos || {}), placa: x.placa })) : [];
+    if (li.length) { if (!l.length) $('#mensuales').innerHTML = ''; $('#mensuales').insertAdjacentHTML('beforeend', `<p class="ml__pie"><b>Inactivas</b> · no siguieron</p>${li.map(filaInactivo).join('')}`); }
   };
+  const porConfirmar = (s) => s.k !== 'sin' && s.faltan <= 0; // le llegó la fecha de pago o ya pasó
+  const filaInactivo = (x) => { const m = x.datos || {};
+    return `<div class="ml"><button type="button" class="ml__toca" data-inactivo="${esc(x.placa)}" aria-label="Ver ${esc(C.mostrar(x.placa))}">${chapa(x.placa)}
+      <span class="ml__emp"><b>${esc(m.empresa)}</b>${x.motivo ? `<small>${esc(x.motivo)}</small>` : ''}</span>
+      <span class="ml__est"><span class="badge">Inactiva</span><small>desde ${fechaCorta(x.retirado_en)}</small></span></button>
+      <div class="ml__acc"><button type="button" class="btn btn--claro btn--chico" data-reactivar="${esc(x.placa)}" aria-label="Reactivar ${esc(C.mostrar(x.placa))}">Reactivar</button></div></div>`; };
 
   const fechaVence = (d) => new Date(d + 'T12:00:00-05:00').toLocaleDateString('es-CO', { ...TZ, day: 'numeric', month: 'short', year: 'numeric' }).replace('.', '').replace(/ de /g, ' ');
 
@@ -1682,7 +1725,7 @@
       ${jefe ? `<div class="sem-acc sem-acc--2">${mesDe(m).meses ? '<button type="button" class="btn btn--claro" data-plazo>Dar plazo</button>' : ''}<button type="button" class="btn btn--claro" data-editar>Cambiar datos</button>${m.vence ? '<button type="button" class="btn btn--claro" data-quitar-meses>Quitar mes pagado</button>' : ''}</div>` : ''}
       <h3 class="t-sec">Pagos</h3><div class="lista" id="f-pagos"><p class="vacio">Cargando…</p></div>
       <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button><button type="button" class="btn btn--rojo" data-pagar-mes="${esc(m.placa)}">Pagar</button></div>
-      ${jefe ? '<button type="button" class="enlace enlace--rojo" data-eliminar-mes>Eliminar mensualizado</button>' : ''}`, null);
+      ${jefe ? '<button type="button" class="enlace enlace--rojo" data-eliminar-mes>No sigue · dejar inactiva</button>' : ''}`, null);
     $('[data-editar]', f)?.addEventListener('click', () => ventanaMensual(mensualDe(placa)));
     $('[data-plazo]', f)?.addEventListener('click', () => ventanaPlazo(m));
     $('[data-quitar-meses]', f)?.addEventListener('click', () => ventanaQuitarMeses(m, l));
@@ -1776,11 +1819,12 @@
       <label for="m-nota">Nota</label><input id="m-nota" class="campo" autocomplete="off" maxlength="300" value="${esc(m?.nota)}"></details>
       <div class="alerta" data-pregunta hidden><b>Este carro está adentro como diario.</b> ¿Esta vez paga?
         <div class="seg" role="group" aria-label="¿Esta vez paga?"><button type="button" data-conv="no" aria-pressed="false">Sí paga</button><button type="button" data-conv="si" aria-pressed="false">No paga</button></div></div>
-      ${pie('Guardar')}${m ? '<button type="button" class="enlace enlace--rojo" data-quitar>Eliminar mensualizado</button>' : ''}`, async (fm) => {
+      ${pie('Guardar')}${m ? '<button type="button" class="enlace enlace--rojo" data-quitar>No sigue · dejar inactiva</button>' : ''}`, async (fm) => {
       const placa = m ? m.placa : C.normalizar($('#m-placa').value), empresa = $('#m-empresa').value.trim();
       if (!C.valida(placa)) throw new Error('PLACA_NO_VALIDA');
       if (!empresa) throw new Error('FALTA_EMPRESA');
       if (!m && mensualDe(placa)) throw new Error('YA_ES_MENSUAL');
+      if (!m && inactivoDe(placa)) throw new Error('ESTA_INACTIVA');
       const conv = $('[data-conv][aria-pressed="true"]', fm)?.dataset.conv;
       try {
         const r = await rpc('parq_guardar_mensual_ficha', { p_placa: placa, p_empresa: empresa, p_convertir: conv ? conv === 'si' : null, p_vehiculo: $('#m-tipo').value, p_vence: $('#m-vence').value || null, p_valor: valorDe($('#m-valor')),
@@ -1841,15 +1885,46 @@
     } catch (e) { avisar(textoLectura(e), 'mal'); }
     finally { b.disabled = false; }
   };
+  // No sigue el próximo mes: queda inactiva (no se borra). Si debe, primero tiene que pagar.
   const ventanaEliminar = (m) => {
     const s = mesDe(m), v = valorMes(m), dentro = adentroDe(m.placa);
-    abrir(`<h2 id="dlg-t">¿Eliminar este mensualizado?</h2><div class="dlg__placa">${chapa(m.placa)}<b>${esc(m.empresa)}</b></div>
-      ${s.meses ? `<div class="alerta alerta--mal">Todavía debe ${meses(s.meses)}${v ? ': ' + plata(v * s.meses) : ''}. Al eliminarlo, esa deuda ya no aparece en Mensuales.</div>` : ''}
-      <p>Deja de ser mensual: desde la próxima entrada paga como diario.${dentro?.tipo === 'mensual' ? ' Como ya está adentro como mensual, esta vez sale sin cobro.' : ''}</p>
-      <p class="nota nota--0">Los pagos que ya hizo y sus fotos quedan guardados. Si lo vuelve a agregar, aparecen otra vez.</p>${pie('Eliminar')}`, async () => {
-      await rpc('parq_quitar_mensual', { p_placa: m.placa });
-      D = { ...D, mensuales: D.mensuales.filter((x) => x.placa !== m.placa) };
-      pintar(); cargar(); avisar(`${C.mostrar(m.placa)} ya no es mensual.`, 'ok');
+    if (s.meses) return abrir(`<h2 id="dlg-t">Primero tiene que pagar</h2><div class="dlg__placa">${chapa(m.placa)}<b>${esc(m.empresa)}</b></div>
+      <div class="alerta alerta--mal">Debe ${meses(s.meses)}${v ? ': ' + plata(v * s.meses) : ''}.</div>
+      <p>No puede quedar debiendo. Registre el pago y después sí la puede dejar inactiva.</p>
+      <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button><button type="button" class="btn btn--rojo" data-pagar-mes="${esc(m.placa)}">Cobrar</button></div>`, null);
+    abrir(`<h2 id="dlg-t">¿No sigue el próximo mes?</h2><div class="dlg__placa">${chapa(m.placa)}<b>${esc(m.empresa)}</b></div>
+      <p>Queda inactiva: desde la próxima entrada paga como diario.${dentro?.tipo === 'mensual' ? ' Como ya está adentro como mensual, esta vez sale sin cobro.' : ''}</p>
+      <p class="nota nota--0">Sus datos, sus pagos y las fotos quedan guardados en Inactivas. Si vuelve, se reactiva desde allí.</p>${campoMotivo}${pie('Dejar inactiva')}`, async () => {
+      const r = await rpc('parq_retirar_mensual', { p_placa: m.placa, p_motivo: motivo() });
+      D = { ...D, mensuales: D.mensuales.filter((x) => x.placa !== m.placa), inactivos: [...(D.inactivos || []).filter((x) => x.placa !== m.placa), r].sort((a, b) => a.placa.localeCompare(b.placa)) };
+      pintar(); cargar(); avisar(`${C.mostrar(m.placa)} quedó inactiva.`, 'ok');
+    }, true);
+  };
+  /* Ficha de una placa inactiva: cuándo y por qué dejó de ser mensual, sus datos y sus pagos */
+  const ventanaInactivo = async (placa) => {
+    const x = inactivoDe(placa); if (!x) return;
+    const m = x.datos || {}, v = valorMes(m);
+    const { vigente } = abrir(`<h2 id="dlg-t">Mensual inactiva</h2><div class="dlg__placa">${chapa(x.placa)}<b>${esc(m.empresa)}</b></div>
+      <div class="cuadre cuadre--amb">${ic('alerta')}<div><b>Inactiva desde ${esc(cuando(x.retirado_en))}</b><p>${esc(x.retirado_por_nombre)}${x.motivo ? ': ' + esc(x.motivo) : ''}</p></div></div>
+      ${linea('Pagaba al mes', v ? plata(v) : 'Sin valor')}${m.vence ? linea('Pagó hasta', fechaDia(m.vence)) : ''}${datosFicha(m)}
+      <h3 class="t-sec">Pagos</h3><div class="lista" id="f-pagos"><p class="vacio">Cargando…</p></div>
+      <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button><button type="button" class="btn btn--rojo" data-reactivar="${esc(x.placa)}">Reactivar</button></div>`, null);
+    try {
+      const { data, error } = await sb.from('parq_mensualidades').select('*').eq('placa', x.placa).order('creado_en', { ascending: false }).range(0, 23);
+      if (error) throw error;
+      if (vigente()) $('#f-pagos').innerHTML = data.length ? data.map((y) => filaMes(y, false)).join('') : '<p class="vacio">No tiene pagos registrados.</p>';
+    } catch (e) { if (vigente()) $('#f-pagos').innerHTML = `<p class="vacio">${esc(textoLectura(e))}</p>`; }
+  };
+  const ventanaReactivar = (placa) => {
+    const x = inactivoDe(placa); if (!x) return;
+    abrir(`<h2 id="dlg-t">Reactivar mensual</h2><div class="dlg__placa">${chapa(x.placa)}<b>${esc(x.datos?.empresa)}</b></div>
+      <p>Vuelve a ser mensual con todos sus datos.</p>
+      <label for="r-vence">Próximo pago</label><input id="r-vence" class="campo" type="date" value="${hoyStr()}">
+      <p class="nota nota--0">Es el día en que le toca pagar. Si paga hoy, deje la fecha de hoy y regístrele el pago.</p>${pie('Reactivar')}`, async () => {
+      const d = $('#r-vence').value; if (!d) throw new Error('FALTA_FECHA_PAGO');
+      const r = await rpc('parq_reactivar_mensual', { p_placa: x.placa, p_vence: d });
+      D = { ...D, inactivos: (D.inactivos || []).filter((y) => y.placa !== x.placa) };
+      ponerMensual(r); avisar(`${C.mostrar(x.placa)} volvió a mensuales.`, 'ok');
     }, true);
   };
   const eventosMensuales = () => {
@@ -1862,7 +1937,7 @@
     $('#m-fempresa').addEventListener('change', pintarMensuales);
     $('#m-excel').addEventListener('click', excelDelMes);
     $('#m-pagar-varios').addEventListener('click', () => ventanaPagoVarios($('#m-fempresa').value));
-    $('#m-filtro').addEventListener('click', (e) => { const b = e.target.closest('[data-mfiltro]'); if (b) { mFiltro = b.dataset.mfiltro; pintarMensuales(); } });
+    $('[data-vista="mensual"]').addEventListener('click', (e) => { const b = e.target.closest('[data-mfiltro]'); if (b) { mFiltro = b.dataset.mfiltro; pintarMensuales(); } });
     document.addEventListener('click', (e) => {
       const pg = e.target.closest('[data-pagar-mes]');
       if (pg) return ventanaPago(pg.dataset.pagarMes);
@@ -1871,6 +1946,10 @@
       if (jefe && e.target.closest('[data-mensual-nuevo]')) return ventanaMensual(null);
       const el = e.target.closest('[data-eliminar-placa]');
       if (jefe && el) { const m = mensualDe(el.dataset.eliminarPlaca); return m && ventanaEliminar(m); }
+      const ra = e.target.closest('[data-reactivar]');
+      if (jefe && ra) return ventanaReactivar(ra.dataset.reactivar);
+      const ia = e.target.closest('[data-inactivo]');
+      if (jefe && ia) return ventanaInactivo(ia.dataset.inactivo);
       const b = e.target.closest('[data-mensual]');
       if (b) ventanaFicha(b.dataset.mensual);
     });

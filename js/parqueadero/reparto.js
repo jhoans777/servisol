@@ -9,6 +9,8 @@
   'use strict';
   const DESCANSO = 720; // minutos entre turnos
   const NOCHE_CELADOR = ['18:00', '06:00'];
+  const PUESTOS = ['parqueadero', 'bomba']; // los dos celadores obligatorios de cada noche
+  const puestoDe = (a) => a.puesto || 'parqueadero';
   const enMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
   const numDia = (d) => Math.round(Date.parse(d + 'T00:00:00Z') / 864e5);
   // Desde y hasta, en minutos seguidos: así la noche que pasa al otro día se compara bien
@@ -43,12 +45,14 @@
     puestos.forEach((a) => { if (a.dia < dias[0]) antes[a.persona] = (antes[a.persona] || 0) + 1; });
 
     const espacios = [];
-    for (const dia of dias) for (const como of ['empleado', 'celador']) {
-      const tramos = puestos.filter((a) => a.como === como).map((a) => a.r);
+    // Celadores: dos por noche, uno del parqueadero y uno de la bomba (cada puesto se cubre aparte)
+    for (const dia of dias) for (const [como, puesto] of [['empleado', null], ...PUESTOS.map((x) => ['celador', x])]) {
+      const mismo = (a) => a.como === como && (!puesto || puestoDe(a) === puesto);
+      const tramos = puestos.filter(mismo).map((a) => a.r);
       const hs = [...turnosDe(horarios, como)].sort((x, y) => enMin(x.inicia) - enMin(y.inicia));
       for (const h of como === 'celador' ? hs.slice(0, 1) : hs) {
-        const r = rango(h, dia), t2 = tramos.concat(espacios.filter((e) => e.como === como).map((e) => e.r));
-        if (r[0] > ahora && huecos(r[0], r[1], t2).length) espacios.push({ dia, como, horario: h, r, noche: deNoche(h) });
+        const r = rango(h, dia), t2 = tramos.concat(espacios.filter(mismo).map((e) => e.r));
+        if (r[0] > ahora && huecos(r[0], r[1], t2).length) espacios.push({ dia, como, horario: h, r, noche: deNoche(h), ...(puesto ? { puesto } : {}) });
       }
     }
     const pozo = (como) => activas.filter((p) => (como === 'celador' ? p.celador : p.empleado));
@@ -100,6 +104,6 @@
     return r;
   };
 
-  const api = { proponer, descansos, turnosDe, rango, cruza, huecos, enMin, deNoche, DESCANSO, NOCHE_CELADOR };
+  const api = { PUESTOS, puestoDe, proponer, descansos, turnosDe, rango, cruza, huecos, enMin, deNoche, DESCANSO, NOCHE_CELADOR };
   if (typeof module !== 'undefined') module.exports = api; else window.ParqReparto = api;
 })();

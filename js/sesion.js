@@ -118,6 +118,7 @@
     parqueadero: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/>',
     remisiones: '<path d="M2 6h12v10H2zM14 10h4l4 3v3h-8"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
     nomina: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/><path d="M8 6V4h8v2"/>',
+    servi10: '<path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h14M8 7h4v4H8zM15 9h1.5A1.5 1.5 0 0 1 18 10.5V16a1.5 1.5 0 0 0 3 0V8l-3-3"/>',
     usuarios: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
     lapiz: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/>',
     ojo: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -128,6 +129,7 @@
     { id: 'parqueadero', nombre: 'Parqueadero', titulo: 'Parqueadero', txt: 'Entradas, salidas y cobro de vehículos de carga.', listo: 'parqueadero.html', dato: 'carros adentro' },
     { id: 'remisiones', nombre: 'Remisiones', titulo: 'Remisiones', txt: 'Salidas de los vehículos, kilometraje y remisiones de los clientes.', listo: 'remisiones.html', dato: 'remisiones hoy' },
     { id: 'nomina', nombre: 'Nómina', titulo: 'Nómina de empleados', txt: 'Datos del personal, pagos y novedades.', listo: 'nomina.html', dato: 'empleados activos' },
+    { id: 'servi10', nombre: 'Servi 10', titulo: 'EDS Servi 10', txt: 'Bomberos, turnos y nómina de la estación de servicio.', listo: 'servi10.html', dato: 'bomberos activos' },
   ];
   let adm = null, hub = null;
   const html = document.documentElement;
@@ -246,6 +248,8 @@
       poner('remisiones', m.error ? null : m.count);
       const n = await sb.from('nom_empleados').select('id', { count: 'exact', head: true }).eq('activo', true);
       poner('nomina', n.error ? null : n.count);
+      const s = await sb.from('s10_bomberos').select('id', { count: 'exact', head: true }).eq('activo', true);
+      poner('servi10', s.error ? null : s.count);
     } catch {}
   };
   const irModulo = (id) => {

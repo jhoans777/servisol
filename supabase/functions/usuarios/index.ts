@@ -20,7 +20,9 @@ const URL = Deno.env.get('SUPABASE_URL')!;
 const secretas = (() => { try { return JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}'); } catch { return {}; } })();
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || secretas.default || Object.values(secretas)[0] as string;
 const DOMINIO_CEDULA = 'personal.servisol.com';
-const APPS_VALIDAS = ['llenadero', 'parqueadero', 'remisiones', 'nomina'];
+const APPS_VALIDAS = ['llenadero', 'parqueadero', 'remisiones', 'nomina', 'servi10'];
+// Tienen salarios: solo los gerentes pueden tenerlos (nunca un empleado)
+const SOLO_GERENTES = ['nomina', 'servi10'];
 const PUESTOS = [...APPS_VALIDAS, 'celador'];
 const ZONAS_VALIDAS = ['llenadero', 'parqueadero', 'remisiones', 'proyecto', 'administracion'];
 const ZONA_APP: Record<string, string | null> = { llenadero: 'llenadero', parqueadero: 'parqueadero', remisiones: 'remisiones', proyecto: null, administracion: null };
@@ -59,7 +61,7 @@ Deno.serve(async (req) => {
   // cualquier zona (crear, editar, trasladar, bloquear/desbloquear y eliminar), pero sin
   // poder crear gerentes ni administradores.
   const esNomina = !esAdmin && yo.rol === 'gerente' && (yo.apps || []).includes('nomina');
-  const misPuestos: string[] = (esAdmin || esNomina) ? PUESTOS : (yo.apps || []).filter((a: string) => APPS_VALIDAS.includes(a) && a !== 'nomina');
+  const misPuestos: string[] = (esAdmin || esNomina) ? PUESTOS : (yo.apps || []).filter((a: string) => APPS_VALIDAS.includes(a) && !SOLO_GERENTES.includes(a));
   if (!esAdmin && !esNomina && misPuestos.includes('parqueadero')) misPuestos.push('celador');
   const limpiarApps = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(String))].filter((a) => PUESTOS.includes(a));
 
@@ -73,7 +75,7 @@ Deno.serve(async (req) => {
     const rol = p.rol === 'admin' ? 'admin' : p.rol === 'gerente' ? 'gerente' : 'empleado';
     if (!esAdmin && rol !== 'empleado') return fallo('Solo un administrador puede crear gerentes o administradores.', 403);
     const nombre = texto(p.nombre);
-    let apps = limpiarApps(p.apps).filter((a) => (rol === 'empleado' || a !== 'celador') && (rol !== 'empleado' || a !== 'nomina'));
+    let apps = limpiarApps(p.apps).filter((a) => (rol === 'empleado' || a !== 'celador') && (rol !== 'empleado' || !SOLO_GERENTES.includes(a)));
     const zonaTrabajo = (esAdmin || esNomina) ? (texto(p.zona_trabajo) || null) : null;
     if (zonaTrabajo && !ZONAS_VALIDAS.includes(zonaTrabajo)) return fallo('Elija una zona de trabajo válida.');
     const nombreProyecto = zonaTrabajo === 'proyecto' ? texto(p.nombre_proyecto).slice(0, 120) : '';
@@ -220,7 +222,7 @@ Deno.serve(async (req) => {
       apps = [...new Set([...otros, ...apps.filter((a) => misPuestos.includes(a))])];
     }
     if (rol === 'gerente') apps = apps.filter((a) => a !== 'celador');
-    if (rol === 'empleado') apps = apps.filter((a) => a !== 'nomina');
+    if (rol === 'empleado') apps = apps.filter((a) => !SOLO_GERENTES.includes(a));
     if (rol === 'gerente' && !apps.length) return fallo('Un gerente debe tener al menos un puesto.');
     if (id === yo.id && rol !== otro.rol) return fallo('No puede cambiar su propio nivel.');
     const upd: Record<string, unknown> = { apps, rol };

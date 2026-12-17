@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>EDS Servi 10 · Servisol Group</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#d9261c">
+<script src="js/tema.js"></script>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Servi 10">
+<link rel="icon" href="img/logo-servi10.png">
+<link rel="apple-touch-icon" href="img/logo-servi10.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Sora:wght@600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/zona.css">
+<link rel="stylesheet" href="css/servi10.css">
+</head>
+<body class="s10">
+
+<!-- Cargando -->
+<div class="cargando" id="cargando" role="status"><img src="img/logo-servi10.png" alt="" width="213" height="234"><span>Cargando…</span></div>
+
+<!-- Entrar -->
+<main class="entrar" id="entrar" hidden>
+  <div class="entrar__arriba">
+    <img class="s10-logo" src="img/logo-servi10.png" alt="EDS Servi 10" width="213" height="234">
+    <h1>EDS Servi 10</h1>
+    <p>Personal, turnos y nómina de la estación</p>
+  </div>
+  <form class="entrar__caja" id="form-entrar" novalidate>
+    <label for="en-usuario">Número de cédula</label>
+    <input id="en-usuario" class="campo campo--grande" inputmode="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Sin puntos ni espacios" required>
+    <small class="entrar__nota">Administradores: cédula o correo.</small>
+    <label for="en-clave">Contraseña</label>
+    <div class="clave">
+      <input id="en-clave" class="campo campo--grande" type="password" autocomplete="current-password" required>
+      <button type="button" class="clave__ver" data-ver="en-clave" aria-label="Mostrar contraseña">Ver</button>
+    </div>
+    <label class="marca"><input type="checkbox" id="en-recordar" checked><span>Mantener la sesión en este celular</span></label>
+    <p class="estado" role="alert"></p>
+    <button type="submit" class="btn btn--rojo btn--bloque">Ingresar</button>
+    <p class="entrar__pie">¿Olvidó su contraseña? Pídale al administrador que se la cambie.</p>
+    <a class="entrar__volver" href="index.html">← Volver a la página de Servisol</a>
+  </form>
+</main>
+
+<!-- Sin permiso -->
+<main class="sinpermiso" id="sinpermiso" hidden>
+  <img class="s10-logo" src="img/logo-servi10.png" alt="EDS Servi 10" width="213" height="234">
+  <h1>No tiene acceso a Servi 10</h1>
+  <p>Su cuenta está activa, pero el administrador todavía no le asignó la estación Servi 10.</p>
+  <button type="button" class="btn btn--claro" data-salir>Cerrar sesión</button>
+  <a class="entrar__volver" href="index.html">← Volver a la página de Servisol</a>
+</main>
+
+<!-- Aplicación -->
+<div class="app" id="app" hidden>
+  <nav class="adm" id="adm" hidden aria-label="Administración"></nav>
+
+  <header class="cab">
+    <div class="cab__in">
+      <a href="servi10.html" class="cab__marca" aria-label="EDS Servi 10"><img src="img/logo-servi10.png" alt="" width="213" height="234"><span>EDS <b>Servi 10</b></span></a>
+      <button type="button" class="red" id="red" aria-live="polite"><i></i><span>En línea</span></button>
+      <button type="button" class="tema-btn" data-tema-btn aria-label="Cambiar modo claro u oscuro"><svg class="luna" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+      <div class="cuenta">
+        <button type="button" class="av" id="av" aria-haspopup="true" aria-expanded="false" aria-label="Mi cuenta"></button>
+        <div class="cuenta__menu" id="cuenta-menu" hidden>
+          <b id="cuenta-nombre"></b><small id="cuenta-rol"></small>
+          <a href="index.html" class="cuenta__ir">Ir a la página de Servisol</a>
+          <button type="button" data-salir>Cerrar sesión</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="franja" aria-hidden="true"></div>
+
+  <div class="contenido">
+    <div class="titulo">
+      <div><h1 id="titulo-h">Cuadro</h1><p id="titulo-sub"></p></div>
+      <nav class="pestanas" id="pestanas-arriba" aria-label="Secciones"></nav>
+    </div>
+    <div class="alerta alerta--mal" id="falla" role="alert" hidden></div>
+
+    <main id="vistas">
+      <!-- Cuadro quincenal -->
+      <section class="vista" data-vista="cuadro" aria-label="Cuadro de la quincena" hidden>
+        <div class="q-cab">
+          <div class="q-nav">
+            <button type="button" class="q-flecha" data-q="-1" aria-label="Quincena anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+            <div class="q-nombre"><b id="q-nombre"></b><small id="q-rango"></small></div>
+            <button type="button" class="q-flecha" data-q="1" aria-label="Quincena siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+          </div>
+          <div class="q-acc">
+            <span class="q-guardado" id="q-guardado" aria-live="polite"></span>
+            <div class="seg" role="group" aria-label="Cómo ver el cuadro" id="q-vista">
+              <button type="button" data-vista-c="horas" aria-pressed="true">Por horas</button>
+              <button type="button" data-vista-c="tabla" aria-pressed="false">Tabla</button>
+            </div>
+            <button type="button" class="btn btn--rojo btn--chico" data-auto>Asignación automática</button>
+            <button type="button" class="btn btn--claro btn--chico" data-vaciar hidden>Vaciar horario</button>
+            <button type="button" class="btn btn--claro btn--chico" data-copiar>Copiar quincena anterior</button>
+            <button type="button" class="btn btn--claro btn--chico" data-excel>Exportar a Excel</button>
+          </div>
+        </div>
+        <div class="paso-t" data-solo-horas><b>1.</b> Elija el bombero</div>
+        <div class="quien" id="q-quien" role="radiogroup" aria-label="Bombero" data-solo-horas></div>
+        <div class="paso-t" data-solo-horas><b>2.</b> Elija el horario o la novedad</div>
+        <div class="pincel" id="pincel" role="radiogroup" aria-label="Qué poner en las casillas"></div>
+        <p class="ayuda" id="pincel-ayuda">Elija un turno o una novedad y toque las casillas del cuadro.</p>
+        <div id="q-avisos"></div>
+        <div class="hm-ley" id="hm-ley" data-solo-horas aria-label="Colores del cuadro por horas"></div>
+        <div class="horas-env tarjeta" id="horas-env" data-solo-horas><div class="hm" id="horas"></div></div>
+        <div class="hm-pop" id="hm-pop" role="tooltip" hidden></div>
+        <div class="cuadro-env tarjeta" data-solo-tabla><table class="cuadro" id="cuadro"></table></div>
+        <div class="leyenda" id="leyenda"></div>
+      </section>
+
+      <!-- Nómina de la quincena -->
+      <section class="vista" data-vista="nomina" aria-label="Nómina de la quincena" hidden>
+        <div class="q-cab">
+          <div class="q-nav">
+            <button type="button" class="q-flecha" data-q="-1" aria-label="Quincena anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+            <div class="q-nombre"><b id="n-nombre"></b><small id="n-rango"></small></div>
+            <button type="button" class="q-flecha" data-q="1" aria-label="Quincena siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+          </div>
+          <div class="q-acc">
+            <button type="button" class="btn btn--claro btn--chico" data-n-imprimir>Comprobantes</button>
+            <button type="button" class="btn btn--claro btn--chico" data-n-excel>Exportar a Excel</button>
+            <button type="button" class="btn btn--rojo btn--chico" data-n-cerrar>Cerrar quincena</button>
+          </div>
+        </div>
+        <div id="n-estado"></div>
+        <div class="kpis" id="n-kpis"></div>
+        <div id="n-avisos"></div>
+        <div class="tarjeta lista" id="nomina"></div>
+        <p class="ayuda">Sale del cuadro de la quincena y de los valores vigentes. Toque un bombero para ver el detalle y agregar préstamos, faltantes u otros pagos.</p>
+      </section>
+
+      <!-- Bomberos -->
+      <section class="vista" data-vista="bomberos" aria-label="Personal" hidden>
+        <div id="pa-panel"></div>
+        <details class="tarjeta pa-next" id="pa-agenda">
+          <summary>Calendario de ausencias</summary>
+          <div class="pa-tools"><button type="button" class="btn btn--claro btn--chico" data-mes="-1" aria-label="Mes anterior">‹</button><b id="pa-mes"></b><button type="button" class="btn btn--claro btn--chico" data-mes="1" aria-label="Mes siguiente">›</button></div>
+          <div class="pa-scroll"><div id="pa-grid"></div></div><p class="ayuda">En rojo se señalan las fechas con varias ausencias.</p>
+        </details>
+        <div class="kpis" id="b-kpis"></div>
+        <div class="barra">
+          <div class="seg" id="b-filtro" role="group" aria-label="Qué bomberos ver">
+            <button type="button" data-filtro="activos" aria-pressed="true">Activos</button>
+            <button type="button" data-filtro="retirados" aria-pressed="false">Retirados</button>
+          </div>
+          <button type="button" class="btn btn--claro" id="pa-excel">Historial a Excel</button>
+          <button type="button" class="btn btn--rojo" data-nuevo-bombero>Agregar empleado</button>
+        </div>
+        <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="b-buscar" placeholder="Buscar nombre o cédula" autocomplete="off" aria-label="Buscar bombero"></div>
+        <div class="tarjeta lista" id="bomberos"></div>
+      </section>
+
+      <!-- Turnos -->
+      <section class="vista" data-vista="turnos" aria-label="Turnos" hidden>
+        <div class="barra">
+          <p class="ayuda">Los turnos que se usan en el cuadro de la quincena. El turno partido lleva dos tramos.</p>
+          <button type="button" class="btn btn--rojo" data-nuevo-turno>Agregar turno</button>
+        </div>
+        <div class="turnos" id="turnos"></div>
+      </section>
+
+      <!-- Valores de nómina -->
+      <section class="vista" data-vista="valores" aria-label="Valores de nómina" hidden>
+        <div class="tarjeta vigentes" id="vigentes"></div>
+        <div class="barra">
+          <h2 class="t-sec">Historial de valores</h2>
+          <button type="button" class="btn btn--rojo" data-nuevos-valores>Cambiar valores</button>
+        </div>
+        <div class="tarjeta lista" id="historial"></div>
+      </section>
+    </main>
+  </div>
+
+  <nav class="tabs" id="tabs" aria-label="Secciones"></nav>
+</div>
+
+<dialog class="dlg" id="dlg" aria-labelledby="dlg-t"></dialog>
+<div class="aviso" id="aviso" role="status" aria-live="polite" hidden></div>
+
+<script src="js/supabase.js"></script>
+<script src="js/zona.js"></script>
+<script src="js/parqueadero/excel.js"></script>
+<script src="js/servi10/asignar.js"></script>
+<script src="js/servi10/app.js"></script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-/* Servisol Group · Zona de trabajo: lo que comparten Llenadero, Parqueadero, Remisiones y Usuarios.
+/* Servisol Group · Zona de trabajo: lo que comparten Llenadero, Parqueadero, Remisiones, Nómina, Servi 10 y Usuarios.
    - Entrar (cédula o correo), mantener la sesión, revisar el permiso y cerrar sesión.
    - Barra del administrador, menú de la cuenta, pestañas, avisos, ventana de formularios.
    - Utilidades: escapar texto, números y plata, fechas en hora de Colombia, íconos.
@@ -29,6 +29,7 @@ window.Zona = (() => {
     parqueadero: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/>',
     remisiones: '<path d="M2 6h12v10H2zM14 10h4l4 3v3h-8"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
     nomina: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
+    servi10: '<path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h14M8 7h4v4H8zM15 9h1.5A1.5 1.5 0 0 1 18 10.5V16a1.5 1.5 0 0 0 3 0V8l-3-3"/>',
     usuarios: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
     ok: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
   };
@@ -162,7 +163,7 @@ window.Zona = (() => {
   };
 
   /* ---------- Barra superior ---------- */
-  const APPS = [['llenadero', 'Llenadero'], ['parqueadero', 'Parqueadero'], ['remisiones', 'Remisiones'], ['nomina', 'Nómina']];
+  const APPS = [['llenadero', 'Llenadero'], ['parqueadero', 'Parqueadero'], ['remisiones', 'Remisiones'], ['nomina', 'Nómina'], ['servi10', 'Servi 10']];
   // Barra oscura del administrador y los gerentes. `actual`: la app de esta página. `der`: lo que va a la derecha.
   const barraAdmin = (yo, actual, der = '') => {
     const admin = yo.rol === 'admin', tiene = (a) => admin || a === actual || (yo.apps || []).includes(a);

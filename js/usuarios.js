@@ -12,7 +12,7 @@
   const ocultarCedula = (c) => (c ? `CC ••••${String(c).slice(-4)}` : '');
   const fecha = (f) => (f ? new Date(f).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
-  const PUESTOS = { llenadero: 'Llenadero de agua', parqueadero: 'Parqueadero', remisiones: 'Remisiones (conductor)', nomina: 'Nómina (solo gerentes)', celador: '👮 Celador' };
+  const PUESTOS = { llenadero: 'Llenadero de agua', parqueadero: 'Parqueadero', remisiones: 'Remisiones (conductor)', nomina: 'Nómina (solo gerentes)', servi10: 'EDS Servi 10 (solo gerentes)', celador: '👮 Celador' };
   const ZONAS = { llenadero: 'Llenadero de agua', parqueadero: 'Parqueadero', remisiones: 'Remisiones', proyecto: 'Proyecto independiente (Obra/Pozo)', administracion: 'Administración' };
   const soloCelador = (apps) => apps?.length === 1 && apps[0] === 'celador'; // no entra a la app
   const minClave = (rol) => (rol === 'admin' ? 8 : 4);
@@ -38,7 +38,7 @@
   const esGteNomina = () => yo?.rol === 'gerente' && (yo?.apps || []).includes('nomina');
   const puedeZona = () => esAdm() || esGteNomina();
   const opcionesZona = (actual) => Object.entries(ZONAS).map(([k, v]) => `<option value="${k}"${k === actual ? ' selected' : ''}>${v}</option>`).join('');
-  const misPuestos = () => (esAdm() ? Object.keys(PUESTOS) : [...(yo?.apps || []).filter((a) => PUESTOS[a] && a !== 'nomina'), ...(yo?.apps?.includes('parqueadero') ? ['celador'] : [])]);
+  const misPuestos = () => (esAdm() ? Object.keys(PUESTOS) : [...(yo?.apps || []).filter((a) => PUESTOS[a] && a !== 'nomina' && a !== 'servi10'), ...(yo?.apps?.includes('parqueadero') ? ['celador'] : [])]);
 
   /* ---------- Utilidades de interfaz ---------- */
   let tAviso = 0;
@@ -325,8 +325,11 @@
     const fd = new FormData(f), rol = fd.get('rol'), c = $('input[name="apps"][value="celador"]', f);
     if (c) { c.closest('label').hidden = rol === 'gerente'; if (rol === 'gerente') c.checked = false; }
     // Nómina tiene salarios: solo un gerente puede tenerla (y solo el administrador la asigna)
-    const n = $('input[name="apps"][value="nomina"]', f);
-    if (n) { n.closest('label').hidden = rol === 'empleado'; if (rol === 'empleado') n.checked = false; }
+    // Igual Servi 10: tiene salarios de los bomberos
+    ['nomina', 'servi10'].forEach((k) => {
+      const n = $(`input[name="apps"][value="${k}"]`, f);
+      if (n) { n.closest('label').hidden = rol === 'empleado'; if (rol === 'empleado') n.checked = false; }
+    });
     if (f.id !== 'f-nuevo') return;
     const sin = rol === 'empleado' && soloCelador(new FormData(f).getAll('apps'));
     $('[data-con-clave]', f).hidden = sin; $('[data-sin-clave]', f).hidden = !sin;

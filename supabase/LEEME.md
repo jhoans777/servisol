@@ -255,3 +255,17 @@ No borra datos ni cambia pagos hechos. Si vuelve a correr el 32, 41, 46 o 47, co
 En **SQL Editor**, pegue `49-nomina-parametros.sql` y dele **Run** (después del 48). Los valores se cambian en Nómina → Parámetros y valen desde
 una fecha; cada quincena usa los vigentes en su último día. Un fijo con salario 0 en la ficha gana el mínimo. No cambia pagos hechos.
 Si vuelve a correr el 46, 47 o 48, corra otra vez el 49. La última consulta debe mostrar `valores` de 1 o más, `calcular_1 = 1` y `rls_activo_true = true`.
+
+### Nómina: correo desde Usuarios y Daviplata (50)
+En **SQL Editor**, pegue `50-nomina-correo-daviplata.sql` y dele **Run** (después del 49). El correo que se pone en Usuarios llega solo a la ficha de Nómina;
+si en la ficha escribieron otro distinto, se respeta. También
+permite Daviplata como medio de pago. Si vuelve a correr el 47, corra otra vez del 48 al 50. `por_copiar_0` debe dar 0.
+
+### Nómina: quincenas que se deben (51)
+En **SQL Editor**, pegue `51-nomina-quincenas-debidas.sql` y dele **Run** (después del 50). Solo lee. Se cuenta desde la quincena del 30 de diciembre
+de 2026; las anteriores se pagaron sin la página. Si vuelve a correr el 49, corra otra vez el 50 y el 51. `debe_1` debe dar 1.
+
+### Nómina: enlace al certificado (52)
+En **SQL Editor**, pegue `52-nomina-enlace-certificado.sql` y dele **Run** (después del 51). El correo o WhatsApp lleva un enlace a `comprobante.html`;
+el trabajador lo abre con su cédula. Vence a los 90 días y se bloquea a los 10 intentos fallidos; al reenviarlo se renueva. No guarda PDF.
+La última consulta debe mostrar `true`, `false`, `false`.

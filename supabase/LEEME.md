@@ -269,3 +269,8 @@ de 2026; las anteriores se pagaron sin la página. Si vuelve a correr el 49, cor
 En **SQL Editor**, pegue `52-nomina-enlace-certificado.sql` y dele **Run** (después del 51). El correo o WhatsApp lleva un enlace a `comprobante.html`;
 el trabajador lo abre con su cédula. Vence a los 90 días y se bloquea a los 10 intentos fallidos; al reenviarlo se renueva. No guarda PDF.
 La última consulta debe mostrar `true`, `false`, `false`.
+
+### Nómina: borrar un empleado con su historial (53)
+En **SQL Editor**, pegue `53-nomina-borrar-empleado.sql` y dele **Run** (después del 52). Solo administradores y con palabra clave; borra la ficha y todos
+sus pagos, sin vuelta atrás. La palabra clave se pone aparte con la instrucción que está al comienzo del archivo (no se escribe en el repositorio,
+que es público). Si vuelve a correr el 27 o el 46, corra otra vez el 53. La última consulta debe mostrar `true`, `0`, `false`.

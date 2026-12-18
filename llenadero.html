@@ -372,6 +372,8 @@
           <option value="doble">Original + Copia (hoja Carta completa)</option>
           <option value="media">Papel ya cortado a media carta</option>
         </select>
+        <label class="marca" id="re-firmar" hidden><input type="checkbox" name="firmar" checked><span>Poner mi firma</span></label>
+        <button type="button" class="enlace" id="re-crear-firma" hidden>Agregar mi firma</button>
         <div class="rem-previa" id="re-previa"></div>
       </div>
     </div>
@@ -434,6 +436,7 @@
 </script>
 <script src="js/supabase.js"></script>
 <script src="js/zona.js"></script>
+<script src="js/firma.js"></script>
 <script src="js/mi-turno.js"></script>
 <script src="js/llenadero/medidor.js"></script>
 <script src="js/llenadero/reportes.js"></script>

@@ -151,6 +151,13 @@ html[data-admin] .cab__in{padding-top:12px}
 .cuenta__menu small{color:var(--tinta-suave);margin-bottom:8px}
 .cuenta__menu a,.cuenta__menu button{display:block;text-align:left;padding:10px 8px;border-radius:10px;border:0;background:none;font-size:14px;font-weight:500;text-decoration:none}
 .cuenta__menu button{color:var(--rojo)}
+.cuenta__menu .cuenta__firma{color:inherit}
+/* Mi firma (js/firma.js): siempre papel blanco y tinta oscura, como sale impresa */
+.firma-hoja{display:block;width:100%;aspect-ratio:5/2;background:#fff;border:1px solid var(--linea);border-radius:14px;margin-top:12px}
+canvas.firma-hoja{touch-action:none;cursor:crosshair}
+.firma-nombre{text-align:center;margin:8px 0 0;font-weight:600}
+.firma-acc{display:flex;justify-content:space-between;gap:12px}
+.firma-quitar{display:block;margin:12px auto 0}
 @media (hover:hover){.cuenta__menu a:hover,.cuenta__menu button:hover{background:var(--fondo)}}
 @keyframes abrir{from{opacity:0;transform:scale(.96)}}
 

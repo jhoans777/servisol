@@ -37,6 +37,7 @@
 .rem-tira--dos .rem-c{grid-column:span 3}
 .rem-tira--dos [data-campo=ciudad],.rem-tira--dos [data-campo=descripcion],.rem-tira--dos [data-campo=observaciones]{grid-column:1/-1}
 .rem-vista{min-width:0}
+.rem-vista [hidden]{display:none}
 .rem-dlg .rem-vista>label{margin-top:0}
 .rem-previa{margin-top:12px;background:#fff;border:1px solid var(--linea);border-radius:6px;overflow:hidden;}
 .rem-previa svg{display:block;width:100%;height:auto}

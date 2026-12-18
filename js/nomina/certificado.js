@@ -30,8 +30,9 @@
     return { datos: l.toDataURL('image/jpeg', 0.85), ancho: l.width, alto: l.height };
   };
 
-  /* f: la fila pagada · q: la quincena · nombre: cómo se llama el archivo · foto: de leerFoto (va en la segunda hoja) */
-  const pdf = async (f, q, nombre, foto = null) => {
+  /* f: la fila pagada · q: la quincena · nombre: cómo se llama el archivo · foto: de leerFoto (va en la segunda hoja)
+     firma: { trazos, nombre } de quien lo genera (js/firma.js) */
+  const pdf = async (f, q, nombre, foto = null, firma = null) => {
     const J = await preparar(), c = f.snapshot, W = 216, m = 20, der = W - m, p = new J({ unit: 'mm', format: 'letter' });
     const letra = (tam, color = TINTA, negra = false) => { p.setFont('helvetica', negra ? 'bold' : 'normal'); p.setFontSize(tam); p.setTextColor(...color); };
     const txt = (t, x, y, al = 'left') => p.text(limpio(t), x, y, { align: al });
@@ -79,6 +80,7 @@
     y = Math.max(y + 24, 212);
     linea(y, SUAVE, 0.25, m, m + 78); linea(y, SUAVE, 0.25, der - 78, der);
     letra(8.5, SUAVE); txt('Entregado por Servisol Group', m, y + 4.5); txt('Recibido por el trabajador', der - 78, y + 4.5);
+    if (firma && window.Firma) { window.Firma.pdf(p, firma.trazos, m + 9, y - 19, 60, 18); letra(8.5, SUAVE); ajusta(firma.nombre, m, y + 9, 78, 8.5); letra(8.5, SUAVE); }
     if (c.cedula) txt(`C.C. ${N.num(c.cedula)}`, der - 78, y + 9);
     if (foto) {
       p.addPage();

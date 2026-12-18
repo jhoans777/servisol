@@ -29,7 +29,8 @@ window.LlenRemision = (() => {
     return { numero: C.numRem(d), fecha: v('fecha'), placa: v('placa'), m3: Number(soloNum(v('m3'))) || 0, despacho: real(d.operador),
       senor: v('senor'), ciudad: v('ciudad'), conductor: v('conductor'),
       entrega: v('entrega'), salida: v('salida'), descripcion: v('descripcion'), observaciones: v('observaciones'),
-      valor: d.valor, gastos, total: d.valor + gastos.reduce((a, g) => a + g.valor, 0) };
+      valor: d.valor, gastos, total: d.valor + gastos.reduce((a, g) => a + g.valor, 0),
+      firma: (campo('firmar').checked && window.Firma?.mia()) || null };
   };
   const papel = () => campo('papel').value;
   const decir = (t) => { est.textContent = t; };
@@ -60,6 +61,8 @@ window.LlenRemision = (() => {
     if (!tocado.mensaje) campo('mensaje').value = mensajeDe(r);
     auto.hidden = !(tocado.asunto || tocado.mensaje);
   };
+  // Gerente o administrador: con firma guardada puede ponerla o no; sin firma, se le ofrece crearla
+  const verFirma = () => { const F = window.Firma, hay = !!F?.mia(); $('#re-firmar').hidden = !hay; $('#re-crear-firma').hidden = hay || !F?.puede(); };
   const cambio = () => { enviado.hidden = true; decir(''); };
   const marcarFaltan = () => CLAVES.forEach((n) => celda(n).classList.toggle('rem-c--falta', !campo(n).value.trim()));
   // El correo guardado del cliente; si cambian la empresa o la placa del papel, cambia con ella (salvo que lo hayan escrito a mano)
@@ -98,7 +101,7 @@ window.LlenRemision = (() => {
     marcarFaltan(); ponerCorreo();
     cargarClientes().then((ok) => { if (ok && mio === vez && dlg.open) ponerCorreo(); }); // solo consulta la primera vez
     C.preparar().catch(() => {}); // deja lista la librería: compartir exige responder rápido al toque
-    pintar();
+    verFirma(); pintar();
     dlg.showModal(); dlg.scrollTop = 0;
     (sin.length ? campo(sin[0]) : $('#re-imprimir')).focus({ preventScroll: true });
   };
@@ -217,6 +220,8 @@ window.LlenRemision = (() => {
     cajaGastos.addEventListener('click', (e) => { const b = e.target.closest('[data-quitar]'); if (!b) return; b.closest('.rem-gasto').remove(); topeGastos(); cambio(); pintar(); $('#re-mas').focus(); });
     auto.addEventListener('click', () => { tocado.asunto = tocado.mensaje = false; cambio(); pintar(); campo('asunto').focus(); });
     $('#re-correo').addEventListener('click', enviar);
+    $('#re-crear-firma').addEventListener('click', () => window.Firma.abrir());
+    document.addEventListener('mi-firma', () => { if (dlg.open && d) { verFirma(); cambio(); pintar(); } });
     copiarBtn.addEventListener('click', async () => { $('span', copiarBtn).textContent = await copiar(copiarBtn.dataset.correo) ? 'Copiado' : 'No se pudo copiar'; });
     dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest('[data-cerrar]')) dlg.close(); });
     dlg.addEventListener('close', () => { clearTimeout(espera); pdf = null; vez++; limpiarImpresion(); });

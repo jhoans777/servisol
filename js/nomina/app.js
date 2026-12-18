@@ -69,7 +69,7 @@
     CREAR_EN_USUARIOS: 'Los empleados se agregan en Usuarios.',
     CEDULA_EN_USUARIOS: 'La cédula se cambia en Usuarios.',
   };
-  const textoError = Z.errores(ERRORES, { etiqueta: 'Nómina', instalar: 'Falta instalar Nómina en Supabase (archivos 46 a 53).' });
+  const textoError = Z.errores(ERRORES, { etiqueta: 'Nómina', instalar: 'Falta instalar Nómina en Supabase (archivos 46 a 54).' });
   const rpc = (nombre, datos) => Z.rpc(sb, nombre, datos, 15000);
   const { abrir, pie } = Z.ventana(textoError);
   const fallo = (t) => { const f = $('#falla'); f.textContent = t; f.hidden = !t; };
@@ -126,7 +126,8 @@
     Z.cuenta(yo, yo.rol === 'admin' ? 'Administrador' : 'Gerente');
     Z.pestanas([['quincenas', 'Quincena'], ['empleados', 'Empleados'], ['parametros', 'Parámetros']], ic);
     Z.barraAdmin(yo, 'nomina');
-    Z.menuCuenta();
+    Z.menuCuenta(); window.Firma?.iniciar(sb, yo);
+    document.addEventListener('mi-firma', () => pdfs.clear()); // los certificados se arman de nuevo con la firma actual
     $('#titulo-sub').textContent = Z.hoyLargo();
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#red').addEventListener('click', async () => { const ok = await (vista === 'quincenas' ? cargarQ() : vista === 'parametros' ? cargarValores() : cargar()); avisar(ok ? 'Lista actualizada.' : 'No se pudo actualizar.', ok ? '' : 'mal'); });
@@ -627,7 +628,7 @@
     const k = claveDe(f, qq);
     if (!pdfs.has(k)) {
       const igual = (x) => N.archivo(x.nombre, qq).toLowerCase(), repetido = (datos?.filas || []).some((x) => x.empleado_id !== f.empleado_id && igual(x) === igual(f));
-      const t = C.pdf(f, qq, N.archivo(f.snapshot.nombre, qq, repetido ? f.cedula : ''), fotos.get(k));
+      const t = C.pdf(f, qq, N.archivo(f.snapshot.nombre, qq, repetido ? f.cedula : ''), fotos.get(k), window.Firma?.mia());
       pdfs.set(k, t); t.catch(() => { if (pdfs.get(k) === t) pdfs.delete(k); });
     }
     return pdfs.get(k);

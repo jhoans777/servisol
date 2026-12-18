@@ -129,6 +129,7 @@
       if (borde) { p.setDrawColor(...borde); p.setLineWidth(g); }
       p.roundedRect(x, y, w, h, r, r, relleno && borde ? 'FD' : relleno ? 'F' : 'S');
     },
+    firma: (t, x, y, w, h) => window.Firma?.pdf(p, t, x, y, w, h),
     logo: (x, y, h) => p.addImage(LOGO.datos, 'PNG', x, y, h * LOGO.ancho / LOGO.alto, h, 'logo', 'FAST'),
   });
 
@@ -145,6 +146,7 @@
       texto: (t, x, y, tam, negra, color = NEGRO, al = 'left') => out.push(`<text x="${n(x)}" y="${n(y)}" font-size="${n(tam * PT)}"${negra ? ' font-weight="700"' : ''} fill="${rgb(color)}"${al === 'left' ? '' : ` text-anchor="${al === 'center' ? 'middle' : 'end'}"`}>${e(t)}</text>`),
       linea: (a, b, c, d, color = FINA, g = 0.25, puntos = false) => out.push(`<line x1="${n(a)}" y1="${n(b)}" x2="${n(c)}" y2="${n(d)}" stroke="${rgb(color)}" stroke-width="${g}"${puntos ? ' stroke-dasharray="1.5 1.5"' : ''}/>`),
       caja: (x, y, w, h, { r = 0, relleno = null, borde = null, g = 0.35 } = {}) => out.push(`<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="${r}" fill="${relleno ? rgb(relleno) : 'none'}"${borde ? ` stroke="${rgb(borde)}" stroke-width="${g}"` : ''}/>`),
+      firma: (t, x, y, w, h) => { if (window.Firma) out.push(window.Firma.svg(t, x, y, w, h)); },
       logo: (x, y, h) => out.push(`<image href="${LOGO.datos}" x="${n(x)}" y="${n(y)}" width="${n(h * LOGO.ancho / LOGO.alto)}" height="${h}"/>`),
     };
   };
@@ -243,9 +245,15 @@
       const x = m + i * an, yl = yB - 5.5;
       k.texto(t, x + 2.5, yF + 3.8, M.etq, true, SUAVE);
       k.linea(x + 5, yl, x + an - 5, yl, NEGRO, 0.25);
+      if (!i && r.firma) return; // firmado: debajo de la raya va el nombre de quien firma
       k.texto(i === 2 ? 'Firma y sello' : 'Firma', x + an / 2, yB - 2.4, M.etq - 0.7, false, SUAVE, 'center');
     });
-    renglones(k, r.despacho, an - 12, 1, M.nombre, false).forEach((t) => k.texto(t, m + an / 2, yB - 6.8, M.nombre, false, NEGRO, 'center'));
+    if (r.firma) {
+      // Quien despachó va arriba y quien firma, abajo: no se confunde la firma de uno con el nombre del otro
+      if (r.despacho && r.despacho !== r.firma.nombre) renglones(k, r.despacho, an - 5, 1, 7, false).forEach((t) => k.texto(t, m + 2.5, yF + 6.9, 7, false));
+      k.firma(r.firma.trazos, m + 6, yF + 7.4, an - 12, yB - 5.9 - yF - 7.4);
+      renglones(k, r.firma.nombre, an - 4, 1, 6.5, true).forEach((t) => k.texto(t, m + an / 2, yB - 2.4, 6.5, true, NEGRO, 'center'));
+    } else renglones(k, r.despacho, an - 12, 1, M.nombre, false).forEach((t) => k.texto(t, m + an / 2, yB - 6.8, M.nombre, false, NEGRO, 'center'));
     for (let i = 1; i < n; i++) k.linea(m + i * an, yF, m + i * an, yB);
     k.caja(m, yF, A, M.altoFirmas, { r: 2.5, borde: BORDE });
 

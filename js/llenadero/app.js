@@ -325,7 +325,7 @@
     $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#pestanas-arriba').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#red').addEventListener('click', () => { vaciar(); if (extra.listo) cargarClientes(true); cargar(true).then((ok) => { if (ok) { construir(); pintar(); avisar('Datos actualizados.'); } }); });
-    Z.menuCuenta();
+    Z.menuCuenta(); window.Firma?.iniciar(sb, yo);
     eventosDespacho(); eventosTurno(); eventosPlacas(); eventosReportes(); eventosHistorico();
   };
 

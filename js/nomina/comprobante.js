@@ -26,7 +26,7 @@
       const d = await r.json();
       if (d.error) { estado(MAL[d.error] || MAL.VENCIDO); return; }
       const q = { anio: d.anio, mes: d.mes, quincena: d.quincena }, c = d.snapshot, nombre = N.archivo(c.nombre, q);
-      const url = URL.createObjectURL(await C.pdf({ ...d, pagado: true }, q, nombre));
+      const url = URL.createObjectURL(await C.pdf({ ...d, pagado: true }, q, nombre, null, d.firma ? { trazos: d.firma, nombre: d.firma_nombre } : null));
       $('#detalle').innerHTML = `<p><b>${esc(c.nombre)}</b><br>${N.periodo(q)}<br>Pagado el ${N.fechaCorta(d.fecha_pago)} · ${esc(d.metodo_pago)}</p>
         <table class="q-resumen"><tbody>${N.renglones(c, c.tipo).map(([t, v, menos]) => `<tr><td>${esc(t)}</td><td>${menos ? '- ' : ''}${N.plata(v)}</td></tr>`).join('')}</tbody>
         <tfoot><tr><td>NETO PAGADO</td><td>${N.plata(c.neto)}</td></tr></tfoot></table>`;

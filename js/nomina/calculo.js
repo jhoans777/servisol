@@ -27,12 +27,26 @@
   const entre = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5);
 
   /* ---------- Estado ---------- */
-  const ESTADOS = { pagado: 'Pagado', pendiente: 'Pendiente', debe: 'Se le debe' };
-  const estado = (f, pago, hoy) => (f.pagado ? 'pagado' : pago >= hoy ? 'pendiente' : 'debe');
+  // f.debe viene de la base: quincenas sin pagar cuya fecha ya llegó [{anio, mes, quincena, pago, vence, neto}].
+  // Hasta la siguiente fecha de pago (vence) es "pendiente"; de ahí en adelante "se le debe".
+  const ESTADOS = { pagado: 'Pagado', aldia: 'Al día', pendiente: 'Pendiente', debe: 'Se le debe' };
+  const deudas = (f, pago) => (f.debe || []).filter((x) => x.pago < pago || (x.pago === pago && !f.pagado));
+  const estado = (f, pago, hoy) => {
+    if (f.pagado) return 'pagado';
+    const d = deudas(f, pago);
+    return d.some((x) => x.vence <= hoy) ? 'debe' : d.length ? 'pendiente' : 'aldia';
+  };
+  const textoEstado = (f, pago, hoy) => {
+    const e = estado(f, pago, hoy), n = deudas(f, pago).length;
+    return e !== 'debe' ? ESTADOS[e] : n === 1 ? 'Se le debe 1 quincena' : `Se le deben ${n} quincenas`;
+  };
   const plazo = (f, pago, hoy) => {
     if (f.pagado) return `Pagado el ${fechaCorta(f.fecha_pago)}`;
     const n = entre(hoy, pago);
-    return n === 0 ? 'Pagar hoy' : n === 1 ? 'Falta 1 día' : n > 1 ? `Faltan ${n} días` : `Vencido hace ${-n} ${n === -1 ? 'día' : 'días'}`;
+    if (n > 0) return n === 1 ? 'Falta 1 día' : `Faltan ${n} días`;
+    const d = deudas(f, pago).find((x) => x.pago === pago);
+    if (!d) return 'Sin pago registrado aquí'; // de antes de usar la página, o no trabajó
+    return n === 0 ? 'Pagar hoy' : `${d.vence <= hoy ? 'Vencido' : 'Pendiente'} hace ${-n} ${n === -1 ? 'día' : 'días'}`;
   };
 
   /* ---------- Cálculo ----------
@@ -76,16 +90,20 @@
     ['Préstamo o anticipo', c.prestamo, true],
   ].filter(([, v], i) => i === 0 || Number(v) > 0);
 
+  // En el mensaje, este renglón se cambia por el enlace apenas la base lo entrega
+  const ADJUNTO = 'Se adjunta el comprobante de pago en PDF.';
+  const textoEnlace = (url) => `Certificado de pago en PDF (ábralo con su número de cédula):\n${url}`;
+
   const mensaje = (f, c, q, hoy) => {
-    const e = estado(f, fechaPago(q), hoy), listo = !falta(f, c), nombre = (f.pagado && c.nombre) || f.nombre, tipo = (f.pagado && c.tipo) || f.tipo;
+    const pago = fechaPago(q), e = estado(f, pago, hoy), debe = deudas(f, pago), listo = !falta(f, c), nombre = (f.pagado && c.nombre) || f.nombre, tipo = (f.pagado && c.tipo) || f.tipo;
     const detalle = renglones(c, tipo).map(([t, v, menos]) => `${menos ? '- ' : ''}${t}: ${plata(v)}`);
     const l = [`Hola, ${nombre}.`, ''];
     if (e === 'pagado') l.push(`Le informamos que su nómina del ${periodo(q)} ya fue pagada.`);
-    else if (e === 'debe') l.push(`Su nómina del ${periodo(q)} está pendiente de pago. La fecha programada era el ${fechaCorta(fechaPago(q))}.`);
-    else l.push(`Su nómina del ${periodo(q)} está programada para el ${fechaCorta(fechaPago(q))}.`);
+    else if (debe.some((x) => x.pago === pago)) l.push(`Su nómina del ${periodo(q)} está pendiente de pago. La fecha programada ${pago === hoy ? 'es hoy' : `era el ${fechaCorta(pago)}`}.`);
+    else l.push(`Su nómina del ${periodo(q)} ${pago < hoy ? 'estaba' : 'está'} programada para el ${fechaCorta(pago)}.`);
     if (listo) l.push('', ...detalle, `${e === 'pagado' ? 'NETO PAGADO' : 'Neto por pagar'}: ${plata(c.neto)}`);
-    l.push('', `Estado: ${ESTADOS[e]}`);
-    if (e === 'pagado') l.push(`Fecha de pago: ${fechaCorta(f.fecha_pago)} (${f.metodo_pago})`, '', 'Se adjunta el comprobante de pago en PDF.');
+    l.push('', `Estado: ${textoEstado(f, pago, hoy)}${e === 'debe' ? ` (${debe.map((x) => fechaCorta(x.pago)).join(', ')})` : ''}`);
+    if (e === 'pagado') l.push(`Fecha de pago: ${fechaCorta(f.fecha_pago)} (${f.metodo_pago})`, '', ADJUNTO);
     l.push('', 'Servisol Group');
     return l.join('\n');
   };
@@ -105,7 +123,7 @@
   const referencia = (f, q) => `NOM-${q.anio}${dos(q.mes)}-${q.quincena}Q-${String(f.cedula || '').slice(-4)}`;
 
   const N = { MESES, PUESTOS, ESTADOS, num, plata, finDeMes, diaPago, fechaPago, deFecha, mover, clave, deClave, maxDias, periodo, fechaCorta,
-    estado, plazo, calcular, falta, pct, nDias, puesto, renglones, mensaje, asunto, telefono, correoValido, archivo, carpetaMes, referencia };
+    estado, textoEstado, deudas, plazo, calcular, falta, pct, nDias, puesto, renglones, mensaje, ADJUNTO, textoEnlace, asunto, telefono, correoValido, archivo, carpetaMes, referencia };
   if (typeof module !== 'undefined' && module.exports) module.exports = N;
   else raiz.NomCalculo = N;
 })(typeof window !== 'undefined' ? window : globalThis);

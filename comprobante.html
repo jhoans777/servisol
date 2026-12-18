@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Certificado de pago · Servisol Group</title>
+<meta name="description" content="Abra su certificado de pago con su número de cédula.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b4f56">
+<script src="js/tema.js"></script>
+<link rel="icon" href="img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/zona.css">
+<link rel="stylesheet" href="css/nomina.css">
+</head>
+<body>
+<!-- El trabajador llega aquí desde el enlace del correo o WhatsApp. No necesita cuenta. -->
+<main class="entrar">
+  <div class="entrar__arriba">
+    <img src="img/logo-servisol-nav.png" alt="Servisol Group" width="1120" height="450">
+    <h1>Certificado de pago</h1>
+    <p id="sub">Escriba su cédula para abrirlo</p>
+  </div>
+  <div class="entrar__caja">
+    <form id="form" novalidate>
+      <label for="cedula">Número de cédula</label>
+      <input id="cedula" class="campo campo--grande" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="Sin puntos ni espacios">
+      <p class="estado" id="estado" role="alert"></p>
+      <button type="submit" class="btn btn--rojo btn--bloque">Ver mi certificado</button>
+    </form>
+    <div id="listo" hidden>
+      <div id="detalle"></div>
+      <a class="btn btn--rojo btn--bloque" id="bajar">Descargar PDF</a>
+      <a class="entrar__volver" id="ver" target="_blank" rel="noopener">Abrir el PDF</a>
+    </div>
+  </div>
+</main>
+<script src="js/supabase.js"></script>
+<script src="js/empresa.js"></script>
+<script src="js/nomina/calculo.js"></script>
+<script src="js/nomina/certificado.js"></script>
+<script src="js/nomina/comprobante.js"></script>
+</body>
+</html>

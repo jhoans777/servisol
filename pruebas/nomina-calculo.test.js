@@ -18,14 +18,21 @@ test('fechas de pago: 15, 30 y fin de febrero', () => {
   assert.equal(N.maxDias({ anio: 2026, mes: 12, quincena: 2 }), 16);
 });
 
-test('estados y plazo', () => {
-  const e = (hoy, f = {}) => [N.estado(f, '2026-12-15', hoy), N.plazo(f, '2026-12-15', hoy)];
-  assert.deepEqual(e('2026-12-12'), ['pendiente', 'Faltan 3 días']);
-  assert.deepEqual(e('2026-12-14'), ['pendiente', 'Falta 1 día']);
-  assert.deepEqual(e('2026-12-15'), ['pendiente', 'Pagar hoy']);
-  assert.deepEqual(e('2026-12-16'), ['debe', 'Vencido hace 1 día']);
-  assert.deepEqual(e('2026-12-18'), ['debe', 'Vencido hace 3 días']);
-  assert.deepEqual(e('2026-12-18', { pagado: true, fecha_pago: '2026-12-16' }), ['pagado', 'Pagado el 16/12/2026']);
+test('estados: al día, pendiente y cuántas quincenas se deben', () => {
+  const q30 = { anio: 2026, mes: 12, quincena: 2, pago: '2026-12-30', vence: '2027-01-15', neto: 1 };
+  const q15 = { anio: 2027, mes: 1, quincena: 1, pago: '2027-01-15', vence: '2027-01-30', neto: 1 };
+  const e = (pago, hoy, f = {}) => [N.textoEstado(f, pago, hoy), N.plazo(f, pago, hoy)];
+  assert.deepEqual(e('2026-12-30', '2026-12-18'), ['Al día', 'Faltan 12 días']);
+  assert.deepEqual(e('2026-12-15', '2026-12-18'), ['Al día', 'Sin pago registrado aquí']);
+  assert.deepEqual(e('2026-12-30', '2026-12-30', { debe: [q30] }), ['Pendiente', 'Pagar hoy']);
+  assert.deepEqual(e('2026-12-30', '2027-01-14', { debe: [q30] }), ['Pendiente', 'Pendiente hace 15 días']);
+  assert.deepEqual(e('2027-01-15', '2027-01-05', { debe: [q30] }), ['Pendiente', 'Faltan 10 días']);
+  assert.deepEqual(e('2027-01-15', '2027-01-15', { debe: [q30, q15] }), ['Se le deben 2 quincenas', 'Pagar hoy']);
+  assert.deepEqual(e('2026-12-30', '2027-01-15', { debe: [q30, q15] }), ['Se le debe 1 quincena', 'Vencido hace 16 días']);
+  assert.deepEqual(e('2027-01-15', '2027-01-16', { debe: [q15] }), ['Pendiente', 'Pendiente hace 1 día']);
+  const pago = { debe: [q30, q15], pagado: true, fecha_pago: '2027-01-15' };
+  assert.deepEqual(e('2027-01-15', '2027-01-15', pago), ['Pagado', 'Pagado el 15/01/2027']);
+  assert.equal(N.deudas(pago, '2027-01-15').length, 1, 'sigue faltando la anterior');
 });
 
 test('cálculo: los mismos valores que dio el SQL', () => {
@@ -64,8 +71,8 @@ test('qué impide pagar', () => {
 
 test('mensajes, archivo y teléfono', () => {
   const q = { anio: 2026, mes: 12, quincena: 1 };
-  const m = N.mensaje(diario, N.calcular(diario, P), q, '2026-12-18');
-  assert.match(m, /7,5 días × \$ 70\.000: \$ 525\.000/); assert.match(m, /Se le debe/); assert.doesNotMatch(m, /PAGADO|adjunta/);
+  const m = N.mensaje({ ...diario, debe: [{ pago: '2026-12-15', vence: '2026-12-18' }] }, N.calcular(diario, P), q, '2026-12-18');
+  assert.match(m, /7,5 días × \$ 70\.000: \$ 525\.000/); assert.match(m, /Se le debe 1 quincena \(15\/12\/2026\)/); assert.doesNotMatch(m, /PAGADO|adjunta/);
   const pag = { ...fijo, pagado: true, fecha_pago: '2026-12-15', metodo_pago: 'Nequi' }; pag.snapshot = { ...N.calcular(fijo, P), tipo: 'fijo', nombre: 'Ana Pérez' };
   assert.match(N.mensaje(pag, pag.snapshot, q, '2026-12-18'), /NETO PAGADO: \$ 929\.965/);
   assert.equal(N.archivo('Ana  Pérez: "X"/..', q), 'Comprobante-Ana-Pérez-X-15-12-2026.pdf');

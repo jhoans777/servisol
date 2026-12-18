@@ -4,7 +4,7 @@
 (function (raiz) {
   'use strict';
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-  const ZONAS = { parqueadero: 'Parqueadero', llenadero: 'Llenadero', remisiones: 'Remisiones', proyecto: 'Obra/Proyecto', administracion: 'Administración' };
+  const PUESTOS = { parqueadero: 'Parqueadero', llenadero: 'Llenadero', remisiones: 'Remisiones', celador: 'Celador', nomina: 'Nómina', servi10: 'EDS Servi 10' };
   const num = (n) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   const plata = (n) => '$ ' + num(n);
   const dos = (n) => String(n).padStart(2, '0');
@@ -64,7 +64,7 @@
   /* ---------- Textos ---------- */
   const pct = (n) => String(Number(n) || 0).replace('.', ',') + ' %';
   const nDias = (n) => `${String(Number(n) || 0).replace('.', ',')} ${Number(n) === 1 ? 'día' : 'días'}`;
-  const lugar = (f) => (f.zona === 'proyecto' || f.tipo === 'proyecto' ? (f.proyecto ? `Proyecto ${f.proyecto}` : 'Proyecto') : ZONAS[f.zona] || ZONAS.administracion);
+  const puesto = (f) => (f.puestos || []).map((p) => PUESTOS[p]).filter(Boolean).join(', ') || 'Sin puesto';
   // Renglones del pago: [texto, valor, esDescuento]. Los usan la ventana, el PDF y los mensajes
   const renglones = (c, tipo) => [
     [tipo === 'fijo' ? 'Sueldo quincenal' : `${nDias(c.dias)} × ${plata(c.valor_diario)}`, c.subtotal, false],
@@ -104,8 +104,8 @@
   const carpetaMes = (q) => `${q.anio}-${dos(q.mes)}`;
   const referencia = (f, q) => `NOM-${q.anio}${dos(q.mes)}-${q.quincena}Q-${String(f.cedula || '').slice(-4)}`;
 
-  const N = { MESES, ZONAS, ESTADOS, num, plata, finDeMes, diaPago, fechaPago, deFecha, mover, clave, deClave, maxDias, periodo, fechaCorta,
-    estado, plazo, calcular, falta, pct, nDias, lugar, renglones, mensaje, asunto, telefono, correoValido, archivo, carpetaMes, referencia };
+  const N = { MESES, PUESTOS, ESTADOS, num, plata, finDeMes, diaPago, fechaPago, deFecha, mover, clave, deClave, maxDias, periodo, fechaCorta,
+    estado, plazo, calcular, falta, pct, nDias, puesto, renglones, mensaje, asunto, telefono, correoValido, archivo, carpetaMes, referencia };
   if (typeof module !== 'undefined' && module.exports) module.exports = N;
   else raiz.NomCalculo = N;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -71,3 +71,9 @@ test('mensajes, archivo y teléfono', () => {
   assert.equal(N.archivo('Ana  Pérez: "X"/..', q), 'Comprobante-Ana-Pérez-X-15-12-2026.pdf');
   assert.equal(N.telefono('310 501 7944'), '573105017944'); assert.equal(N.telefono('573105017944'), '573105017944');
 });
+
+test('puesto', () => {
+  assert.equal(N.puesto({ puestos: ['parqueadero', 'celador'] }), 'Parqueadero, Celador');
+  assert.equal(N.puesto({ puestos: [] }), 'Sin puesto');
+  assert.equal(N.puesto({}), 'Sin puesto');
+});

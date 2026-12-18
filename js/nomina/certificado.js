@@ -58,7 +58,7 @@
     // Datos
     const x2 = 120, dato = (t, v, x, y, ancho) => { letra(8, SUAVE); txt(t, x, y); ajusta(v || '-', x, y + 5, ancho, 11, true); };
     dato('Trabajador', c.nombre, m, 65, 94); dato('Documento', c.cedula ? `C.C. ${N.num(c.cedula)}` : '', x2, 65, der - x2);
-    dato('Zona o proyecto', N.lugar(c), m, 77, 94); dato('Cargo', c.cargo, x2, 77, der - x2);
+    dato('Puesto', N.puesto(c.puestos ? c : f), m, 77, 94); dato('Cargo', c.cargo, x2, 77, der - x2);
     dato('Periodo', N.periodo(q), m, 89, 94); dato('Fecha programada', N.fechaCorta(N.fechaPago(q)), x2, 89, der - x2);
     dato('Fecha de pago', N.fechaCorta(f.fecha_pago), m, 101, 94); dato('Método de pago', f.metodo_pago, x2, 101, der - x2);
 

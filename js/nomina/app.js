@@ -12,6 +12,7 @@
   const IC = {
     empleados: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
     quincenas: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    parametros: '<path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>',
     flecha: '<path d="m9 6 6 6-6 6"/>',
     correo: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>',
     whatsapp: '<path d="M4 20l1.3-4A8 8 0 1 1 8.3 19z"/><path d="M9 9c0 3.5 2.5 6 6 6l.8-1.8-2-1-1 .9a4 4 0 0 1-1.9-1.9l.9-1-1-2z"/>',
@@ -21,12 +22,11 @@
 
   const PAGOS = { banco: 'Banco', daviplata: 'Daviplata', nequi: 'Nequi', efectivo: 'Efectivo' };
   const PERIODOS = { quincenal: 'Quincenal', mensual: 'Mensual' };
-  const CONTRATOS = { fijo: 'Fijo mensual', diario: 'Trabajador diario', proyecto: 'Por proyecto / Temporal' };
-  const ZONAS = N.ZONAS;
+  const CONTRATOS = { fijo: 'Fijo mensual', diario: 'Trabajador diario', proyecto: 'Temporal (por días, con fechas)' };
   const MEDIOS = { Bancolombia: 'Bancolombia', Nequi: 'Nequi', Efectivo: 'Efectivo' };
 
   /* ---------- Estado ---------- */
-  let sb = null, yo = null, lista = [], cargado = false, vista = 'quincenas', filtro = 'activos';
+  let sb = null, yo = null, lista = [], valores = [], cargado = false, vista = 'quincenas', filtro = 'activos';
 
   /* ---------- Errores y ventanas ---------- */
   const ERRORES = {
@@ -40,17 +40,16 @@
     PERIODO_NO_VALIDO: 'Elija si se paga por quincena o por mes.',
     ARL_NO_VALIDA: 'El riesgo de la ARL va de 1 a 5.',
     VALOR_NO_VALIDO: 'Revise el salario y el bono: solo números.',
+    ESCRIBA_SUELDO: 'Escriba el sueldo, o elija "Salario mínimo".',
     FALTA_MOTIVO: 'Escriba el motivo.',
     NO_EXISTE: 'Ese registro ya no existe. Actualice la lista.',
     CONTRATO_NO_VALIDO: 'Elija la modalidad del empleado.',
-    ZONA_NO_VALIDA: 'Elija la zona de trabajo.',
     FECHAS_NO_VALIDAS: 'La fecha de fin no puede ser antes de la de inicio.',
     QUINCENA_NO_VALIDA: 'Elija si es la primera o la segunda quincena.',
     CORREO_NO_VALIDO: 'El correo no es válido.',
     DIAS_NO_VALIDOS: 'Revise los días: no pueden ser más que los de la quincena.',
-    SOLO_POR_DIAS: 'Los días solo se escriben a quien trabaja por días o por proyecto.',
+    SOLO_POR_DIAS: 'Los días solo se escriben a quien trabaja por días.',
     FECHA_PAGO_NO_VALIDA: 'La fecha de pago no puede quedar vacía ni ser después de hoy.',
-    FALTA_SUELDO: 'Falta el sueldo en la ficha.',
     FALTA_VALOR_DIARIO: 'Primero asigne el valor diario.',
     FALTAN_DIAS: 'Primero escriba los días trabajados.',
     NETO_NO_VALIDO: 'El neto debe ser mayor que cero. Revise los descuentos.',
@@ -59,11 +58,15 @@
     PAGO_CONGELADO: 'Tiene quincenas pagadas y ese historial no se borra. Márquelo como retirado.',
     PRESTAMO_MAYOR: 'El descuento es mayor que el saldo del préstamo.',
     PORCENTAJE_NO_VALIDO: 'El porcentaje va de 0 a 50, por ejemplo 4 o 4,5.',
+    FALTA_FECHA: 'Elija desde qué fecha valen estos valores.',
+    FECHA_REPETIDA: 'Ya hay valores desde esa fecha. Tóquelos en el historial para corregirlos.',
+    FALTA_MINIMO: 'Escriba el salario mínimo.',
+    ULTIMOS_VALORES: 'No se pueden borrar los únicos valores que hay.',
     NO_REGISTRADO: 'Esta persona ya no está registrada en Usuarios. Actualice la lista.',
     CREAR_EN_USUARIOS: 'Los empleados se agregan en Usuarios.',
     CEDULA_EN_USUARIOS: 'La cédula se cambia en Usuarios.',
   };
-  const textoError = Z.errores(ERRORES, { etiqueta: 'Nómina', instalar: 'Falta instalar Nómina en Supabase (archivos 46 y 47).' });
+  const textoError = Z.errores(ERRORES, { etiqueta: 'Nómina', instalar: 'Falta instalar Nómina en Supabase (archivos 46 a 49).' });
   const rpc = (nombre, datos) => Z.rpc(sb, nombre, datos, 15000);
   const { abrir, pie } = Z.ventana(textoError);
   const fallo = (t) => { const f = $('#falla'); f.textContent = t; f.hidden = !t; };
@@ -79,9 +82,7 @@
   const faltas = (e) => {
     const f = [];
     if (!e.cedula) f.push('Falta cédula');
-    if (e.tipo_contrato === 'fijo' && !e.salario) f.push('Falta salario');
     if (e.tipo_contrato !== 'fijo' && !e.tarifa_diaria) f.push('Asignar valor diario');
-    if (e.tipo_contrato === 'proyecto' && !e.nombre_proyecto) f.push('Falta nombre del proyecto');
     if (e.medio_pago !== 'Efectivo' && !e.numero_cuenta) f.push('Falta número de cuenta');
     if (e.bono > 0 && e.bono_salarial == null) f.push('Bono: ¿salarial?');
     if (e.aplica_seguridad_social && (!e.eps || !e.pension)) f.push('Falta EPS o pensión');
@@ -89,12 +90,16 @@
     return f;
   };
 
+  // Fijo sin sueldo propio (0) = gana el salario mínimo vigente
+  const ganaMinimo = (e) => e.tipo_contrato === 'fijo' && !Number(e.salario);
+  const sueldoDe = (e) => (ganaMinimo(e) ? Number(vigentes()?.smmlv) || 0 : Number(e.salario) || 0);
+
   // Rojo = falta un dato; amarillo = algo por decidir o confirmar
   const etiquetas = (e) => faltas(e).map((x) => `<span class="badge badge--${x === 'Por confirmar' || x.startsWith('Bono') ? 'co' : 'mal'}">${esc(x)}</span>`).join('');
 
   /* ---------- Datos ---------- */
   // Solo las columnas que usa la ficha
-  const COLUMNAS = 'id,nombre,cedula,cargo,telefono,correo,fecha_ingreso,periodo,salario,bono,bono_salarial,forma_pago,eps,pension,caja,arl_riesgo,nota,por_confirmar,activo,retiro,tipo_contrato,zona_trabajo,auxilio_transporte,aplica_seguridad_social,bono_fijo_mensual,bono_junto,tarifa_diaria,nombre_proyecto,fecha_inicio,fecha_fin,medio_pago,numero_cuenta';
+  const COLUMNAS = 'id,nombre,cedula,cargo,telefono,correo,fecha_ingreso,periodo,salario,bono,bono_salarial,forma_pago,eps,pension,caja,arl_riesgo,nota,por_confirmar,activo,retiro,tipo_contrato,puestos,auxilio_transporte,aplica_seguridad_social,bono_fijo_mensual,bono_junto,tarifa_diaria,nombre_proyecto,fecha_inicio,fecha_fin,medio_pago,numero_cuenta';
   const cargar = async () => {
     try {
       const { data, error } = await sb.from('nom_empleados').select(COLUMNAS).order('nombre').order('id');
@@ -110,21 +115,21 @@
   /* ---------- Arranque ---------- */
   // Trae lo que se está viendo. Los empleados solo se piden al abrir su pestaña
   const refrescar = async () => {
-    const r = await Promise.all([cargarQ(), vista === 'empleados' || cargado ? cargar() : true]);
+    const r = await Promise.all([cargarValores(), cargarQ(), vista === 'empleados' || cargado ? cargar() : true]);
     return r.every(Boolean);
   };
   const iniciarApp = async () => {
     mostrar('app');
     Z.cuenta(yo, yo.rol === 'admin' ? 'Administrador' : 'Gerente');
-    Z.pestanas([['quincenas', 'Quincena'], ['empleados', 'Empleados']], ic);
+    Z.pestanas([['quincenas', 'Quincena'], ['empleados', 'Empleados'], ['parametros', 'Parámetros']], ic);
     Z.barraAdmin(yo, 'nomina');
     Z.menuCuenta();
     $('#titulo-sub').textContent = Z.hoyLargo();
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
-    $('#red').addEventListener('click', async () => { const ok = await (vista === 'quincenas' ? cargarQ() : cargar()); avisar(ok ? 'Lista actualizada.' : 'No se pudo actualizar.', ok ? '' : 'mal'); });
-    eventos(); eventosQ();
+    $('#red').addEventListener('click', async () => { const ok = await (vista === 'quincenas' ? cargarQ() : vista === 'parametros' ? cargarValores() : cargar()); avisar(ok ? 'Lista actualizada.' : 'No se pudo actualizar.', ok ? '' : 'mal'); });
+    eventos(); eventosQ(); eventosValores();
     irA('quincenas');
-    await cargarQ();
+    await Promise.all([cargarValores(), cargarQ()]);
     // Al volver a la página se actualiza la quincena, si ya pasó un minuto y no se está escribiendo
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && vista === 'quincenas' && Date.now() - leidoEn > 60000 && !$('#dlg').open && !document.activeElement?.closest('#q-lista')) cargarQ();
@@ -134,7 +139,7 @@
     vista = v;
     $$('.vista').forEach((s) => { s.hidden = s.dataset.vista !== v; });
     $$('[data-tab]').forEach((b) => b.toggleAttribute('aria-current', b.dataset.tab === v));
-    if (v === 'quincenas') pintarQ(); else { pintar(); if (!cargado) cargar(); }
+    if (v === 'quincenas') pintarQ(); else if (v === 'parametros') { pintarValores(); if (!valores.length) cargarValores(); } else { pintar(); if (!cargado) cargar(); }
     window.scrollTo(0, 0);
   };
 
@@ -145,7 +150,7 @@
     if (!yo || vista !== 'empleados') return;
     const act = lista.filter((e) => e.activo);
     const porCompletar = act.filter((e) => faltas(e).length);
-    const total = act.reduce((t, e) => t + Number(e.salario) + Number(e.bono), 0);
+    const total = act.reduce((t, e) => t + sueldoDe(e) + Number(e.bono), 0);
     $('#e-kpis').innerHTML = `
       <div class="kpi kpi--os"><small>Empleados activos</small><b>${cargado ? num(act.length) : '–'}</b><em>${cargado ? plural(lista.length - act.length, 'retirado', 'retirados') : ''}</em></div>
       <div class="kpi"><small>Salarios y bonos al mes</small><b>${cargado ? plata(total) : '–'}</b><em>antes de descuentos</em></div>
@@ -157,15 +162,15 @@
     $('#empleados').innerHTML = !cargado ? '<p class="vacio">Cargando…</p>'
       : ls.map(fila).join('') || `<p class="vacio">${q ? 'Nadie coincide con la búsqueda.' : filtro === 'faltan' ? 'Todas las fichas están completas.' : filtro === 'retirados' ? 'No hay retirados.' : 'Aún no hay empleados registrados. Se agregan en Usuarios.'}</p>`;
   };
-  const modalidadTxt = (e) => e.tipo_contrato === 'proyecto' ? `Proyecto: ${e.nombre_proyecto || 'sin nombre'}` : CONTRATOS[e.tipo_contrato] || CONTRATOS.fijo;
+  const modalidadTxt = (e) => e.tipo_contrato === 'proyecto' ? 'Temporal' : CONTRATOS[e.tipo_contrato] || CONTRATOS.fijo;
   const insignias = (e) => {
-    const b = [`<span class="badge">${esc(ZONAS[e.zona_trabajo] || ZONAS.administracion)}</span>`, `<span class="badge">${esc(modalidadTxt(e))}</span>`];
+    const b = [`<span class="badge">${esc(N.puesto(e))}</span>`, `<span class="badge">${esc(modalidadTxt(e))}</span>`];
     if (e.tipo_contrato === 'proyecto' && (e.fecha_inicio || e.fecha_fin)) {
       b.push(`<span class="badge">${esc(e.fecha_inicio || '?')} → ${esc(e.fecha_fin || '?')}</span>`);
     }
     return b.join('');
   };
-  const valorPrincipal = (e) => e.tipo_contrato === 'fijo' ? (e.salario ? plata(e.salario) : '–') : (e.tarifa_diaria ? plata(e.tarifa_diaria) + '/día' : '–');
+  const valorPrincipal = (e) => e.tipo_contrato === 'fijo' ? (sueldoDe(e) ? plata(sueldoDe(e)) : '–') : (e.tarifa_diaria ? plata(e.tarifa_diaria) + '/día' : '–');
   const fila = (e) => {
     const f = faltas(e);
     const pago = e.medio_pago || PAGOS[e.forma_pago];
@@ -175,7 +180,7 @@
       <span class="fila__d"><b>${esc(e.nombre)}</b><small>${esc(e.cedula ? 'C.C. ' + e.cedula : 'Sin cédula')}${sub ? ' · ' + esc(sub) : ''}</small>
         <span class="faltas">${insignias(e)}</span>
         ${f.length ? `<span class="faltas">${etiquetas(e)}</span>` : ''}</span>
-      <span class="fila__v"><b>${valorPrincipal(e)}</b>${e.bono_fijo_mensual ? `<small>+ bono ${plata(e.bono_fijo_mensual)}</small>` : ''}${e.activo ? '' : `<span class="badge badge--mal">Retirado</span>`}</span>
+      <span class="fila__v"><b>${valorPrincipal(e)}</b>${ganaMinimo(e) ? '<small>salario mínimo</small>' : ''}${e.bono_fijo_mensual ? `<small>+ bono ${plata(e.bono_fijo_mensual)}</small>` : ''}${e.activo ? '' : `<span class="badge badge--mal">Retirado</span>`}</span>
       ${ic('flecha')}</button>`;
   };
 
@@ -183,7 +188,8 @@
   const opciones = (obj, actual) => Object.entries(obj).map(([k, t]) => `<option value="${k}"${k === actual ? ' selected' : ''}>${t}</option>`).join('');
   const campo = (id, t, v, extra = '') => `<div><label for="${id}">${t}</label><input id="${id}" class="campo" autocomplete="off" value="${esc(v ?? '')}" ${extra}></div>`;
   const ficha = (e) => {
-    const x = e || { periodo: 'quincenal', medio_pago: 'Bancolombia', activo: true, bono_salarial: null, tipo_contrato: 'fijo', zona_trabajo: 'administracion', aplica_seguridad_social: true };
+    const x = e || { periodo: 'quincenal', medio_pago: 'Bancolombia', activo: true, bono_salarial: null, tipo_contrato: 'fijo', aplica_seguridad_social: true };
+    const min = Number(vigentes()?.smmlv) || 0, minimo = !Number(x.salario);
     const bs = x.bono_salarial == null ? '' : x.bono_salarial ? 'si' : 'no';
     const { f } = abrir(`<h2 id="dlg-t">${e ? esc(e.nombre) : 'Nuevo empleado'}</h2>
       ${e && faltas(e).length ? `<div class="faltas">${etiquetas(e)}</div>` : ''}
@@ -199,19 +205,18 @@
         ${campo('f-ingreso', 'Fecha de ingreso', x.fecha_ingreso, 'type="date"')}
       </div>
       ${campo('f-correo', 'Correo <small class="opc">(para enviarle el certificado de pago)</small>', x.correo, 'type="email" inputmode="email" maxlength="120"')}
-      <div><label for="f-zona">Zona de trabajo</label><select id="f-zona" class="campo">${opciones(ZONAS, x.zona_trabajo)}</select></div>
 
       <h3 class="sec">Modalidad y pago</h3>
       <div><label for="f-contrato">Modalidad</label><select id="f-contrato" class="campo">${opciones(CONTRATOS, x.tipo_contrato)}</select></div>
       <div data-si-contrato="fijo" class="g2">
-        ${campo('f-salario', 'Sueldo al mes <small class="opc">(cada quincena se paga la mitad)</small>', x.salario ? num(x.salario) : '', 'inputmode="numeric" data-plata placeholder="$"')}
+        <div><label for="f-sueldo">Sueldo al mes</label><select id="f-sueldo" class="campo">
+          <option value="minimo"${minimo ? ' selected' : ''}>Salario mínimo${min ? ` (${plata(min)})` : ''}</option>
+          <option value="otro"${minimo ? '' : ' selected'}>Otro valor</option></select></div>
+        <div data-si-otro>${campo('f-salario', 'Valor al mes <small class="opc">(cada quincena, la mitad)</small>', x.salario ? num(x.salario) : '', 'inputmode="numeric" data-plata placeholder="$"')}</div>
         <div><label for="f-periodo">Se le paga</label><select id="f-periodo" class="campo">${opciones(PERIODOS, x.periodo)}</select></div>
       </div>
       <div data-si-contrato="diario proyecto" class="g2">
         ${campo('f-tarifa', 'Valor diario', x.tarifa_diaria ? num(x.tarifa_diaria) : '', 'inputmode="numeric" data-plata placeholder="$"')}
-      </div>
-      <div data-si-contrato="proyecto" class="g2">
-        ${campo('f-proyecto', 'Nombre del proyecto', x.nombre_proyecto, 'maxlength="120"')}
       </div>
       <div data-si-contrato="proyecto" class="g2">
         ${campo('f-finicio', 'Fecha de inicio', x.fecha_inicio, 'type="date"')}
@@ -260,17 +265,19 @@
       const contrato = v('#f-contrato');
       const medio = v('#f-medio');
       const cedula = v('#f-cedula');
-      const zona = v('#f-zona');
+      const otro = $('#f-sueldo', g).value === 'otro';
+      if (contrato === 'fijo' && otro && !Number(soloNum(v('#f-salario')))) throw new Error('ESCRIBA_SUELDO');
       const nuevo = await rpc('nom_guardar_empleado', { p: {
         id: e?.id ?? null, nombre: v('#f-nombre'), cedula, telefono: v('#f-tel'), correo: v('#f-correo'), cargo: v('#f-cargo'),
-        fecha_ingreso: v('#f-ingreso'), zona_trabajo: zona, tipo_contrato: contrato,
-        periodo: v('#f-periodo'), salario: soloNum(v('#f-salario')),
+        fecha_ingreso: v('#f-ingreso'), tipo_contrato: contrato,
+        periodo: v('#f-periodo'), salario: contrato === 'fijo' && !otro ? '' : soloNum(v('#f-salario')), // vacío = gana el mínimo
         bono_fijo_mensual: soloNum(v('#f-bono')), bono: soloNum(v('#f-bono')),
         bono_junto: v('#f-bj') === 'si',
         bono_salarial: bsv === '' ? null : bsv === 'si',
         auxilio_transporte: $('#f-auxtte', g)?.checked ?? false,
         aplica_seguridad_social: $('#f-segsoc', g).checked,
-        tarifa_diaria: soloNum(v('#f-tarifa')), nombre_proyecto: v('#f-proyecto'),
+        tarifa_diaria: soloNum(v('#f-tarifa')), nombre_proyecto: x.nombre_proyecto || '', // ya no se pide; se conserva lo que había
+       
         fecha_inicio: v('#f-finicio'), fecha_fin: v('#f-ffin'),
         medio_pago: medio, numero_cuenta: medio === 'Efectivo' ? '' : v('#f-cuenta'),
         eps: v('#f-eps'), pension: v('#f-pension'), caja: v('#f-caja'), arl_riesgo: v('#f-arl'), nota: v('#f-nota'),
@@ -287,6 +294,9 @@
       if (porCambio) $('#f-segsoc', f).checked = c !== 'diario';
     };
     $('#f-contrato', f).addEventListener('change', () => ajustarContrato(true)); ajustarContrato(false);
+    // El valor del sueldo solo si no gana el mínimo
+    const ajustarSueldo = (porCambio) => { const o = $('#f-sueldo', f).value === 'otro'; $('[data-si-otro]', f).hidden = !o; if (o && porCambio) $('#f-salario', f).focus(); };
+    $('#f-sueldo', f).addEventListener('change', () => ajustarSueldo(true)); ajustarSueldo(false);
     // Las preguntas del bono solo si tiene bono
     const ajustarBono = () => $$('[data-si-bono]', f).forEach((d) => { d.hidden = !soloNum($('#f-bono', f).value); });
     $('#f-bono', f).addEventListener('input', ajustarBono); ajustarBono();
@@ -324,11 +334,88 @@
   };
 
   /* =========================================================
+     PARÁMETROS: valores con fecha, como en Servi 10
+     ========================================================= */
+  const vigentes = () => { const hoy = Z.hoyStr(); return valores.find((v) => v.desde <= hoy) || valores[valores.length - 1] || null; };
+  const fechaTxt = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' });
+  const cargarValores = async () => {
+    try {
+      const { data, error } = await sb.from('nomina_valores').select('desde,smmlv,auxilio_mensual,auxilio_tope,salud_pct,pension_pct,nota').order('desde', { ascending: false });
+      if (error) throw error;
+      valores = data.sort((a, b) => b.desde.localeCompare(a.desde)); return true;
+    } catch (e) {
+      fallo(Z.sinInstalar(e) ? textoError(e) : 'No se pudieron cargar los parámetros. Revise la conexión.');
+      return false;
+    } finally { pintarValores(); pintar(); }
+  };
+  const pintarValores = () => {
+    if (!yo || vista !== 'parametros') return;
+    const v = vigentes(), hoy = Z.hoyStr();
+    if (!v) { $('#vigentes').innerHTML = `<p class="vacio">${$('#falla').hidden ? 'Cargando…' : 'No se pudieron cargar los parámetros.'}</p>`; $('#historial').innerHTML = ''; return; }
+    const prox = valores.filter((x) => x.desde > hoy).pop();
+    $('#vigentes').innerHTML = `<h2>Vigentes hoy <small>desde el ${fechaTxt(v.desde)}</small></h2>
+      <div class="valores">
+        <div class="valor valor--os"><small>Salario mínimo</small><b>${plata(v.smmlv)}</b></div>
+        <div class="valor valor--os"><small>Auxilio de transporte</small><b>${plata(v.auxilio_mensual)}</b></div>
+        <div class="valor"><small>Transporte: sueldos de hasta</small><b>${v.auxilio_tope ? plata(v.auxilio_tope) : 'Sin tope'}</b></div>
+        <div class="valor"><small>Salud (descuento)</small><b>${N.pct(v.salud_pct)}</b></div>
+        <div class="valor"><small>Pensión (descuento)</small><b>${N.pct(v.pension_pct)}</b></div>
+      </div>
+      ${v.nota ? `<p class="nota-v">${esc(v.nota)}</p>` : ''}
+      ${prox ? `<div class="alerta alerta--info">Ya hay valores nuevos programados desde el <b>${fechaTxt(prox.desde)}</b>.</div>` : ''}`;
+    $('#historial').innerHTML = valores.map((x) => `<button type="button" class="fila fila--btn" data-valores="${esc(x.desde)}">
+      <span class="fila__d"><b>Desde el ${fechaTxt(x.desde)} ${x === v ? '<span class="badge badge--ok">Vigente</span>' : x.desde > hoy ? '<span class="badge badge--co">Programado</span>' : ''}</b>
+        <small>Mínimo ${plata(x.smmlv)} · Transporte ${plata(x.auxilio_mensual)} · Salud ${N.pct(x.salud_pct)} · Pensión ${N.pct(x.pension_pct)}${x.nota ? ' · ' + esc(x.nota) : ''}</small></span>
+      ${ic('flecha')}</button>`).join('');
+  };
+  const fichaValores = (base) => {
+    const x = base || vigentes(); if (!x) return;
+    const dec = (n) => String(n).replace('.', ',');
+    const { f } = abrir(`<h2 id="dlg-t">${base ? 'Valores desde el ' + fechaTxt(base.desde) : 'Cambiar valores'}</h2>
+      <p>${base ? 'Corrija los valores de esta fecha.' : 'Valen para las quincenas que terminen desde la fecha que elija.'} Lo que ya está pagado no cambia.</p>
+      ${base ? '' : campo('v-desde', 'Valen desde', Z.hoyStr(), 'type="date"')}
+      <h3 class="sec">Salario y transporte</h3>
+      <div class="g2">
+        ${campo('v-smmlv', 'Salario mínimo mensual', num(x.smmlv), 'inputmode="numeric" data-plata')}
+        ${campo('v-aux', 'Auxilio de transporte al mes', num(x.auxilio_mensual), 'inputmode="numeric" data-plata')}
+      </div>
+      ${campo('v-tope', 'El transporte se paga a sueldos de hasta', x.auxilio_tope ? num(x.auxilio_tope) : '', 'inputmode="numeric" data-plata placeholder="Sin tope"')}
+      <p>Los fijos sin otro sueldo en su ficha ganan el mínimo. El transporte es solo para quien tenga "Aplica transporte".</p>
+      <h3 class="sec">Descuentos al trabajador</h3>
+      <div class="g2">
+        ${campo('v-salud', 'Salud %', dec(x.salud_pct), 'inputmode="decimal" maxlength="5"')}
+        ${campo('v-pension', 'Pensión %', dec(x.pension_pct), 'inputmode="decimal" maxlength="5"')}
+      </div>
+      <p>Solo a quien tenga "Aplica seguridad social". Nunca se calculan sobre el transporte.</p>
+      ${campo('v-nota', 'Nota <small class="opc">(opcional: de dónde salen, decreto…)</small>', base ? x.nota : '', 'maxlength="200"')}
+      ${pie(base ? 'Guardar cambios' : 'Guardar valores nuevos')}
+      ${base && valores.length > 1 ? '<button type="button" class="enlace enlace--rojo borrar" data-borrar>Borrar estos valores</button>' : ''}`, async (g) => {
+      const v = (id) => $(id, g).value.trim(), pc = (id) => v(id).replace(',', '.'), desde = base ? base.desde : v('#v-desde');
+      if (!desde) throw new Error('FALTA_FECHA');
+      if (!base && valores.some((y) => y.desde === desde)) throw new Error('FECHA_REPETIDA');
+      await rpc('nom_guardar_parametros', { p: { desde, smmlv: soloNum(v('#v-smmlv')), auxilio_mensual: soloNum(v('#v-aux')), auxilio_tope: soloNum(v('#v-tope')),
+        salud_pct: pc('#v-salud'), pension_pct: pc('#v-pension'), nota: v('#v-nota') } });
+      await refrescar(); avisar('Valores guardados.', 'ok');
+    });
+    // Si el tope era de dos mínimos, sigue siendo de dos mínimos al cambiar el mínimo
+    if (x.auxilio_tope === x.smmlv * 2) $('#v-smmlv', f).addEventListener('input', (ev) => { const n = Number(soloNum(ev.target.value)); if (n) $('#v-tope', f).value = num(n * 2); });
+    $('[data-borrar]', f)?.addEventListener('click', () => abrir(`<h2 id="dlg-t">¿Borrar los valores desde el ${fechaTxt(base.desde)}?</h2>
+      <p>Desde esa fecha volverán a valer los anteriores. Lo que ya está pagado no cambia.</p>${pie('Borrar')}`, async () => {
+      await rpc('nom_eliminar_parametros', { p_desde: base.desde });
+      await refrescar(); avisar('Valores borrados.', 'ok');
+    }, true));
+  };
+  const eventosValores = () => {
+    $('[data-nuevos-valores]').addEventListener('click', () => fichaValores(null));
+    $('#historial').addEventListener('click', (ev) => { const b = ev.target.closest('[data-valores]'); if (b) fichaValores(valores.find((x) => x.desde === b.dataset.valores)); });
+  };
+
+  /* =========================================================
      QUINCENA: la lista de pagos del 15 y del 30
      ========================================================= */
   const METODOS = { Bancolombia: 'Bancolombia', Nequi: 'Nequi', Daviplata: 'Daviplata', Transferencia: 'Transferencia', Efectivo: 'Efectivo' };
   const MOVIL = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
-  let q = N.deFecha(Z.hoyStr()), datos = null, turnoQ = 0, qEstado = 'todos', qLugar = '', leidoEn = 0;
+  let q = N.deFecha(Z.hoyStr()), datos = null, turnoQ = 0, qEstado = 'todos', qPuesto = '', leidoEn = 0;
   const colas = new Map(); // días que se están guardando, por persona
 
   const calc = (f) => N.calcular(f, datos.parametros);
@@ -344,7 +431,7 @@
       const r = await rpc('nom_quincena', { p_anio: pedida.anio, p_mes: pedida.mes, p_quincena: pedida.quincena });
       if (mio !== turnoQ) return true; // ya se pidió otra quincena
       r.filas.forEach((f) => {
-        if (f.pagado) ['nombre', 'cedula', 'zona', 'proyecto', 'tipo', 'nota'].forEach((k) => { if (k in f.snapshot) f[k] = f.snapshot[k]; });
+        if (f.pagado) ['nombre', 'cedula', 'puestos', 'tipo', 'nota'].forEach((k) => { if (k in f.snapshot) f[k] = f.snapshot[k]; });
         f.ok = { dias: f.dias, valor_diario: f.valor_diario, nota: f.nota };
       });
       datos = r; leidoEn = Date.now(); fallo(''); pintarQ();
@@ -367,17 +454,17 @@
     }).join('');
     $('#q-rango').textContent = `Trabajo del ${N.periodo(q)}`;
   };
-  const enLugar = (f) => !qLugar || (qLugar.startsWith('p:') ? N.lugar(f) === qLugar.slice(2) : f.zona === qLugar.slice(2));
-  const pintarLugares = () => {
-    const zonas = [...new Set(datos.filas.map((f) => f.zona))], proy = [...new Set(datos.filas.filter((f) => f.proyecto).map(N.lugar))].filter((t) => t.startsWith('Proyecto '));
-    const ops = [...zonas.map((z) => ['z:' + z, N.ZONAS[z] || z]), ...proy.sort().map((t) => ['p:' + t, t])];
-    if (!ops.some(([v]) => v === qLugar)) qLugar = '';
-    $('#q-lugar').innerHTML = `<option value="">Todas las zonas</option>${ops.map(([v, t]) => `<option value="${esc(v)}"${v === qLugar ? ' selected' : ''}>${esc(t)}</option>`).join('')}`;
+  const enPuesto = (f) => !qPuesto || (f.puestos || []).includes(qPuesto);
+  const pintarPuestos = () => {
+    const hay = new Set(datos.filas.flatMap((f) => f.puestos || []));
+    if (!hay.has(qPuesto)) qPuesto = '';
+    $('#q-puesto').innerHTML = '<option value="">Todos los puestos</option>' + Object.entries(N.PUESTOS).filter(([p]) => hay.has(p))
+      .map(([p, t]) => `<option value="${p}"${p === qPuesto ? ' selected' : ''}>${t}</option>`).join('');
   };
   const pintarKpisQ = () => {
     const t = { todos: [0, 0], pagado: [0, 0], pendiente: [0, 0], debe: [0, 0] };
     let sin = 0;
-    (datos?.filas || []).filter(enLugar).forEach((f) => {
+    (datos?.filas || []).filter(enPuesto).forEach((f) => {
       const c = calc(f), e = estadoDe(f), v = N.falta(f, c) ? 0 : c.neto;
       if (!f.pagado && !v) sin++;
       [t.todos, t[e]].forEach((x) => { x[0] += v; x[1]++; });
@@ -401,7 +488,7 @@
   };
   const boton = (accion, icono, t) => `<button type="button" class="q-ic" data-q="${accion}" aria-label="${t}" title="${t}">${ic(icono)}</button>`;
   const celdaSueldo = (f, c) => {
-    if (f.tipo === 'fijo') return c.sueldo_mensual ? `<b>${plata(c.sueldo_mensual)}</b><small>al mes · quincena ${plata(c.subtotal)}</small>` : c.subtotal ? `<b>${plata(c.subtotal)}</b><small>de la quincena</small>` : '<span class="q-no">Sin sueldo</span>';
+    if (f.tipo === 'fijo') return c.subtotal ? `<b>${plata(c.subtotal)}</b>${!f.pagado && f.es_minimo ? '<small>salario mínimo</small>' : ''}` : '<span class="q-no">Sin sueldo</span>';
     if (f.pagado) return `<b>${plata(c.subtotal)}</b><small>${N.nDias(c.dias)} × ${plata(c.valor_diario)}</small>${f.nota ? `<small>${esc(f.nota)}</small>` : ''}`;
     const n = esc(f.nombre);
     return `<div class="q-dias"><label>Días<input class="campo" data-k="dias" inputmode="decimal" maxlength="5" value="${f.dias ? String(f.dias).replace('.', ',') : ''}" placeholder="0" aria-label="Días trabajados de ${n}"></label><i>×</i>
@@ -412,9 +499,9 @@
   const filaQ = (f) => {
     const c = calc(f), e = estadoDe(f);
     return `<tr data-id="${esc(f.empleado_id)}" class="es-${e}">
-      <td class="q-nom"><b>${esc(f.nombre)}</b><span class="faltas"><span class="badge">${esc(N.lugar(f))}</span>${f.tipo === 'diario' ? '<span class="badge">Por días</span>' : ''}${!f.pagado && f.tipo === 'fijo' && f.periodo === 'mensual' ? '<span class="badge badge--co">Ficha: pago mensual</span>' : ''}</span>
+      <td class="q-nom"><b>${esc(f.nombre)}</b><span class="faltas"><span class="badge">${esc(N.puesto(f))}</span>${f.tipo !== 'fijo' ? '<span class="badge">Por días</span>' : ''}${!f.pagado && f.tipo === 'fijo' && f.periodo === 'mensual' ? '<span class="badge badge--co">Ficha: pago mensual</span>' : ''}</span>
         ${!f.pagado && Number(f.bono) > 0 && !f.bono_junto ? `<small>Bono de ${plata(f.bono)} al mes: se paga por separado</small>` : ''}</td>
-      <td data-l="Sueldo asignado">${celdaSueldo(f, c)}</td>
+      <td data-l="Sueldo quincenal">${celdaSueldo(f, c)}</td>
       <td data-l="Transporte" data-c="transporte">${celda.transporte(f, c)}</td>
       <td data-l="Descuentos" data-c="descuentos">${celda.descuentos(f, c)}</td>
       <td data-l="Neto a pagar" data-c="neto">${celda.neto(f, c)}</td>
@@ -426,14 +513,13 @@
   };
   const pintarQ = () => {
     if (!yo || vista !== 'quincenas') return;
-    $('#q-param').disabled = !datos;
-    if (datos) pintarLugares();
+    if (datos) pintarPuestos();
     pintarKpisQ();
     const b = sinTildes($('#q-buscar').value.trim());
-    const ls = (datos?.filas || []).filter((f) => enLugar(f) && (qEstado === 'todos' || estadoDe(f) === qEstado) && (!b || sinTildes(f.nombre).includes(b)));
+    const ls = (datos?.filas || []).filter((f) => enPuesto(f) && (qEstado === 'todos' || estadoDe(f) === qEstado) && (!b || sinTildes(f.nombre).includes(b)));
     $('#q-lista').innerHTML = !datos ? `<p class="vacio">${$('#falla').hidden ? 'Cargando…' : 'No se pudo cargar la quincena.'}</p>`
       : !ls.length ? `<p class="vacio">${datos.filas.length ? 'Nadie coincide con el filtro.' : 'No hay empleados activos. Se agregan en Usuarios.'}</p>`
-        : `<table class="q-tabla"><thead><tr><th>Nombre</th><th>Sueldo asignado</th><th>Transporte</th><th>Descuentos</th><th>Neto a pagar</th><th>Fecha de pago</th><th>Estado</th><th><span class="oculto">Acciones</span></th></tr></thead><tbody>${ls.map(filaQ).join('')}</tbody></table>`;
+        : `<table class="q-tabla"><thead><tr><th>Nombre</th><th>Sueldo quincenal</th><th>Transporte</th><th>Descuentos</th><th>Neto a pagar</th><th>Fecha de pago</th><th>Estado</th><th><span class="oculto">Acciones</span></th></tr></thead><tbody>${ls.map(filaQ).join('')}</tbody></table>`;
   };
   const trDe = (f) => $(`#q-lista tr[data-id="${f.empleado_id}"]`);
   const repintarFila = (f) => { const tr = trDe(f); if (tr) tr.outerHTML = filaQ(f); pintarKpisQ(); };
@@ -662,30 +748,6 @@
     });
   };
 
-  /* ---------- Porcentajes y valores ---------- */
-  const parametrosDlg = () => {
-    const p = datos.parametros, dec = (v) => String(v).replace('.', ',');
-    abrir(`<h2 id="dlg-t">Porcentajes y valores</h2>
-      <p>Se aplican a todo lo que falta por pagar. Las quincenas ya pagadas no cambian.</p>
-      <h3 class="sec">Auxilio de transporte</h3>
-      <div class="g2">
-        ${campo('v-aux', 'Valor al mes', num(p.auxilio_mensual), 'inputmode="numeric" data-plata')}
-        ${campo('v-tope', 'Se paga a sueldos de hasta', p.auxilio_tope ? num(p.auxilio_tope) : '', 'inputmode="numeric" data-plata placeholder="Sin tope"')}
-      </div>
-      <p>Solo a quien tenga "Aplica transporte" en su ficha. Fijo: la mitad cada quincena. Por días: el valor al mes ÷ 30 × los días.</p>
-      <h3 class="sec">Descuentos al trabajador</h3>
-      <div class="g2">
-        ${campo('v-salud', 'Salud %', dec(p.salud_pct), 'inputmode="decimal" maxlength="5"')}
-        ${campo('v-pension', 'Pensión %', dec(p.pension_pct), 'inputmode="decimal" maxlength="5"')}
-      </div>
-      <p>Solo a quien tenga "Aplica seguridad social". Se calculan sobre el sueldo o los días, nunca sobre el transporte.</p>
-      ${pie('Guardar')}`, async (g) => {
-      const v = (id) => $(id, g).value.trim(), pc = (id) => v(id).replace(',', '.');
-      await rpc('nom_guardar_parametros', { p: { auxilio_mensual: v('#v-aux'), auxilio_tope: v('#v-tope'), salud_pct: pc('#v-salud'), pension_pct: pc('#v-pension') } });
-      await cargarQ(); avisar('Valores guardados.', 'ok');
-    });
-  };
-
   /* ---------- Préstamos y anticipos ---------- */
   const prestamosDlg = () => {
     if (!datos) return;
@@ -715,11 +777,10 @@
     $('#q-periodo').addEventListener('change', (ev) => irAQuincena(N.deClave(ev.target.value)));
     $('#q-antes').addEventListener('click', () => irAQuincena(N.mover(q, -1)));
     $('#q-despues').addEventListener('click', () => irAQuincena(N.mover(q, 1)));
-    $('#q-param').addEventListener('click', parametrosDlg);
     $('#q-carpeta').addEventListener('click', tocarCarpeta);
     $('#q-prestamos').addEventListener('click', prestamosDlg);
     $('#q-buscar').addEventListener('input', pintarQ);
-    $('#q-lugar').addEventListener('change', (ev) => { qLugar = ev.target.value; pintarQ(); });
+    $('#q-puesto').addEventListener('change', (ev) => { qPuesto = ev.target.value; pintarQ(); });
     $('#q-kpis').addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-estado]'); if (!b) return;
       qEstado = qEstado === b.dataset.estado ? 'todos' : b.dataset.estado; pintarQ();

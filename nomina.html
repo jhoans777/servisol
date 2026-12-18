@@ -94,7 +94,6 @@
             <button type="button" class="q-ic" id="q-despues" aria-label="Quincena siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
           </div>
           <div class="q-acciones">
-            <button type="button" class="btn btn--pet btn--chico" id="q-param" disabled>Porcentajes y valores</button>
             <button type="button" class="btn btn--claro btn--chico" id="q-prestamos">Préstamos</button>
             <button type="button" class="btn btn--claro btn--chico q-carpeta" id="q-carpeta" hidden><i aria-hidden="true"></i><span>Carpeta Comprobantes</span></button>
           </div>
@@ -102,7 +101,7 @@
         <div class="kpis" id="q-kpis" role="group" aria-label="Filtrar por estado"></div>
         <div class="q-filtros">
           <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q-buscar" placeholder="Buscar por nombre" autocomplete="off" aria-label="Buscar por nombre"></div>
-          <select id="q-lugar" class="campo" aria-label="Zona o proyecto"><option value="">Todas las zonas</option></select>
+          <select id="q-puesto" class="campo" aria-label="Puesto"><option value="">Todos los puestos</option></select>
         </div>
         <div class="tarjeta" id="q-lista"></div>
       </section>
@@ -114,10 +113,18 @@
             <button type="button" data-filtro="faltan" aria-pressed="false">Incompletos</button>
             <button type="button" data-filtro="retirados" aria-pressed="false">Retirados</button>
           </div>
-          <a class="btn btn--rojo" href="usuarios.html" title="Los empleados se registran en Usuarios, con su zona de trabajo">Agregar en Usuarios</a>
+          <a class="btn btn--rojo" href="usuarios.html" title="Los empleados se registran en Usuarios, con su puesto">Agregar en Usuarios</a>
         </div>
         <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="e-buscar" placeholder="Buscar nombre, cédula o cargo" autocomplete="off" aria-label="Buscar"></div>
         <div class="tarjeta lista" id="empleados"></div>
+      </section>
+      <section class="vista" data-vista="parametros" aria-label="Parámetros" hidden>
+        <div class="tarjeta vigentes" id="vigentes"></div>
+        <div class="v-barra">
+          <h2>Historial de valores</h2>
+          <button type="button" class="btn btn--rojo" data-nuevos-valores>Cambiar valores</button>
+        </div>
+        <div class="tarjeta lista" id="historial"></div>
       </section>
     </main>
   </div>

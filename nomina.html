@@ -86,7 +86,28 @@
     <div class="alerta alerta--mal" id="falla" role="alert" hidden></div>
 
     <main id="vistas">
-      <section class="vista" data-vista="empleados" aria-label="Empleados">
+      <section class="vista" data-vista="quincenas" aria-label="Quincena">
+        <div class="q-barra">
+          <div class="q-per">
+            <button type="button" class="q-ic" id="q-antes" aria-label="Quincena anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+            <div><select id="q-periodo" class="campo" aria-label="Fecha de pago"></select><small id="q-rango"></small></div>
+            <button type="button" class="q-ic" id="q-despues" aria-label="Quincena siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+          </div>
+          <div class="q-acciones">
+            <button type="button" class="btn btn--pet btn--chico" id="q-param" disabled>Porcentajes y valores</button>
+            <button type="button" class="btn btn--claro btn--chico" id="q-prestamos">Préstamos</button>
+            <button type="button" class="btn btn--claro btn--chico" id="q-consignar">Consignaciones (CSV)</button>
+            <button type="button" class="btn btn--claro btn--chico q-carpeta" id="q-carpeta" hidden><i aria-hidden="true"></i><span>Carpeta Comprobantes</span></button>
+          </div>
+        </div>
+        <div class="kpis" id="q-kpis" role="group" aria-label="Filtrar por estado"></div>
+        <div class="q-filtros">
+          <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q-buscar" placeholder="Buscar por nombre" autocomplete="off" aria-label="Buscar por nombre"></div>
+          <select id="q-lugar" class="campo" aria-label="Zona o proyecto"><option value="">Todas las zonas</option></select>
+        </div>
+        <div class="tarjeta" id="q-lista"></div>
+      </section>
+      <section class="vista" data-vista="empleados" aria-label="Empleados" hidden>
         <div class="kpis" id="e-kpis"></div>
         <div class="e-barra">
           <div class="seg seg--tres" id="e-filtro" role="group" aria-label="Qué empleados ver">
@@ -98,26 +119,6 @@
         </div>
         <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="e-buscar" placeholder="Buscar nombre, cédula o cargo" autocomplete="off" aria-label="Buscar"></div>
         <div class="tarjeta lista" id="empleados"></div>
-      </section>
-      <section class="vista" data-vista="quincenas" aria-label="Quincenas" hidden>
-        <div class="q-barra tarjeta">
-          <div class="g2 q-periodo">
-            <div><label for="q-anio">Año</label><input id="q-anio" class="campo" inputmode="numeric" maxlength="4" data-solo-num></div>
-            <div><label for="q-mes">Mes</label><select id="q-mes" class="campo"></select></div>
-            <div><label for="q-num">Quincena</label><select id="q-num" class="campo"><option value="1">1Q · 1-15</option><option value="2">2Q · 16-fin</option></select></div>
-            <div><label for="q-smmlv">SMMLV</label><input id="q-smmlv" class="campo" inputmode="numeric" data-plata placeholder="$"></div>
-            <div><label for="q-aux">Aux. transporte</label><input id="q-aux" class="campo" inputmode="numeric" data-plata placeholder="$"></div>
-          </div>
-          <div class="q-acciones">
-            <button type="button" class="btn btn--rojo" data-cargar>Cargar / Actualizar borrador</button>
-            <button type="button" class="btn btn--claro" data-prestamos>Préstamos y anticipos</button>
-            <button type="button" class="btn btn--claro" data-imprimir hidden>Comprobantes / Imprimir</button>
-            <button type="button" class="btn btn--claro" data-consignar hidden>Consignaciones (CSV)</button>
-            <button type="button" class="btn btn--rojo" data-cerrar hidden>Cerrar quincena</button>
-          </div>
-        </div>
-        <div class="kpis" id="q-kpis" hidden></div>
-        <div class="tarjeta lista" id="q-lista"></div>
       </section>
     </main>
   </div>
@@ -132,6 +133,9 @@
 
 <script src="js/supabase.js"></script>
 <script src="js/zona.js"></script>
+<script src="js/empresa.js"></script>
+<script src="js/nomina/calculo.js"></script>
+<script src="js/nomina/certificado.js"></script>
 <script src="js/nomina/app.js"></script>
 </body>
 </html>

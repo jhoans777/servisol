@@ -1,9 +1,9 @@
 /* Servisol Group · Nómina: solo lo que no está en css/zona.css */
 .app{padding-top:var(--adm)} /* la barra del administrador es fija: se le deja su espacio */
 #falla{margin-top:12px}
-.vista[data-vista=empleados]{display:flex;flex-direction:column;gap:12px}
+.vista{display:flex;flex-direction:column;gap:12px}
 .vista[hidden]{display:none!important}
-.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+#e-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
 .kpi--aviso b{color:var(--amb)}
 .e-barra{display:flex;gap:10px;align-items:center}
 .e-barra .seg{flex:1}
@@ -34,32 +34,99 @@ textarea.campo{height:auto;min-height:64px;padding:10px 14px;resize:vertical;fon
 .borrar{margin-top:14px;align-self:center}
 @media (min-width:1024px){.vista[data-vista=empleados]{max-width:820px}}
 @media (max-width:640px){
-  .kpis{grid-template-columns:1fr 1fr}
-  .kpis .kpi:first-child{grid-column:1/-1}
+  #e-kpis{grid-template-columns:1fr 1fr}
+  #e-kpis .kpi:first-child{grid-column:1/-1}
   .e-barra{flex-direction:column;align-items:stretch}
 }
 @media (max-width:479px){.g2{grid-template-columns:1fr}}
 .fila--btn .fila__d b{white-space:normal}
 
-/* Quincenas */
-.q-barra{display:flex;flex-direction:column;gap:12px}
-.q-periodo{grid-template-columns:repeat(5,minmax(0,1fr))}
+/* Quincena */
+.oculto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.q-barra{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}
+.q-per{display:flex;align-items:flex-start;gap:8px}
+.q-per .campo{font-weight:600}
+.q-per small{display:block;margin-top:4px;font-size:12.5px;color:var(--tinta-suave)}
+.q-per .q-ic{height:46px}
 .q-acciones{display:flex;flex-wrap:wrap;gap:8px}
-.q-acciones .btn{flex:none}
-.campo--mini{padding:8px 10px;font-size:14px}
-.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 12px;margin-top:10px}
-.g4>div{display:flex;flex-direction:column;min-width:0}
-.g4 label{font-size:12px;color:var(--tinta-suave)}
-.q-emp{border-top:1px solid var(--sep);padding:10px 0}
-.q-emp:first-child{border-top:0}
-.q-emp summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none}
-.q-emp summary::-webkit-details-marker{display:none}
-.q-emp[open] summary{margin-bottom:12px}
-.q-emp .fila__v small{display:block;font-size:12px;color:var(--tinta-suave)}
-.q-totales{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:14px;padding-top:10px;border-top:1px dashed var(--sep)}
-.q-totales b{font-variant-numeric:tabular-nums;margin-left:4px}
-.q-totales .btn{margin-left:auto}
-@media (max-width:640px){.q-periodo{grid-template-columns:1fr 1fr}.g4{grid-template-columns:1fr 1fr}}
-@media (max-width:479px){.g4{grid-template-columns:1fr}}
+.q-ic{width:36px;height:36px;flex:none;border:0;border-radius:10px;background:var(--fondo);color:var(--tinta-suave);display:grid;place-items:center;transition:color 150ms ease,background-color 150ms ease}
+.q-per .q-ic{width:44px;background:var(--sup);box-shadow:0 0 0 1px var(--borde)}
+.q-ic svg{width:18px;height:18px}
+@media (hover:hover) and (pointer:fine){.q-ic:hover{color:var(--pet-t);background:var(--tinte)}}
+.q-carpeta i{width:9px;height:9px;border-radius:50%;background:var(--linea)}
+.q-carpeta[data-e=lista] i{background:var(--ok)}
+.q-carpeta[data-e=autorizar] i{background:var(--amb)}
+.btn:disabled{opacity:.45;box-shadow:none;cursor:not-allowed}
+/* Tarjetas que filtran */
+.kpi--btn{border:0;text-align:left;color:inherit;font:inherit;cursor:pointer;transition:box-shadow 150ms ease}
+.kpi--btn.kpi--os{color:#fff}
+.kpi--btn[aria-pressed=true]{box-shadow:0 0 0 2px var(--petroleo)}
+.kpi--btn.kpi--os[aria-pressed=true]{box-shadow:none}
+.kpi--pagado b{color:var(--ok)}.kpi--pendiente b{color:var(--amb)}.kpi--debe b{color:var(--mal)}
+.q-filtros{display:grid;grid-template-columns:1fr minmax(160px,260px);gap:10px}
+.q-filtros .campo{height:48px;border-radius:14px}
+/* Lista: tabla en computador */
+.q-tabla{width:100%;border-collapse:collapse;font-size:14px}
+.q-tabla th{text-align:left;font-size:12px;font-weight:600;color:var(--tinta-suave);padding:0 10px 10px;white-space:nowrap}
+.q-tabla td{padding:12px 10px;border-top:1px solid var(--sep);vertical-align:top}
+.q-tabla th:first-child,.q-tabla td:first-child{padding-left:0}
+.q-tabla th:last-child,.q-tabla td:last-child{padding-right:0}
+.q-tabla b{font-weight:600;font-variant-numeric:tabular-nums}
+.q-tabla td:not(.q-nom) b{white-space:nowrap}
+.q-tabla small{display:block;font-size:12px;line-height:1.35;color:var(--tinta-suave);margin-top:2px}
+.q-nom{min-width:150px;overflow-wrap:anywhere}
+.q-tabla .q-neto{font-family:"Sora",sans-serif;font-size:15px}
+.q-no{color:var(--tinta-suave);font-size:13px}
+.q-falta{border:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.es-debe .q-plazo{color:var(--mal);font-weight:600}
+.es-pendiente .q-plazo{color:var(--amb);font-weight:600}
+.q-acc>div{display:flex;align-items:center;justify-content:flex-end;gap:4px}
+.q-acc .btn{margin-right:4px}
+.q-dias{display:flex;align-items:flex-end;gap:6px}
+.q-dias label{display:flex;flex-direction:column;margin:0;font-size:11.5px}
+.q-dias i{font-style:normal;color:var(--tinta-suave);line-height:38px}
+.q-dias .campo,.q-nota.campo{height:38px;padding:0 9px;border-radius:10px;font-size:14px;margin-top:3px;font-variant-numeric:tabular-nums}
+.q-dias label:first-child .campo{width:54px}
+.q-dias label:last-child .campo{width:92px}
+.q-nota.campo{width:100%;max-width:190px;margin-top:6px;font-size:13px}
+/* En celular y tableta: una ficha por persona */
+@media (max-width:1099px){
+  .q-tabla,.q-tabla tbody{display:block}
+  .q-tabla thead{display:none}
+  .q-tabla tr{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;padding:16px 0;border-top:1px solid var(--sep)}
+  .q-tabla tr:first-child{border-top:0;padding-top:0}
+  .q-tabla tr:last-child{padding-bottom:0}
+  .q-tabla td{display:block;border:0;padding:0;min-width:0}
+  .q-tabla td[data-l]::before{content:attr(data-l);display:block;font-size:12px;color:var(--tinta-suave);margin-bottom:2px}
+  .q-nom,.q-acc{grid-column:1/-1}
+  .q-nom b{font-size:16px}
+  .q-tabla td:has(.q-dias){grid-column:1/-1}
+  .q-dias .campo,.q-nota.campo{height:44px;font-size:16px}
+  .q-dias label:first-child .campo{width:72px}
+  .q-dias label:last-child .campo{width:130px}
+  .q-nota.campo{max-width:none}
+  .q-acc>div{justify-content:flex-start;gap:8px}
+  .q-acc .btn{flex:1;height:44px;margin:0}
+  .q-acc .q-ic{width:44px;height:44px}
+}
+@media (min-width:700px) and (max-width:1099px){.q-tabla tr{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:640px){
+  .q-per,.q-per>div{width:100%}
+  .q-filtros{grid-template-columns:1fr}
+  .q-acciones .btn{flex:1 1 auto}
+  #q-kpis .kpi{padding:12px}
+  #q-kpis .kpi b{font-size:18px}
+}
+/* Ventanas de pago, certificado y envío */
+.q-resumen{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px;font-variant-numeric:tabular-nums}
+.q-resumen td{padding:7px 0;border-top:1px solid var(--sep)}
+.q-resumen td:last-child{text-align:right;white-space:nowrap}
+.q-resumen tfoot td{border-top:2px solid var(--petroleo);font-weight:700;font-size:16px;padding-top:10px}
+.q-opc{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.q-opc .btn{padding:0 10px;font-size:14px}
+.dlg__caja [data-est]{margin-top:14px;overflow-wrap:anywhere;color:var(--pet-t)}
+.dlg__caja [data-x=enviar]{margin-top:14px}
+.q-cortos{display:flex;gap:20px;justify-content:center;margin-top:4px}
+#m-texto{min-height:200px;font-size:14px;line-height:1.45}
 /* Nombre y cédula vienen de Usuarios */
 .campo[readonly]{background:transparent;color:var(--tinta-suave);cursor:default}

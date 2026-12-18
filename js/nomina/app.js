@@ -1,28 +1,32 @@
-/* Servisol Group · Nómina, paso 1: ficha de los empleados
+/* Servisol Group · Nómina: pagos de la quincena (15 y 30) y ficha de los empleados
    - Entran solo el administrador y el gerente con el puesto "nomina" (Usuarios).
    - Los datos están en Supabase (web.nom_empleados). Todo cambio pasa por funciones del servidor
-     (supabase/27-nomina-empleados.sql), que revisan el permiso y anotan quién cambió qué.
+     (supabase/27, 30 y 46), que revisan el permiso y anotan quién cambió qué.
+   - Fechas, cálculo y mensajes: calculo.js. PDF y carpeta del computador: certificado.js.
    - Nada de esto se guarda en el celular: son salarios y cuentas. */
 (() => {
   'use strict';
-  const Z = window.Zona;
+  const Z = window.Zona, N = window.NomCalculo, C = window.NomCertificado;
   const { $, $$, esc, soloNum, num, plata, plural, sinTildes, avisar, mostrar } = Z;
 
   const IC = {
     empleados: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
     quincenas: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     flecha: '<path d="m9 6 6 6-6 6"/>',
+    correo: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>',
+    whatsapp: '<path d="M4 20l1.3-4A8 8 0 1 1 8.3 19z"/><path d="M9 9c0 3.5 2.5 6 6 6l.8-1.8-2-1-1 .9a4 4 0 0 1-1.9-1.9l.9-1-1-2z"/>',
+    editar: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',
   };
   const ic = Z.iconos(IC);
 
   const PAGOS = { banco: 'Banco', daviplata: 'Daviplata', nequi: 'Nequi', efectivo: 'Efectivo' };
   const PERIODOS = { quincenal: 'Quincenal', mensual: 'Mensual' };
   const CONTRATOS = { fijo: 'Fijo mensual', diario: 'Trabajador diario', proyecto: 'Por proyecto / Temporal' };
-  const ZONAS = { parqueadero: 'Parqueadero', llenadero: 'Llenadero', remisiones: 'Remisiones', proyecto: 'Obra/Proyecto', administracion: 'Administración' };
+  const ZONAS = N.ZONAS;
   const MEDIOS = { Bancolombia: 'Bancolombia', Nequi: 'Nequi', Efectivo: 'Efectivo' };
 
   /* ---------- Estado ---------- */
-  let sb = null, yo = null, lista = [], cargado = false, vista = 'empleados', filtro = 'activos';
+  let sb = null, yo = null, lista = [], cargado = false, vista = 'quincenas', filtro = 'activos';
 
   /* ---------- Errores y ventanas ---------- */
   const ERRORES = {
@@ -42,12 +46,24 @@
     ZONA_NO_VALIDA: 'Elija la zona de trabajo.',
     FECHAS_NO_VALIDAS: 'La fecha de fin no puede ser antes de la de inicio.',
     QUINCENA_NO_VALIDA: 'Elija si es la primera o la segunda quincena.',
-    QUINCENA_CERRADA: 'Esta quincena ya está cerrada; no se puede editar.',
+    CORREO_NO_VALIDO: 'El correo no es válido.',
+    DIAS_NO_VALIDOS: 'Revise los días: no pueden ser más que los de la quincena.',
+    SOLO_POR_DIAS: 'Los días solo se escriben a quien trabaja por días o por proyecto.',
+    FECHA_PAGO_NO_VALIDA: 'La fecha de pago no puede quedar vacía ni ser después de hoy.',
+    FALTA_SUELDO: 'Falta el sueldo en la ficha.',
+    FALTA_VALOR_DIARIO: 'Primero asigne el valor diario.',
+    FALTAN_DIAS: 'Primero escriba los días trabajados.',
+    NETO_NO_VALIDO: 'El neto debe ser mayor que cero. Revise los descuentos.',
+    VALORES_CAMBIARON: 'Los valores cambiaron mientras tanto. Ya se actualizaron: cierre, revise y vuelva a pagar.',
+    YA_PAGADO: 'Esta quincena ya estaba pagada.',
+    PAGO_CONGELADO: 'Tiene quincenas pagadas y ese historial no se borra. Márquelo como retirado.',
+    PRESTAMO_MAYOR: 'El descuento es mayor que el saldo del préstamo.',
+    PORCENTAJE_NO_VALIDO: 'El porcentaje va de 0 a 50, por ejemplo 4 o 4,5.',
     NO_REGISTRADO: 'Esta persona ya no está registrada en Usuarios. Actualice la lista.',
     CREAR_EN_USUARIOS: 'Los empleados se agregan en Usuarios.',
     CEDULA_EN_USUARIOS: 'La cédula se cambia en Usuarios.',
   };
-  const textoError = Z.errores(ERRORES, { etiqueta: 'Nómina', instalar: 'Falta instalar Nómina en Supabase (archivo 27).' });
+  const textoError = Z.errores(ERRORES, { etiqueta: 'Nómina', instalar: 'Falta instalar Nómina en Supabase (archivo 46).' });
   const rpc = (nombre, datos) => Z.rpc(sb, nombre, datos, 15000);
   const { abrir, pie } = Z.ventana(textoError);
   const fallo = (t) => { const f = $('#falla'); f.textContent = t; f.hidden = !t; };
@@ -64,7 +80,7 @@
     const f = [];
     if (!e.cedula) f.push('Falta cédula');
     if (e.tipo_contrato === 'fijo' && !e.salario) f.push('Falta salario');
-    if (e.tipo_contrato !== 'fijo' && !e.tarifa_diaria) f.push('Falta tarifa diaria');
+    if (e.tipo_contrato !== 'fijo' && !e.tarifa_diaria) f.push('Asignar valor diario');
     if (e.tipo_contrato === 'proyecto' && !e.nombre_proyecto) f.push('Falta nombre del proyecto');
     if (e.medio_pago !== 'Efectivo' && !e.numero_cuenta) f.push('Falta número de cuenta');
     if (e.bono > 0 && e.bono_salarial == null) f.push('Bono: ¿salarial?');
@@ -77,9 +93,11 @@
   const etiquetas = (e) => faltas(e).map((x) => `<span class="badge badge--${x === 'Por confirmar' || x.startsWith('Bono') ? 'co' : 'mal'}">${esc(x)}</span>`).join('');
 
   /* ---------- Datos ---------- */
+  // Solo las columnas que usa la ficha
+  const COLUMNAS = 'id,nombre,cedula,cargo,telefono,correo,fecha_ingreso,periodo,salario,bono,bono_salarial,forma_pago,eps,pension,caja,arl_riesgo,nota,por_confirmar,activo,retiro,tipo_contrato,zona_trabajo,auxilio_transporte,aplica_seguridad_social,bono_fijo_mensual,tarifa_diaria,nombre_proyecto,fecha_inicio,fecha_fin,medio_pago,numero_cuenta';
   const cargar = async () => {
     try {
-      const { data, error } = await sb.from('nom_empleados').select('*').order('nombre').order('id');
+      const { data, error } = await sb.from('nom_empleados').select(COLUMNAS).order('nombre').order('id');
       if (error) throw error;
       lista = data; cargado = true; fallo('');
       return true;
@@ -90,25 +108,33 @@
   };
 
   /* ---------- Arranque ---------- */
+  // Trae lo que se está viendo. Los empleados solo se piden al abrir su pestaña
+  const refrescar = async () => {
+    const r = await Promise.all([cargarQ(), vista === 'empleados' || cargado ? cargar() : true]);
+    return r.every(Boolean);
+  };
   const iniciarApp = async () => {
     mostrar('app');
     Z.cuenta(yo, yo.rol === 'admin' ? 'Administrador' : 'Gerente');
-    Z.pestanas([['empleados', 'Empleados'], ['quincenas', 'Quincenas']], ic);
+    Z.pestanas([['quincenas', 'Quincena'], ['empleados', 'Empleados']], ic);
     Z.barraAdmin(yo, 'nomina');
     Z.menuCuenta();
     $('#titulo-sub').textContent = Z.hoyLargo();
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
-    $('#red').addEventListener('click', async () => { const ok = await cargar(); avisar(ok ? 'Lista actualizada.' : 'No se pudo actualizar.', ok ? '' : 'mal'); });
+    $('#red').addEventListener('click', async () => { const ok = await (vista === 'quincenas' ? cargarQ() : cargar()); avisar(ok ? 'Lista actualizada.' : 'No se pudo actualizar.', ok ? '' : 'mal'); });
     eventos(); eventosQ();
-    irA('empleados');
-    await cargar();
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#dlg').open) cargar(); });
+    irA('quincenas');
+    await cargarQ();
+    // Al volver a la página se actualiza la quincena, si ya pasó un minuto y no se está escribiendo
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && vista === 'quincenas' && Date.now() - leidoEn > 60000 && !$('#dlg').open && !document.activeElement?.closest('#q-lista')) cargarQ();
+    });
   };
   const irA = (v) => {
     vista = v;
     $$('.vista').forEach((s) => { s.hidden = s.dataset.vista !== v; });
     $$('[data-tab]').forEach((b) => b.toggleAttribute('aria-current', b.dataset.tab === v));
-    if (v === 'quincenas') pintarQ(); else pintar();
+    if (v === 'quincenas') pintarQ(); else { pintar(); if (!cargado) cargar(); }
     window.scrollTo(0, 0);
   };
 
@@ -122,7 +148,7 @@
     const total = act.reduce((t, e) => t + Number(e.salario) + Number(e.bono), 0);
     $('#e-kpis').innerHTML = `
       <div class="kpi kpi--os"><small>Empleados activos</small><b>${cargado ? num(act.length) : '–'}</b><em>${cargado ? plural(lista.length - act.length, 'retirado', 'retirados') : ''}</em></div>
-      <div class="kpi"><small>Salarios y bonos al mes</small><b>${cargado ? plata(total) : '–'}</b><em>sin recargos ni descuentos</em></div>
+      <div class="kpi"><small>Salarios y bonos al mes</small><b>${cargado ? plata(total) : '–'}</b><em>antes de descuentos</em></div>
       <div class="kpi${porCompletar.length ? ' kpi--aviso' : ''}"><small>Fichas por completar</small><b>${cargado ? num(porCompletar.length) : '–'}</b><em>${porCompletar.length ? 'toque "Incompletos"' : 'todo en orden'}</em></div>`;
 
     const q = sinTildes($('#e-buscar').value.trim());
@@ -172,16 +198,17 @@
         ${campo('f-cargo', 'Cargo', x.cargo, 'maxlength="60" placeholder="Conductor, celador…"')}
         ${campo('f-ingreso', 'Fecha de ingreso', x.fecha_ingreso, 'type="date"')}
       </div>
+      ${campo('f-correo', 'Correo <small class="opc">(para enviarle el certificado de pago)</small>', x.correo, 'type="email" inputmode="email" maxlength="120"')}
       <div><label for="f-zona">Zona de trabajo</label><select id="f-zona" class="campo">${opciones(ZONAS, x.zona_trabajo)}</select></div>
 
       <h3 class="sec">Modalidad y pago</h3>
       <div><label for="f-contrato">Modalidad</label><select id="f-contrato" class="campo">${opciones(CONTRATOS, x.tipo_contrato)}</select></div>
       <div data-si-contrato="fijo" class="g2">
-        ${campo('f-salario', 'Salario básico al mes', x.salario ? num(x.salario) : '', 'inputmode="numeric" data-plata placeholder="$"')}
+        ${campo('f-salario', 'Sueldo al mes <small class="opc">(cada quincena se paga la mitad)</small>', x.salario ? num(x.salario) : '', 'inputmode="numeric" data-plata placeholder="$"')}
         <div><label for="f-periodo">Se le paga</label><select id="f-periodo" class="campo">${opciones(PERIODOS, x.periodo)}</select></div>
       </div>
       <div data-si-contrato="diario proyecto" class="g2">
-        ${campo('f-tarifa', 'Tarifa diaria', x.tarifa_diaria ? num(x.tarifa_diaria) : '', 'inputmode="numeric" data-plata placeholder="$"')}
+        ${campo('f-tarifa', 'Valor diario', x.tarifa_diaria ? num(x.tarifa_diaria) : '', 'inputmode="numeric" data-plata placeholder="$"')}
       </div>
       <div data-si-contrato="proyecto" class="g2">
         ${campo('f-proyecto', 'Nombre del proyecto', x.nombre_proyecto, 'maxlength="120"')}
@@ -197,8 +224,8 @@
           <option value="no"${bs === 'no' ? ' selected' : ''}>No salarial</option>
           <option value="si"${bs === 'si' ? ' selected' : ''}>Salarial</option></select></div>
       </div>
-      <div data-si-contrato="fijo"><label class="marca"><input type="checkbox" id="f-auxtte"${x.auxilio_transporte ? ' checked' : ''}><span>Tiene auxilio de transporte</span></label></div>
-      <label class="marca"><input type="checkbox" id="f-segsoc"${x.aplica_seguridad_social !== false ? ' checked' : ''}><span>Aplica seguridad social (Salud 4% / Pensión 4%)</span></label>
+      <label class="marca"><input type="checkbox" id="f-auxtte"${x.auxilio_transporte ? ' checked' : ''}><span>Aplica transporte</span></label>
+      <label class="marca"><input type="checkbox" id="f-segsoc"${x.aplica_seguridad_social !== false ? ' checked' : ''}><span>Aplica seguridad social${datos ? ` (Salud ${N.pct(datos.parametros.salud_pct)} / Pensión ${N.pct(datos.parametros.pension_pct)})` : ''}</span></label>
 
       <div class="g2">
         <div><label for="f-medio">Medio de pago</label><select id="f-medio" class="campo">${opciones(MEDIOS, x.medio_pago)}</select></div>
@@ -230,7 +257,7 @@
       const cedula = v('#f-cedula');
       const zona = v('#f-zona');
       const nuevo = await rpc('nom_guardar_empleado', { p: {
-        id: e?.id ?? null, nombre: v('#f-nombre'), cedula, telefono: v('#f-tel'), cargo: v('#f-cargo'),
+        id: e?.id ?? null, nombre: v('#f-nombre'), cedula, telefono: v('#f-tel'), correo: v('#f-correo'), cargo: v('#f-cargo'),
         fecha_ingreso: v('#f-ingreso'), zona_trabajo: zona, tipo_contrato: contrato,
         periodo: v('#f-periodo'), salario: soloNum(v('#f-salario')),
         bono_fijo_mensual: soloNum(v('#f-bono')), bono: soloNum(v('#f-bono')),
@@ -243,7 +270,7 @@
         eps: v('#f-eps'), pension: v('#f-pension'), caja: v('#f-caja'), arl_riesgo: v('#f-arl'), nota: v('#f-nota'),
         por_confirmar: $('#f-confirmar', g).checked, activo: !($('#f-retirado', g)?.checked), retiro: $('#f-retiro', g) ? v('#f-retiro') : '',
       } });
-      await cargar();
+      await refrescar();
       avisar(e ? 'Cambios guardados.' : 'Empleado agregado.', 'ok');
       resaltar(nuevo);
     });
@@ -264,7 +291,7 @@
       const m = $('#x-motivo', g).value.trim();
       if (m.length < 3) throw new Error('FALTA_MOTIVO');
       await rpc('nom_eliminar_empleado', { p_id: e.id, p_motivo: m });
-      await cargar(); avisar('Ficha borrada.', 'ok');
+      await refrescar(); avisar('Ficha borrada.', 'ok');
     }, true));
     if (!e) $('#f-nombre', f).focus();
   };
@@ -288,248 +315,416 @@
   };
 
   /* =========================================================
-     QUINCENAS
+     QUINCENA: la lista de pagos del 15 y del 30
      ========================================================= */
-  const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-  const INCAPACIDADES = { comun: 'Común', laboral: 'Laboral (ARL)' };
-  let qDatos = null; // { quincena, desde, hasta, liquidaciones }
+  const METODOS = { Bancolombia: 'Bancolombia', Nequi: 'Nequi', Daviplata: 'Daviplata', Transferencia: 'Transferencia', Efectivo: 'Efectivo' };
+  const MOVIL = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+  let q = N.deFecha(Z.hoyStr()), datos = null, turnoQ = 0, qEstado = 'todos', qLugar = '', leidoEn = 0;
+  const colas = new Map(); // días que se están guardando, por persona
 
-  const calcLiq = (l, emp, q) => {
-    const H = (k) => Number(l[k]) || 0;
-    const base = emp.tipo_contrato === 'fijo' ? Number(emp.salario) : Number(emp.tarifa_diaria) * 30;
-    const vh = base / 220;
-    const dias = H('dias_trabajados');
-    const devBase = emp.tipo_contrato === 'fijo' ? Number(emp.salario) / 30 * dias : Number(emp.tarifa_diaria) * dias;
-    const aux = (emp.auxilio_transporte && base <= q.smmlv * 2) ? Number(q.aux_transporte_base) / 30 * dias : 0;
-    const bonoProp = Number(emp.bono_fijo_mensual) / 30 * dias;
-    const extras = H('horas_recargo_nocturno') * vh * 0.35 + H('horas_extra_diurna') * vh * 1.25 + H('horas_extra_nocturna') * vh * 1.75
-      + H('horas_dom_diurna') * vh * 1.75 + H('horas_dom_nocturna') * vh * 2.10
-      + H('horas_extra_dom_diurna') * vh * 2.00 + H('horas_extra_dom_nocturna') * vh * 2.50;
-    const inc = H('dias_incapacidad');
-    const incVal = l.tipo_incapacidad === 'laboral' ? inc * (base / 30)
-      : l.tipo_incapacidad === 'comun' ? Math.min(inc, 2) * (base / 30) + Math.max(inc - 2, 0) * (base / 30) * 0.6667 : 0;
-    const final = l.es_liquidacion_final && emp.tipo_contrato === 'proyecto';
-    const acumulado = devBase + aux + bonoProp + extras;
-    const prima = final ? acumulado * 0.0833 : 0, ces = final ? acumulado * 0.0833 : 0;
-    const interes = final ? ces * 0.12 : 0, vac = final ? acumulado * 0.0417 : 0;
-    const devengado = Math.round(devBase + aux + bonoProp + extras + incVal + H('bono_extra') + prima + ces + interes + vac);
-    const ibc = devBase + bonoProp;
-    const segsoc = (emp.aplica_seguridad_social && emp.tipo_contrato !== 'diario') ? Math.round(ibc * 0.08) : 0;
-    const deducciones = segsoc + H('anticipo_descuento');
-    return { devengado, deducciones, neto: devengado - deducciones, segsoc };
+  const calc = (f) => N.calcular(f, datos.parametros);
+  const estadoDe = (f) => N.estado(f, datos.pago, Z.hoyStr());
+  const ids = (f) => ({ empleado_id: f.empleado_id, anio: q.anio, mes: q.mes, quincena: q.quincena });
+  const filaDe = (id) => datos?.filas.find((f) => f.empleado_id === id);
+
+  /* ---------- Cargar ---------- */
+  const cargarQ = async () => {
+    const mio = ++turnoQ, pedida = q;
+    try {
+      await Promise.all(colas.values()); // primero termina de guardar lo escrito
+      const r = await rpc('nom_quincena', { p_anio: pedida.anio, p_mes: pedida.mes, p_quincena: pedida.quincena });
+      if (mio !== turnoQ) return true; // ya se pidió otra quincena
+      r.filas.forEach((f) => {
+        if (f.pagado) ['nombre', 'cedula', 'zona', 'proyecto', 'tipo', 'nota'].forEach((k) => { if (k in f.snapshot) f[k] = f.snapshot[k]; });
+        f.ok = { dias: f.dias, valor_diario: f.valor_diario, nota: f.nota };
+      });
+      datos = r; leidoEn = Date.now(); fallo(''); pintarQ();
+      return true;
+    } catch (e) {
+      if (mio !== turnoQ) return false;
+      fallo(textoError(e)); pintarQ();
+      return false;
+    }
   };
+  const irAQuincena = (nueva) => { q = nueva; datos = null; pintarPeriodo(); pintarQ(); cargarQ(); };
 
-  const rangoQuincena = () => {
-    const anio = Number($('#q-anio').value), mes = Number($('#q-mes').value), qn = Number($('#q-num').value);
-    return { anio, mes, qn };
+  /* ---------- Pintar ---------- */
+  const pintarPeriodo = () => {
+    const hoy = N.deFecha(Z.hoyStr()), claves = new Set([N.clave(q)]);
+    for (let i = -24; i <= 4; i++) claves.add(N.clave(N.mover(hoy, i)));
+    $('#q-periodo').innerHTML = [...claves].sort().reverse().map((c) => {
+      const x = N.deClave(c);
+      return `<option value="${c}"${c === N.clave(q) ? ' selected' : ''}>${N.diaPago(x)} de ${N.MESES[x.mes - 1]} ${x.anio}${c === N.clave(hoy) ? ' · actual' : ''}</option>`;
+    }).join('');
+    $('#q-rango').textContent = `Trabajo del ${N.periodo(q)}`;
   };
-
-  const kpisQ = () => {
-    const ls = qDatos?.liquidaciones || [];
-    const t = ls.reduce((a, l) => { const c = calcLiq(l, l.empleado, qDatos.quincena); a.dev += c.devengado; a.ded += c.deducciones; a.neto += c.neto; return a; }, { dev: 0, ded: 0, neto: 0 });
-    $('#q-kpis').hidden = !ls.length;
-    $('#q-kpis').innerHTML = !ls.length ? '' : `
-      <div class="kpi"><small>Empleados en la quincena</small><b>${num(ls.length)}</b><em>${qDatos.quincena.estado === 'cerrada' ? 'Quincena cerrada' : 'Borrador'}</em></div>
-      <div class="kpi"><small>Total devengado</small><b>${plata(t.dev)}</b><em>antes de descuentos</em></div>
-      <div class="kpi"><small>Total neto a pagar</small><b>${plata(t.neto)}</b><em>deducciones ${plata(t.ded)}</em></div>`;
+  const enLugar = (f) => !qLugar || (qLugar.startsWith('p:') ? N.lugar(f) === qLugar.slice(2) : f.zona === qLugar.slice(2));
+  const pintarLugares = () => {
+    const zonas = [...new Set(datos.filas.map((f) => f.zona))], proy = [...new Set(datos.filas.filter((f) => f.proyecto).map(N.lugar))].filter((t) => t.startsWith('Proyecto '));
+    const ops = [...zonas.map((z) => ['z:' + z, N.ZONAS[z] || z]), ...proy.sort().map((t) => ['p:' + t, t])];
+    if (!ops.some(([v]) => v === qLugar)) qLugar = '';
+    $('#q-lugar').innerHTML = `<option value="">Todas las zonas</option>${ops.map(([v, t]) => `<option value="${esc(v)}"${v === qLugar ? ' selected' : ''}>${esc(t)}</option>`).join('')}`;
   };
-
-  const filaQ = (l) => {
-    const e = l.empleado, c = calcLiq(l, e, qDatos.quincena);
-    const cerrada = qDatos.quincena.estado === 'cerrada';
-    const horasCampo = (id, t, k) => `<div><label for="${id}">${t}</label><input id="${id}" class="campo campo--mini" inputmode="decimal" value="${l[k] || ''}" data-liq="${k}"${cerrada ? ' disabled' : ''}></div>`;
-    return `<details class="q-emp" data-liq-id="${l.id}">
-      <summary><span class="av-e" aria-hidden="true">${esc((e.nombre.trim()[0] || '?').toUpperCase())}</span>
-        <span class="fila__d"><b>${esc(e.nombre)}</b><small>${esc(e.cedula || '')} · ${esc(ZONAS[e.zona_trabajo])} · ${esc(e.tipo_contrato === 'proyecto' ? 'Proyecto: ' + (e.nombre_proyecto || '') : CONTRATOS[e.tipo_contrato])}</small></span>
-        <span class="fila__v"><b data-neto>${plata(c.neto)}</b><small>neto</small></span></summary>
-      <div class="g2">
-        <div><label>Días trabajados</label><input class="campo campo--mini" inputmode="decimal" value="${l.dias_trabajados || ''}" data-liq="dias_trabajados"${cerrada ? ' disabled' : ''}></div>
-        <div><label>Días de incapacidad</label><input class="campo campo--mini" inputmode="decimal" value="${l.dias_incapacidad || ''}" data-liq="dias_incapacidad"${cerrada ? ' disabled' : ''}></div>
-      </div>
-      <div class="g2">
-        <div><label>Tipo de incapacidad</label><select class="campo" data-liq="tipo_incapacidad"${cerrada ? ' disabled' : ''}><option value="">Ninguna</option>${opciones(INCAPACIDADES, l.tipo_incapacidad)}</select></div>
-        <div><label>Bono extra</label><input class="campo campo--mini" inputmode="numeric" data-plata value="${l.bono_extra ? num(l.bono_extra) : ''}" data-liq="bono_extra"${cerrada ? ' disabled' : ''}></div>
-      </div>
-      <div class="g4 q-horas">
-        ${horasCampo('', 'Rec. nocturno 35%', 'horas_recargo_nocturno')}
-        ${horasCampo('', 'Extra diurna 25%', 'horas_extra_diurna')}
-        ${horasCampo('', 'Extra nocturna 75%', 'horas_extra_nocturna')}
-        ${horasCampo('', 'Dom/fest diurna 75%', 'horas_dom_diurna')}
-        ${horasCampo('', 'Dom/fest nocturna 110%', 'horas_dom_nocturna')}
-        ${horasCampo('', 'Extra dom diurna 100%', 'horas_extra_dom_diurna')}
-        ${horasCampo('', 'Extra dom nocturna 150%', 'horas_extra_dom_nocturna')}
-        <div><label>Descuento anticipo/préstamo</label><input class="campo campo--mini" inputmode="numeric" data-plata value="${l.anticipo_descuento ? num(l.anticipo_descuento) : ''}" data-liq="anticipo_descuento"${cerrada ? ' disabled' : ''}></div>
-      </div>
-      ${e.tipo_contrato === 'proyecto' ? `<label class="marca"><input type="checkbox" data-liq="es_liquidacion_final"${l.es_liquidacion_final ? ' checked' : ''}${cerrada ? ' disabled' : ''}><span>Liquidación final de proyecto (prima, cesantías, intereses y vacaciones proporcionales)</span></label>` : ''}
-      <div class="q-totales">
-        <span>Devengado <b data-dev>${plata(c.devengado)}</b></span>
-        <span>Deducciones <b data-ded>${plata(c.deducciones)}</b></span>
-        <span>Neto a pagar <b data-neto2>${plata(c.neto)}</b></span>
-        ${cerrada ? '' : '<button type="button" class="btn btn--claro" data-guardar-liq>Guardar</button>'}
-      </div>
-    </details>`;
-  };
-
-  const pintarQ = () => {
-    if (!qDatos) { $('#q-lista').innerHTML = '<p class="vacio">Elija el período y toque "Cargar / Actualizar borrador".</p>'; $('#q-kpis').hidden = true; return; }
-    kpisQ();
-    $('#q-lista').innerHTML = qDatos.liquidaciones.map(filaQ).join('') || '<p class="vacio">No hay empleados activos para liquidar.</p>';
-    const cerrada = qDatos.quincena.estado === 'cerrada';
-    $('[data-cerrar]').hidden = cerrada; $('[data-imprimir]').hidden = false; $('[data-consignar]').hidden = false;
-  };
-
-  const recalcDetalle = (det) => {
-    const id = det.dataset.liqId, l = qDatos.liquidaciones.find((x) => x.id === id);
-    $$('[data-liq]', det).forEach((cEl) => {
-      const k = cEl.dataset.liq;
-      l[k] = cEl.type === 'checkbox' ? cEl.checked : (cEl.tagName === 'SELECT' ? cEl.value : (k.startsWith('horas') || k === 'dias_trabajados' || k === 'dias_incapacidad' ? Number(cEl.value) || 0 : soloNum(cEl.value)));
+  const pintarKpisQ = () => {
+    const t = { todos: [0, 0], pagado: [0, 0], pendiente: [0, 0], debe: [0, 0] };
+    let sin = 0;
+    (datos?.filas || []).filter(enLugar).forEach((f) => {
+      const c = calc(f), e = estadoDe(f), v = N.falta(f, c) ? 0 : c.neto;
+      if (!f.pagado && !v) sin++;
+      [t.todos, t[e]].forEach((x) => { x[0] += v; x[1]++; });
     });
-    const c = calcLiq(l, l.empleado, qDatos.quincena);
-    $('[data-dev]', det).textContent = plata(c.devengado);
-    $('[data-ded]', det).textContent = plata(c.deducciones);
-    $('[data-neto2]', det).textContent = plata(c.neto);
-    $('[data-neto]', det.querySelector('summary')).textContent = plata(c.neto);
+    const tarjeta = (k, titulo, clase) => `<button type="button" class="kpi kpi--btn ${clase}" data-estado="${k}" aria-pressed="${qEstado === k}"><small>${titulo}</small><b>${datos ? plata(t[k][0]) : '–'}</b><em>${datos ? plural(t[k][1], 'persona', 'personas') : ''}${k === 'todos' && sin ? ` · ${sin} sin valor` : ''}</em></button>`;
+    $('#q-kpis').innerHTML = tarjeta('todos', 'Total quincena', 'kpi--os') + tarjeta('pagado', 'Pagado', 'kpi--pagado') + tarjeta('pendiente', 'Pendiente', 'kpi--pendiente') + tarjeta('debe', 'Se le debe', 'kpi--debe');
   };
 
-  const guardarLiq = async (det) => {
-    const id = det.dataset.liqId, l = qDatos.liquidaciones.find((x) => x.id === id);
-    const p = { id, dias_trabajados: l.dias_trabajados, dias_incapacidad: l.dias_incapacidad, tipo_incapacidad: l.tipo_incapacidad || null,
-      horas_recargo_nocturno: l.horas_recargo_nocturno, horas_extra_diurna: l.horas_extra_diurna, horas_extra_nocturna: l.horas_extra_nocturna,
-      horas_dom_diurna: l.horas_dom_diurna, horas_dom_nocturna: l.horas_dom_nocturna, horas_extra_dom_diurna: l.horas_extra_dom_diurna,
-      horas_extra_dom_nocturna: l.horas_extra_dom_nocturna, bono_extra: l.bono_extra, anticipo_descuento: l.anticipo_descuento,
-      es_liquidacion_final: l.es_liquidacion_final };
-    try {
-      const guardada = await rpc('nom_guardar_liquidacion', { p });
-      Object.assign(l, guardada);
-      avisar('Novedades guardadas.', 'ok');
-      pintarQ();
-    } catch (err) { avisar(textoError(err), 'mal'); }
+  const BADGE = { pagado: 'ok', pendiente: 'co', debe: 'mal' };
+  const celda = {
+    transporte: (f, c) => (c.transporte ? `<b>${plata(c.transporte)}</b>` : `<span class="q-no">${!f.pagado && f.auxilio ? (f.tipo !== 'fijo' && !c.dias ? '–' : 'Pasa el tope') : 'No aplica'}</span>`),
+    descuentos: (f, c) => {
+      const d = [c.salud > 0 && `Salud ${N.pct(c.salud_pct)}`, c.pension > 0 && `Pensión ${N.pct(c.pension_pct)}`, c.prestamo > 0 && `Préstamo ${plata(c.prestamo)}`].filter(Boolean);
+      return c.descuentos ? `<b>${plata(c.descuentos)}</b><small>${d.join(' · ')}</small>` : '<span class="q-no">Sin descuentos</span>';
+    },
+    neto: (f, c) => {
+      const x = N.falta(f, c);
+      return !x ? `<b class="q-neto">${plata(c.neto)}</b>` : x === 'Asignar valor diario' ? `<button type="button" class="badge badge--mal q-falta" data-q="valor">${x}</button>`
+        : x === 'Falta el sueldo' ? `<button type="button" class="badge badge--mal q-falta" data-q="editar">${x}</button>` : `<span class="badge badge--co">${x}</span>`;
+    },
+  };
+  const boton = (accion, icono, t) => `<button type="button" class="q-ic" data-q="${accion}" aria-label="${t}" title="${t}">${ic(icono)}</button>`;
+  const celdaSueldo = (f, c) => {
+    if (f.tipo === 'fijo') return c.sueldo_mensual ? `<b>${plata(c.sueldo_mensual)}</b><small>al mes · quincena ${plata(c.subtotal)}</small>` : c.subtotal ? `<b>${plata(c.subtotal)}</b><small>de la quincena</small>` : '<span class="q-no">Sin sueldo</span>';
+    if (f.pagado) return `<b>${plata(c.subtotal)}</b><small>${N.nDias(c.dias)} × ${plata(c.valor_diario)}</small>${f.nota ? `<small>${esc(f.nota)}</small>` : ''}`;
+    const n = esc(f.nombre);
+    return `<div class="q-dias"><label>Días<input class="campo" data-k="dias" inputmode="decimal" maxlength="5" value="${f.dias ? String(f.dias).replace('.', ',') : ''}" placeholder="0" aria-label="Días trabajados de ${n}"></label><i>×</i>
+      <label>Valor diario<input class="campo" data-k="valor_diario" data-plata inputmode="numeric" value="${c.valor_diario ? num(c.valor_diario) : ''}" placeholder="$" aria-label="Valor diario de ${n}"></label></div>
+      <small>= <span data-c="sub">${plata(c.subtotal)}</span></small>
+      <input class="campo q-nota" data-k="nota" maxlength="120" value="${esc(f.nota)}" placeholder="Nota (opcional): qué días" aria-label="Nota de ${n}">`;
+  };
+  const filaQ = (f) => {
+    const c = calc(f), e = estadoDe(f);
+    return `<tr data-id="${esc(f.empleado_id)}" class="es-${e}">
+      <td class="q-nom"><b>${esc(f.nombre)}</b><span class="faltas"><span class="badge">${esc(N.lugar(f))}</span>${f.tipo === 'diario' ? '<span class="badge">Por días</span>' : ''}${!f.pagado && f.tipo === 'fijo' && f.periodo === 'mensual' ? '<span class="badge badge--co">Ficha: pago mensual</span>' : ''}</span>
+        ${!f.pagado && Number(f.bono) > 0 ? `<small>Bono de ${plata(f.bono)} al mes: va aparte</small>` : ''}</td>
+      <td data-l="Sueldo asignado">${celdaSueldo(f, c)}</td>
+      <td data-l="Transporte" data-c="transporte">${celda.transporte(f, c)}</td>
+      <td data-l="Descuentos" data-c="descuentos">${celda.descuentos(f, c)}</td>
+      <td data-l="Neto a pagar" data-c="neto">${celda.neto(f, c)}</td>
+      <td data-l="Fecha de pago"><b>${N.fechaCorta(datos.pago)}</b><small class="q-plazo">${N.plazo(f, datos.pago, Z.hoyStr())}</small></td>
+      <td data-l="Estado"><span class="badge badge--${BADGE[e]}">${N.ESTADOS[e]}</span></td>
+      <td class="q-acc"><div>${f.pagado ? '<button type="button" class="btn btn--claro btn--chico" data-q="certificado">Certificado</button>'
+        : `<button type="button" class="btn btn--rojo btn--chico" data-q="pagar"${N.falta(f, c) ? ` disabled title="${N.falta(f, c)}"` : ''}>Pagar</button>`}
+        ${boton('correo', 'correo', 'Enviar por correo')}${boton('whatsapp', 'whatsapp', 'Enviar por WhatsApp')}${boton('editar', 'editar', 'Editar la ficha')}</div></td></tr>`;
+  };
+  const pintarQ = () => {
+    if (!yo || vista !== 'quincenas') return;
+    $('#q-param').disabled = !datos;
+    if (datos) pintarLugares();
+    pintarKpisQ();
+    const b = sinTildes($('#q-buscar').value.trim());
+    const ls = (datos?.filas || []).filter((f) => enLugar(f) && (qEstado === 'todos' || estadoDe(f) === qEstado) && (!b || sinTildes(f.nombre).includes(b)));
+    $('#q-lista').innerHTML = !datos ? `<p class="vacio">${$('#falla').hidden ? 'Cargando…' : 'No se pudo cargar la quincena.'}</p>`
+      : !ls.length ? `<p class="vacio">${datos.filas.length ? 'Nadie coincide con el filtro.' : 'No hay empleados activos. Se agregan en Usuarios, con su zona de trabajo.'}</p>`
+        : `<table class="q-tabla"><thead><tr><th>Nombre</th><th>Sueldo asignado</th><th>Transporte</th><th>Descuentos</th><th>Neto a pagar</th><th>Fecha de pago</th><th>Estado</th><th><span class="oculto">Acciones</span></th></tr></thead><tbody>${ls.map(filaQ).join('')}</tbody></table>`;
+  };
+  const trDe = (f) => $(`#q-lista tr[data-id="${f.empleado_id}"]`);
+  const repintarFila = (f) => { const tr = trDe(f); if (tr) tr.outerHTML = filaQ(f); pintarKpisQ(); };
+  // Mientras se escribe solo cambian los resultados: la casilla no pierde el cursor
+  const recalcular = (f) => {
+    const tr = trDe(f), c = calc(f), x = N.falta(f, c);
+    ['transporte', 'descuentos', 'neto'].forEach((k) => { $(`[data-c="${k}"]`, tr).innerHTML = celda[k](f, c); });
+    $('[data-c="sub"]', tr).textContent = plata(c.subtotal);
+    const b = $('[data-q="pagar"]', tr); b.disabled = !!x; b.title = x;
+    pintarKpisQ();
   };
 
-  const cargarBorrador = async () => {
-    const { anio, mes, qn } = rangoQuincena();
-    if (!anio || !mes) return;
-    const smmlv = soloNum($('#q-smmlv').value), aux = soloNum($('#q-aux').value);
-    try {
-      qDatos = await rpc('nom_cargar_borrador_quincena', { p_anio: anio, p_mes: mes, p_quincena: qn, p_smmlv: smmlv || null, p_aux: aux || null });
-      $('#q-smmlv').value = num(qDatos.quincena.smmlv); $('#q-aux').value = num(qDatos.quincena.aux_transporte_base);
-      pintarQ();
-    } catch (err) { fallo(textoError(err)); }
+  /* ---------- Días, valor diario y nota ---------- */
+  const escribir = (ev) => {
+    const i = ev.target.closest('[data-k]'); if (!i) return;
+    const f = filaDe(i.closest('tr').dataset.id), k = i.dataset.k;
+    if (k === 'dias') {
+      i.value = i.value.replace(/[^\d.,]/g, '').replace('.', ',').replace(/(,\d{0,2}).*$/, '$1').replace(/^(\d{2})\d+/, '$1');
+      f.dias = Number(i.value.replace(',', '.')) || 0;
+    } else if (k === 'valor_diario') f.valor_diario = Number(soloNum(i.value)) || null;
+    else f.nota = i.value;
+    if (k !== 'nota') recalcular(f);
+  };
+  const guardarDias = (f) => {
+    const id = f.empleado_id, nuevo = { dias: f.dias || 0, valor_diario: f.valor_diario, nota: f.nota.trim() };
+    if (nuevo.dias > N.maxDias(q)) {
+      avisar(`Esta quincena tiene ${N.maxDias(q)} días.`, 'mal');
+      f.dias = f.ok.dias; repintarFila(f); return;
+    }
+    const p = { ...ids(f), dias: String(nuevo.dias), valor_diario: nuevo.valor_diario ? String(nuevo.valor_diario) : '', nota: nuevo.nota };
+    const t = (colas.get(id) || Promise.resolve()).then(() => rpc('nom_guardar_dias', { p })).then(
+      () => { f.ok = nuevo; return true; },
+      (e) => {
+        avisar(textoError(e), 'mal');
+        if (colas.get(id) === t) { Object.assign(f, f.ok); if (filaDe(id) === f) repintarFila(f); }
+        return false;
+      }).finally(() => { if (colas.get(id) === t) colas.delete(id); });
+    colas.set(id, t);
   };
 
-  const cerrarQuincena = () => {
-    if (!qDatos || qDatos.quincena.estado === 'cerrada') return;
-    abrir(`<h2 id="dlg-t">¿Cerrar esta quincena?</h2>
-      <p>Ya no se podrán editar las novedades ni los valores. Se descontarán las cuotas de los préstamos activos.</p>
-      ${pie('Cerrar quincena')}`, async () => {
-      await rpc('nom_cerrar_quincena', { p_quincena_id: qDatos.quincena.id });
-      await cargarBorrador();
-      avisar('Quincena cerrada.', 'ok');
-    }, true);
+  /* ---------- Marcar pagado ---------- */
+  const resumen = (f, c, titulo) => `<table class="q-resumen"><tbody>${N.renglones(c, f.tipo).map(([t, v, menos]) => `<tr><td>${t}</td><td>${menos ? '- ' : ''}${plata(v)}</td></tr>`).join('')}</tbody><tfoot><tr><td>${titulo}</td><td>${plata(c.neto)}</td></tr></tfoot></table>`;
+  const pagar = (f) => {
+    const prueba = { ...f }, hoy = Z.hoyStr();
+    const { f: g } = abrir(`<h2 id="dlg-t">Pagar a ${esc(f.nombre)}</h2>
+      <p>Quincena del ${N.periodo(q)}</p>
+      <div data-resumen>${resumen(f, calc(f), 'Neto a pagar')}</div>
+      <div class="g2">
+        ${campo('p-fecha', 'Fecha en que se pagó', hoy, `type="date" max="${hoy}"`)}
+        <div><label for="p-metodo">Método de pago</label><select id="p-metodo" class="campo">${opciones(METODOS, f.medio_pago || 'Efectivo')}</select></div>
+      </div>
+      ${campo('p-prestamo', 'Préstamo o anticipo a descontar <small class="opc">(si tiene)</small>', f.prestamo ? num(f.prestamo) : '', 'inputmode="numeric" data-plata placeholder="$"')}
+      <p>Márquelo cuando el dinero ya esté entregado: después estos valores quedan fijos.</p>
+      ${pie('Marcar pagado')}`, async (d) => {
+      const c = calc(prueba), x = N.falta(prueba, c), quincena = q;
+      if (x) throw new Error('NETO_NO_VALIDO');
+      const permiso = C.carpeta.estado() === 'autorizar' ? C.carpeta.autorizar() : null; // el navegador lo exige pegado al toque
+      if (permiso) await permiso;
+      if (colas.has(f.empleado_id) && !(await colas.get(f.empleado_id))) throw new Error('VALORES_CAMBIARON');
+      let r;
+      try {
+        r = await rpc('nom_marcar_pagado', { p: { ...ids(f), prestamo: String(prueba.prestamo || 0), neto: String(c.neto), fecha_pago: $('#p-fecha', d).value, metodo_pago: $('#p-metodo', d).value } });
+      } catch (e) { if (/VALORES_CAMBIARON|YA_PAGADO|timeout/.test(String(e?.message))) cargarQ(); throw e; }
+      Object.assign(f, r);
+      if (N.clave(quincena) === N.clave(q) && filaDe(f.empleado_id)) { Object.assign(filaDe(f.empleado_id), r); pintarQ(); }
+      avisar('Pago guardado.', 'ok');
+      certificado(f, quincena, true);
+      return false; // la ventana sigue abierta, ahora con el comprobante
+    });
+    $('#p-prestamo', g).addEventListener('input', (ev) => { prueba.prestamo = Number(soloNum(ev.target.value)) || 0; $('[data-resumen]', g).innerHTML = resumen(prueba, calc(prueba), 'Neto a pagar'); });
   };
 
-  /* ---------- Comprobantes para imprimir ---------- */
-  const comprobante = (l) => {
-    const e = l.empleado, c = calcLiq(l, e, qDatos.quincena);
-    const fila = (t, v) => v ? `<tr><td>${esc(t)}</td><td>${plata(v)}</td></tr>` : '';
-    return `<section class="cp">
-      <h2>Servisol Group · Comprobante de pago</h2>
-      <p>${esc(e.nombre)} · C.C. ${esc(e.cedula || '')} · ${esc(e.cargo || '')}</p>
-      <p>Quincena ${qDatos.quincena.quincena} · ${MESES[qDatos.quincena.mes - 1]} ${qDatos.quincena.anio}</p>
-      <table><thead><tr><th colspan="2">Devengado</th></tr></thead><tbody>
-        ${fila('Días/tarifa trabajada', l.detalle_json?.devengado_base)}
-        ${fila('Auxilio de transporte', l.detalle_json?.auxilio_transporte)}
-        ${fila('Bono proporcional', l.detalle_json?.bono_proporcional)}
-        ${fila('Horas extra y recargos', l.detalle_json?.extras)}
-        ${fila('Incapacidad', l.detalle_json?.incapacidad)}
-        ${fila('Bono extra', l.bono_extra)}
-        ${fila('Prima proporcional', l.prima_proporcional)}
-        ${fila('Cesantías proporcionales', l.cesantias_proporcional)}
-        ${fila('Intereses de cesantías', l.intereses_cesantias)}
-        ${fila('Vacaciones proporcionales', l.vacaciones_proporcional)}
-        <tr><td><b>Total devengado</b></td><td><b>${plata(c.devengado)}</b></td></tr>
-      </tbody></table>
-      <table><thead><tr><th colspan="2">Deducciones</th></tr></thead><tbody>
-        ${fila('Salud y pensión', l.detalle_json?.seguridad_social)}
-        ${fila('Anticipo / préstamo', l.anticipo_descuento)}
-        <tr><td><b>Total deducciones</b></td><td><b>${plata(c.deducciones)}</b></td></tr>
-      </tbody></table>
-      <p class="cp-neto">Neto a pagar: ${plata(c.neto)}</p>
-      <p>Medio de pago: ${esc(e.medio_pago || '')}${e.numero_cuenta ? ' · Cuenta ' + esc(e.numero_cuenta) : ''}</p>
-      <div class="cp-firmas"><span>Vo. Bo. Gerencia</span><span>Vo. Bo. Empleado</span></div>
-    </section>`;
+  /* ---------- Comprobante en PDF ---------- */
+  const pdfs = new Map(), guardados = new WeakMap(); // un pago hecho no cambia: su PDF sirve toda la visita
+  const pdfDe = (f, qq) => {
+    const k = `${f.empleado_id} ${N.clave(qq)}`;
+    if (!pdfs.has(k)) {
+      const igual = (x) => N.archivo(x.nombre, qq).toLowerCase(), repetido = (datos?.filas || []).some((x) => x.empleado_id !== f.empleado_id && igual(x) === igual(f));
+      const t = C.pdf(f, qq, N.archivo(f.snapshot.nombre, qq, repetido ? f.cedula : ''));
+      pdfs.set(k, t); t.catch(() => pdfs.delete(k));
+    }
+    return pdfs.get(k);
+  };
+  // Guarda una sola vez por visita; `otra` obliga a guardarlo de nuevo
+  const guardarPdf = async (file, qq, otra = false) => {
+    if (C.carpeta.estado() === 'autorizar') await C.carpeta.autorizar();
+    pintarCarpeta();
+    if (!otra && guardados.has(file)) return guardados.get(file);
+    const r = await C.guardar(file, N.carpetaMes(qq));
+    guardados.set(file, r.texto); pintarCarpeta();
+    return r.texto;
+  };
+  const SIN_PDF = 'No se pudo preparar el PDF. Revise la conexión y vuelva a abrir esta ventana.';
+  const certificado = (f, qq = q, recien = false) => {
+    let file = null;
+    const { f: g, vigente } = abrir(`<h2 id="dlg-t">Certificado de pago</h2>
+      <p>${esc(f.nombre)} · ${N.periodo(qq)}\nPagado el ${N.fechaCorta(f.fecha_pago)} · ${esc(f.metodo_pago)}</p>
+      ${resumen(f, f.snapshot, 'NETO PAGADO')}
+      <p class="alerta alerta--info" role="status" data-est>Preparando el PDF…</p>
+      <div class="q-opc">
+        <button type="button" class="btn btn--rojo" data-x="guardar" disabled>${C.carpeta.estado() === 'ninguna' ? 'Descargar certificado' : 'Guardar certificado'}</button>
+        <button type="button" class="btn btn--claro" data-x="imprimir" disabled>Imprimir</button>
+        <button type="button" class="btn btn--claro" data-x="correo">Enviar por correo</button>
+        <button type="button" class="btn btn--claro" data-x="whatsapp">Enviar por WhatsApp</button>
+      </div>
+      <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button></div>`);
+    const est = (t) => { if (vigente()) $('[data-est]', g).textContent = t; else avisar(t); };
+    pdfDe(f, qq).then(async (x) => {
+      file = x; $$('[data-x]', g).forEach((b) => { b.disabled = false; });
+      if (recien && C.carpeta.estado() === 'lista') est(await guardarPdf(x, qq));
+      else if (vigente()) est(guardados.get(x) || `Listo: ${x.name}`);
+    }).catch((e) => { console.warn('[Nómina] PDF', e); if (vigente()) est(SIN_PDF); });
+    g.addEventListener('click', async (ev) => {
+      const b = ev.target.closest('[data-x]'); if (!b) return;
+      if (b.dataset.x === 'correo' || b.dataset.x === 'whatsapp') return enviar(f, b.dataset.x, qq);
+      if (b.dataset.x === 'guardar') est(await guardarPdf(file, qq, true));
+      else C.imprimir(file);
+    });
   };
 
-  const imprimirComprobantes = () => {
-    if (!qDatos?.liquidaciones.length) return;
-    const w = window.open('', '_blank');
-    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Comprobantes de pago</title><style>
-      body{font:14px/1.4 Arial, sans-serif;color:#111}
-      .cp{page-break-after:always;padding:24px;max-width:560px}
-      .cp h2{margin:0 0 4px;font-size:16px}
-      .cp table{width:100%;border-collapse:collapse;margin:10px 0}
-      .cp td,.cp th{border-bottom:1px solid #ccc;padding:4px 2px;text-align:left}
-      .cp td:last-child,.cp th:last-child{text-align:right}
-      .cp-neto{font-size:16px;font-weight:700;margin:12px 0}
-      .cp-firmas{display:flex;justify-content:space-between;margin-top:48px}
-      .cp-firmas span{border-top:1px solid #333;padding-top:4px;width:45%;text-align:center}
-      </style></head><body>${qDatos.liquidaciones.map(comprobante).join('')}</body></html>`);
-    w.document.close(); w.focus(); w.print();
+  /* ---------- Correo y WhatsApp ----------
+     Pagado: va con el PDF. Sin pagar: solo el mensaje con el estado y la fecha. */
+  const copiar = async (t) => {
+    try { await navigator.clipboard.writeText(t); avisar('Copiado.', 'ok'); } catch { avisar('No se pudo copiar: selecciónelo y cópielo a mano.', 'mal'); }
+  };
+  const enviar = (f, via, qq = q) => {
+    const correo = via === 'correo', app = correo ? (MOVIL ? 'el correo' : 'Gmail') : 'WhatsApp', c = f.pagado ? f.snapshot : calc(f);
+    let file = null;
+    const { f: g, vigente } = abrir(`<h2 id="dlg-t">${f.pagado ? 'Enviar certificado' : 'Enviar recordatorio'} por ${correo ? 'correo' : 'WhatsApp'}</h2>
+      <p>${esc(f.nombre)}</p>
+      ${correo ? campo('m-para', 'Correo del trabajador', f.correo, 'type="email" inputmode="email" maxlength="120" placeholder="nombre@correo.com"')
+        : campo('m-para', 'Celular del trabajador', f.telefono, 'type="tel" inputmode="tel" maxlength="20" placeholder="300 000 0000"')}
+      <label for="m-texto">Mensaje</label><textarea id="m-texto" class="campo" rows="10">${esc(N.mensaje(f, c, qq, Z.hoyStr()))}</textarea>
+      <p class="alerta alerta--info" role="status" data-est>${f.pagado ? 'Preparando el PDF…' : 'Solo se envía el mensaje: el certificado sale cuando el pago esté hecho.'}</p>
+      <button type="button" class="btn btn--rojo btn--bloque" data-x="enviar"${f.pagado ? ' disabled' : ''}>${f.pagado ? 'Guardar PDF y abrir ' + app : 'Abrir ' + app}</button>
+      <div class="q-cortos">${correo ? '<button type="button" class="enlace" data-x="copiar">Copiar correo</button>' : ''}${f.pagado ? `<a class="enlace" data-x="abrir" target="_blank" rel="noopener" href="#">Abrir ${app}</a>` : ''}</div>
+      <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button></div>`);
+    const para = $('#m-para', g), texto = $('#m-texto', g), principal = $('[data-x="enviar"]', g);
+    const est = (t) => { if (vigente()) $('[data-est]', g).textContent = t; else avisar(t); };
+    const url = () => {
+      const e = encodeURIComponent, t = e(texto.value), a = e(N.asunto(f, qq)), d = para.value.trim();
+      if (!correo) return `https://wa.me/${N.telefono(d)}?text=${t}`;
+      return MOVIL ? `mailto:${e(d)}?subject=${a}&body=${t}` : `https://mail.google.com/mail/?view=cm&fs=1&to=${e(d)}&su=${a}&body=${t}`;
+    };
+    const valido = () => {
+      const d = para.value.trim(), ok = correo ? N.correoValido(d) : N.telefono(d).length >= 11;
+      if (!ok) { est(correo ? 'Escriba un correo válido.' : 'Escriba un celular de 10 números.'); para.focus(); }
+      return ok;
+    };
+    const comparte = () => MOVIL && !!file && !!navigator.canShare?.({ files: [file] });
+    if (f.pagado) pdfDe(f, qq).then((x) => {
+      file = x; principal.disabled = false;
+      if (!vigente()) return;
+      if (comparte()) principal.textContent = 'Compartir el PDF';
+      est(comparte() ? (correo ? 'El correo queda copiado: elija su app de correo y péguelo en "Para".' : 'Elija WhatsApp y el contacto.') : guardados.get(x) || `Listo: ${x.name}. Después de abrir ${app}, adjunte el archivo.`);
+    }).catch((e) => { console.warn('[Nómina] PDF', e); if (vigente()) est(SIN_PDF); });
+    g.addEventListener('click', async (ev) => {
+      const b = ev.target.closest('[data-x]'); if (!b) return;
+      const x = b.dataset.x;
+      if (x === 'copiar') { if (valido()) copiar(para.value.trim()); return; }
+      if (x === 'abrir') { if (valido()) b.href = url(); else ev.preventDefault(); return; }
+      if (comparte()) {
+        if (correo && para.value.trim()) navigator.clipboard?.writeText(para.value.trim()).catch(() => {});
+        try { await navigator.share({ files: [file], title: N.asunto(f, qq), text: texto.value }); }
+        catch (e) { if (e?.name !== 'AbortError') est('No se pudo compartir. Use el certificado para descargarlo.'); }
+        return;
+      }
+      if (!valido()) return;
+      if (file && C.carpeta.estado() === 'autorizar') await C.carpeta.autorizar();
+      const w = window.open(url(), '_blank'); // antes de guardar: si no, el navegador la bloquea
+      if (w) try { w.opener = null; } catch {}
+      const bloqueada = w || MOVIL ? '' : ` El navegador bloqueó la ventana: toque "Abrir ${app}".`;
+      if (!file) return est(bloqueada.trim() || `Se abrió ${app} con el mensaje.`);
+      try { est(`${await guardarPdf(file, qq)}. Adjúntelo en ${app}.${bloqueada}`); } catch (e) { console.warn('[Nómina]', e); est('No se pudo guardar el PDF. Intente de nuevo.'); }
+    });
+  };
+
+  /* ---------- Carpeta "Comprobantes" ---------- */
+  const pintarCarpeta = () => {
+    const b = $('#q-carpeta'), e = C.carpeta.estado();
+    b.hidden = !C.carpeta.disponible || MOVIL; b.dataset.e = e;
+    b.title = e === 'lista' ? `Vinculada: ${C.carpeta.nombre()}` : e === 'autorizar' ? 'Falta autorizarla en esta sesión: tóquela' : 'Elegir en qué carpeta se guardan los certificados';
+    $('span', b).textContent = e === 'autorizar' ? 'Autorizar carpeta' : 'Carpeta Comprobantes';
+  };
+  const elegirCarpeta = async () => {
+    try { await C.carpeta.elegir(); avisar(`Carpeta vinculada: ${C.carpeta.nombre()}`, 'ok'); $('#dlg').close(); }
+    catch (e) { if (e?.name !== 'AbortError') { console.warn('[Nómina] carpeta', e); avisar('No se pudo vincular esa carpeta. Elija otra.', 'mal'); } }
+    pintarCarpeta();
+  };
+  const tocarCarpeta = async () => {
+    const e = C.carpeta.estado();
+    if (e === 'ninguna') return elegirCarpeta();
+    if (e === 'autorizar' && await C.carpeta.autorizar()) { pintarCarpeta(); return avisar('Carpeta autorizada.', 'ok'); }
+    const { f: g } = abrir(`<h2 id="dlg-t">Carpeta de certificados</h2>
+      <p>${e === 'lista' ? 'Vinculada' : 'Sin autorizar'}: <b>${esc(C.carpeta.nombre())}</b>\nLos certificados se guardan por mes: ${esc(C.carpeta.nombre())}/${N.carpetaMes(q)}/</p>
+      <div class="q-opc"><button type="button" class="btn btn--claro" data-x="otra">Elegir otra</button><button type="button" class="btn btn--claro" data-x="quitar">Desvincular</button></div>
+      <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button></div>`, null, true);
+    g.addEventListener('click', async (ev) => {
+      const x = ev.target.closest('[data-x]')?.dataset.x;
+      if (x === 'otra') elegirCarpeta();
+      if (x === 'quitar') { await C.carpeta.quitar(); pintarCarpeta(); $('#dlg').close(); avisar('Carpeta desvinculada. Sus archivos siguen ahí.'); }
+    });
+  };
+
+  /* ---------- Porcentajes y valores ---------- */
+  const parametrosDlg = () => {
+    const p = datos.parametros, dec = (v) => String(v).replace('.', ',');
+    abrir(`<h2 id="dlg-t">Porcentajes y valores</h2>
+      <p>Se aplican a todo lo que falta por pagar. Las quincenas ya pagadas no cambian.</p>
+      <h3 class="sec">Auxilio de transporte</h3>
+      <div class="g2">
+        ${campo('v-aux', 'Valor al mes', num(p.auxilio_mensual), 'inputmode="numeric" data-plata')}
+        ${campo('v-tope', 'Se paga a sueldos de hasta', p.auxilio_tope ? num(p.auxilio_tope) : '', 'inputmode="numeric" data-plata placeholder="Sin tope"')}
+      </div>
+      <p>Solo a quien tenga "Aplica transporte" en su ficha. Fijo: la mitad cada quincena. Por días: el valor al mes ÷ 30 × los días.</p>
+      <h3 class="sec">Descuentos al trabajador</h3>
+      <div class="g2">
+        ${campo('v-salud', 'Salud %', dec(p.salud_pct), 'inputmode="decimal" maxlength="5"')}
+        ${campo('v-pension', 'Pensión %', dec(p.pension_pct), 'inputmode="decimal" maxlength="5"')}
+      </div>
+      <p>Solo a quien tenga "Aplica seguridad social". Se calculan sobre el sueldo o los días, nunca sobre el transporte.</p>
+      ${pie('Guardar')}`, async (g) => {
+      const v = (id) => $(id, g).value.trim(), pc = (id) => v(id).replace(',', '.');
+      await rpc('nom_guardar_parametros', { p: { auxilio_mensual: v('#v-aux'), auxilio_tope: v('#v-tope'), salud_pct: pc('#v-salud'), pension_pct: pc('#v-pension') } });
+      await cargarQ(); avisar('Valores guardados.', 'ok');
+    });
   };
 
   /* ---------- Lista de consignaciones (CSV) ---------- */
   const exportarConsignaciones = () => {
-    if (!qDatos?.liquidaciones.length) return;
-    const filas = [['Medio de pago', 'Cédula', 'Nombre', 'Cuenta', 'Valor']];
-    let totalPatronal = 0;
-    [...qDatos.liquidaciones].sort((a, b) => (a.empleado.medio_pago || '').localeCompare(b.empleado.medio_pago || '')).forEach((l) => {
-      const e = l.empleado, c = calcLiq(l, e, qDatos.quincena);
-      filas.push([e.medio_pago || '', e.cedula || '', e.nombre, e.numero_cuenta || '', c.neto]);
-      totalPatronal += c.segsoc;
-    });
-    filas.push([]); filas.push(['Provisiones patronales del mes (salud + pensión)', '', '', '', totalPatronal]);
-    const csv = filas.map((f) => f.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+    const ls = (datos?.filas || []).map((f) => [f, calc(f)]).filter(([f, c]) => !N.falta(f, c));
+    if (!ls.length) return avisar('No hay pagos con valor en esta quincena.');
+    const medio = (f) => f.metodo_pago || f.medio_pago || '';
+    const filas = [['Medio de pago', 'Cédula', 'Nombre', 'Cuenta', 'Valor', 'Estado'],
+      ...ls.sort(([a], [b]) => medio(a).localeCompare(medio(b))).map(([f, c]) => [medio(f), f.cedula || '', f.nombre, f.numero_cuenta || '', c.neto, N.ESTADOS[estadoDe(f)]])];
+    const csv = filas.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = `consignaciones_${qDatos.quincena.anio}-${String(qDatos.quincena.mes).padStart(2, '0')}-Q${qDatos.quincena.quincena}.csv`;
-    a.click(); URL.revokeObjectURL(a.href);
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `consignaciones_${N.fechaPago(q)}.csv`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   };
 
   /* ---------- Préstamos y anticipos ---------- */
   const prestamosDlg = () => {
-    const activos = lista.filter((x) => x.activo);
+    if (!datos) return;
     abrir(`<h2 id="dlg-t">Préstamos y anticipos</h2>
+      <p>La cuota se descuenta sola en cada quincena que se pague, hasta terminar.</p>
       <div class="g2">
-        <div><label for="pr-emp">Empleado</label><select id="pr-emp" class="campo">${activos.map((x) => `<option value="${esc(x.id)}">${esc(x.nombre)}</option>`).join('')}</select></div>
+        <div><label for="pr-emp">Empleado</label><select id="pr-emp" class="campo">${datos.filas.map((x) => `<option value="${esc(x.empleado_id)}">${esc(x.nombre)}</option>`).join('')}</select></div>
         ${campo('pr-concepto', 'Concepto', '', 'maxlength="120" placeholder="Préstamo, anticipo…"')}
       </div>
       <div class="g2">
         ${campo('pr-monto', 'Monto total', '', 'inputmode="numeric" data-plata placeholder="$"')}
         ${campo('pr-cuota', 'Valor de la cuota', '', 'inputmode="numeric" data-plata placeholder="$"')}
       </div>
-      ${campo('pr-cuotas', 'Número de cuotas', '', 'inputmode="numeric" data-solo-num')}
+      ${campo('pr-cuotas', 'Número de cuotas', '', 'inputmode="numeric" maxlength="3" data-solo-num')}
       ${pie('Agregar préstamo')}`, async (g) => {
       await rpc('nom_guardar_prestamo', { p: {
         empleado_id: $('#pr-emp', g).value, concepto: $('#pr-concepto', g).value.trim(),
         monto_total: soloNum($('#pr-monto', g).value), valor_cuota: soloNum($('#pr-cuota', g).value),
         cuotas_totales: soloNum($('#pr-cuotas', g).value) } });
-      avisar('Préstamo agregado.', 'ok');
+      await cargarQ(); avisar('Préstamo agregado.', 'ok');
     });
   };
 
   const eventosQ = () => {
-    MESES.forEach((m, i) => $('#q-mes').insertAdjacentHTML('beforeend', `<option value="${i + 1}">${m}</option>`));
-    const hoy = new Date();
-    $('#q-anio').value = hoy.getFullYear(); $('#q-mes').value = hoy.getMonth() + 1; $('#q-num').value = hoy.getDate() <= 15 ? '1' : '2';
-    $('#q-smmlv').value = num(1750905); $('#q-aux').value = num(249095);
-    $('[data-cargar]').addEventListener('click', cargarBorrador);
-    $('[data-cerrar]').addEventListener('click', cerrarQuincena);
-    $('[data-imprimir]').addEventListener('click', imprimirComprobantes);
-    $('[data-consignar]').addEventListener('click', exportarConsignaciones);
-    $('[data-prestamos]').addEventListener('click', prestamosDlg);
-    $('#q-lista').addEventListener('input', (ev) => { const d = ev.target.closest('.q-emp'); if (d) recalcDetalle(d); });
-    $('#q-lista').addEventListener('change', (ev) => { const d = ev.target.closest('.q-emp'); if (d) recalcDetalle(d); });
-    $('#q-lista').addEventListener('click', (ev) => { const b = ev.target.closest('[data-guardar-liq]'); if (b) guardarLiq(b.closest('.q-emp')); });
+    pintarPeriodo();
+    C.carpeta.iniciar().then(pintarCarpeta);
+    $('#q-periodo').addEventListener('change', (ev) => irAQuincena(N.deClave(ev.target.value)));
+    $('#q-antes').addEventListener('click', () => irAQuincena(N.mover(q, -1)));
+    $('#q-despues').addEventListener('click', () => irAQuincena(N.mover(q, 1)));
+    $('#q-param').addEventListener('click', parametrosDlg);
+    $('#q-carpeta').addEventListener('click', tocarCarpeta);
+    $('#q-prestamos').addEventListener('click', prestamosDlg);
+    $('#q-consignar').addEventListener('click', exportarConsignaciones);
+    $('#q-buscar').addEventListener('input', pintarQ);
+    $('#q-lugar').addEventListener('change', (ev) => { qLugar = ev.target.value; pintarQ(); });
+    $('#q-kpis').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-estado]'); if (!b) return;
+      qEstado = qEstado === b.dataset.estado ? 'todos' : b.dataset.estado; pintarQ();
+      $(`#q-kpis [data-estado="${b.dataset.estado}"]`).focus();
+    });
+    const l = $('#q-lista');
+    l.addEventListener('input', escribir);
+    l.addEventListener('change', (ev) => { const i = ev.target.closest('[data-k]'); if (i) guardarDias(filaDe(i.closest('tr').dataset.id)); });
+    l.addEventListener('click', async (ev) => {
+      const b = ev.target.closest('[data-q]'); if (!b) return;
+      const tr = b.closest('tr'), f = filaDe(tr.dataset.id), x = b.dataset.q;
+      if (x === 'pagar') pagar(f);
+      else if (x === 'certificado') certificado(f);
+      else if (x === 'correo' || x === 'whatsapp') enviar(f, x);
+      else if (x === 'valor') $('[data-k="valor_diario"]', tr).focus();
+      else {
+        try {
+          const { data, error } = await sb.from('nom_empleados').select(COLUMNAS).eq('id', f.empleado_id).single();
+          if (error) throw error;
+          ficha(data);
+        } catch (e) { avisar(textoError(e), 'mal'); }
+      }
+    });
   };
 
   /* ---------- Entrar: solo jefes de nómina ---------- */

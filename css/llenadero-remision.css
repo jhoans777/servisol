@@ -42,12 +42,23 @@
 .rem-previa svg{display:block;width:100%;height:auto}
 .rem-acc{position:sticky;bottom:0;margin:4px -22px 0;padding:12px 22px 18px;background:var(--sup);border-top:1px solid var(--sep)}
 .rem-acc .estado{margin:0 0 10px}
-#re-abrir-wa{margin-bottom:10px;text-decoration:none}
-#re-abrir-wa[hidden]{display:none}
-.rem-acc__2{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.rem-acc__2 .btn{flex:1 1 auto;padding-inline:8px;font-size:13px;white-space:nowrap}
+.rem-acc__2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rem-acc__2 .btn{padding-inline:8px}
+.rem-enviado{display:flex;gap:8px;margin-bottom:10px}
+.rem-enviado .btn{flex:1 1 0;text-decoration:none}
+.rem-enviado[hidden],.rem-enviado [hidden]{display:none}
+.rem-val{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;font-size:14px}
+.rem-val b{font:600 16px "Sora",sans-serif;font-variant-numeric:tabular-nums}
+.rem-val--total{border-top:1px solid var(--sep);font-weight:600}
+.rem-val--total b{font-size:19px;color:var(--pet-t)}
+.rem-gasto{display:grid;grid-template-columns:minmax(0,1fr) 112px 36px;gap:8px;align-items:center;margin-bottom:8px}
+.rem-gasto .campo{height:44px;padding-inline:11px}
+.rem-gasto .campo[aria-invalid],.rem-form .campo[aria-invalid]{border-color:var(--mal);background:var(--mal-f)}
+.rem-gasto .rem-x{width:36px;margin:0}
+.rem-form .enlace[hidden]{display:none}
+.rem-mensaje{height:auto;min-height:150px;padding:10px 12px;font:400 14.5px/1.45 "Inter",sans-serif;resize:vertical}
 @media (max-width:479px){
-  .rem-acc__2 .btn{padding-inline:6px;font-size:12px}
+  .rem-acc__2 .btn{font-size:14px;gap:6px}.rem-acc__2 svg{width:18px;height:18px}
   .rem-tira [data-campo=fecha]{grid-column:1/-1}
   .rem-tira [data-campo=placa],.rem-tira [data-campo=m3]{grid-column:span 3}
 }

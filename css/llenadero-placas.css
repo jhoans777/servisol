@@ -1,14 +1,13 @@
-/* Servisol Group · Llenadero · Placas y capacidad del tanque
+/* Servisol Group · Llenadero · Clientes y capacidad del tanque
    Solo la carga llenadero.html (después de zona.css). Usa las variables de zona.css,
    así que respeta el modo claro y el oscuro. */
 
-/* ---------- Pestaña Placas ---------- */
+/* ---------- Pestaña Clientes ---------- */
 .cap-cuenta button{font-size:15px}
 .cap-filtro button{font-size:13.5px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .cap-filtro button small{font-size:11.5px;font-weight:600;color:var(--tinta-suave);background:var(--sup);border-radius:999px;padding:1px 7px;box-shadow:inset 0 0 0 1px var(--borde)}
 .cap-filtro button[aria-pressed="true"] small{background:var(--tinte);color:var(--pet-t);box-shadow:none}
-.seg[hidden],#p-contado-acc[hidden],.flot[hidden]{display:none}
-#p-contado-acc .btn{display:flex}
+.seg[hidden],.cli-botones[hidden]{display:none}
 
 /* Placa amarilla colombiana */
 .cap-chapa{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:92px;height:36px;padding:0 10px;
@@ -16,33 +15,57 @@
   border:2px solid #111;border-radius:7px;box-shadow:inset 0 0 0 2px #f7d117,inset 0 0 0 3px rgba(17,17,17,.35)}
 .cap-chapa--g{min-width:150px;height:54px;font-size:28px;border-width:3px;border-radius:10px;padding:0 16px}
 
-/* Tarjetas */
-.cap-card{background:var(--sup);border-radius:18px;padding:14px;box-shadow:0 0 0 1px var(--borde);display:flex;flex-direction:column;gap:12px;min-width:0}
-.cap-card--off{opacity:.65}
-.cap-card__top{display:flex;align-items:center;gap:12px;min-width:0}
-.cap-card__q{flex:1;min-width:0}
-.cap-card__q b{display:block;font-weight:600;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cap-card__q small{font-size:12px;color:var(--tinta-suave)}
-.cap-card__btn{align-self:stretch;display:flex}
-.cap-ico{width:38px;height:38px;flex:none;border:0;border-radius:11px;background:var(--fondo);color:var(--tinta-suave);display:grid;place-items:center;
-  transition:transform 160ms var(--ease-out)}
-.cap-ico:active{transform:scale(.95)}
-.cap-ico svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-
-.cap-val{display:grid;grid-template-columns:1.1fr 1fr;gap:10px;align-items:stretch}
-.cap-val>div{border-radius:14px;padding:10px 12px;min-width:0}
-.cap-val small{display:block;font-size:11.5px;font-weight:600;color:var(--tinta-suave);text-transform:uppercase;letter-spacing:.05em}
-.cap-val__rec{background:var(--tinte)}
-.cap-val__rec b{display:block;font:700 26px/1.15 "Sora",sans-serif;color:var(--pet-t);font-variant-numeric:tabular-nums;margin-top:2px}
-.cap-val__rec b i{font-style:normal;font-size:15px;font-weight:600}
-.cap-val__rec span{font-size:13px;color:var(--pet-t);font-weight:500}
-.cap-val__calc{background:var(--fondo);display:flex;flex-direction:column;gap:5px;align-items:flex-start}
-.cap-val__calc b{font:600 15px "Sora",sans-serif;font-variant-numeric:tabular-nums}
-.cap-med{display:flex;justify-content:space-between;gap:10px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;padding:0 2px}
-.cap-med span{color:var(--tinta-suave);font-weight:500}
-.cap-sin{display:flex;align-items:center;gap:10px;border-radius:14px;padding:12px;background:var(--fondo);color:var(--tinta-suave);font-size:13.5px;
-  box-shadow:inset 0 0 0 1px var(--borde)}
-.cap-sin svg,.cap-vacio svg,.cap-info svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* Lista de clientes: filas apiladas en el celular, columnas en el computador */
+#placas{display:grid;gap:10px;min-width:0}
+.cli-botones{display:flex;flex-wrap:wrap;gap:8px}
+.cli-botones .btn{flex:1 1 auto;padding-inline:14px}
+.cli-tabla,.cli-tabla tbody{display:block}
+.cli-tabla{background:var(--sup);border-radius:18px;box-shadow:0 0 0 1px var(--borde);overflow:hidden;min-width:0;font-size:14px}
+.cli-tabla thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.cli-tabla tr{display:grid;grid-template-columns:96px minmax(0,1fr) auto;grid-template-areas:"placa nom nom" "placa correo correo" "cap cap acc";gap:1px 12px;align-items:center;padding:11px 12px}
+.cli-tabla td{padding:0;min-width:0}
+.cli-tabla tbody tr+tr{border-top:1px solid var(--sep)}
+.cli-off{opacity:.65}
+.cli-placa{grid-area:placa}.cli-nom{grid-area:nom;align-self:end}.cli-correo{grid-area:correo;align-self:start}.cli-cap{grid-area:cap}.cli-acc{grid-area:acc}
+.cli-placa .cap-chapa{min-width:96px;height:32px;font-size:16px;padding:0 6px}
+.cli-sinplaca{display:block;width:96px;text-align:center;font-size:12px;color:var(--tinta-suave);border:1px dashed var(--linea);border-radius:7px;padding:6px 4px}
+.cli-nom b{display:block;font-weight:600;overflow-wrap:anywhere}
+.cli-nom small{font-size:12px;color:var(--tinta-suave)}
+.cli-correo span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.cli-tabla .cli-no{color:var(--tinta-suave);font-size:13px;font-weight:400}
+.cli-cap{margin-top:7px;font-size:13px;display:flex;gap:6px;align-items:center}
+.cli-cap::before{content:"Capacidad:";color:var(--tinta-suave)}
+.cli-cap__v{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.cli-cap__v b{font-weight:600;font-variant-numeric:tabular-nums;color:var(--pet-t)}
+.cli-acc{display:flex;gap:6px;margin-top:7px}
+.cli-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 12px;border:0;border-radius:10px;background:var(--fondo);color:var(--pet-t);font-weight:600;font-size:13px;white-space:nowrap}
+.cli-btn svg{width:15px;height:15px;flex:none}
+@media (max-width:759px){
+  .cli-cap:empty{visibility:hidden}
+  .cap-filtro button{font-size:12.5px;gap:4px;padding-inline:4px;white-space:nowrap}
+  .cli-botones .btn{height:44px;padding-inline:10px;font-size:13.5px;gap:5px;white-space:nowrap}
+  .cli-tabla [data-cap-contado] span{font-size:0}.cli-tabla [data-cap-contado] span::after{content:"Calcular";font-size:13px}
+}
+@media (min-width:760px){
+  .cli-botones{justify-content:flex-end}.cli-botones .btn{flex:0 0 auto}
+  .cli-tabla{display:table;width:100%;border-collapse:collapse;table-layout:fixed}
+  .cli-tabla thead{position:static;width:auto;height:auto;clip-path:none;display:table-header-group}
+  .cli-tabla tbody{display:table-row-group}.cli-tabla tr{display:table-row}
+  .cli-tabla th,.cli-tabla td{display:table-cell;padding:8px 12px;text-align:left;vertical-align:middle;margin:0}
+  .cli-tabla th{font-size:12.5px;font-weight:600;color:var(--tinta-suave);background:var(--cab);padding-block:10px}
+  .cli-tabla th:nth-child(1){width:124px}.cli-tabla th:nth-child(4){width:200px}.cli-tabla th:nth-child(5){width:124px}
+  .cli-tabla:has([data-cap-contado]) th:nth-child(4){width:150px}.cli-tabla:has([data-cap-contado]) th:nth-child(5){width:286px}
+  .cli-cap::before{content:none}
+  .cli-tabla .cli-acc{white-space:nowrap}.cli-btn+.cli-btn{margin-left:6px}
+  .cli-btn{min-height:36px;vertical-align:middle}
+}
+.cli-cab{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.cli-cab h2{margin:0;min-width:0;overflow-wrap:anywhere}
+.cli-cab+.alerta{margin-top:12px}
+#form-cli [hidden]{display:none}
+.cli-capb{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;padding:10px 12px;border-radius:14px;background:var(--fondo)}
+.cli-capb b{display:block;font-size:14.5px}
+.cap-vacio svg,.cap-info svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 
 /* Badges de comparación */
 .cap-badge{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;padding:3px 8px;border-radius:999px;line-height:1.3;white-space:normal}
@@ -137,12 +160,8 @@ html[data-tema="oscuro"] .cap-l.cap-on text{fill:#ff9aa0}
 @media (max-width:379px){
   .cap-medidas{gap:6px}
   .cap-in .campo{font-size:17px;padding-right:30px}
-  .cap-val__rec b{font-size:22px}
   .cap-chapa--g{min-width:130px;font-size:24px}
 }
-@media (min-width:640px){.cap-lista{grid-template-columns:repeat(2,1fr)}}
 @media (min-width:1024px){
-  .cap-lista{grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}
-  .vista[data-vista="placas"] #p-contado-acc{align-self:flex-end;width:280px}
   .cap-dlg .dlg__caja{padding:24px}
 }

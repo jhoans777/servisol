@@ -38,7 +38,9 @@
 
   /* ---------- Estado ---------- */
   let sb = null, yo = null, esAdmin = false;
-  let filas = { placas: [], turnos: [], despachos: [], gastos: [], config: {}, contado: [], contadoOk: false };
+  let filas = { placas: [], turnos: [], despachos: [], gastos: [], config: {} };
+  // Correos de clientes y placas de contado: se piden solo cuando se necesitan y quedan en memoria (cargarClientes)
+  let extra = { listo: false, contado: [], contadoOk: null, clientes: [], clientesOk: null };
   let cola = [], rechazados = [];
   let S = null;              // estado en el formato de la app anterior (lo usan medidor.js y reportes.js)
   let vista = 'despacho';
@@ -69,7 +71,7 @@
   };
 
   /* ---------- Lectura (cuida el tráfico de Supabase) ----------
-     - Completa: el mes actual y el anterior (lo que usan Resumen, Placas y Reportes) + el turno abierto.
+     - Completa: el mes actual y el anterior (lo que usan Resumen, Clientes y Reportes) + el turno abierto.
        Se hace al entrar, al cerrar o abrir turno, al tocar "En línea" y cada 10 minutos.
      - Liviana (cada 20 s): solo el turno abierto, sus despachos y gastos, placas y configuración.
        Los turnos cerrados ya no cambian (RLS), así que no hace falta volver a bajarlos.
@@ -89,12 +91,9 @@
   const leerComunes = () => Promise.all([
     traerTodo('llen_placas', 'placa'),
     sb.from('llen_config').select('clave, valor').then(({ data, error }) => { if (error) throw error; return data; }),
-    // Capacidad de tanques de contado (supabase/44): si aún no está instalada, el llenadero sigue igual
-    traerTodo('llenadero_placas_contado', 'placa_normalizada').catch((e) => { if (esRed(e)) throw e; return null; }),
   ]);
-  const ponerComunes = ([placas, config, contado]) => {
+  const ponerComunes = ([placas, config]) => {
     filas.placas = placas; filas.config = Object.fromEntries(config.map((c) => [c.clave, c.valor]));
-    filas.contado = contado || []; filas.contadoOk = !!contado;
   };
   const leerCompleta = async () => {
     const desde = inicioVentana();
@@ -144,6 +143,23 @@
       return false;
     } finally { cargando = null; }
   })());
+  /* Clientes (supabase/45) y placas de contado (supabase/44): NO van en la lectura de cada 20 s.
+     Se traen una vez al abrir Clientes, Generar factura o al despachar una placa de contado, y otra vez al guardar.
+     Si alguna tabla no está instalada, el resto del llenadero sigue igual. */
+  let pidiendo = null;
+  const cargarClientes = (forzar = false) => {
+    if (extra.listo && !forzar) return Promise.resolve(true);
+    if (pidiendo) return forzar ? pidiendo.then(() => cargarClientes(true)) : pidiendo;
+    const opcional = (p) => p.catch((e) => { if (esRed(e)) throw e; console.warn('[Llenadero] clientes:', e); return null; });
+    return (pidiendo = (async () => {
+      try {
+        const [contado, clientes] = await Promise.all([opcional(traerTodo('llenadero_placas_contado', 'placa_normalizada')), opcional(traerTodo('llen_clientes', 'nombre_norm'))]);
+        extra = { listo: true, contado: contado || [], contadoOk: !!contado, clientes: (clientes || []).filter((c) => c.activo !== false), clientesOk: !!clientes };
+        construir();
+        return true;
+      } catch { return false; } finally { pidiendo = null; }
+    })());
+  };
   // Trae lo que falte desde "fecha" (reportes o facturas de días fuera de la ventana)
   const asegurarDesde = async (fecha) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha || '') || !filas.desde || fecha >= filas.desde) return true;
@@ -178,7 +194,8 @@
   const mapPlaca = (r) => ({ placa: r.placa, empresa: r.empresa || 'Particular', color: r.color || '', vol: Number(r.vol) || 0,
     modo: r.modo === 'contado' ? 'contado' : 'credito', sugerido: r.sugerido == null ? null : Number(r.sugerido), tarifaM3: Number(r.tarifa_m3) || 7000,
     cap: mapCap(r) });
-  const mapContado = (r) => ({ id: r.id, norm: r.placa_normalizada, display: r.placa_display, nota: r.nota_corta || '', activo: r.activo !== false, cap: mapCap(r) });
+  const normCliente = (t) => String(t ?? '').replace(/\s+/g, ' ').trim().toLowerCase(); // igual que nombre_norm en Supabase
+  const mapContado = (r) => ({ id: r.id, norm: r.placa_normalizada, display: r.placa_display, nota: r.nota_corta || '', correo: r.correo || '', activo: r.activo !== false, cap: mapCap(r) });
 
   /* Arma el estado: lo que vino del servidor + lo que está en la cola de este celular */
   const construir = () => {
@@ -208,8 +225,10 @@
         hasEnd: x.fin != null, endReal: x.fin != null, operador: x.resumen?.operador || x.operador || 'Sin registrar', resumen: x.resumen || {},
       })).sort((a, b) => b.cerradoEn - a.cerradoEn),
       plates: [...placas.values()].sort((a, b) => a.placa.localeCompare(b.placa)),
-      contado: (filas.contado || []).map(mapContado).sort((a, b) => a.norm.localeCompare(b.norm)),
-      capacidadLista: !!filas.contadoOk,
+      contado: extra.contado.map(mapContado).sort((a, b) => a.norm.localeCompare(b.norm)),
+      clientes: extra.clientes.map((c) => ({ nombre: c.nombre, norm: normCliente(c.nombre), correo: c.correo })),
+      clientesListo: extra.listo, clientesOk: extra.clientesOk, contadoOk: extra.contadoOk,
+      capacidadLista: extra.contadoOk ?? filas.placas.some((r) => 'alto_cm' in r),
       nombres,
       precios: filas.config.precios || {},
       tarifas: { umbralM3: Number(t.umbralM3) || 4, tarifaMenor: Number(t.tarifaMenor) || 0, tarifaMayor: Number(t.tarifaMayor) || 0 },
@@ -285,7 +304,7 @@
   /* ---------- Arranque de la app ---------- */
   const iniciarApp = async () => {
     leerCola();
-    try { const c = JSON.parse(localStorage.getItem(clave('cache'))); if (c) filas = c; } catch {}
+    try { const c = JSON.parse(localStorage.getItem(clave('cache'))); if (c) { delete c.contado; delete c.contadoOk; filas = c; } } catch {}
     construir();
     mostrar('app');
     armarInterfaz();
@@ -298,19 +317,19 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) vaciar(); });
   };
 
-  const TABS = () => [...(esAdmin ? [['resumen', 'Resumen']] : []), ['despacho', 'Despacho'], ['turno', 'Turno'], ['placas', 'Placas'], ['reportes', 'Reportes']];
+  const TABS = () => [...(esAdmin ? [['resumen', 'Resumen']] : []), ['despacho', 'Despacho'], ['turno', 'Turno'], ['placas', 'Clientes'], ['reportes', 'Reportes']];
   const armarInterfaz = () => {
     Z.cuenta(yo, yo.rol === 'admin' ? 'Administrador' : yo.rol === 'gerente' ? 'Gerente del llenadero' : 'Operador del llenadero');
     Z.pestanas(TABS(), ic);
     if (esAdmin) Z.barraAdmin(yo, 'llenadero');
     $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#pestanas-arriba').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
-    $('#red').addEventListener('click', () => { vaciar(); cargar(true).then((ok) => { if (ok) { construir(); pintar(); avisar('Datos actualizados.'); } }); });
+    $('#red').addEventListener('click', () => { vaciar(); if (extra.listo) cargarClientes(true); cargar(true).then((ok) => { if (ok) { construir(); pintar(); avisar('Datos actualizados.'); } }); });
     Z.menuCuenta();
     eventosDespacho(); eventosTurno(); eventosPlacas(); eventosReportes(); eventosHistorico();
   };
 
-  const TITULOS = { resumen: 'Llenadero', despacho: 'Llenadero', turno: 'Turno de hoy', placas: 'Placas', reportes: 'Reportes' };
+  const TITULOS = { resumen: 'Llenadero', despacho: 'Llenadero', turno: 'Turno de hoy', placas: 'Clientes', reportes: 'Reportes' };
   const irA = (v) => {
     vista = v;
     $$('.vista').forEach((s) => { s.hidden = s.dataset.vista !== v; });
@@ -566,6 +585,7 @@
 
   const eventosDespacho = () => {
     const placa = $('#placa');
+    placa.addEventListener('clientes-listos', () => pintarDespacho());
     placa.addEventListener('input', () => {
       const pos = placa.value.length; placa.value = M.normPlate(placa.value); ui.empTocado = false; ui.valorOtro = false;
       if (pos) placa.setSelectionRange(placa.value.length, placa.value.length);
@@ -731,7 +751,7 @@
   };
 
   /* =========================================================
-     3 · PLACAS
+     3 · CLIENTES (la pestaña está en placas.js)
      ========================================================= */
   const pintarPlacas = () => window.LlenPlacas.pintarVista();
 
@@ -754,8 +774,10 @@
   };
   const eventosPlacas = () => {
     window.LlenPlacas.iniciar({
-      sb: () => sb, S: () => S, jefe: () => esAdmin, avisar, preguntar, abrirVehiculo: (placa) => abrirPlaca(placa),
-      recargar: async () => { if (await cargar()) { construir(); pintarSinTocarFormulario(); window.LlenPlacas.alActualizar(); } },
+      sb: () => sb, S: () => S, jefe: () => esAdmin, avisar, preguntar, normCliente, cargarClientes, abrirVehiculo: (placa) => abrirPlaca(placa),
+      visible: () => vista === 'placas',
+      // La capacidad a crédito vive en llen_placas; la de contado, en la lista que se guarda en memoria
+      recargar: async (credito) => { if (await (credito ? cargar() : cargarClientes(true))) { construir(); pintarSinTocarFormulario(); window.LlenPlacas.alActualizar(); } },
     });
     dlgPlaca.addEventListener('click', (e) => {
       if (e.target === dlgPlaca || e.target.closest('[data-cerrar]')) return dlgPlaca.close();
@@ -1042,7 +1064,14 @@
     else if (b.dataset.fac) compDia(b.dataset.fac); else if (esAdmin) abrirPrecio(b.dataset.precio);
   });
 
-  LlenRemision.iniciar({ despacho: (id) => S.disp.find((x) => x.id === id) }); // remision.js
+  // remision.js: el correo se busca por la empresa; en contado, primero el de la placa
+  LlenRemision.iniciar({
+    despacho: (id) => S.disp.find((x) => x.id === id), cargarClientes,
+    correoDe: ({ empresa, placa, modo }) => {
+      const x = modo === 'Contado' && S.contado.find((c) => c.activo && c.norm === LlenCapacidad.normPlaca(placa)), n = normCliente(empresa);
+      return (x && x.correo) || (n && S.clientes.find((c) => c.norm === n)?.correo) || '';
+    },
+  });
 
   /* =========================================================
      5 · RESUMEN (administrador)

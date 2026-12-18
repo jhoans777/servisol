@@ -177,23 +177,25 @@
       </section>
 
       <!-- 3 · PLACAS -->
-      <section class="vista" data-vista="placas" aria-label="Placas y capacidad de tanques" hidden>
-        <div class="seg seg--pet cap-cuenta" id="p-cuenta" role="group" aria-label="Tipo de placa">
+      <section class="vista" data-vista="placas" aria-label="Clientes: correo y capacidad de tanques" hidden>
+        <div class="seg seg--pet cap-cuenta" id="p-cuenta" role="group" aria-label="Tipo de cliente">
           <button type="button" data-cuenta="credito" aria-pressed="true">Crédito</button>
           <button type="button" data-cuenta="contado" aria-pressed="false">Contado</button>
         </div>
         <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-          <input id="p-buscar" placeholder="Buscar placa o cliente" autocomplete="off" aria-label="Buscar placa"></div>
-        <div class="seg seg--tres cap-filtro" id="p-filtro" role="group" aria-label="Filtrar por capacidad">
-          <button type="button" data-filtro="todas" aria-pressed="true">Todas</button>
-          <button type="button" data-filtro="con">Con capacidad</button>
-          <button type="button" data-filtro="sin">Sin capacidad</button>
+          <input id="p-buscar" placeholder="Buscar empresa, placa o correo" autocomplete="off" aria-label="Buscar cliente"></div>
+        <div class="seg seg--tres cap-filtro" id="p-filtro" role="group" aria-label="Filtrar clientes">
+          <button type="button" data-filtro="todos" aria-pressed="true">Todos</button>
+          <button type="button" data-filtro="correo">Sin correo</button>
+          <button type="button" data-filtro="cap">Sin capacidad</button>
         </div>
-        <div id="p-contado-acc" hidden><button type="button" class="btn btn--rojo btn--bloque" data-cap-nueva>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Registrar capacidad</span></button></div>
-        <div class="placas cap-lista" id="placas"></div>
-        <div class="flot" id="p-flot"><button type="button" class="btn btn--rojo btn--bloque btn--alto" data-nueva-placa>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Agregar placa</span></button></div>
+        <div class="cli-botones" id="p-credito-acc" hidden>
+          <button type="button" class="btn btn--rojo" id="p-nuevo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Nuevo cliente / correo</span></button>
+          <button type="button" class="btn btn--claro" data-nueva-placa><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Agregar placa</span></button>
+        </div>
+        <div class="cli-botones" id="p-contado-acc" hidden><button type="button" class="btn btn--rojo" data-cap-nueva>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Calcular capacidad</span></button></div>
+        <div id="placas"></div>
       </section>
 
       <!-- 4 · REPORTES -->
@@ -241,6 +243,27 @@
 </dialog>
 
 <!-- Ventana: capacidad del tanque (crédito y contado, el mismo modal) -->
+<dialog class="dlg" id="dlg-cli" aria-labelledby="cl-t">
+  <form class="dlg__caja" id="form-cli" novalidate>
+    <div class="cli-cab"><h2 id="cl-t">Cliente</h2><div id="cl-placa"></div></div>
+    <p class="alerta" id="cl-aviso" hidden></p>
+    <div id="cl-nombre-c" hidden><label for="cl-nombre">Empresa</label>
+      <input id="cl-nombre" class="campo" autocomplete="off" maxlength="90" list="cl-empresas"><datalist id="cl-empresas"></datalist></div>
+    <div id="cl-nota-c" hidden><label for="cl-nota">Nota corta <small>(opcional)</small></label>
+      <input id="cl-nota" class="campo" autocomplete="off" maxlength="60" placeholder="Carrotanque blanco"></div>
+    <div id="cl-correo-c"><label for="cl-correo">Correo electrónico</label>
+      <input id="cl-correo" class="campo" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="pagos@empresa.com" aria-describedby="cl-aclara">
+      <small class="cap-pista" id="cl-aclara"></small></div>
+    <div class="cli-capb" id="cl-cap" hidden><div><span class="cap-etq">Capacidad del tanque</span><b id="cl-cap-v"></b></div>
+      <button type="button" class="btn btn--claro btn--chico" id="cl-cap-b">Calcular capacidad</button></div>
+    <p class="estado" role="alert"></p>
+    <div class="dlg__acc">
+      <button type="button" class="btn btn--claro" id="cl-cerrar" data-cerrar>Cerrar</button>
+      <button type="submit" class="btn btn--rojo" id="cl-guardar">Guardar</button>
+    </div>
+    <button type="button" class="enlace" id="cl-vehiculo" hidden>Datos del vehículo</button>
+  </form>
+</dialog>
 <dialog class="dlg cap-dlg" id="dlg-cap" aria-labelledby="cap-t">
   <form class="dlg__caja" id="form-cap" novalidate>
     <div class="cap-cab">
@@ -327,7 +350,19 @@
             <div class="rem-c" data-campo="descripcion"><label for="re-descripcion">Descripción</label><input id="re-descripcion" name="descripcion" class="campo" autocomplete="off" maxlength="200"></div>
             <div class="rem-c" data-campo="observaciones"><label for="re-observaciones">Observaciones</label><input id="re-observaciones" name="observaciones" class="campo" autocomplete="off" maxlength="180"></div>
           </div>
-          <label class="marca"><input type="checkbox" name="valor"><span>Incluir valor ($)</span></label>
+        </fieldset>
+        <fieldset class="rem-noenter"><legend>Valor</legend>
+          <div class="rem-val"><span>Valor del despacho</span><b id="re-valor"></b></div>
+          <!-- Los otros gastos salen en el papel y en el correo: no cambian la venta ni la caja -->
+          <div id="re-gastos"></div>
+          <button type="button" class="enlace" id="re-mas">+ Agregar otro gasto</button>
+          <div class="rem-val rem-val--total"><span>Total</span><b id="re-total"></b></div>
+        </fieldset>
+        <fieldset class="rem-noenter"><legend>Correo</legend>
+          <div class="rem-c"><label for="re-para">Para (correo)</label><input id="re-para" name="para" type="email" class="campo" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="pagos@empresa.com"></div>
+          <div class="rem-c"><label for="re-asunto">Asunto</label><input id="re-asunto" name="asunto" class="campo" autocomplete="off" maxlength="200"></div>
+          <div class="rem-c"><label for="re-mensaje">Mensaje</label><textarea id="re-mensaje" name="mensaje" class="campo rem-mensaje" rows="7" maxlength="1500"></textarea></div>
+          <button type="button" class="enlace" id="re-auto" hidden>Volver al mensaje automático</button>
         </fieldset>
       </div>
       <div class="rem-vista">
@@ -342,13 +377,19 @@
     </div>
     <div class="rem-acc">
       <p class="estado" role="alert"></p>
-      <a class="btn btn--pet btn--bloque" id="re-abrir-wa" target="_blank" rel="noopener" hidden>Abrir WhatsApp</a>
-      <button type="submit" class="btn btn--rojo btn--bloque btn--alto" id="re-imprimir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H4v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7h-3M7 14h10v7H7z"/></svg><span>Imprimir</span></button>
+      <div class="rem-enviado" id="re-enviado" hidden>
+        <button type="button" class="btn btn--claro btn--chico" id="re-copiar"><span>Copiar correo</span></button>
+        <a class="btn btn--claro btn--chico" id="re-gmail" target="_blank" rel="noopener">Abrir Gmail</a>
+      </div>
       <div class="rem-acc__2">
-        <button type="button" class="btn btn--claro btn--chico" id="re-wa">Enviar por WhatsApp (PDF)</button>
-        <button type="button" class="btn btn--claro btn--chico" id="re-bajar">Descargar PDF</button>
+        <button type="submit" class="btn btn--rojo btn--alto" id="re-imprimir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H4v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7h-3M7 14h10v7H7z"/></svg><span>Imprimir</span></button>
+        <button type="button" class="btn btn--pet btn--alto" id="re-correo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg><span>Enviar por correo</span></button>
       </div>
     </div>
+    <template id="re-gasto-t"><div class="rem-gasto">
+      <input class="campo" data-g="concepto" maxlength="50" autocomplete="off" placeholder="Ej. Peaje" aria-label="Sustentación del gasto">
+      <input class="campo" data-g="valor" inputmode="numeric" maxlength="9" autocomplete="off" placeholder="Valor $" aria-label="Valor del gasto">
+      <button type="button" class="rem-x" data-quitar aria-label="Quitar este gasto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div></template>
   </form>
 </dialog>
 

@@ -206,16 +206,34 @@
     [[a1, 0], [b1, 1], [b2, 1], [c2, 2]].forEach(([x, i]) => k.linea(x, yd + i * M.fila, x, yd + (i + 1) * M.fila));
     k.caja(m, yd, A, 3 * M.fila, { r: 2.5, borde: BORDE });
 
-    // Detalle: una descripción larga sigue en los renglones de abajo; el resto queda para anotaciones
-    const yt = Y(M.tabla), yf = yt + M.cab, yz = yf + M.filas * M.alto, C = [m, m + 26, m + 112, m + 142, m + 172, der], medio = (i) => (C[i] + C[i + 1]) / 2;
+    // Detalle con valores: suministro, otros gastos (si hay) y TOTAL en el último renglón.
+    // Siempre ocupa el mismo alto: con muchos gastos los renglones se angostan.
+    const gastos = r.gastos || [], yt = Y(M.tabla), yf = yt + M.cab, yz = yf + M.filas * M.alto;
+    const C = [m, m + 23, m + 103, m + 129, m + 155, m + 169, der], medio = (i) => (C[i] + C[i + 1]) / 2, dinero = (v) => `$ ${num(v)}`;
+    const desc = renglones(k, r.descripcion, C[2] - C[1] - 5, gastos.length ? 2 : M.filas - 1, M.letra, true);
+    const filas = Math.max(M.filas, desc.length + gastos.length + 1), alto = (yz - yf) / filas, letraF = Math.min(M.letra, alto / PT * 0.78);
+    const base = (i) => yf + i * alto + alto / 2 + letraF * PT * 0.36, yT = yz - alto;
+    // Achica la letra lo necesario para que el texto quepa; si aun así no cabe, termina en "..."
+    const ajustado = (t, x, y, an, al = 'left') => {
+      let tam = letraF; while (tam > 6.5 && k.ancho(t, tam, true) > an) tam -= 0.25;
+      k.texto(renglones(k, t, an, 1, tam, true)[0], x, y, tam, true, NEGRO, al);
+    };
     k.caja(m, yt, A, M.cab, { r: 2.5, relleno: CABEZA }); k.caja(m, yt + 3, A, M.cab - 3, { relleno: CABEZA });
-    for (let i = 1; i < M.filas - 1; i += 2) k.caja(m, yf + i * M.alto, A, M.alto, { relleno: TINTE });
-    ['CANTIDAD', 'DESCRIPCIÓN', 'HORA ENTREGA', 'HORA SALIDA', 'UNIDAD'].forEach((t, i) => k.texto(t, medio(i), yt + M.cab / 2 + 1.1, M.etq + 0.8, true, PET, 'center'));
-    const bf = yf + M.alto / 2 + M.letra * PT * 0.36;
-    [[r.m3 ? num(r.m3) : '', 0], [horaRem(r.entrega), 2], [horaRem(r.salida), 3], ['m³', 4]].forEach(([t, i]) => k.texto(limpio(t), medio(i), bf, M.letra, true, NEGRO, 'center'));
-    renglones(k, r.descripcion, C[2] - C[1] - 5, M.filas, M.letra, true).forEach((t, i) => k.texto(t, C[1] + 2.5, bf + i * M.alto, M.letra, true));
-    for (let i = 1; i < M.filas; i++) k.linea(m, yf + i * M.alto, der, yf + i * M.alto, FINA, 0.18);
-    k.linea(m, yf, der, yf, BORDE); C.slice(1, -1).forEach((x) => k.linea(x, yt, x, yz));
+    for (let i = 1; i < filas - 1; i += 2) k.caja(m, yf + i * alto, A, alto, { relleno: TINTE });
+    k.caja(m, yT, A, alto, { r: 2.5, relleno: CABEZA }); k.caja(m, yT, A, alto - 2.5, { relleno: CABEZA });
+    ['CANTIDAD', 'DESCRIPCIÓN', 'HORA ENTREGA', 'HORA SALIDA', 'UNIDAD', 'VALOR'].forEach((t, i) => k.texto(t, medio(i), yt + M.cab / 2 + 1.1, i > 1 && i < 5 ? M.etq : M.etq + 0.8, true, PET, 'center'));
+    [[r.m3 ? num(r.m3) : '', 0], [horaRem(r.entrega), 2], [horaRem(r.salida), 3], ['m³', 4]].forEach(([t, i]) => k.texto(limpio(t), medio(i), base(0), letraF, true, NEGRO, 'center'));
+    desc.forEach((t, i) => k.texto(t, C[1] + 2.5, base(i), letraF, true));
+    ajustado(dinero(r.valor), der - 2.5, base(0), der - C[5] - 4, 'right');
+    gastos.forEach((g, i) => {
+      ajustado(limpio(g.concepto), C[1] + 2.5, base(desc.length + i), C[2] - C[1] - 5);
+      ajustado(dinero(g.valor), der - 2.5, base(desc.length + i), der - C[5] - 4, 'right');
+    });
+    k.texto('TOTAL', C[5] - 3, base(filas - 1), letraF + 0.5, true, NEGRO, 'right');
+    ajustado(dinero(r.total), der - 2.5, base(filas - 1), der - C[5] - 4, 'right');
+    for (let i = 1; i < filas - 1; i++) k.linea(m, yf + i * alto, der, yf + i * alto, FINA, 0.18);
+    k.linea(m, yf, der, yf, BORDE); k.linea(m, yT, der, yT, BORDE, 0.5);
+    C.slice(1, -1).forEach((x, i) => k.linea(x, yt, x, i === 4 ? yz : yT));
     k.caja(m, yt, A, yz - yt, { r: 2.5, borde: BORDE });
 
     const yF = Y(M.firmas), yB = yF + M.altoFirmas, n = 4, an = A / n, xo = m + 3 * an + 2.5;
@@ -246,10 +264,10 @@
     const out = [], h = doble ? RH * 2 : RH; dibujarHoja(lapizSvg(out), r, doble);
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${RW} ${h}" font-family="${LETRA_SVG}" style="stroke:none;stroke-width:0" role="img" aria-label="Vista previa de la remisión"><rect width="${RW}" height="${h}" fill="#fff"/>${out.join('')}</svg>`;
   };
-  const remision = async (r, doble = false) => {
+  const remision = async (r, doble, nombre) => {
     const J = await cargar(), h = doble ? RH * 2 : RH, p = new J({ unit: 'mm', format: [RW, h], orientation: h > RW ? 'portrait' : 'landscape' });
     dibujarHoja(lapizPdf(p), r, doble);
-    return archivo(p, `Remision-${r.numero || 'pendiente'}-${paraNombre(r.placa).replace(/-/g, '')}.pdf`);
+    return archivo(p, nombre);
   };
 
   const bajar = (f) => {

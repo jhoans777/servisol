@@ -224,3 +224,9 @@ capacidad calculada y recomendada en m³: todos las ven, solo el administrador y
 Crea `llenadero_placas_contado` para las placas de **contado** (separadas de crédito): todo el equipo del llenadero las ve, crea y
 edita; solo el jefe las desactiva (no se borran). El volumen lo calcula el servidor: π/4 × alto × ancho × largo (en metros).
 La última consulta del archivo debe mostrar `columnas_credito_7 = 7`, `reglas_contado_3 = 3` y `prueba_redondo_18_8496 = 18.8496`.
+
+### Llenadero: correo de los clientes (45)
+En **SQL Editor**, pegue `45-llenadero-clientes-correo.sql` y dele **Run** (necesita el 44). No cambia despachos, valores ni saldos.
+Crea `llen_clientes` (un correo por empresa de **crédito**, sirve para todas sus placas) y agrega `correo` a las placas de
+**contado**. Todo el equipo del llenadero ve los correos; solo el administrador y el gerente del llenadero los guardan o cambian.
+La última consulta debe mostrar `reglas_clientes_4 = 4`, `reglas_contado_3 = 3`, `correo_contado_1 = 1`, `rls_activo_true = true` y `formato_true = true`.

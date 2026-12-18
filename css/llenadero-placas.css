@@ -1,0 +1,148 @@
+/* Servisol Group · Llenadero · Placas y capacidad del tanque
+   Solo la carga llenadero.html (después de zona.css). Usa las variables de zona.css,
+   así que respeta el modo claro y el oscuro. */
+
+/* ---------- Pestaña Placas ---------- */
+.cap-cuenta button{font-size:15px}
+.cap-filtro button{font-size:13.5px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.cap-filtro button small{font-size:11.5px;font-weight:600;color:var(--tinta-suave);background:var(--sup);border-radius:999px;padding:1px 7px;box-shadow:inset 0 0 0 1px var(--borde)}
+.cap-filtro button[aria-pressed="true"] small{background:var(--tinte);color:var(--pet-t);box-shadow:none}
+.seg[hidden],#p-contado-acc[hidden],.flot[hidden]{display:none}
+#p-contado-acc .btn{display:flex}
+
+/* Placa amarilla colombiana */
+.cap-chapa{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:92px;height:36px;padding:0 10px;
+  font:700 18px/1 "Sora",sans-serif;letter-spacing:.06em;white-space:nowrap;color:#111;background:#f7d117;
+  border:2px solid #111;border-radius:7px;box-shadow:inset 0 0 0 2px #f7d117,inset 0 0 0 3px rgba(17,17,17,.35)}
+.cap-chapa--g{min-width:150px;height:54px;font-size:28px;border-width:3px;border-radius:10px;padding:0 16px}
+
+/* Tarjetas */
+.cap-card{background:var(--sup);border-radius:18px;padding:14px;box-shadow:0 0 0 1px var(--borde);display:flex;flex-direction:column;gap:12px;min-width:0}
+.cap-card--off{opacity:.65}
+.cap-card__top{display:flex;align-items:center;gap:12px;min-width:0}
+.cap-card__q{flex:1;min-width:0}
+.cap-card__q b{display:block;font-weight:600;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cap-card__q small{font-size:12px;color:var(--tinta-suave)}
+.cap-card__btn{align-self:stretch;display:flex}
+.cap-ico{width:38px;height:38px;flex:none;border:0;border-radius:11px;background:var(--fondo);color:var(--tinta-suave);display:grid;place-items:center;
+  transition:transform 160ms var(--ease-out)}
+.cap-ico:active{transform:scale(.95)}
+.cap-ico svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+.cap-val{display:grid;grid-template-columns:1.1fr 1fr;gap:10px;align-items:stretch}
+.cap-val>div{border-radius:14px;padding:10px 12px;min-width:0}
+.cap-val small{display:block;font-size:11.5px;font-weight:600;color:var(--tinta-suave);text-transform:uppercase;letter-spacing:.05em}
+.cap-val__rec{background:var(--tinte)}
+.cap-val__rec b{display:block;font:700 26px/1.15 "Sora",sans-serif;color:var(--pet-t);font-variant-numeric:tabular-nums;margin-top:2px}
+.cap-val__rec b i{font-style:normal;font-size:15px;font-weight:600}
+.cap-val__rec span{font-size:13px;color:var(--pet-t);font-weight:500}
+.cap-val__calc{background:var(--fondo);display:flex;flex-direction:column;gap:5px;align-items:flex-start}
+.cap-val__calc b{font:600 15px "Sora",sans-serif;font-variant-numeric:tabular-nums}
+.cap-med{display:flex;justify-content:space-between;gap:10px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;padding:0 2px}
+.cap-med span{color:var(--tinta-suave);font-weight:500}
+.cap-sin{display:flex;align-items:center;gap:10px;border-radius:14px;padding:12px;background:var(--fondo);color:var(--tinta-suave);font-size:13.5px;
+  box-shadow:inset 0 0 0 1px var(--borde)}
+.cap-sin svg,.cap-vacio svg,.cap-info svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* Badges de comparación */
+.cap-badge{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;padding:3px 8px;border-radius:999px;line-height:1.3;white-space:normal}
+.cap-badge--ok{background:var(--ok-f);color:var(--ok)}
+.cap-badge--aj{background:var(--cr-f);color:var(--cr)}
+.cap-badge--sup{background:var(--amb-f);color:var(--amb-t)}
+
+.cap-vacio{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:28px 18px;border-radius:18px;
+  background:var(--sup);box-shadow:0 0 0 1px var(--borde);color:var(--tinta-suave);font-size:13.5px}
+.cap-vacio svg{width:40px;height:40px;color:var(--petroleo);margin-bottom:4px}
+.cap-vacio b{color:var(--tinta);font-size:15.5px}
+.cap-vacio span{max-width:340px}
+.cap-inactivas{grid-column:1/-1;justify-self:start}
+
+.cap-solo{grid-column:1/-1;background:var(--sup);border-radius:18px;box-shadow:0 0 0 1px var(--borde);padding:4px 14px}
+.cap-solo summary{cursor:pointer;padding:10px 0;font-weight:600;font-size:14px;color:var(--tinta-suave);list-style-position:inside}
+.cap-solo summary small{font-weight:600;color:var(--pet-t);margin-left:4px}
+.cap-solo__f{width:100%;background:none;border:0;text-align:left;color:inherit}
+
+/* ---------- Despacho y editor del vehículo ---------- */
+/* La etiqueta de estado de la placa se parte en celulares angostos (antes empujaba la página a lo ancho) */
+.placa-estado .badge{white-space:normal}
+#placa-capacidad:empty{display:none}
+#placa-capacidad{margin-top:10px}
+.cap-info{display:flex;align-items:center;gap:10px;border-radius:12px;padding:9px 12px;background:var(--tinte);color:var(--pet-t);font-size:13.5px}
+.cap-info__d{flex:1;min-width:0}
+.cap-info__d b{display:block;font-weight:600;font-variant-numeric:tabular-nums}
+.cap-info__d small{display:block;font-size:12px;opacity:.85}
+.cap-info .enlace{padding:4px 0;font-size:13px;flex:none}
+.cap-reg{padding:4px 0;font-size:13.5px}
+
+#fp-capacidad{margin-top:14px}
+.cap-ed{border-radius:14px;padding:10px 12px;background:var(--fondo);box-shadow:inset 0 0 0 1px var(--borde);display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.cap-ed__t{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%}
+.cap-ed__t .etq{margin:0}
+.cap-ed__t .enlace{padding:2px 0;font-size:13px}
+.cap-ed__v{display:flex;align-items:baseline;gap:8px}
+.cap-ed__v b{font:700 20px "Sora",sans-serif;color:var(--pet-t);font-variant-numeric:tabular-nums}
+.cap-ed__v small{font-size:12.5px;color:var(--tinta-suave)}
+.cap-ed__s{font-size:13px;color:var(--tinta-suave);font-variant-numeric:tabular-nums}
+
+/* ---------- Modal Registrar / Editar capacidad ---------- */
+.cap-dlg{width:min(520px,calc(100vw - 16px));overflow-y:auto;overscroll-behavior:contain}
+.cap-dlg .dlg__caja{padding:20px 18px 18px}
+.cap-cab{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.cap-cab__t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cap-cab__t h2{margin:0;font-size:18px}
+.cap-etq{font-size:12.5px;font-weight:600;color:var(--tinta-suave);letter-spacing:.02em}
+#cap-placa-ver:empty{display:none}
+.cap-placa-in{width:170px;height:54px;font-size:26px;text-align:center}
+.cap-placa-in[hidden]{display:none}
+
+.cap-svg{width:100%;height:auto;stroke:none;flex:initial;margin:14px 0 4px;background:var(--fondo);border-radius:16px;padding:6px 4px;overflow:visible}
+.cap-svg text{stroke:none}
+.cap-svg__t{font:600 10.5px "Inter",sans-serif;fill:var(--tinta-suave);text-anchor:middle;letter-spacing:.05em;text-transform:uppercase}
+.cap-svg__f{fill:var(--tinte);stroke:var(--petroleo);stroke-width:2}
+.cap-svg__in{fill:none;stroke:var(--petroleo);stroke-width:1;opacity:.35}
+.cap-l path{stroke:var(--ph);stroke-width:1.6;fill:none;stroke-linecap:round;transition:stroke 150ms ease}
+.cap-l text{font:600 12px "Inter",sans-serif;fill:var(--tinta-suave);transition:fill 150ms ease}
+.cap-l.cap-on path{stroke:var(--rojo);stroke-width:2.6}
+.cap-l.cap-on text{fill:var(--rojo);font-weight:700}
+html[data-tema="oscuro"] .cap-l.cap-on path{stroke:#ff7a80}
+html[data-tema="oscuro"] .cap-l.cap-on text{fill:#ff9aa0}
+
+.cap-medidas{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cap-medidas label{margin-top:8px}
+.cap-in{position:relative}
+.cap-in .campo{height:52px;font:600 20px "Sora",sans-serif;padding:0 34px 0 12px;font-variant-numeric:tabular-nums}
+.cap-in span{position:absolute;right:11px;top:50%;transform:translateY(-50%);font-size:13px;font-weight:600;color:var(--tinta-suave);pointer-events:none}
+.cap-in .campo:focus{border-color:var(--rojo);box-shadow:0 0 0 3px rgba(200,22,29,.16);outline:0}
+.campo[aria-invalid]{border-color:var(--mal);background:var(--mal-f)}
+.cap-pista{display:block;margin-top:6px;font-size:12px;color:var(--tinta-suave)}
+#cap-nota-c[hidden]{display:none}
+
+.cap-res{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.cap-res>div{border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;min-width:0}
+.cap-res__calc{background:var(--fondo);box-shadow:inset 0 0 0 1px var(--borde)}
+.cap-res__calc small{font-size:12.5px;font-weight:600;color:var(--tinta-suave)}
+.cap-res__calc b{font:700 22px "Sora",sans-serif;font-variant-numeric:tabular-nums;margin-top:6px}
+.cap-res__calc span,.cap-res__rec>span{font-size:12.5px;color:var(--tinta-suave);margin-top:2px;font-variant-numeric:tabular-nums}
+.cap-res__rec{background:var(--tinte)}
+.cap-res__rec label{margin:0 0 4px;color:var(--pet-t)}
+.cap-res__rec .campo{height:46px;font:700 20px "Sora",sans-serif;color:var(--pet-t);font-variant-numeric:tabular-nums}
+.cap-res__rec .enlace{align-self:flex-start;padding:4px 0 0;font-size:13px}
+.cap-badge-c{margin-top:10px}
+.cap-badge-c:empty{display:none}
+.cap-badge-c .cap-badge{font-size:12.5px;padding:4px 10px}
+.cap-supera{margin-top:0;font-weight:600;box-shadow:inset 0 0 0 1px rgba(138,90,0,.35)}
+#cap-alertas .alerta{font-size:12.5px;margin-top:8px}
+#cap-desactivar{align-self:center;margin-top:10px}
+
+@media (max-width:379px){
+  .cap-medidas{gap:6px}
+  .cap-in .campo{font-size:17px;padding-right:30px}
+  .cap-val__rec b{font-size:22px}
+  .cap-chapa--g{min-width:130px;font-size:24px}
+}
+@media (min-width:640px){.cap-lista{grid-template-columns:repeat(2,1fr)}}
+@media (min-width:1024px){
+  .cap-lista{grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}
+  .vista[data-vista="placas"] #p-contado-acc{align-self:flex-end;width:280px}
+  .cap-dlg .dlg__caja{padding:24px}
+}

@@ -15,6 +15,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/zona.css">
+<link rel="stylesheet" href="css/llenadero-placas.css">
 </head>
 <body>
 
@@ -99,6 +100,7 @@
           </div>
           <div class="chips" id="sugerencias"></div>
           <div id="placa-avisos"></div>
+          <div id="placa-capacidad"></div>
           <button type="button" class="enlace" data-nueva-placa>+ Registrar o autorizar un vehículo nuevo</button>
         </div>
 
@@ -173,16 +175,22 @@
       </section>
 
       <!-- 3 · PLACAS -->
-      <section class="vista" data-vista="placas" aria-label="Placas autorizadas" hidden>
-        <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-          <input id="p-buscar" placeholder="Buscar placa o empresa" autocomplete="off" aria-label="Buscar placa"></div>
-        <div class="seg seg--tres" id="p-filtro" role="group" aria-label="Filtrar placas">
-          <button type="button" data-filtro="todas" aria-pressed="true">Todas</button>
-          <button type="button" data-filtro="credito">Crédito</button>
-          <button type="button" data-filtro="contado">Contado</button>
+      <section class="vista" data-vista="placas" aria-label="Placas y capacidad de tanques" hidden>
+        <div class="seg seg--pet cap-cuenta" id="p-cuenta" role="group" aria-label="Tipo de placa">
+          <button type="button" data-cuenta="credito" aria-pressed="true">Crédito</button>
+          <button type="button" data-cuenta="contado" aria-pressed="false">Contado</button>
         </div>
-        <div class="placas" id="placas"></div>
-        <div class="flot"><button type="button" class="btn btn--rojo btn--bloque btn--alto" data-nueva-placa>
+        <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <input id="p-buscar" placeholder="Buscar placa o cliente" autocomplete="off" aria-label="Buscar placa"></div>
+        <div class="seg seg--tres cap-filtro" id="p-filtro" role="group" aria-label="Filtrar por capacidad">
+          <button type="button" data-filtro="todas" aria-pressed="true">Todas</button>
+          <button type="button" data-filtro="con">Con capacidad</button>
+          <button type="button" data-filtro="sin">Sin capacidad</button>
+        </div>
+        <div id="p-contado-acc" hidden><button type="button" class="btn btn--rojo btn--bloque" data-cap-nueva>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Registrar capacidad</span></button></div>
+        <div class="placas cap-lista" id="placas"></div>
+        <div class="flot" id="p-flot"><button type="button" class="btn btn--rojo btn--bloque btn--alto" data-nueva-placa>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Agregar placa</span></button></div>
       </section>
 
@@ -220,12 +228,46 @@
       <button type="button" data-fp-modo="credito">Crédito</button>
       <button type="button" data-fp-modo="contado">Solo contado</button>
     </div>
+    <div id="fp-capacidad" hidden></div>
     <p class="estado" role="alert"></p>
     <div class="dlg__acc">
       <button type="button" class="btn btn--claro" data-cerrar>Cancelar</button>
       <button type="submit" class="btn btn--rojo">Guardar placa</button>
     </div>
     <button type="button" class="enlace enlace--rojo" id="fp-borrar" hidden>Eliminar esta placa</button>
+  </form>
+</dialog>
+
+<!-- Ventana: capacidad del tanque (crédito y contado, el mismo modal) -->
+<dialog class="dlg cap-dlg" id="dlg-cap" aria-labelledby="cap-t">
+  <form class="dlg__caja" id="form-cap" novalidate>
+    <div class="cap-cab">
+      <div id="cap-placa-ver"></div>
+      <input id="cap-placa" class="chapa-input cap-placa-in" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABC 123" maxlength="8" aria-label="Placa del vehículo" hidden>
+      <div class="cap-cab__t"><h2 id="cap-t">Registrar capacidad</h2><span class="cap-etq" id="cap-etq">Tanque cilíndrico</span></div>
+    </div>
+    <svg class="cap-svg" id="cap-svg" viewBox="0 0 380 150" role="img" aria-label="Esquema del tanque cilíndrico: alto y ancho en la vista trasera, largo en la vista lateral"></svg>
+    <div class="cap-medidas">
+      <div><label for="cap-alto">Alto</label><div class="cap-in"><input id="cap-alto" class="campo campo--num" inputmode="decimal" autocomplete="off" data-lado="alto" placeholder="180"><span>cm</span></div></div>
+      <div><label for="cap-ancho">Ancho</label><div class="cap-in"><input id="cap-ancho" class="campo campo--num" inputmode="decimal" autocomplete="off" data-lado="ancho" placeholder="200"><span>cm</span></div></div>
+      <div><label for="cap-largo">Largo</label><div class="cap-in"><input id="cap-largo" class="campo campo--num" inputmode="decimal" autocomplete="off" data-lado="largo" placeholder="600"><span>cm</span></div></div>
+    </div>
+    <small class="cap-pista">Sin puntos ni comas, ej. 180. Redondo: el mismo valor en Alto y Ancho.</small>
+    <div id="cap-nota-c" hidden><label for="cap-nota">Nota corta <small>(opcional)</small></label>
+      <input id="cap-nota" class="campo" autocomplete="off" maxlength="60" placeholder="Carrotanque blanco"></div>
+    <div class="cap-res" aria-live="polite">
+      <div class="cap-res__calc"><small>Calculado</small><b id="cap-calc">—</b><span id="cap-calc-l"></span></div>
+      <div class="cap-res__rec"><label for="cap-rec">Recomendado (m³)</label><input id="cap-rec" class="campo campo--num" inputmode="decimal" autocomplete="off">
+        <span id="cap-rec-l"></span><button type="button" class="enlace" id="cap-usar" hidden>Usar calculado</button></div>
+    </div>
+    <div id="cap-badge" class="cap-badge-c"></div>
+    <div id="cap-alertas"></div>
+    <p class="estado" role="alert"></p>
+    <div class="dlg__acc">
+      <button type="button" class="btn btn--claro" data-cerrar>Cancelar</button>
+      <button type="submit" class="btn btn--rojo">Guardar capacidad</button>
+    </div>
+    <button type="button" class="enlace enlace--rojo" id="cap-desactivar" hidden>Desactivar esta placa</button>
   </form>
 </dialog>
 
@@ -304,6 +346,8 @@
 <script src="js/llenadero/reportes.js"></script>
 <script src="js/empresa.js"></script>
 <script src="js/llenadero/comprobantes.js"></script>
+<script src="js/llenadero/capacidad.js"></script>
+<script src="js/llenadero/placas.js"></script>
 <script src="js/llenadero/app.js"></script>
 </body>
 </html>

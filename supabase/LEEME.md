@@ -216,3 +216,11 @@ porque reemplaza triggers y la regla de lectura; no borra fichas). Nómina muest
 de Usuarios; los bomberos de Servi 10 (`s10_bomberos`) y los administradores nunca entran. Las fichas sin cuenta quedan guardadas y ocultas, y
 vuelven al registrar a la persona en Usuarios con la misma cédula (o con el mismo nombre exacto, si la ficha no tenía cédula).
 Nómina ya no tiene "Agregar empleado": se agregan en Usuarios con su zona de trabajo.
+
+### Llenadero: capacidad del tanque por placa (44)
+En **SQL Editor**, pegue `44-llenadero-capacidad-tanques.sql` y dele **Run** (después del 43). No borra ni cambia despachos,
+precios ni históricos. Agrega a las placas a **crédito** (`llen_placas`) las medidas del tanque (alto, ancho y largo en cm) y la
+capacidad calculada y recomendada en m³: todos las ven, solo el administrador y el gerente del llenadero las registran o cambian.
+Crea `llenadero_placas_contado` para las placas de **contado** (separadas de crédito): todo el equipo del llenadero las ve, crea y
+edita; solo el jefe las desactiva (no se borran). El volumen lo calcula el servidor: π/4 × alto × ancho × largo (en metros).
+La última consulta del archivo debe mostrar `columnas_credito_7 = 7`, `reglas_contado_3 = 3` y `prueba_redondo_18_8496 = 18.8496`.

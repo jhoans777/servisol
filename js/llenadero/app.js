@@ -37,12 +37,12 @@
 
   /* ---------- Estado ---------- */
   let sb = null, yo = null, esAdmin = false;
-  let filas = { placas: [], turnos: [], despachos: [], gastos: [], config: {} };
+  let filas = { placas: [], turnos: [], despachos: [], gastos: [], config: {}, contado: [], contadoOk: false };
   let cola = [], rechazados = [];
   let S = null;              // estado en el formato de la app anterior (lo usan medidor.js y reportes.js)
   let vista = 'despacho';
   const ui = { modo: null, medio: localStorage.getItem('llen_medio') === 'Transferencia' ? 'Transferencia' : 'Efectivo',
-    editId: null, iniManual: false, valorOtro: false, empTocado: false, filtroPlacas: 'todas', repModo: 'turno', repTipo: 'dia' };
+    editId: null, iniManual: false, valorOtro: false, empTocado: false, repModo: 'turno', repTipo: 'dia' };
   const clave = (n) => `llen_${n}_${yo?.id || ''}`;
 
   /* ---------- Avisos y preguntas ---------- */
@@ -67,24 +67,75 @@
     localStorage.setItem(clave('rechazados'), JSON.stringify(rechazados));
   };
 
-  const traerTodo = async (tabla, orden) => {
+  /* ---------- Lectura (cuida el tráfico de Supabase) ----------
+     - Completa: el mes actual y el anterior (lo que usan Resumen, Placas y Reportes) + el turno abierto.
+       Se hace al entrar, al cerrar o abrir turno, al tocar "En línea" y cada 10 minutos.
+     - Liviana (cada 20 s): solo el turno abierto, sus despachos y gastos, placas y configuración.
+       Los turnos cerrados ya no cambian (RLS), así que no hace falta volver a bajarlos.
+     - Fechas más viejas (reportes, facturas de otro día): se traen cuando se piden (asegurarDesde). */
+  const traerTodo = async (tabla, orden, filtro = (q) => q) => {
     let out = [];
     for (let desde = 0; ; desde += 1000) {
-      const { data, error } = await sb.from(tabla).select('*').order(orden, { ascending: true }).range(desde, desde + 999);
+      const { data, error } = await filtro(sb.from(tabla).select('*')).order(orden, { ascending: true }).range(desde, desde + 999);
       if (error) throw error;
       out = out.concat(data);
       if (data.length < 1000) return out;
     }
   };
+  const inicioVentana = () => { const [y, m] = M.todayStr().split('-').map(Number); return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 10); };
+  const COMPLETA_CADA = 10 * 60e3;
+  let ultimaCompleta = 0;
+  const leerComunes = () => Promise.all([
+    traerTodo('llen_placas', 'placa'),
+    sb.from('llen_config').select('clave, valor').then(({ data, error }) => { if (error) throw error; return data; }),
+    // Capacidad de tanques de contado (supabase/44): si aún no está instalada, el llenadero sigue igual
+    traerTodo('llenadero_placas_contado', 'placa_normalizada').catch((e) => { if (esRed(e)) throw e; return null; }),
+  ]);
+  const ponerComunes = ([placas, config, contado]) => {
+    filas.placas = placas; filas.config = Object.fromEntries(config.map((c) => [c.clave, c.valor]));
+    filas.contado = contado || []; filas.contadoOk = !!contado;
+  };
+  const leerCompleta = async () => {
+    const desde = inicioVentana();
+    const [comunes, turnos, despachos, gastos] = await Promise.all([
+      leerComunes(),
+      traerTodo('llen_turnos', 'abierto_en', (q) => q.or(`fecha.gte.${desde},cerrado_en.is.null`)),
+      traerTodo('llen_despachos', 'creado_en', (q) => q.gte('fecha', desde)),
+      traerTodo('llen_gastos', 'creado_en', (q) => q.gte('fecha', desde)),
+    ]);
+    // Despachos y gastos del turno abierto aunque haya empezado antes de la ventana
+    const abierto = turnos.find((t) => !t.cerrado_en);
+    if (abierto && abierto.fecha < desde) {
+      const [d, g] = await Promise.all([traerTodo('llen_despachos', 'creado_en', (q) => q.eq('turno_id', abierto.id).lt('fecha', desde)),
+        traerTodo('llen_gastos', 'creado_en', (q) => q.eq('turno_id', abierto.id).lt('fecha', desde))]);
+      despachos.unshift(...d); gastos.unshift(...g);
+    }
+    filas = { ...filas, turnos, despachos, gastos, desde };
+    ponerComunes(comunes);
+    ultimaCompleta = Date.now();
+  };
+  const leerLiviana = async () => {
+    const abierto = filas.turnos.find((t) => !t.cerrado_en);
+    if (!abierto || !filas.desde || Date.now() - ultimaCompleta > COMPLETA_CADA) return leerCompleta();
+    const [comunes, turnos, despachos, gastos] = await Promise.all([
+      leerComunes(),
+      traerTodo('llen_turnos', 'abierto_en', (q) => q.or(`cerrado_en.is.null,id.eq."${String(abierto.id).replace(/["\\]/g, '')}"`)),
+      traerTodo('llen_despachos', 'creado_en', (q) => q.eq('turno_id', abierto.id)),
+      traerTodo('llen_gastos', 'creado_en', (q) => q.eq('turno_id', abierto.id)),
+    ]);
+    // Si otro operador cerró el turno (o abrió otro), se lee todo de nuevo
+    const ahora = turnos.find((t) => !t.cerrado_en);
+    if (!ahora || ahora.id !== abierto.id) return leerCompleta();
+    filas.turnos = filas.turnos.filter((t) => t.id !== abierto.id).concat(turnos.filter((t) => t.id === abierto.id));
+    filas.despachos = filas.despachos.filter((r) => r.turno_id !== abierto.id).concat(despachos);
+    filas.gastos = filas.gastos.filter((r) => r.turno_id !== abierto.id).concat(gastos);
+    ponerComunes(comunes);
+  };
   let cargando = null;
-  const cargar = () => cargando || (cargando = (async () => {
+  // Si se pide una lectura completa mientras corre una liviana, se espera y se hace la completa
+  const cargar = (completa = false) => cargando ? (completa ? cargando.then(() => cargar(true)) : cargando) : (cargando = (async () => {
     try {
-      const [placas, turnos, despachos, gastos, config] = await Promise.all([
-        traerTodo('llen_placas', 'placa'), traerTodo('llen_turnos', 'abierto_en'),
-        traerTodo('llen_despachos', 'creado_en'), traerTodo('llen_gastos', 'creado_en'),
-        sb.from('llen_config').select('clave, valor').then(({ data, error }) => { if (error) throw error; return data; }),
-      ]);
-      filas = { placas, turnos, despachos, gastos, config: Object.fromEntries(config.map((c) => [c.clave, c.valor])) };
+      await (completa ? leerCompleta() : leerLiviana());
       try { localStorage.setItem(clave('cache'), JSON.stringify(filas)); } catch {}
       return true;
     } catch (e) {
@@ -92,6 +143,24 @@
       return false;
     } finally { cargando = null; }
   })());
+  // Trae lo que falte desde "fecha" (reportes o facturas de días fuera de la ventana)
+  const asegurarDesde = async (fecha) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha || '') || !filas.desde || fecha >= filas.desde) return true;
+    if (!navigator.onLine) { avisar('Para ver fechas anteriores necesita conexión.', 'mal'); return false; }
+    const hasta = filas.desde, rango = (q) => q.gte('fecha', fecha).lt('fecha', hasta);
+    try {
+      const [t, d, g] = await Promise.all([traerTodo('llen_turnos', 'abierto_en', rango), traerTodo('llen_despachos', 'creado_en', rango), traerTodo('llen_gastos', 'creado_en', rango)]);
+      const sumar = (lista, nuevos) => { const ya = new Set(lista.map((x) => x.id)); return nuevos.filter((x) => !ya.has(x.id)).concat(lista); };
+      filas.turnos = sumar(filas.turnos, t); filas.despachos = sumar(filas.despachos, d); filas.gastos = sumar(filas.gastos, g);
+      filas.desde = fecha;
+      construir();
+      return true;
+    } catch (e) {
+      if (!esRed(e)) console.warn('[Llenadero] fechas anteriores:', e);
+      avisar('No se pudieron traer esas fechas. Intente de nuevo.', 'mal');
+      return false;
+    }
+  };
 
   const mapDesp = (r) => ({
     id: r.id, numero: r.numero ?? null, ts: Date.parse(r.creado_en), fecha: r.fecha, turnoId: r.turno_id, placa: r.placa,
@@ -101,8 +170,14 @@
     valor: Number(r.valor) || 0, operador: r.operador || 'Sin registrar', editadoPor: r.editado_por || null,
   });
   const mapGasto = (r) => ({ id: r.id, ts: Date.parse(r.creado_en), fecha: r.fecha, turnoId: r.turno_id, desc: r.concepto, valor: Number(r.valor) || 0, operador: r.operador });
+  // Capacidad del tanque (medidas en cm, volúmenes en m³); null = sin registrar
+  const mapCap = (r) => r.alto_cm == null || r.capacidad_recomendada_m3 == null ? null : {
+    alto: Number(r.alto_cm), ancho: Number(r.ancho_cm), largo: Number(r.largo_cm),
+    calc: Number(r.capacidad_calculada_m3), rec: Number(r.capacidad_recomendada_m3) };
   const mapPlaca = (r) => ({ placa: r.placa, empresa: r.empresa || 'Particular', color: r.color || '', vol: Number(r.vol) || 0,
-    modo: r.modo === 'contado' ? 'contado' : 'credito', sugerido: r.sugerido == null ? null : Number(r.sugerido), tarifaM3: Number(r.tarifa_m3) || 7000 });
+    modo: r.modo === 'contado' ? 'contado' : 'credito', sugerido: r.sugerido == null ? null : Number(r.sugerido), tarifaM3: Number(r.tarifa_m3) || 7000,
+    cap: mapCap(r) });
+  const mapContado = (r) => ({ id: r.id, norm: r.placa_normalizada, display: r.placa_display, nota: r.nota_corta || '', activo: r.activo !== false, cap: mapCap(r) });
 
   /* Arma el estado: lo que vino del servidor + lo que está en la cola de este celular */
   const construir = () => {
@@ -116,7 +191,7 @@
       else if (op.t === 'despBorrar') desp.delete(op.id);
       else if (op.t === 'gasto') gas.set(op.d.id, { ...mapGasto(op.d), pend: true });
       else if (op.t === 'gastoBorrar') gas.delete(op.id);
-      else if (op.t === 'placa') placas.set(op.d.placa, { ...mapPlaca(op.d), pend: true });
+      else if (op.t === 'placa') placas.set(op.d.placa, { ...mapPlaca(op.d), cap: placas.get(op.d.placa)?.cap ?? null, pend: true });
       else if (op.t === 'placaBorrar') placas.delete(op.placa);
       else if (op.t === 'turno') { const t = turnos.find((x) => x.id === op.id); if (t) Object.assign(t, op.cambios); }
       else if (op.t === 'nombre') nombres[op.placa] = op.nombre;
@@ -132,6 +207,8 @@
         hasEnd: x.fin != null, endReal: x.fin != null, operador: x.resumen?.operador || x.operador || 'Sin registrar', resumen: x.resumen || {},
       })).sort((a, b) => b.cerradoEn - a.cerradoEn),
       plates: [...placas.values()].sort((a, b) => a.placa.localeCompare(b.placa)),
+      contado: (filas.contado || []).map(mapContado).sort((a, b) => a.norm.localeCompare(b.norm)),
+      capacidadLista: !!filas.contadoOk,
       nombres,
       precios: filas.config.precios || {},
       tarifas: { umbralM3: Number(t.umbralM3) || 4, tarifaMenor: Number(t.tarifaMenor) || 0, tarifaMayor: Number(t.tarifaMayor) || 0 },
@@ -214,7 +291,7 @@
     vista = esAdmin ? 'resumen' : 'despacho';
     irA(vista);
     window.MiTurno.mostrar($('#mi-turno'), sb, yo);
-    if (await cargar()) construir();
+    if (await cargar(true)) construir();
     pintar(); estadoRed(); vaciar();
     setInterval(() => { if (!document.hidden && !vaciando && !cola.length && navigator.onLine) cargar().then((ok) => { if (ok) { construir(); pintarSinTocarFormulario(); } }); }, 20000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) vaciar(); });
@@ -227,7 +304,7 @@
     if (esAdmin) Z.barraAdmin(yo, 'llenadero');
     $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#pestanas-arriba').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
-    $('#red').addEventListener('click', () => { vaciar(); cargar().then((ok) => { if (ok) { construir(); pintar(); avisar('Datos actualizados.'); } }); });
+    $('#red').addEventListener('click', () => { vaciar(); cargar(true).then((ok) => { if (ok) { construir(); pintar(); avisar('Datos actualizados.'); } }); });
     Z.menuCuenta();
     eventosDespacho(); eventosTurno(); eventosPlacas(); eventosReportes(); eventosHistorico();
   };
@@ -305,8 +382,8 @@
     ocupado(btn, true);
     const { error } = await sb.from('llen_turnos').insert({ id: nuevoId('T'), fecha: M.todayStr(), ini: Number(v), operador: yo.nombre });
     ocupado(btn, false);
-    if (error) return avisar(error.code === '23505' ? 'Otro operador ya abrió el turno. Actualizando…' : 'No se pudo abrir el turno.', 'mal'), cargar().then(() => { construir(); pintar(); });
-    await cargar(); construir(); pintar(); avisar('Turno abierto.', 'ok');
+    if (error) return avisar(error.code === '23505' ? 'Otro operador ya abrió el turno. Actualizando…' : 'No se pudo abrir el turno.', 'mal'), cargar(true).then(() => { construir(); pintar(); });
+    await cargar(true); construir(); pintar(); avisar('Turno abierto.', 'ok');
   });
 
   /* =========================================================
@@ -379,6 +456,8 @@
     const ult = repetidos[repetidos.length - 1];
     $('#placa-avisos').innerHTML = repetidos.length
       ? `<div class="alerta">Este carro ya cargó ${repetidos.length} ${repetidos.length === 1 ? 'vez' : 'veces'} en el turno. Último: ${hora(ult.ts)} · ${ult.m3} m³ (${ult.modo}).</div>` : '';
+    // Capacidad del tanque: solo informa; no cambia los m³ ni la lectura del medidor
+    $('#placa-capacidad').innerHTML = sinTurno ? '' : window.LlenPlacas.tarjetaDespacho(placa, p);
 
     // Lecturas
     $('#rapidos').innerHTML = p?.vol > 0 && esEntero(c.i) ? `<button type="button" data-sumar="${p.vol}" aria-pressed="${c.m === p.vol}" title="Lo que lleva normalmente">Habitual: ${p.vol} m³</button>` : '';
@@ -613,7 +692,7 @@
     ocupado(btn, false);
     if (error) { avisar(/cerrado/.test(error.message) ? 'Ese turno ya lo cerró otra persona.' : /lectura/.test(error.message) ? error.message : 'No se pudo cerrar el turno. Intente de nuevo.', 'mal'); }
     else avisar('Turno cerrado. Ya empezó el turno nuevo.', 'ok');
-    await cargar(); ui.ultimo = null; construir(); pintar();
+    await cargar(true); ui.ultimo = null; construir(); pintar();
     if (!error && st.count && await preguntar('Turno cerrado', '¿Quiere hacer las facturas de las empresas?', 'Ver facturas')) { ui.facDia = null; irA('reportes'); }
   };
 
@@ -650,22 +729,7 @@
   /* =========================================================
      3 · PLACAS
      ========================================================= */
-  const mesActual = () => M.todayStr().slice(0, 7);
-  const pintarPlacas = () => {
-    const q = sinGuion($('#p-buscar').value.toUpperCase()), f = ui.filtroPlacas;
-    const m3Mes = {};
-    if (esAdmin) S.disp.forEach((d) => { if (String(d.fecha).startsWith(mesActual())) m3Mes[d.placa] = (m3Mes[d.placa] || 0) + d.m3; });
-    const ls = S.plates.filter((p) => (f === 'todas' || p.modo === f) && (!q || sinGuion(p.placa).includes(q) || p.empresa.toUpperCase().includes($('#p-buscar').value.trim().toUpperCase())));
-    $$('[data-filtro]').forEach((b) => {
-      b.setAttribute('aria-pressed', String(b.dataset.filtro === f));
-      if (b.dataset.filtro === 'todas') b.textContent = `Todas · ${S.plates.length}`;
-    });
-    $('#placas').innerHTML = ls.length ? ls.map((p) => `
-      <button type="button" class="pl" data-placa="${esc(p.placa)}"><span class="chapa">${esc(p.placa)}</span>
-        <span class="pl__d"><b>${esc(p.empresa)}</b><span class="badge ${p.modo === 'credito' ? 'badge--cr' : 'badge--co'}">${p.modo === 'credito' ? 'Crédito' : 'Solo contado'}</span>${p.pend ? ' <span class="pendiente">por subir</span>' : ''}</span>
-        <span class="pl__m">${esAdmin ? `<b>${M.num(m3Mes[p.placa] || 0)} m³</b><small>este mes</small>` : p.vol ? `<b>${p.vol} m³</b><small>lleva normalmente</small>` : ''}</span>
-      </button>`).join('') : `<p class="vacio">${S.plates.length ? 'Ninguna placa coincide.' : 'Aún no hay placas registradas.'}</p>`;
-  };
+  const pintarPlacas = () => window.LlenPlacas.pintarVista();
 
   let placaEditando = null, fpModo = 'credito';
   const dlgPlaca = $('#dlg-placa'), formPlaca = $('#form-placa');
@@ -679,14 +743,16 @@
     fpModo = p ? p.modo : 'credito';
     $$('[data-fp-modo]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.fpModo === fpModo)));
     $('#fp-borrar').hidden = !(p && esAdmin);
+    window.LlenPlacas.bloqueEditor(p ? p.placa : null);
     ponerEstado(formPlaca, '');
     dlgPlaca.showModal();
     (p ? $('#fp-empresa') : $('#fp-placa')).focus();
   };
   const eventosPlacas = () => {
-    $('#p-buscar').addEventListener('input', pintarPlacas);
-    $('#p-filtro').addEventListener('click', (e) => { const b = e.target.closest('[data-filtro]'); if (b) { ui.filtroPlacas = b.dataset.filtro; pintarPlacas(); } });
-    $('#placas').addEventListener('click', (e) => { const b = e.target.closest('[data-placa]'); if (b) abrirPlaca(b.dataset.placa); });
+    window.LlenPlacas.iniciar({
+      sb: () => sb, S: () => S, jefe: () => esAdmin, avisar, preguntar, abrirVehiculo: (placa) => abrirPlaca(placa),
+      recargar: async () => { if (await cargar()) { construir(); pintarSinTocarFormulario(); window.LlenPlacas.alActualizar(); } },
+    });
     dlgPlaca.addEventListener('click', (e) => {
       if (e.target === dlgPlaca || e.target.closest('[data-cerrar]')) return dlgPlaca.close();
       const m = e.target.closest('[data-fp-modo]');
@@ -840,7 +906,7 @@
         if (error) throw error;
         d.close();
         avisar(`${filas.length} venta(s) histórica(s) guardada(s) en el ${fecha}.`, 'ok');
-        if (await cargar()) { construir(); pintar(); }
+        if (await cargar(true)) { construir(); pintar(); }
       } catch (err) {
         est.textContent = /permiso|denied|403/i.test(err.message || '') ? 'No tiene permiso para esto.' : 'No se pudo guardar. Revise los datos y su conexión.';
       } finally { ocupado(btn, false); }
@@ -849,9 +915,18 @@
   const filtroAdmin = () => ui.repTipo === 'dia' ? { type: 'dia', day: $('#r-dia')?.value }
     : ui.repTipo === 'mes' ? { type: 'mes', month: $('#r-mes')?.value }
     : { type: 'rango', from: $('#r-desde')?.value, to: $('#r-hasta')?.value, empresa: $('#r-emp')?.value || '' };
+  // Reportes del jefe: si piden fechas fuera de la ventana cargada, se traen primero
+  const inicioFiltro = (f) => f.type === 'dia' ? f.day : f.type === 'mes' ? (f.month ? f.month + '-01' : '') : f.from;
+  const reporteAdmin = async (wa, btn) => {
+    const f = filtroAdmin();
+    if (btn) ocupado(btn, true);
+    try { if (!(await asegurarDesde(inicioFiltro(f)))) return; }
+    finally { if (btn) ocupado(btn, false); }
+    return wa ? enviarWhatsApp(R.whatsapp(R.resolve(S, f))) : descargarExcel(R.resolve(S, f), btn);
+  };
   const eventosReportes = () => {
     const cont = $('#reportes');
-    cont.addEventListener('change', (e) => { if (e.target.id === 'fac-dia') { ui.facDia = e.target.value || null; pintarReportes(); } });
+    cont.addEventListener('change', async (e) => { if (e.target.id === 'fac-dia') { ui.facDia = e.target.value || null; await asegurarDesde(ui.facDia); pintarReportes(); } });
     cont.addEventListener('click', (e) => {
       const b = (s) => e.target.closest(s);
       if (b('[data-rep-modo]')) { ui.repModo = b('[data-rep-modo]').dataset.repModo; return pintarReportes(); }
@@ -866,8 +941,7 @@
         return c.dataset.repWaC ? enviarWhatsApp(R.whatsapp(res)) : descargarExcel(res, c);
       }
       if (b('#btn-historico')) return abrirHistorico();
-      if (b('[data-rep-admin]')) return descargarExcel(R.resolve(S, filtroAdmin()), b('[data-rep-admin]'));
-      if (b('[data-rep-admin-wa]')) return enviarWhatsApp(R.whatsapp(R.resolve(S, filtroAdmin())));
+      if (b('[data-rep-admin]') || b('[data-rep-admin-wa]')) return reporteAdmin(!!b('[data-rep-admin-wa]'), b('[data-rep-admin]'));
     });
     cont.addEventListener('input', (e) => { if (e.target.id?.startsWith('ta-')) e.target.value = soloNum(e.target.value); });
     cont.addEventListener('submit', async (e) => {

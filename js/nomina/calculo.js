@@ -1,5 +1,5 @@
 /* Servisol Group · Nómina: fechas de la quincena, estado, cálculo y textos (sin pantalla; se prueba con node).
-   El cálculo es el mismo de web.nom_calcular (supabase/46-nomina-quincenal.sql): si cambia uno, cambia el otro.
+   El cálculo es el mismo de web.nom_calcular (supabase/47-nomina-bono.sql): si cambia uno, cambia el otro.
    Los porcentajes y el auxilio llegan siempre de Supabase: aquí no hay valores legales escritos. */
 (function (raiz) {
   'use strict';
@@ -45,10 +45,12 @@
     const conAux = f.auxilio && (!p.auxilio_tope || mensual <= p.auxilio_tope);
     const transporte = !conAux ? 0 : fijo ? redondo(p.auxilio_mensual / 2) : redondo((p.auxilio_mensual * dias) / 30);
     const sp = f.seguridad ? Number(p.salud_pct) : 0, pp = f.seguridad ? Number(p.pension_pct) : 0;
-    const salud = redondo((sub * sp) / 100), pension = redondo((sub * pp) / 100), prestamo = Number(f.prestamo) || 0;
+    // El bono se paga junto si la ficha lo dice, o si se escogió al pagar (con_bono)
+    const bono = (f.con_bono ?? f.bono_junto) ? redondo((Number(f.bono) || 0) / 2) : 0, base = sub + (f.bono_salarial ? bono : 0);
+    const salud = redondo((base * sp) / 100), pension = redondo((base * pp) / 100), prestamo = Number(f.prestamo) || 0;
     const descuentos = salud + pension + prestamo;
     return { sueldo_mensual: fijo ? mensual : null, sueldo: sub, subtotal: sub, dias: fijo ? null : dias, valor_diario: fijo ? null : dia,
-      transporte, otros: 0, salud, pension, salud_pct: sp, pension_pct: pp, prestamo, descuentos, neto: sub + transporte - descuentos };
+      transporte, bono, otros: 0, salud, pension, salud_pct: sp, pension_pct: pp, prestamo, descuentos, neto: sub + transporte + bono - descuentos };
   };
   // Qué impide pagar esta fila ('' = nada)
   const falta = (f, c) => {
@@ -67,6 +69,7 @@
   const renglones = (c, tipo) => [
     [tipo === 'fijo' ? 'Sueldo quincenal' : `${nDias(c.dias)} × ${plata(c.valor_diario)}`, c.subtotal, false],
     [`Auxilio de transporte${tipo === 'fijo' ? '' : ' (proporcional)'}`, c.transporte, false],
+    ['Bono', c.bono, false],
     ['Otros pagos de la quincena', c.otros, false], // solo en quincenas cerradas con el sistema anterior
     [`Salud (${pct(c.salud_pct)})`, c.salud, true],
     [`Pensión (${pct(c.pension_pct)})`, c.pension, true],

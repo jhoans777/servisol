@@ -22,8 +22,16 @@
     try { await piezas; return await window.LlenComprobantes.preparar(); } catch (e) { piezas = null; throw e; }
   };
 
-  /* f: la fila pagada · q: la quincena · nombre: cómo se llama el archivo */
-  const pdf = async (f, q, nombre) => {
+  /* La foto del comprobante de la transferencia, liviana (máximo 1600 px) y derecha. No sale de este equipo. */
+  const leerFoto = async (archivo) => {
+    const b = await createImageBitmap(archivo), k = Math.min(1, 1600 / Math.max(b.width, b.height));
+    const l = document.createElement('canvas'); l.width = Math.max(1, Math.round(b.width * k)); l.height = Math.max(1, Math.round(b.height * k));
+    const x = l.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, l.width, l.height); x.drawImage(b, 0, 0, l.width, l.height); b.close();
+    return { datos: l.toDataURL('image/jpeg', 0.85), ancho: l.width, alto: l.height };
+  };
+
+  /* f: la fila pagada · q: la quincena · nombre: cómo se llama el archivo · foto: de leerFoto (va en la segunda hoja) */
+  const pdf = async (f, q, nombre, foto = null) => {
     const J = await preparar(), c = f.snapshot, W = 216, m = 20, der = W - m, p = new J({ unit: 'mm', format: 'letter' });
     const letra = (tam, color = TINTA, negra = false) => { p.setFont('helvetica', negra ? 'bold' : 'normal'); p.setFontSize(tam); p.setTextColor(...color); };
     const txt = (t, x, y, al = 'left') => p.text(limpio(t), x, y, { align: al });
@@ -72,6 +80,13 @@
     linea(y, SUAVE, 0.25, m, m + 78); linea(y, SUAVE, 0.25, der - 78, der);
     letra(8.5, SUAVE); txt('Entregado por Servisol Group', m, y + 4.5); txt('Recibido por el trabajador', der - 78, y + 4.5);
     if (c.cedula) txt(`C.C. ${N.num(c.cedula)}`, der - 78, y + 9);
+    if (foto) {
+      p.addPage();
+      letra(13, PET, true); txt('SOPORTE DE LA TRANSFERENCIA', m, 22);
+      letra(9, SUAVE); txt(`${c.nombre} · ${N.periodo(q)} · ${N.plata(c.neto)}`, m, 28); linea(32, PET, 0.6);
+      const k = Math.min((der - m) / foto.ancho, 222 / foto.alto), w = foto.ancho * k;
+      p.addImage(foto.datos, 'JPEG', (W - w) / 2, 38, w, foto.alto * k, 'foto', 'FAST');
+    }
     p.setProperties({ title: nombre.replace(/\.pdf$/, ''), author: 'Servisol Group' });
     return new File([p.output('blob')], nombre, { type: 'application/pdf' });
   };
@@ -139,5 +154,5 @@
     setTimeout(() => { i.remove(); URL.revokeObjectURL(u); }, 300000);
   };
 
-  window.NomCertificado = { pdf, carpeta, guardar, imprimir };
+  window.NomCertificado = { pdf, leerFoto, carpeta, guardar, imprimir };
 })();

@@ -38,6 +38,16 @@ test('cálculo: los mismos valores que dio el SQL', () => {
   assert.ok(N.calcular({ ...fijo, salario: 5000000 }, { ...P, auxilio_tope: 0 }).transporte > 0, 'sin tope');
 });
 
+test('bono: junto, separado y salarial', () => {
+  const b = { ...fijo, bono: 300000 };
+  assert.equal(N.calcular(b, P).neto, 929965, 'por separado no entra');
+  assert.equal(N.calcular({ ...b, bono_junto: true }, P).neto, 1079965);
+  assert.equal(N.calcular({ ...b, bono_junto: true, con_bono: false }, P).neto, 929965, 'manda lo escogido al pagar');
+  const s = N.calcular({ ...b, bono_junto: true, bono_salarial: true }, P);
+  assert.deepEqual([s.salud, s.pension, s.neto], [41018, 41018, 1067965]);
+  assert.ok(N.renglones(s, 'fijo').some(([x, v]) => x === 'Bono' && v === 150000));
+});
+
 test('lo pagado no se recalcula', () => {
   const snapshot = { neto: 1 };
   assert.equal(N.calcular({ ...fijo, pagado: true, snapshot }, { ...P, salud_pct: 10 }), snapshot);

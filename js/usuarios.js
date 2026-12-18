@@ -37,6 +37,10 @@
   const esAdm = () => yo?.rol === 'admin';
   const esGteNomina = () => yo?.rol === 'gerente' && (yo?.apps || []).includes('nomina');
   const puedeZona = () => esAdm() || esGteNomina();
+  // Al crear no se pregunta la zona: sale del puesto. Con ella nace la ficha en Nómina (sin zona no habría ficha).
+  // El celador va en Administración porque la zona Parqueadero le daría entrada a la app; Servi 10 tiene su propia nómina.
+  const zonaDePuestos = (apps) => ['parqueadero', 'llenadero', 'remisiones'].find((a) => apps.includes(a))
+    || (apps.length && !apps.every((a) => a === 'servi10') ? 'administracion' : '');
   const opcionesZona = (actual) => Object.entries(ZONAS).map(([k, v]) => `<option value="${k}"${k === actual ? ' selected' : ''}>${v}</option>`).join('');
   const misPuestos = () => (esAdm() ? Object.keys(PUESTOS) : [...(yo?.apps || []).filter((a) => PUESTOS[a] && a !== 'nomina' && a !== 'servi10'), ...(yo?.apps?.includes('parqueadero') ? ['celador'] : [])]);
 
@@ -225,13 +229,6 @@
       <small class="nota"><span data-min-clave>Mínimo 4 caracteres.</span> Entréguesela a la persona; puede cambiarse después.</small></div>
       <small class="nota" data-sin-clave hidden>El celador no entra a la app: no necesita contraseña. Su horario se arma en Parqueadero → Horarios.</small>
       <div data-solo="empleado gerente"><span class="etq" data-etq-puestos>Puestos donde trabaja</span>${casillasPuestos(misPuestos().filter((a) => a !== 'celador').length === 1 ? misPuestos().filter((a) => a !== 'celador') : [])}</div>
-      ${puedeZona() ? `<div data-solo="empleado gerente">
-        <label for="n-zona">Zona / Proyecto de trabajo</label>
-        <select id="n-zona" name="zona_trabajo" class="campo"><option value="">Sin asignar</option>${opcionesZona('')}</select>
-        <div data-si-proyecto hidden><label for="n-proyecto">Nombre del proyecto</label>
-          <input id="n-proyecto" name="nombre_proyecto" class="campo" maxlength="120" placeholder="Ej. Ingreso al Pozo"></div>
-        <small class="nota">Este trabajador quedará registrado automáticamente en Nómina con esta zona/proyecto.</small>
-      </div>` : ''}
       <p class="estado" role="alert"></p>
       <button type="submit" class="btn btn--rojo btn--bloque">Crear usuario</button>
     </form>`;
@@ -388,8 +385,8 @@
     if (f.id === 'f-nuevo') {
       const rol = fd.get('rol');
       const d = { accion: 'crear', rol, nombre: String(fd.get('nombre') || '').trim(), clave: String(fd.get('clave') || ''),
-        cedula: String(fd.get('cedula') || ''), telefono: String(fd.get('telefono') || ''), correo: String(fd.get('correo') || '').trim(), apps: rol === 'admin' ? [] : fd.getAll('apps'),
-        zona_trabajo: String(fd.get('zona_trabajo') || ''), nombre_proyecto: String(fd.get('nombre_proyecto') || '').trim() };
+        cedula: String(fd.get('cedula') || ''), telefono: String(fd.get('telefono') || ''), correo: String(fd.get('correo') || '').trim(), apps: rol === 'admin' ? [] : fd.getAll('apps') };
+      d.zona_trabajo = rol === 'admin' ? '' : zonaDePuestos(d.apps);
       const mal = d.nombre.length < 3 ? 'Escriba el nombre completo.'
         : rol === 'admin' && !esCorreo(d.correo) ? 'Escriba el correo del administrador.'
         : rol !== 'admin' && d.correo && !esCorreo(d.correo) ? 'El correo no es válido (ej. nombre@correo.com).'
@@ -397,7 +394,6 @@
         : rol === 'admin' && d.cedula && !/^\d{5,12}$/.test(d.cedula) ? 'La cédula no es válida (solo números, 5 a 12 dígitos).'
         : !(rol === 'empleado' && soloCelador(d.apps)) && d.clave.length < minClave(rol) ? `La contraseña debe tener al menos ${minClave(rol)} caracteres.`
         : d.telefono && !/^\d{7,15}$/.test(d.telefono) ? 'Escriba el celular completo (solo números).'
-        : d.zona_trabajo === 'proyecto' && !d.nombre_proyecto ? 'Escriba el nombre del proyecto.'
         : rol !== 'admin' && !d.apps.length ? (rol === 'gerente' ? 'Elija los puestos que maneja.' : 'Elija al menos un puesto.') : '';
       if (mal) return ponerEstado(f, mal);
       ocupado(btn, true); ponerEstado(f, '');

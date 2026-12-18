@@ -1,7 +1,7 @@
 /* Servisol Group · Nómina: pagos de la quincena (15 y 30) y ficha de los empleados
    - Entran solo el administrador y el gerente con el puesto "nomina" (Usuarios).
    - Los datos están en Supabase (web.nom_empleados). Todo cambio pasa por funciones del servidor
-     (supabase/27, 30 y 46), que revisan el permiso y anotan quién cambió qué.
+     (supabase/27, 30, 46 y 47), que revisan el permiso y anotan quién cambió qué.
    - Fechas, cálculo y mensajes: calculo.js. PDF y carpeta del computador: certificado.js.
    - Nada de esto se guarda en el celular: son salarios y cuentas. */
 (() => {
@@ -63,7 +63,7 @@
     CREAR_EN_USUARIOS: 'Los empleados se agregan en Usuarios.',
     CEDULA_EN_USUARIOS: 'La cédula se cambia en Usuarios.',
   };
-  const textoError = Z.errores(ERRORES, { etiqueta: 'Nómina', instalar: 'Falta instalar Nómina en Supabase (archivo 46).' });
+  const textoError = Z.errores(ERRORES, { etiqueta: 'Nómina', instalar: 'Falta instalar Nómina en Supabase (archivos 46 y 47).' });
   const rpc = (nombre, datos) => Z.rpc(sb, nombre, datos, 15000);
   const { abrir, pie } = Z.ventana(textoError);
   const fallo = (t) => { const f = $('#falla'); f.textContent = t; f.hidden = !t; };
@@ -94,7 +94,7 @@
 
   /* ---------- Datos ---------- */
   // Solo las columnas que usa la ficha
-  const COLUMNAS = 'id,nombre,cedula,cargo,telefono,correo,fecha_ingreso,periodo,salario,bono,bono_salarial,forma_pago,eps,pension,caja,arl_riesgo,nota,por_confirmar,activo,retiro,tipo_contrato,zona_trabajo,auxilio_transporte,aplica_seguridad_social,bono_fijo_mensual,tarifa_diaria,nombre_proyecto,fecha_inicio,fecha_fin,medio_pago,numero_cuenta';
+  const COLUMNAS = 'id,nombre,cedula,cargo,telefono,correo,fecha_ingreso,periodo,salario,bono,bono_salarial,forma_pago,eps,pension,caja,arl_riesgo,nota,por_confirmar,activo,retiro,tipo_contrato,zona_trabajo,auxilio_transporte,aplica_seguridad_social,bono_fijo_mensual,bono_junto,tarifa_diaria,nombre_proyecto,fecha_inicio,fecha_fin,medio_pago,numero_cuenta';
   const cargar = async () => {
     try {
       const { data, error } = await sb.from('nom_empleados').select(COLUMNAS).order('nombre').order('id');
@@ -155,7 +155,7 @@
     const base = filtro === 'retirados' ? lista.filter((e) => !e.activo) : filtro === 'faltan' ? porCompletar : act;
     const ls = base.filter((e) => !q || [e.nombre, e.cedula, e.cargo].some((c) => sinTildes(c).includes(q)));
     $('#empleados').innerHTML = !cargado ? '<p class="vacio">Cargando…</p>'
-      : ls.map(fila).join('') || `<p class="vacio">${q ? 'Nadie coincide con la búsqueda.' : filtro === 'faltan' ? 'Todas las fichas están completas.' : filtro === 'retirados' ? 'No hay retirados.' : 'Aún no hay empleados registrados. Se agregan en Usuarios, con su zona de trabajo.'}</p>`;
+      : ls.map(fila).join('') || `<p class="vacio">${q ? 'Nadie coincide con la búsqueda.' : filtro === 'faltan' ? 'Todas las fichas están completas.' : filtro === 'retirados' ? 'No hay retirados.' : 'Aún no hay empleados registrados. Se agregan en Usuarios.'}</p>`;
   };
   const modalidadTxt = (e) => e.tipo_contrato === 'proyecto' ? `Proyecto: ${e.nombre_proyecto || 'sin nombre'}` : CONTRATOS[e.tipo_contrato] || CONTRATOS.fijo;
   const insignias = (e) => {
@@ -217,9 +217,14 @@
         ${campo('f-finicio', 'Fecha de inicio', x.fecha_inicio, 'type="date"')}
         ${campo('f-ffin', 'Fecha de fin', x.fecha_fin, 'type="date"')}
       </div>
-      <div data-si-contrato="fijo" class="g2">
-        ${campo('f-bono', 'Bono fijo al mes <small class="opc">(si tiene)</small>', x.bono_fijo_mensual ? num(x.bono_fijo_mensual) : '', 'inputmode="numeric" data-plata placeholder="$"')}
-        <div><label for="f-bs">¿El bono es salarial?</label><select id="f-bs" class="campo">
+      <div class="g2">
+        ${campo('f-bono', 'Bono al mes <small class="opc">(solo si tiene)</small>', x.bono_fijo_mensual ? num(x.bono_fijo_mensual) : '', 'inputmode="numeric" data-plata placeholder="$"')}
+        <div data-si-bono><label for="f-bj">¿Cómo se paga el bono?</label><select id="f-bj" class="campo">
+          <option value="no"${x.bono_junto ? '' : ' selected'}>Por separado</option>
+          <option value="si"${x.bono_junto ? ' selected' : ''}>Junto: la mitad cada quincena</option></select></div>
+      </div>
+      <div class="g2" data-si-bono>
+        <div><label for="f-bs">¿El bono es salarial? <small class="opc">(si lo es, descuenta salud y pensión)</small></label><select id="f-bs" class="campo">
           <option value=""${bs === '' ? ' selected' : ''}>Falta que diga el contador</option>
           <option value="no"${bs === 'no' ? ' selected' : ''}>No salarial</option>
           <option value="si"${bs === 'si' ? ' selected' : ''}>Salarial</option></select></div>
@@ -261,6 +266,7 @@
         fecha_ingreso: v('#f-ingreso'), zona_trabajo: zona, tipo_contrato: contrato,
         periodo: v('#f-periodo'), salario: soloNum(v('#f-salario')),
         bono_fijo_mensual: soloNum(v('#f-bono')), bono: soloNum(v('#f-bono')),
+        bono_junto: v('#f-bj') === 'si',
         bono_salarial: bsv === '' ? null : bsv === 'si',
         auxilio_transporte: $('#f-auxtte', g)?.checked ?? false,
         aplica_seguridad_social: $('#f-segsoc', g).checked,
@@ -281,6 +287,9 @@
       if (porCambio) $('#f-segsoc', f).checked = c !== 'diario';
     };
     $('#f-contrato', f).addEventListener('change', () => ajustarContrato(true)); ajustarContrato(false);
+    // Las preguntas del bono solo si tiene bono
+    const ajustarBono = () => $$('[data-si-bono]', f).forEach((d) => { d.hidden = !soloNum($('#f-bono', f).value); });
+    $('#f-bono', f).addEventListener('input', ajustarBono); ajustarBono();
     // Mostrar el número de cuenta solo si no es pago en efectivo
     const ajustarMedio = () => { $('[data-si-efectivo]', f).hidden = $('#f-medio', f).value === 'Efectivo'; };
     $('#f-medio', f).addEventListener('change', ajustarMedio); ajustarMedio();
@@ -386,7 +395,7 @@
     },
     neto: (f, c) => {
       const x = N.falta(f, c);
-      return !x ? `<b class="q-neto">${plata(c.neto)}</b>` : x === 'Asignar valor diario' ? `<button type="button" class="badge badge--mal q-falta" data-q="valor">${x}</button>`
+      return !x ? `<b class="q-neto">${plata(c.neto)}</b>${c.bono > 0 ? `<small>incluye bono ${plata(c.bono)}</small>` : ''}` : x === 'Asignar valor diario' ? `<button type="button" class="badge badge--mal q-falta" data-q="valor">${x}</button>`
         : x === 'Falta el sueldo' ? `<button type="button" class="badge badge--mal q-falta" data-q="editar">${x}</button>` : `<span class="badge badge--co">${x}</span>`;
     },
   };
@@ -404,7 +413,7 @@
     const c = calc(f), e = estadoDe(f);
     return `<tr data-id="${esc(f.empleado_id)}" class="es-${e}">
       <td class="q-nom"><b>${esc(f.nombre)}</b><span class="faltas"><span class="badge">${esc(N.lugar(f))}</span>${f.tipo === 'diario' ? '<span class="badge">Por días</span>' : ''}${!f.pagado && f.tipo === 'fijo' && f.periodo === 'mensual' ? '<span class="badge badge--co">Ficha: pago mensual</span>' : ''}</span>
-        ${!f.pagado && Number(f.bono) > 0 ? `<small>Bono de ${plata(f.bono)} al mes: va aparte</small>` : ''}</td>
+        ${!f.pagado && Number(f.bono) > 0 && !f.bono_junto ? `<small>Bono de ${plata(f.bono)} al mes: se paga por separado</small>` : ''}</td>
       <td data-l="Sueldo asignado">${celdaSueldo(f, c)}</td>
       <td data-l="Transporte" data-c="transporte">${celda.transporte(f, c)}</td>
       <td data-l="Descuentos" data-c="descuentos">${celda.descuentos(f, c)}</td>
@@ -423,7 +432,7 @@
     const b = sinTildes($('#q-buscar').value.trim());
     const ls = (datos?.filas || []).filter((f) => enLugar(f) && (qEstado === 'todos' || estadoDe(f) === qEstado) && (!b || sinTildes(f.nombre).includes(b)));
     $('#q-lista').innerHTML = !datos ? `<p class="vacio">${$('#falla').hidden ? 'Cargando…' : 'No se pudo cargar la quincena.'}</p>`
-      : !ls.length ? `<p class="vacio">${datos.filas.length ? 'Nadie coincide con el filtro.' : 'No hay empleados activos. Se agregan en Usuarios, con su zona de trabajo.'}</p>`
+      : !ls.length ? `<p class="vacio">${datos.filas.length ? 'Nadie coincide con el filtro.' : 'No hay empleados activos. Se agregan en Usuarios.'}</p>`
         : `<table class="q-tabla"><thead><tr><th>Nombre</th><th>Sueldo asignado</th><th>Transporte</th><th>Descuentos</th><th>Neto a pagar</th><th>Fecha de pago</th><th>Estado</th><th><span class="oculto">Acciones</span></th></tr></thead><tbody>${ls.map(filaQ).join('')}</tbody></table>`;
   };
   const trDe = (f) => $(`#q-lista tr[data-id="${f.empleado_id}"]`);
@@ -468,7 +477,7 @@
   /* ---------- Marcar pagado ---------- */
   const resumen = (f, c, titulo) => `<table class="q-resumen"><tbody>${N.renglones(c, f.tipo).map(([t, v, menos]) => `<tr><td>${t}</td><td>${menos ? '- ' : ''}${plata(v)}</td></tr>`).join('')}</tbody><tfoot><tr><td>${titulo}</td><td>${plata(c.neto)}</td></tr></tfoot></table>`;
   const pagar = (f) => {
-    const prueba = { ...f }, hoy = Z.hoyStr();
+    const prueba = { ...f, con_bono: !!f.bono_junto && Number(f.bono) > 0 }, hoy = Z.hoyStr();
     const { f: g } = abrir(`<h2 id="dlg-t">Pagar a ${esc(f.nombre)}</h2>
       <p>Quincena del ${N.periodo(q)}</p>
       <div data-resumen>${resumen(f, calc(f), 'Neto a pagar')}</div>
@@ -477,6 +486,7 @@
         <div><label for="p-metodo">Método de pago</label><select id="p-metodo" class="campo">${opciones(METODOS, f.medio_pago || 'Efectivo')}</select></div>
       </div>
       ${campo('p-prestamo', 'Préstamo o anticipo a descontar <small class="opc">(si tiene)</small>', f.prestamo ? num(f.prestamo) : '', 'inputmode="numeric" data-plata placeholder="$"')}
+      ${Number(f.bono) > 0 ? `<label class="marca"><input type="checkbox" id="p-bono"${f.bono_junto ? ' checked' : ''}><span>Pagar el bono junto con esta quincena (${plata(Number(f.bono) / 2)})</span></label>` : ''}
       <p>Márquelo cuando el dinero ya esté entregado: después estos valores quedan fijos.</p>
       ${pie('Marcar pagado')}`, async (d) => {
       const c = calc(prueba), x = N.falta(prueba, c), quincena = q;
@@ -486,7 +496,7 @@
       if (colas.has(f.empleado_id) && !(await colas.get(f.empleado_id))) throw new Error('VALORES_CAMBIARON');
       let r;
       try {
-        r = await rpc('nom_marcar_pagado', { p: { ...ids(f), prestamo: String(prueba.prestamo || 0), neto: String(c.neto), fecha_pago: $('#p-fecha', d).value, metodo_pago: $('#p-metodo', d).value } });
+        r = await rpc('nom_marcar_pagado', { p: { ...ids(f), prestamo: String(prueba.prestamo || 0), con_bono: prueba.con_bono, neto: String(c.neto), fecha_pago: $('#p-fecha', d).value, metodo_pago: $('#p-metodo', d).value } });
       } catch (e) { if (/VALORES_CAMBIARON|YA_PAGADO|timeout/.test(String(e?.message))) cargarQ(); throw e; }
       Object.assign(f, r);
       if (N.clave(quincena) === N.clave(q) && filaDe(f.empleado_id)) { Object.assign(filaDe(f.empleado_id), r); pintarQ(); }
@@ -494,17 +504,21 @@
       certificado(f, quincena, true);
       return false; // la ventana sigue abierta, ahora con el comprobante
     });
-    $('#p-prestamo', g).addEventListener('input', (ev) => { prueba.prestamo = Number(soloNum(ev.target.value)) || 0; $('[data-resumen]', g).innerHTML = resumen(prueba, calc(prueba), 'Neto a pagar'); });
+    const cambiar = (k, v) => { prueba[k] = v; $('[data-resumen]', g).innerHTML = resumen(prueba, calc(prueba), 'Neto a pagar'); };
+    $('#p-prestamo', g).addEventListener('input', (ev) => cambiar('prestamo', Number(soloNum(ev.target.value)) || 0));
+    $('#p-bono', g)?.addEventListener('change', (ev) => cambiar('con_bono', ev.target.checked));
   };
 
   /* ---------- Comprobante en PDF ---------- */
+  const fotos = new Map(); // foto de la transferencia por pago: solo en esta visita, no se sube a ninguna parte
+  const claveDe = (f, qq) => `${f.empleado_id} ${N.clave(qq)}`;
   const pdfs = new Map(), guardados = new WeakMap(); // un pago hecho no cambia: su PDF sirve toda la visita
   const pdfDe = (f, qq) => {
-    const k = `${f.empleado_id} ${N.clave(qq)}`;
+    const k = claveDe(f, qq);
     if (!pdfs.has(k)) {
       const igual = (x) => N.archivo(x.nombre, qq).toLowerCase(), repetido = (datos?.filas || []).some((x) => x.empleado_id !== f.empleado_id && igual(x) === igual(f));
-      const t = C.pdf(f, qq, N.archivo(f.snapshot.nombre, qq, repetido ? f.cedula : ''));
-      pdfs.set(k, t); t.catch(() => pdfs.delete(k));
+      const t = C.pdf(f, qq, N.archivo(f.snapshot.nombre, qq, repetido ? f.cedula : ''), fotos.get(k));
+      pdfs.set(k, t); t.catch(() => { if (pdfs.get(k) === t) pdfs.delete(k); });
     }
     return pdfs.get(k);
   };
@@ -558,6 +572,8 @@
       ${correo ? campo('m-para', 'Correo del trabajador', f.correo, 'type="email" inputmode="email" maxlength="120" placeholder="nombre@correo.com"')
         : campo('m-para', 'Celular del trabajador', f.telefono, 'type="tel" inputmode="tel" maxlength="20" placeholder="300 000 0000"')}
       <label for="m-texto">Mensaje</label><textarea id="m-texto" class="campo" rows="10">${esc(N.mensaje(f, c, qq, Z.hoyStr()))}</textarea>
+      ${f.pagado && f.metodo_pago !== 'Efectivo' ? `<div class="q-foto"><label class="btn btn--claro btn--chico" for="m-foto">Anexar foto de la transferencia</label>
+        <input type="file" id="m-foto" class="oculto" accept="image/*"><button type="button" class="enlace" data-x="sinfoto" hidden>Quitar foto</button></div>` : ''}
       <p class="alerta alerta--info" role="status" data-est>${f.pagado ? 'Preparando el PDF…' : 'Solo se envía el mensaje: el certificado sale cuando el pago esté hecho.'}</p>
       <button type="button" class="btn btn--rojo btn--bloque" data-x="enviar"${f.pagado ? ' disabled' : ''}>${f.pagado ? 'Guardar PDF y abrir ' + app : 'Abrir ' + app}</button>
       <div class="q-cortos">${correo ? '<button type="button" class="enlace" data-x="copiar">Copiar correo</button>' : ''}${f.pagado ? `<a class="enlace" data-x="abrir" target="_blank" rel="noopener" href="#">Abrir ${app}</a>` : ''}</div>
@@ -575,15 +591,32 @@
       return ok;
     };
     const comparte = () => MOVIL && !!file && !!navigator.canShare?.({ files: [file] });
-    if (f.pagado) pdfDe(f, qq).then((x) => {
-      file = x; principal.disabled = false;
-      if (!vigente()) return;
-      if (comparte()) principal.textContent = 'Compartir el PDF';
-      est(comparte() ? (correo ? 'El correo queda copiado: elija su app de correo y péguelo en "Para".' : 'Elija WhatsApp y el contacto.') : guardados.get(x) || `Listo: ${x.name}. Después de abrir ${app}, adjunte el archivo.`);
-    }).catch((e) => { console.warn('[Nómina] PDF', e); if (vigente()) est(SIN_PDF); });
+    let turno = 0;
+    const alistar = () => {
+      const mio = ++turno, foto = fotos.has(claveDe(f, qq));
+      file = null; principal.disabled = true;
+      if ($('#m-foto', g)) { $('[data-x="sinfoto"]', g).hidden = !foto; $('[for="m-foto"]', g).textContent = foto ? 'Cambiar foto' : 'Anexar foto de la transferencia'; }
+      pdfDe(f, qq).then((x) => {
+        if (mio !== turno) return;
+        file = x; principal.disabled = false;
+        if (!vigente()) return;
+        if (comparte()) principal.textContent = 'Compartir el PDF';
+        est((foto ? 'Foto anexada: va en la segunda hoja del PDF. ' : '') + (comparte() ? (correo ? 'El correo queda copiado: elija su app de correo y péguelo en "Para".' : 'Elija WhatsApp y el contacto.') : guardados.get(x) || `Listo: ${x.name}. Después de abrir ${app}, adjunte el archivo.`));
+      }).catch((e) => { console.warn('[Nómina] PDF', e); if (mio === turno && vigente()) est(SIN_PDF); });
+    };
+    const ponerFoto = (foto) => { const k = claveDe(f, qq); if (foto) fotos.set(k, foto); else fotos.delete(k); pdfs.delete(k); alistar(); };
+    if (f.pagado) alistar();
+    $('#m-foto', g)?.addEventListener('change', async (ev) => {
+      const i = ev.target, archivo = i.files[0]; if (!archivo) return;
+      est('Preparando la foto…'); principal.disabled = true;
+      try { ponerFoto(await C.leerFoto(archivo)); }
+      catch (e) { console.warn('[Nómina] foto', e); principal.disabled = !file; est('No se pudo leer esa foto. Use una imagen JPG o PNG, o una captura de pantalla.'); }
+      i.value = '';
+    });
     g.addEventListener('click', async (ev) => {
       const b = ev.target.closest('[data-x]'); if (!b) return;
       const x = b.dataset.x;
+      if (x === 'sinfoto') return ponerFoto(null);
       if (x === 'copiar') { if (valido()) copiar(para.value.trim()); return; }
       if (x === 'abrir') { if (valido()) b.href = url(); else ev.preventDefault(); return; }
       if (comparte()) {
@@ -653,20 +686,6 @@
     });
   };
 
-  /* ---------- Lista de consignaciones (CSV) ---------- */
-  const exportarConsignaciones = () => {
-    const ls = (datos?.filas || []).map((f) => [f, calc(f)]).filter(([f, c]) => !N.falta(f, c));
-    if (!ls.length) return avisar('No hay pagos con valor en esta quincena.');
-    const medio = (f) => f.metodo_pago || f.medio_pago || '';
-    const filas = [['Medio de pago', 'Cédula', 'Nombre', 'Cuenta', 'Valor', 'Estado'],
-      ...ls.sort(([a], [b]) => medio(a).localeCompare(medio(b))).map(([f, c]) => [medio(f), f.cedula || '', f.nombre, f.numero_cuenta || '', c.neto, N.ESTADOS[estadoDe(f)]])];
-    const csv = filas.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = `consignaciones_${N.fechaPago(q)}.csv`;
-    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  };
-
   /* ---------- Préstamos y anticipos ---------- */
   const prestamosDlg = () => {
     if (!datos) return;
@@ -699,7 +718,6 @@
     $('#q-param').addEventListener('click', parametrosDlg);
     $('#q-carpeta').addEventListener('click', tocarCarpeta);
     $('#q-prestamos').addEventListener('click', prestamosDlg);
-    $('#q-consignar').addEventListener('click', exportarConsignaciones);
     $('#q-buscar').addEventListener('input', pintarQ);
     $('#q-lugar').addEventListener('change', (ev) => { qLugar = ev.target.value; pintarQ(); });
     $('#q-kpis').addEventListener('click', (ev) => {

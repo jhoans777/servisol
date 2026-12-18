@@ -126,6 +126,9 @@ textarea.campo{height:auto;min-height:64px;padding:10px 14px;resize:vertical;fon
 .q-opc .btn{padding:0 10px;font-size:14px}
 .dlg__caja [data-est]{margin-top:14px;overflow-wrap:anywhere;color:var(--pet-t)}
 .dlg__caja [data-x=enviar]{margin-top:14px}
+.q-foto{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:14px}
+.dlg__caja .q-foto label{margin:0;color:var(--tinta);font-size:13.5px;cursor:pointer}
+.q-foto:focus-within label{outline:2px solid var(--petroleo);outline-offset:2px}
 .q-cortos{display:flex;gap:20px;justify-content:center;margin-top:4px}
 #m-texto{min-height:200px;font-size:14px;line-height:1.45}
 /* Nombre y cédula vienen de Usuarios */

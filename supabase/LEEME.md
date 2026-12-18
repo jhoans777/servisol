@@ -274,3 +274,8 @@ La última consulta debe mostrar `true`, `false`, `false`.
 En **SQL Editor**, pegue `53-nomina-borrar-empleado.sql` y dele **Run** (después del 52). Solo administradores y con palabra clave; borra la ficha y todos
 sus pagos, sin vuelta atrás. La palabra clave se pone aparte con la instrucción que está al comienzo del archivo (no se escribe en el repositorio,
 que es público). Si vuelve a correr el 27 o el 46, corra otra vez el 53. La última consulta debe mostrar `true`, `0`, `false`.
+
+### Firma de gerentes y administradores (54)
+En **SQL Editor**, pegue `54-firmas.sql` y dele **Run** (después del 53). Cada uno dibuja su firma en "Mi firma" (menú de su cuenta, en Llenadero y
+Nómina) y sale en la factura del Llenadero y en el certificado de Nómina que genere. Si vuelve a correr el 52, corra otra vez el 54.
+La última consulta debe mostrar `true`, `false`, `false`, `true`.

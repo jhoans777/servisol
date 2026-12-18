@@ -245,3 +245,13 @@ La última consulta debe mostrar `columnas_pago_8 = 8`, `correo_1 = 1`, `paramet
 En **SQL Editor**, pegue `47-nomina-bono.sql` y dele **Run** (después del 46). No cambia pagos hechos ni borra datos. Agrega a la ficha
 `bono_junto`: si está activo, la mitad del bono mensual entra en cada quincena; si no, se paga por separado. Los bonos que ya había quedan
 por separado. Si vuelve a correr el 46, corra otra vez el 47. La última consulta debe mostrar `bono_junto_1 = 1` y `calcular_1 = 1`.
+
+### Solo puestos, sin zona ni proyecto (48)
+En **SQL Editor**, pegue `48-solo-puestos.sql` y dele **Run** (después del 47). El puesto se asigna en Usuarios y Nómina lo copia sola.
+No borra datos ni cambia pagos hechos. Si vuelve a correr el 32, 41, 46 o 47, corra otra vez el 48. `sin_copiar_0` debe dar 0;
+`sin_puesto` dice cuántas personas de Nómina no tienen puesto en Usuarios.
+
+### Nómina: parámetros con fecha y salario mínimo (49)
+En **SQL Editor**, pegue `49-nomina-parametros.sql` y dele **Run** (después del 48). Los valores se cambian en Nómina → Parámetros y valen desde
+una fecha; cada quincena usa los vigentes en su último día. Un fijo con salario 0 en la ficha gana el mínimo. No cambia pagos hechos.
+Si vuelve a correr el 46, 47 o 48, corra otra vez el 49. La última consulta debe mostrar `valores` de 1 o más, `calcular_1 = 1` y `rls_activo_true = true`.

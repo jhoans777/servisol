@@ -240,3 +240,8 @@ Lo pagado queda congelado: desde la página no se cambia ni se borra. Si un pago
 Los certificados en PDF se arman en el navegador: no se guarda ninguno en Supabase. No vuelva a correr el 30, el 31 ni el 43 después de
 este (devolverían funciones y reglas viejas); si lo hace, corra otra vez el 46.
 La última consulta debe mostrar `columnas_pago_8 = 8`, `correo_1 = 1`, `parametros_1 = 1`, `rls_activo_true = true` y `febrero_2027_02_28 = 2027-02-28`.
+
+### Nómina: bono junto o por separado (47)
+En **SQL Editor**, pegue `47-nomina-bono.sql` y dele **Run** (después del 46). No cambia pagos hechos ni borra datos. Agrega a la ficha
+`bono_junto`: si está activo, la mitad del bono mensual entra en cada quincena; si no, se paga por separado. Los bonos que ya había quedan
+por separado. Si vuelve a correr el 46, corra otra vez el 47. La última consulta debe mostrar `bono_junto_1 = 1` y `calcular_1 = 1`.

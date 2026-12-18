@@ -1,0 +1,65 @@
+/* Servisol Group · Llenadero: ventana e impresión de la remisión de despacho */
+.rem-btn,.fila__acc .rem-btn{display:inline-flex;align-items:center;gap:7px;width:auto;height:36px;padding:0 12px;border:0;border-radius:10px;background:var(--fondo);color:var(--pet-t);font-weight:600;font-size:13px;white-space:nowrap}
+.rem-btn svg{width:16px;height:16px}
+.ultimo>span{flex:1 1 auto}
+.ultimo .btn{margin-left:0}
+.rem-dia{margin-top:14px;border-top:1px solid var(--sep);padding-top:12px}
+.rem-dia summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--pet-t);padding:6px 0}
+.rem-dia .lista{margin-top:8px}
+@media (max-width:639px){.rem-dia .fila{flex-wrap:wrap}.rem-dia .fila__acc{flex:1 0 100%;justify-content:flex-end}}
+
+.rem-guardar{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rem-guardar .btn{padding-inline:8px;gap:7px}
+.rem-guardar #guardar-imprimir:disabled{opacity:.5}
+@media (max-width:479px){.rem-guardar .btn{font-size:14px}.rem-guardar .btn svg{width:17px;height:17px}}
+
+.rem-dlg{width:min(980px,calc(100vw - 24px))}
+.rem-dlg .dlg__caja{padding-bottom:0}
+.rem-cab{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.rem-cab h2{margin:0}
+.rem-x{width:44px;height:44px;margin:-8px -10px -8px 0;border:0;background:none;color:var(--tinta-suave);display:grid;place-items:center}
+.rem-cols{display:grid;gap:20px}
+.rem-form{min-width:0}
+.rem-form fieldset{border:0;margin:0 0 18px;padding:0;min-width:0}
+.rem-form legend{padding:0;font:600 15px "Sora",sans-serif}
+.rem-form legend small{font:400 13px "Inter",sans-serif;color:var(--tinta-suave)}
+.rem-dlg .rem-c label{margin-top:8px}
+.rem-falta{display:none}
+.rem-faltan{display:grid;gap:4px;margin-bottom:18px;padding:8px 14px 14px;border-radius:14px;background:var(--amb-f)}
+.rem-faltan[hidden]{display:none}
+.rem-c--falta .rem-falta{display:inline;margin-left:6px;font-style:normal;font-weight:600;font-size:12.5px;color:var(--amb-t)}
+.rem-c--falta .campo{border-color:var(--amb-t)}
+/* Lo que ya vino de la venta: compacto, pero se puede corregir para el papel */
+.rem-tira{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0 10px}
+.rem-tira .rem-c{grid-column:span 2}
+.rem-tira [data-campo=senor],.rem-tira [data-campo=conductor]{grid-column:1/-1}
+.rem-tira .campo{height:44px;padding-inline:11px}
+.rem-tira--dos .rem-c{grid-column:span 3}
+.rem-tira--dos [data-campo=ciudad],.rem-tira--dos [data-campo=descripcion],.rem-tira--dos [data-campo=observaciones]{grid-column:1/-1}
+.rem-vista{min-width:0}
+.rem-dlg .rem-vista>label{margin-top:0}
+.rem-previa{margin-top:12px;background:#fff;border:1px solid var(--linea);border-radius:6px;overflow:hidden;}
+.rem-previa svg{display:block;width:100%;height:auto}
+.rem-acc{position:sticky;bottom:0;margin:4px -22px 0;padding:12px 22px 18px;background:var(--sup);border-top:1px solid var(--sep)}
+.rem-acc .estado{margin:0 0 10px}
+#re-abrir-wa{margin-bottom:10px;text-decoration:none}
+#re-abrir-wa[hidden]{display:none}
+.rem-acc__2{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.rem-acc__2 .btn{flex:1 1 auto;padding-inline:8px;font-size:13px;white-space:nowrap}
+@media (max-width:479px){
+  .rem-acc__2 .btn{padding-inline:6px;font-size:12px}
+  .rem-tira [data-campo=fecha]{grid-column:1/-1}
+  .rem-tira [data-campo=placa],.rem-tira [data-campo=m3]{grid-column:span 3}
+}
+@media (min-width:820px){.rem-cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+
+/* Solo mientras se imprime una remisión (la clase la pone remision.js) */
+#rem-papel{display:none}
+@media print{
+  html.rem-imprime,html.rem-imprime body{background:#fff!important;margin:0!important;padding:0!important;min-height:0!important;height:auto!important}
+  html.rem-imprime body>*:not(#rem-papel){display:none!important}
+  html.rem-imprime #rem-papel{display:block;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  /* Un pelo menos que la hoja, para que nunca salte a otra página */
+  html.rem-imprime #rem-papel svg{display:block;width:100%;height:auto;max-height:5.48in;break-inside:avoid}
+  html.rem-imprime #rem-papel[data-papel=doble] svg{max-height:10.98in}
+}

@@ -16,6 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/zona.css">
 <link rel="stylesheet" href="css/llenadero-placas.css">
+<link rel="stylesheet" href="css/llenadero-remision.css">
 </head>
 <body>
 
@@ -139,8 +140,9 @@
             <div><label for="vale">Vale u observación</label><input id="vale" class="campo" placeholder="Opcional" autocomplete="off" maxlength="120"></div>
           </div>
         </div>
-        <div class="flot"><button type="button" class="btn btn--rojo btn--bloque btn--alto" id="guardar">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><span>Guardar despacho</span></button></div>
+        <div class="flot"><div class="rem-guardar"><button type="button" class="btn btn--rojo btn--bloque btn--alto" id="guardar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><span>Guardar despacho</span></button>
+          <button type="button" class="btn btn--pet btn--bloque btn--alto" id="guardar-imprimir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H4v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7h-3M7 14h10v7H7z"/></svg><span>Guardar e imprimir</span></button></div></div>
       </section>
 
       <!-- 2 · TURNO -->
@@ -300,6 +302,56 @@
   </div>
 </dialog>
 
+<!-- Ventana: remisión de despacho (imprimir o PDF). Nada es obligatorio y no se guarda en el servidor -->
+<dialog class="dlg rem-dlg" id="dlg-rem" aria-labelledby="re-t">
+  <form class="dlg__caja" id="form-rem" novalidate>
+    <div class="rem-cab"><h2 id="re-t">Remisión</h2><button type="button" class="rem-x" data-cerrar aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div class="rem-cols">
+      <div class="rem-form">
+        <!-- Aquí sube remision.js la empresa o el conductor cuando faltan -->
+        <div class="rem-faltan" id="re-faltan" hidden></div>
+        <fieldset><legend>Datos de la venta</legend>
+          <div class="rem-tira" id="re-tira">
+            <div class="rem-c" data-campo="senor"><label for="re-senor">Empresa / Señor(es) <em class="rem-falta">Falta este dato</em></label><input id="re-senor" name="senor" class="campo" autocomplete="off" maxlength="90"></div>
+            <div class="rem-c" data-campo="conductor"><label for="re-conductor">Nombre del conductor <em class="rem-falta">Falta este dato</em></label><input id="re-conductor" name="conductor" class="campo" autocomplete="off" maxlength="60"></div>
+            <div class="rem-c" data-campo="fecha"><label for="re-fecha">Fecha</label><input id="re-fecha" name="fecha" class="campo" autocomplete="off" type="date"></div>
+            <div class="rem-c" data-campo="placa"><label for="re-placa">Placa</label><input id="re-placa" name="placa" class="campo" autocomplete="off" maxlength="10" autocapitalize="characters" spellcheck="false"></div>
+            <div class="rem-c" data-campo="m3"><label for="re-m3">Cantidad (m³)</label><input id="re-m3" name="m3" class="campo" autocomplete="off" inputmode="numeric" maxlength="5"></div>
+          </div>
+        </fieldset>
+        <fieldset><legend>Otros datos <small>(opcionales)</small></legend>
+          <div class="rem-tira rem-tira--dos">
+            <div class="rem-c" data-campo="ciudad"><label for="re-ciudad">Ciudad</label><input id="re-ciudad" name="ciudad" class="campo" autocomplete="off" maxlength="40"></div>
+            <div class="rem-c" data-campo="entrega"><label for="re-entrega">Hora entrega</label><input id="re-entrega" name="entrega" class="campo" autocomplete="off" type="time"></div>
+            <div class="rem-c" data-campo="salida"><label for="re-salida">Hora salida</label><input id="re-salida" name="salida" class="campo" autocomplete="off" type="time"></div>
+            <div class="rem-c" data-campo="descripcion"><label for="re-descripcion">Descripción</label><input id="re-descripcion" name="descripcion" class="campo" autocomplete="off" maxlength="200"></div>
+            <div class="rem-c" data-campo="observaciones"><label for="re-observaciones">Observaciones</label><input id="re-observaciones" name="observaciones" class="campo" autocomplete="off" maxlength="180"></div>
+          </div>
+          <label class="marca"><input type="checkbox" name="valor"><span>Incluir valor ($)</span></label>
+        </fieldset>
+      </div>
+      <div class="rem-vista">
+        <label for="re-papel">Papel</label>
+        <select id="re-papel" name="papel" class="campo">
+          <option value="mitad">Media hoja (en hoja Carta)</option>
+          <option value="doble">Original + Copia (hoja Carta completa)</option>
+          <option value="media">Papel ya cortado a media carta</option>
+        </select>
+        <div class="rem-previa" id="re-previa"></div>
+      </div>
+    </div>
+    <div class="rem-acc">
+      <p class="estado" role="alert"></p>
+      <a class="btn btn--pet btn--bloque" id="re-abrir-wa" target="_blank" rel="noopener" hidden>Abrir WhatsApp</a>
+      <button type="submit" class="btn btn--rojo btn--bloque btn--alto" id="re-imprimir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H4v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7h-3M7 14h10v7H7z"/></svg><span>Imprimir</span></button>
+      <div class="rem-acc__2">
+        <button type="button" class="btn btn--claro btn--chico" id="re-wa">Enviar por WhatsApp (PDF)</button>
+        <button type="button" class="btn btn--claro btn--chico" id="re-bajar">Descargar PDF</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
 <!-- Ventana: carga histórica de ventas de días pasados (solo administrador y gerente) -->
 <dialog class="dlg" id="dlg-historico" aria-labelledby="ch-t">
   <form class="dlg__caja" id="form-historico" novalidate>
@@ -337,7 +389,7 @@
 
 <script>
   /* Datos que usan los cálculos copiados de la app anterior. Las tarifas reales vienen de Supabase. */
-  window.APP_CONFIG = { app: { empresa: 'Servicom Industriales S.A.S.' }, tarifas: { umbralM3: 4, tarifaMenor: 10000, tarifaMayor: 8000 } };
+  window.APP_CONFIG = { app: { empresa: 'Servisol Group' }, tarifas: { umbralM3: 4, tarifaMenor: 10000, tarifaMayor: 8000 } };
 </script>
 <script src="js/supabase.js"></script>
 <script src="js/zona.js"></script>
@@ -345,7 +397,9 @@
 <script src="js/llenadero/medidor.js"></script>
 <script src="js/llenadero/reportes.js"></script>
 <script src="js/empresa.js"></script>
+<script src="js/llenadero/logo.js"></script>
 <script src="js/llenadero/comprobantes.js"></script>
+<script src="js/llenadero/remision.js"></script>
 <script src="js/llenadero/capacidad.js"></script>
 <script src="js/llenadero/placas.js"></script>
 <script src="js/llenadero/app.js"></script>

@@ -302,7 +302,7 @@
     const data = [];
     const merges = [];
     titleBlock(data, merges, DETAIL_HEADERS.length,
-      'SERVICOM INDUSTRIALES S.A.S. · REPORTE DIARIO DE DESPACHO DE AGUA',
+      'SERVISOL GROUP · REPORTE DIARIO DE DESPACHO DE AGUA',
       subtitleFor(resolved, userName));
     data.push(headerRow(DETAIL_HEADERS));
 
@@ -341,7 +341,7 @@
     const data = [];
     const merges = [];
     titleBlock(data, merges, cols,
-      'SERVICOM INDUSTRIALES S.A.S. · RESUMEN DEL CIERRE',
+      'SERVISOL GROUP · RESUMEN DEL CIERRE',
       subtitleFor(resolved, userName));
 
     function kv(label, value, opts, z, extra) {
@@ -452,7 +452,7 @@
     const data = [];
     const merges = [];
     titleBlock(data, merges, cols,
-      'SERVICOM INDUSTRIALES S.A.S. · RESUMEN POR DÍA',
+      'SERVISOL GROUP · RESUMEN POR DÍA',
       subtitleFor(resolved, userName));
     data.push(headerRow([
       'Fecha', 'Despachos', 'Total m³', 'Crédito m³', 'Contado m³',
@@ -509,7 +509,7 @@
     const data = [];
     const merges = [];
     titleBlock(data, merges, cols,
-      'SERVICOM INDUSTRIALES S.A.S. · CONSOLIDADO POR EMPRESA / PLACA',
+      'SERVISOL GROUP · CONSOLIDADO POR EMPRESA / PLACA',
       subtitleFor(resolved, userName));
     data.push(headerRow([
       'Empresa / Cliente', 'Placa', 'm³ Crédito', 'm³ Contado',
@@ -606,14 +606,14 @@
     } else if (kind === 'mes') {
       const month = resolved.from.slice(0, 7);
       global.XLSX.utils.book_append_sheet(wb,
-        buildPeriodDetail(resolved, userName, 'SERVICOM INDUSTRIALES S.A.S. · DETALLE MENSUAL DE DESPACHOS ' + month, 'Detalle_Mensual'),
+        buildPeriodDetail(resolved, userName, 'SERVISOL GROUP · DETALLE MENSUAL DE DESPACHOS ' + month, 'Detalle_Mensual'),
         'Detalle_Mensual');
       global.XLSX.utils.book_append_sheet(wb, buildResumenPorDia(resolved, userName), 'Resumen_Por_Dia');
       global.XLSX.utils.book_append_sheet(wb, buildConsolidadoEmpresas(resolved, userName), 'Consolidado_Empresas');
     } else {
       global.XLSX.utils.book_append_sheet(wb,
         buildPeriodDetail(resolved, userName,
-          'SERVICOM INDUSTRIALES S.A.S. · DETALLE POR RANGO ' + resolved.from + ' A ' + resolved.to,
+          'SERVISOL GROUP · DETALLE POR RANGO ' + resolved.from + ' A ' + resolved.to,
           'Detalle_Rango'),
         'Detalle_Rango');
       global.XLSX.utils.book_append_sheet(wb, buildResumenPorDia(resolved, userName), 'Resumen_Por_Dia');
@@ -643,7 +643,7 @@
   function csvFallback(resolved, kind) {
     const s = resolved.stats;
     const rows = [];
-    rows.push(['SERVICOM INDUSTRIALES S.A.S. · REPORTE DE DESPACHO DE AGUA']);
+    rows.push(['SERVISOL GROUP · REPORTE DE DESPACHO DE AGUA']);
     rows.push(['Período', resolved.label]);
     rows.push(['Empresa', resolved.empresa || 'Todas']);
     rows.push([]);
@@ -686,7 +686,7 @@
       downloadBlob(out, filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       return { filename: filename, fallback: false };
     } catch (e) {
-      console.warn('[Servicom] No se pudo generar .xlsx, se descarga CSV:', e);
+      console.warn('[Llenadero] No se pudo generar .xlsx, se descarga CSV:', e);
       return csvFallback(resolved, kind);
     }
   }

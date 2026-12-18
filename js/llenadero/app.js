@@ -28,6 +28,7 @@
     lapiz: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/>',
     basura: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
     hoja: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+    impresora: '<path d="M7 8V3h10v5M7 17H4v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7h-3M7 14h10v7H7z"/>',
     wa: '<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/>',
     candado: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
     alerta: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
@@ -322,7 +323,7 @@
 
   const pintar = () => {
     if (!S) return;
-    pintarTitulo(); pintarMedidor();
+    pintarTitulo(); pintarMedidor(); LlenRemision.alActualizar();
     if (vista === 'despacho') pintarDespacho();
     else if (vista === 'turno') pintarTurno();
     else if (vista === 'placas') pintarPlacas();
@@ -430,7 +431,7 @@
     $('#paso1').classList.toggle('paso-bloq', sinTurno);
     $('#paso2').classList.toggle('paso-bloq', !ok);
     $('#paso3').classList.toggle('paso-bloq', !(ok && c.m > 0));
-    $('#guardar').disabled = !(ok && c.m > 0);
+    $('#guardar').disabled = $('#guardar-imprimir').disabled = !(ok && c.m > 0);
     $('.paso__n', $('#paso1')).className = 'paso__n' + (ok ? ' ok' : '');
     $('.paso__n', $('#paso1')).textContent = ok ? '✓' : '1';
     $('#placa-limpiar').hidden = !placa;
@@ -498,10 +499,10 @@
     $('#guardar span').textContent = ui.editId ? 'Guardar cambios' : 'Guardar despacho';
   };
 
-  // Tras guardar: el comprobante del último despacho, a la mano
+  // Tras guardar: la remisión del último despacho, a la mano
   const ultimoHtml = () => {
     const d = !ui.editId && ui.ultimo && S.disp.find((x) => x.id === ui.ultimo);
-    return d ? `<div class="alerta alerta--info ultimo"><span>Guardado: <b>${esc(d.placa)}</b> · ${d.m3} m³ · ${plata(d.valor)}</span><button type="button" class="btn btn--pet btn--chico" data-comp="${esc(d.id)}">Comprobante</button></div>` : '';
+    return d ? `<div class="alerta alerta--info ultimo"><span>Guardado: <b>${esc(d.placa)}</b> · ${d.m3} m³ · ${plata(d.valor)}</span><button type="button" class="btn btn--pet btn--chico" data-rem="${esc(d.id)}">${ic('impresora')}<span>Generar factura</span></button></div>` : '';
   };
 
   const limpiarFormulario = () => {
@@ -540,6 +541,7 @@
     encolar(...ops);
     avisar(editando ? 'Despacho corregido.' : `Despacho guardado: ${c.m} m³${navigator.onLine ? '' : ' (se sube cuando vuelva la señal)'}`, 'ok');
     if (editando) irA('turno'); else { window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    return d.id;
   };
 
   const editarDespacho = (id) => {
@@ -600,6 +602,7 @@
     });
     $('#emp').addEventListener('input', () => { ui.empTocado = true; });
     $('#guardar').addEventListener('click', guardarDespacho);
+    $('#guardar-imprimir').addEventListener('click', () => { const id = guardarDespacho(); if (id) LlenRemision.abrir(id); });
     $('#editando').addEventListener('click', (e) => {
       if (e.target.closest('[data-cancelar-edicion]')) { limpiarFormulario(); pintarDespacho(); }
       if (e.target.closest('[data-descartar-rech]')) { rechazados = []; guardarCola(); pintarDespacho(); }
@@ -613,11 +616,12 @@
   const kpi = (t, v, e, os = false) => `<div class="kpi${os ? ' kpi--os' : ''}"><small>${t}</small><b>${v}</b>${e ? `<em>${e}</em>` : ''}</div>`;
   const badgePago = (d) => d.modo === 'Crédito' ? '<span class="badge badge--cr">Crédito</span>'
     : d.medio === 'Transferencia' ? '<span class="badge badge--tr">Transf.</span>' : '<span class="badge badge--co">Efectivo</span>';
+  const botonRem = (d) => `<button type="button" class="rem-btn" data-rem="${esc(d.id)}" aria-label="Generar factura de ${esc(d.placa)}">${ic('impresora')}<span>Generar factura</span></button>`;
   const filaDespacho = (d, acciones) => `
     <div class="fila"><span class="chapa">${esc(d.placa)}</span>
       <div class="fila__d"><b>${esc(d.ec || d.emp)}</b><small>${hora(d.ts)} · ${esc(d.operador)}${d.vale ? ' · ' + esc(d.vale) : ''}${d.pend ? ' · <span class="pendiente">por subir</span>' : ''}</small></div>
       <div class="fila__v"><b>${d.m3} m³</b>${badgePago(d)}</div>
-      ${acciones ? `<div class="fila__acc"><button type="button" data-comp="${esc(d.id)}" aria-label="Comprobante de ${esc(d.placa)}">${ic('hoja')}</button><button type="button" data-editar="${esc(d.id)}" aria-label="Corregir">${ic('lapiz')}</button><button type="button" class="borrar" data-borrar="${esc(d.id)}" aria-label="Eliminar">${ic('basura')}</button></div>` : ''}
+      ${acciones ? `<div class="fila__acc">${botonRem(d)}<button type="button" data-editar="${esc(d.id)}" aria-label="Corregir">${ic('lapiz')}</button><button type="button" class="borrar" data-borrar="${esc(d.id)}" aria-label="Eliminar">${ic('basura')}</button></div>` : ''}
     </div>`;
 
   const cuadreHtml = (st) => {
@@ -809,7 +813,8 @@
     const fd = ui.facDia || M.todayStr(), gs = LlenComprobantes.agrupar(S.disp, fd, normEmp);
     h += `<div class="tarjeta ancho"><div class="fac-cab"><h2 style="font-size:17px">Facturas del día</h2><input type="date" id="fac-dia" class="campo" value="${fd}" max="${M.todayStr()}" aria-label="Día de las facturas"></div>
       <div class="lista">${gs.length ? gs.map((g) => `<div class="fila"><div class="fila__d"><b>${esc(g.nombre)}</b><small>${g.lista.length} viaje${g.lista.length === 1 ? '' : 's'} · ${M.num(g.m3)} m³${g.credito ? ` · debe ${plata(g.credito)}` : ' · pagado'}</small></div><div class="fila__v"><b>${plata(g.total)}</b></div>
-        <div class="fila__acc"><button type="button" data-fac="${esc(g.clave)}" aria-label="Factura de ${esc(g.nombre)}">${ic('hoja')}</button></div></div>`).join('') : '<p class="vacio">No hay ventas ese día.</p>'}</div></div>`;
+        <div class="fila__acc"><button type="button" data-fac="${esc(g.clave)}" aria-label="Factura de ${esc(g.nombre)}">${ic('hoja')}</button></div></div>`).join('') : '<p class="vacio">No hay ventas ese día.</p>'}</div>
+      ${gs.length ? `<details class="rem-dia"${ui.remDia === false ? '' : ' open'}><summary>Ventas del día, una por una</summary><div class="lista">${gs.flatMap((g) => g.lista).sort((a, b) => b.ts - a.ts).map((d) => `<div class="fila"><span class="chapa">${esc(d.placa)}</span><div class="fila__d"><b>${esc(d.ec || d.emp)}</b><small>${hora(d.ts)} · ${M.num(d.m3)} m³</small></div><div class="fila__acc">${botonRem(d)}</div></div>`).join('')}</div></details>` : ''}</div>`;
     if (ui.repModo === 'turno') {
       if (!S.turno) h += '<p class="vacio ancho">No hay turno abierto.</p>';
       else {
@@ -943,6 +948,7 @@
       if (b('#btn-historico')) return abrirHistorico();
       if (b('[data-rep-admin]') || b('[data-rep-admin-wa]')) return reporteAdmin(!!b('[data-rep-admin-wa]'), b('[data-rep-admin]'));
     });
+    cont.addEventListener('toggle', (e) => { if (e.target.matches('.rem-dia') && e.target.isConnected) ui.remDia = e.target.open; }, true);
     cont.addEventListener('input', (e) => { if (e.target.id?.startsWith('ta-')) e.target.value = soloNum(e.target.value); });
     cont.addEventListener('submit', async (e) => {
       if (e.target.id !== 'form-tarifas') return;
@@ -994,7 +1000,7 @@
     finally { ocupado(btn, false); }
   });
 
-  /* ---------- Comprobantes en PDF ---------- */
+  /* ---------- Resumen del día de una empresa, en PDF ---------- */
   const dlgComp = $('#dlg-comp');
   let pdf = null, vezPdf = 0;
   const abrirComprobante = async (titulo, lineas, hacer, texto) => {
@@ -1010,21 +1016,13 @@
     } catch (e) { console.warn('[Llenadero] PDF:', e); if (t === vezPdf) est.textContent = 'No se pudo hacer el PDF. Revise la conexión e intente de nuevo.'; }
   };
   const porSubir = (l) => l.some((d) => d.pend) && (avisar('Espere a que se suba el despacho para que tenga número.', 'mal'), true);
-  const compVenta = (id) => {
-    const d = S.disp.find((x) => x.id === id); if (!d || porSubir([d])) return;
-    abrirComprobante(`Comprobante ${LlenComprobantes.numero(d)}`.trim(), [['Cliente', d.emp], ['Placa', d.placa], ['Cantidad', `${M.num(d.m3)} m³`], [d.modo === 'Crédito' ? 'Total por pagar' : 'Total pagado', plata(d.valor)]],
-      () => LlenComprobantes.venta(d), `Servisol Group: comprobante de ${d.m3} m³ de agua, placa ${d.placa}, ${plata(d.valor)}.`);
-  };
   const compDia = (k) => {
     const fd = ui.facDia || M.todayStr(), g = LlenComprobantes.agrupar(S.disp, fd, normEmp).find((x) => x.clave === k);
     if (!g || porSubir(g.lista)) return;
     abrirComprobante(g.nombre, [['Día', M.dateLabel(fd)], ['Viajes', String(g.lista.length)], ['Cantidad', `${M.num(g.m3)} m³`], ['Total', plata(g.total)], ...(g.credito ? [['Por pagar', plata(g.credito)]] : [])],
       () => LlenComprobantes.dia(g), `Servisol Group: ventas del ${M.dateLabel(fd)} para ${g.nombre}, ${M.num(g.m3)} m³, ${plata(g.total)}.`);
   };
-  const bajarPdf = () => {
-    const a = document.createElement('a'), u = URL.createObjectURL(pdf.f);
-    a.href = u; a.download = pdf.f.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
-  };
+  const bajarPdf = () => LlenComprobantes.bajar(pdf.f);
   $('#co-bajar').addEventListener('click', () => { if (pdf) bajarPdf(); });
   $('#co-wa').addEventListener('click', async () => {
     if (!pdf) return;
@@ -1039,9 +1037,12 @@
   dlgComp.addEventListener('click', (e) => { if (e.target === dlgComp || e.target.closest('[data-cerrar]')) dlgComp.close(); });
   dlgComp.addEventListener('close', () => { vezPdf++; pdf = null; });
   document.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-comp],[data-fac],[data-precio]'); if (!b) return;
-    if (b.dataset.comp) compVenta(b.dataset.comp); else if (b.dataset.fac) compDia(b.dataset.fac); else if (esAdmin) abrirPrecio(b.dataset.precio);
+    const b = e.target.closest('[data-fac],[data-precio],[data-rem]'); if (!b) return;
+    if (b.dataset.rem) LlenRemision.abrir(b.dataset.rem);
+    else if (b.dataset.fac) compDia(b.dataset.fac); else if (esAdmin) abrirPrecio(b.dataset.precio);
   });
+
+  LlenRemision.iniciar({ despacho: (id) => S.disp.find((x) => x.id === id) }); // remision.js
 
   /* =========================================================
      5 · RESUMEN (administrador)
@@ -1082,8 +1083,8 @@
               ${dias.map((f) => `<div class="${f === hoy ? 'hoy' : ''}"><i style="height:${Math.round((porDia[f] / max) * 100)}%">${porDia[f] ? `<span>${porDia[f]}</span>` : ''}</i><small>${f === hoy ? 'Hoy' : Number(f.slice(8))}</small></div>`).join('')}
             </div></div>
           <div class="panel"><h2>Despachos de hoy <small>${hoyLista.length}</small></h2>
-            ${hoyLista.length ? `<div class="tabla-env"><table class="tabla"><thead><tr><th>Hora</th><th>Placa</th><th>Empresa / conductor</th><th>Pago</th><th>Operador</th><th class="n">m³</th><th class="n">Valor</th></tr></thead><tbody>
-              ${hoyLista.map((d) => `<tr><td>${hora(d.ts)}</td><td><span class="chapa">${esc(d.placa)}</span></td><td>${esc(d.ec || d.emp)}</td><td>${badgePago(d)}</td><td>${esc(d.operador)}</td><td class="n">${d.m3}</td><td class="n">${plata(d.valor)}</td></tr>`).join('')}
+            ${hoyLista.length ? `<div class="tabla-env"><table class="tabla"><thead><tr><th>Hora</th><th>Placa</th><th>Empresa / conductor</th><th>Pago</th><th>Operador</th><th class="n">m³</th><th class="n">Valor</th><th></th></tr></thead><tbody>
+              ${hoyLista.map((d) => `<tr><td>${hora(d.ts)}</td><td><span class="chapa">${esc(d.placa)}</span></td><td>${esc(d.ec || d.emp)}</td><td>${badgePago(d)}</td><td>${esc(d.operador)}</td><td class="n">${d.m3}</td><td class="n">${plata(d.valor)}</td><td>${botonRem(d)}</td></tr>`).join('')}
             </tbody></table></div>` : '<p class="vacio">Todavía no hay despachos hoy.</p>'}
           </div>
         </div>

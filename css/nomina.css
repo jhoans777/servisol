@@ -61,3 +61,5 @@ textarea.campo{height:auto;min-height:64px;padding:10px 14px;resize:vertical;fon
 .q-totales .btn{margin-left:auto}
 @media (max-width:640px){.q-periodo{grid-template-columns:1fr 1fr}.g4{grid-template-columns:1fr 1fr}}
 @media (max-width:479px){.g4{grid-template-columns:1fr}}
+/* Nombre y cédula vienen de Usuarios */
+.campo[readonly]{background:transparent;color:var(--tinta-suave);cursor:default}

@@ -43,6 +43,9 @@
     FECHAS_NO_VALIDAS: 'La fecha de fin no puede ser antes de la de inicio.',
     QUINCENA_NO_VALIDA: 'Elija si es la primera o la segunda quincena.',
     QUINCENA_CERRADA: 'Esta quincena ya está cerrada; no se puede editar.',
+    NO_REGISTRADO: 'Esta persona ya no está registrada en Usuarios. Actualice la lista.',
+    CREAR_EN_USUARIOS: 'Los empleados se agregan en Usuarios.',
+    CEDULA_EN_USUARIOS: 'La cédula se cambia en Usuarios.',
   };
   const textoError = Z.errores(ERRORES, { etiqueta: 'Nómina', instalar: 'Falta instalar Nómina en Supabase (archivo 27).' });
   const rpc = (nombre, datos) => Z.rpc(sb, nombre, datos, 15000);
@@ -126,7 +129,7 @@
     const base = filtro === 'retirados' ? lista.filter((e) => !e.activo) : filtro === 'faltan' ? porCompletar : act;
     const ls = base.filter((e) => !q || [e.nombre, e.cedula, e.cargo].some((c) => sinTildes(c).includes(q)));
     $('#empleados').innerHTML = !cargado ? '<p class="vacio">Cargando…</p>'
-      : ls.map(fila).join('') || `<p class="vacio">${q ? 'Nadie coincide con la búsqueda.' : filtro === 'faltan' ? 'Todas las fichas están completas.' : filtro === 'retirados' ? 'No hay retirados.' : 'Aún no hay empleados. Toque "Agregar empleado".'}</p>`;
+      : ls.map(fila).join('') || `<p class="vacio">${q ? 'Nadie coincide con la búsqueda.' : filtro === 'faltan' ? 'Todas las fichas están completas.' : filtro === 'retirados' ? 'No hay retirados.' : 'Aún no hay empleados registrados. Se agregan en Usuarios, con su zona de trabajo.'}</p>`;
   };
   const modalidadTxt = (e) => e.tipo_contrato === 'proyecto' ? `Proyecto: ${e.nombre_proyecto || 'sin nombre'}` : CONTRATOS[e.tipo_contrato] || CONTRATOS.fijo;
   const insignias = (e) => {
@@ -160,9 +163,9 @@
       ${e && faltas(e).length ? `<div class="faltas">${etiquetas(e)}</div>` : ''}
 
       <h3 class="sec">Datos personales</h3>
-      ${campo('f-nombre', 'Nombre completo', x.nombre, 'maxlength="80" autocapitalize="words"')}
+      ${campo('f-nombre', 'Nombre completo <small class="opc">(se cambia en Usuarios)</small>', x.nombre, 'maxlength="80" readonly')}
       <div class="g2">
-        ${campo('f-cedula', 'Cédula', x.cedula, 'inputmode="numeric" maxlength="12" placeholder="Solo números" data-solo-num')}
+        ${campo('f-cedula', 'Cédula <small class="opc">(se cambia en Usuarios)</small>', x.cedula, 'inputmode="numeric" maxlength="12" readonly')}
         ${campo('f-tel', 'Celular <small class="opc">(opcional)</small>', x.telefono, 'type="tel" inputmode="numeric" maxlength="15" data-solo-num')}
       </div>
       <div class="g2">
@@ -279,7 +282,6 @@
       $$('[data-filtro]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
       pintar();
     });
-    $('[data-nuevo]').addEventListener('click', () => ficha(null));
     $('#empleados').addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-emp]'); if (b) ficha(lista.find((x) => x.id === b.dataset.emp));
     });

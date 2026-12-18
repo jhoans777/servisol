@@ -197,3 +197,22 @@ temprano). Además, los primeros 15 minutos de cada hora y de cada día no se co
 En **SQL Editor**, pegue `26-parqueadero-recibos.sql` y dele **Run** (después del 25). Cada carro diario que entra recibe
 un número consecutivo para su recibo (los que ya están adentro también reciben uno). Al dar la salida, "Perdió el recibo"
 pide la cédula y el nombre de quien retira el vehículo, y queda en "Para revisar" del cierre del día.
+
+### Gerentes con varios puestos (41)
+En **SQL Editor**, pegue `41-gerentes-varios-puestos.sql` y dele **Run** (después del 32), y en **Edge Functions → usuarios**
+pegue de nuevo `functions/usuarios/index.ts` y dele **Deploy**. Así, al guardar la zona de un gerente (en Usuarios o en Nómina)
+ya no se le quitan sus otros puestos; a un empleado la zona le sigue cambiando el puesto (traslado).
+
+### Nómina solo con personas de Usuarios (42)
+En **SQL Editor**, pegue `42-nomina-desde-usuarios.sql` y dele **Run** (después del 41). Avisa de "operaciones destructivas"
+porque reemplaza dos triggers; no borra datos. Luego en **Edge Functions → usuarios** pegue `functions/usuarios/index.ts` y **Deploy**.
+Desde ahí Nómina no crea fichas sueltas: "Agregar empleado" crea primero la cuenta en Usuarios (sin acceso a la app) y su ficha
+nace de ella. Las fichas viejas sin cuenta salen con la marca "Sin usuario" y un botón "Crear su usuario" (o se unen poniendo la
+misma cédula de su cuenta). La cédula de alguien con cuenta se cambia en Usuarios; su ficha la sigue sola.
+
+### Nómina solo con registrados (43)
+En **SQL Editor**, pegue `43-nomina-solo-registrados.sql` y dele **Run** (después del 42; avisa de "operaciones destructivas"
+porque reemplaza triggers y la regla de lectura; no borra fichas). Nómina muestra solo fichas cuya cédula es la de una cuenta
+de Usuarios; los bomberos de Servi 10 (`s10_bomberos`) y los administradores nunca entran. Las fichas sin cuenta quedan guardadas y ocultas, y
+vuelven al registrar a la persona en Usuarios con la misma cédula (o con el mismo nombre exacto, si la ficha no tenía cédula).
+Nómina ya no tiene "Agregar empleado": se agregan en Usuarios con su zona de trabajo.

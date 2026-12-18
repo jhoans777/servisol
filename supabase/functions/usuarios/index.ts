@@ -84,9 +84,13 @@ Deno.serve(async (req) => {
       apps = apps.filter((a) => !ZONA_APP[zonaTrabajo] || a !== ZONA_APP[zonaTrabajo]); // evita duplicar
       if (ZONA_APP[zonaTrabajo]) apps.push(ZONA_APP[zonaTrabajo]!);
     }
-    // Quien solo es celador no entra a la app: su clave es al azar y nadie la conoce
+    // Quien solo es celador no entra a la app: su clave es al azar y nadie la conoce.
+    // Igual con quien se crea desde Nómina sin acceso (oficina, etc.): queda en Usuarios, pero sin
+    // contraseña conocida hasta que alguien le ponga una.
     const soloCelador = rol === 'empleado' && apps.length === 1 && apps[0] === 'celador';
-    const clave = soloCelador ? crypto.randomUUID() : String(p.clave ?? '');
+    const sinAcceso = rol === 'empleado' && p.sin_acceso === true;
+    const clave = soloCelador || sinAcceso ? crypto.randomUUID() : String(p.clave ?? '');
+    if (sinAcceso && !zonaTrabajo) return fallo('Elija la zona de trabajo.');
     if (!esAdmin && !esNomina && (!apps.length || apps.some((a) => !misPuestos.includes(a)))) return fallo('Elija al menos uno de sus puestos.');
     if (rol === 'gerente' && !apps.length) return fallo('Elija los puestos que maneja el gerente.');
     if (nombre.length < 3) return fallo('Escriba el nombre completo.');
@@ -213,8 +217,10 @@ Deno.serve(async (req) => {
     const nombreProyecto = zonaTrabajo === 'proyecto' ? texto(p.nombre_proyecto).slice(0, 120) : '';
     if (zonaTrabajo === 'proyecto' && !nombreProyecto) return fallo('Escriba el nombre del proyecto.');
     if (zonaTrabajo !== undefined) {
-      apps = apps.filter((a) => a !== 'llenadero' && a !== 'parqueadero' && a !== 'remisiones');
-      if (zonaTrabajo && ZONA_APP[zonaTrabajo]) apps.push(ZONA_APP[zonaTrabajo]!);
+      // Un empleado trabaja en una sola zona: la zona manda (traslado). Un gerente maneja varios
+      // puestos: se respetan los que marcó y la zona solo agrega el suyo si falta.
+      if (rol === 'empleado') apps = apps.filter((a) => a !== 'llenadero' && a !== 'parqueadero' && a !== 'remisiones');
+      if (zonaTrabajo && ZONA_APP[zonaTrabajo] && !apps.includes(ZONA_APP[zonaTrabajo]!)) apps.push(ZONA_APP[zonaTrabajo]!);
     }
     if (!esAdmin) {
       // El gerente cambia solo sus puestos; los demás del empleado se conservan

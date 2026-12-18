@@ -41,7 +41,10 @@
     ARL_NO_VALIDA: 'El riesgo de la ARL va de 1 a 5.',
     VALOR_NO_VALIDO: 'Revise el salario y el bono: solo números.',
     ESCRIBA_SUELDO: 'Escriba el sueldo, o elija "Salario mínimo".',
-    FALTA_MOTIVO: 'Escriba el motivo.',
+    SOLO_ADMIN: 'Solo un administrador puede borrar empleados.',
+    FALTA_CLAVE: 'Escriba la palabra clave.',
+    CLAVE_NO_VALIDA: 'La palabra clave no es correcta. No se borró nada.',
+    SIN_CLAVE: 'Falta poner la palabra clave en Supabase (archivo 53).',
     NO_EXISTE: 'Ese registro ya no existe. Actualice la lista.',
     CONTRATO_NO_VALIDO: 'Elija la modalidad del empleado.',
     FECHAS_NO_VALIDAS: 'La fecha de fin no puede ser antes de la de inicio.',
@@ -55,7 +58,7 @@
     NETO_NO_VALIDO: 'El neto debe ser mayor que cero. Revise los descuentos.',
     VALORES_CAMBIARON: 'Los valores cambiaron mientras tanto. Ya se actualizaron: cierre, revise y vuelva a pagar.',
     YA_PAGADO: 'Esta quincena ya estaba pagada.',
-    PAGO_CONGELADO: 'Tiene quincenas pagadas y ese historial no se borra. Márquelo como retirado.',
+    PAGO_CONGELADO: 'Esa quincena ya está pagada y no se puede cambiar.',
     PRESTAMO_MAYOR: 'El descuento es mayor que el saldo del préstamo.',
     PORCENTAJE_NO_VALIDO: 'El porcentaje va de 0 a 50, por ejemplo 4 o 4,5.',
     FALTA_FECHA: 'Elija desde qué fecha valen estos valores.',
@@ -66,7 +69,7 @@
     CREAR_EN_USUARIOS: 'Los empleados se agregan en Usuarios.',
     CEDULA_EN_USUARIOS: 'La cédula se cambia en Usuarios.',
   };
-  const textoError = Z.errores(ERRORES, { etiqueta: 'Nómina', instalar: 'Falta instalar Nómina en Supabase (archivos 46 a 52).' });
+  const textoError = Z.errores(ERRORES, { etiqueta: 'Nómina', instalar: 'Falta instalar Nómina en Supabase (archivos 46 a 53).' });
   const rpc = (nombre, datos) => Z.rpc(sb, nombre, datos, 15000);
   const { abrir, pie } = Z.ventana(textoError);
   const fallo = (t) => { const f = $('#falla'); f.textContent = t; f.hidden = !t; };
@@ -259,7 +262,7 @@
       ${e ? `<label class="marca"><input type="checkbox" id="f-retirado"${x.activo ? '' : ' checked'}><span>Ya no trabaja aquí (retirado)</span></label>
       <div data-retiro${x.activo ? ' hidden' : ''}>${campo('f-retiro', 'Fecha de retiro', x.retiro, 'type="date"')}</div>` : ''}
       ${pie(e ? 'Guardar cambios' : 'Agregar')}
-      ${e ? '<button type="button" class="enlace enlace--rojo borrar" data-borrar>Borrar esta ficha (si se creó por error)</button>' : ''}`, async (g) => {
+      ${e && yo.rol === 'admin' ? '<button type="button" class="enlace enlace--rojo borrar" data-borrar>Borrar empleado y su historial</button>' : ''}`, async (g) => {
       const v = (id) => $(id, g).value.trim();
       const bsv = v('#f-bs');
       const contrato = v('#f-contrato');
@@ -304,15 +307,32 @@
     const ajustarMedio = () => { $('[data-si-efectivo]', f).hidden = $('#f-medio', f).value === 'Efectivo'; };
     $('#f-medio', f).addEventListener('change', ajustarMedio); ajustarMedio();
     $('#f-retirado', f)?.addEventListener('change', (ev) => { $('[data-retiro]', f).hidden = !ev.target.checked; });
-    $('[data-borrar]', f)?.addEventListener('click', () => abrir(`<h2 id="dlg-t">¿Borrar la ficha de ${esc(e.nombre)}?</h2>
-      <p>Úselo solo si se creó por error. Si la persona se fue, mejor márquela como retirada.</p>
-      <label for="x-motivo">Motivo</label><input id="x-motivo" class="campo" maxlength="200" autocomplete="off">${pie('Borrar')}`, async (g) => {
-      const m = $('#x-motivo', g).value.trim();
-      if (m.length < 3) throw new Error('FALTA_MOTIVO');
-      await rpc('nom_eliminar_empleado', { p_id: e.id, p_motivo: m });
-      await refrescar(); avisar('Ficha borrada.', 'ok');
-    }, true));
+    $('[data-borrar]', f)?.addEventListener('click', () => borrarEmpleado(e));
     if (!e) $('#f-nombre', f).focus();
+  };
+  /* Borrado definitivo: solo administradores y con palabra clave (las dos cosas las revisa la base) */
+  const borrarEmpleado = async (e) => {
+    const { data, error } = await sb.from('nomina_liquidaciones').select('pagado_en').eq('empleado_id', e.id);
+    if (error) return avisar(textoError(error), 'mal');
+    const n = data.filter((x) => x.pagado_en).length;
+    const { f } = abrir(`<h2 id="dlg-t">¿Borrar a ${esc(e.nombre)}?</h2>
+      <div class="alerta">Se borra para siempre su ficha y todo su historial de Nómina: <b>${n ? plural(n, 'quincena pagada', 'quincenas pagadas') : 'no tiene quincenas pagadas'}</b>, préstamos y enlaces de certificados. No se puede recuperar.</div>
+      <p>Si la persona solo dejó de trabajar, mejor márquela como retirada: así conserva los pagos.</p>
+      <label class="marca"><input type="checkbox" id="x-cuenta"><span>Borrar también su cuenta de Usuarios (no podrá volver a entrar). Si la deja, la ficha puede volver a aparecer vacía cuando la editen en Usuarios.</span></label>
+      ${campo('x-clave', 'Palabra clave', '', 'type="password" autocomplete="new-password" maxlength="60"')}
+      ${pie('Borrar para siempre')}`, async (g) => {
+      const clave = $('#x-clave', g).value.trim(), cuenta = $('#x-cuenta', g).checked;
+      if (!clave) throw new Error('FALTA_CLAVE');
+      const r = await rpc('nom_borrar_empleado', { p_id: e.id, p_clave: clave });
+      let mal = false;
+      if (cuenta && r.cuenta) {
+        try { const x = await sb.functions.invoke('usuarios', { body: { accion: 'eliminar', id: r.cuenta } }); mal = !!x.error; } catch { mal = true; }
+      }
+      await refrescar();
+      if (mal) avisar('Se borró de Nómina, pero no su cuenta. Bórrela en Usuarios.', 'mal');
+      else avisar(cuenta ? 'Empleado, historial y cuenta borrados.' : 'Empleado e historial borrados.', 'ok');
+    }, true);
+    $('#x-clave', f).focus();
   };
   const resaltar = (id) => {
     const b = $(`[data-emp="${id}"]`); if (!b) return;

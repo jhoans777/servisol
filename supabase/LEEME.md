@@ -230,3 +230,13 @@ En **SQL Editor**, pegue `45-llenadero-clientes-correo.sql` y dele **Run** (nece
 Crea `llen_clientes` (un correo por empresa de **crédito**, sirve para todas sus placas) y agrega `correo` a las placas de
 **contado**. Todo el equipo del llenadero ve los correos; solo el administrador y el gerente del llenadero los guardan o cambian.
 La última consulta debe mostrar `reglas_clientes_4 = 4`, `reglas_contado_3 = 3`, `correo_contado_1 = 1`, `rls_activo_true = true` y `formato_true = true`.
+
+### Nómina quincenal: pagos del 15 y del 30 (46)
+En **SQL Editor**, pegue `46-nomina-quincenal.sql` y dele **Run** (después del 45; avisa de "operaciones destructivas" porque
+reemplaza reglas y un trigger; no borra datos). Publique la página el mismo día: la pestaña Quincenas anterior deja de funcionar.
+Reutiliza `nomina_quincenas` y `nomina_liquidaciones`; agrega `nomina_parametros` (auxilio, tope, salud % y pensión %), el correo
+del trabajador y, por quincena, días, valor diario, nota, fecha y método de pago y la foto del pago (`snapshot`).
+Lo pagado queda congelado: desde la página no se cambia ni se borra. Si un pago se marcó por error, se corrige aquí, en SQL Editor.
+Los certificados en PDF se arman en el navegador: no se guarda ninguno en Supabase. No vuelva a correr el 30, el 31 ni el 43 después de
+este (devolverían funciones y reglas viejas); si lo hace, corra otra vez el 46.
+La última consulta debe mostrar `columnas_pago_8 = 8`, `correo_1 = 1`, `parametros_1 = 1`, `rls_activo_true = true` y `febrero_2027_02_28 = 2027-02-28`.

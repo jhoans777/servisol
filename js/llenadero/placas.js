@@ -1,11 +1,12 @@
-/* Servisol Group · Llenadero · Clientes: correo y capacidad del tanque
+/* Servisol Group · Llenadero · Clientes: correo, teléfono y capacidad del tanque
    - Pestaña "Clientes": Empresas (deuda y pagos: empresas.js, solo administrador y gerente; abre primero) | Placas (Crédito) | Contado.
      El operador no ve Empresas: abre en Placas (Crédito), solo para consultar.
-   - Correo: uno por empresa a crédito (web.llen_clientes) o uno por placa de contado.
+   - Correo y teléfono: uno por empresa a crédito (web.llen_clientes). En contado, un correo por placa.
+   - "+ Nuevo cliente" está en nuevo-cliente.js.
    - Modal reutilizable "Registrar / Editar capacidad" (tanque cilíndrico, 3 medidas en cm).
    - Tarjeta informativa en el despacho y bloque "Capacidad del tanque" en el editor de crédito.
-   Permisos (la seguridad real está en Supabase: migraciones 44 y 45):
-     Correo  → todos lo ven; solo administrador y gerente del llenadero lo guardan o cambian.
+   Permisos (la seguridad real está en Supabase: migraciones 44, 45 y 58):
+     Correo y teléfono → todos los ven; solo administrador y gerente del llenadero los guardan o cambian.
      Crédito → todos ven; solo administrador y gerente del llenadero registran o editan.
      Contado → todos ven, crean y editan; solo administrador y gerente desactivan o reactivan.
    Registrar capacidad nunca bloquea un despacho ni cambia la lectura del medidor. */
@@ -17,7 +18,7 @@
   const ocupado = (b, si) => (si ? b.setAttribute('aria-busy', 'true') : b.removeAttribute('aria-busy'));
 
   let ctx = null;                 // lo pasa app.js: { sb, S, jefe, avisar, preguntar, recargar, cargarClientes, abrirVehiculo }
-  const ui = { cuenta: 'credito', filtro: 'todos', inactivas: false };
+  const ui = { cuenta: 'credito', inactivas: false, soloAbierto: false };
   let M = null;                   // modal abierto: { tipo, placa, id, nuevo, recTocado }
   let editorPlaca = null;         // placa de crédito abierta en el editor de vehículo
 
@@ -46,7 +47,19 @@
   const CORREO = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
   const esParticular = (e) => ['', 'particular'].includes(ctx.normCliente(e));
   const clienteDe = (empresa) => { const n = ctx.normCliente(empresa); return S().clientes.find((c) => c.norm === n) || null; };
+  // Las empresas que ya existen: las guardadas, las de precio propio, las de las placas y las de ventas a crédito
+  const nombresEmpresas = () => { const s = S(); return window.LlenEmpresaCampo.unicas([...s.clientes.map((c) => c.nombre), ...Object.values(s.precios).map((x) => x?.nombre),
+    ...s.plates.map((p) => p.empresa), ...(jefe() ? window.LlenEmpresas.nombres() : []), ...s.disp.filter((d) => d.modo === 'Crédito').map((d) => d.emp)]); };
+  // Para "Nuevo cliente": solo las de crédito, con el mismo nombre_norm de Supabase (mayúsculas y espacios no cuentan)
+  const empresasCredito = () => {
+    const s = S(), m = new Map();
+    [...s.clientes.map((c) => c.nombre), ...window.LlenEmpresas.nombres(), ...s.plates.filter((p) => p.modo === 'credito').map((p) => p.empresa),
+      ...Object.values(s.precios).map((x) => x?.nombre), ...s.disp.filter((d) => d.modo === 'Crédito').map((d) => d.emp)]
+      .forEach((x) => { const n = ctx.normCliente(x); if (!esParticular(x) && !m.has(n)) m.set(n, String(x).replace(/\s+/g, ' ').trim()); });
+    return [...m.values()].sort((a, b) => a.localeCompare(b));
+  };
   const correoEmpresa = (empresa) => (esParticular(empresa) ? '' : clienteDe(empresa)?.correo || '');
+  const telefonoEmpresa = (empresa) => (esParticular(empresa) ? '' : clienteDe(empresa)?.telefono || '');
 
   /* =========================================================
      Pestaña Clientes (lista)
@@ -61,7 +74,7 @@
   const vacio = (titulo, texto) => `<div class="cap-vacio">${IC_TANQUE}<b>${titulo}</b><span>${texto}</span></div>`;
 
   // Piezas de una fila: en el computador son columnas; en el celular se apilan
-  const celdaCorreo = (correo) => `<td class="cli-correo">${!S().clientesListo ? '<span class="cli-no">…</span>' : correo ? `<span title="${esc(correo)}">${esc(correo)}</span>` : '<span class="cli-no">Sin correo</span>'}</td>`;
+  const celdaCorreo = (correo, tel = '') => `<td class="cli-correo">${!S().clientesListo ? '<span class="cli-no">…</span>' : correo ? `<span title="${esc(correo)}">${esc(correo)}</span>` : '<span class="cli-no">Sin correo</span>'}${tel ? `<span class="cli-tel">${esc(tel)}</span>` : ''}</td>`;
   const celdaCap = (cap, falta = true) => {
     if (!cap) return `<td class="cli-cap">${falta ? '<span class="cli-no">Sin calcular</span>' : ''}</td>`;
     const r = C.comparar(cap.calc, cap.rec);
@@ -73,11 +86,11 @@
   const filaCredito = (p, m3) => `<tr>
       <td class="cli-placa">${chapa(p.placa)}</td>
       <td class="cli-nom"><b>${esc(p.empresa)}</b>${m3 || p.pend ? `<small>${m3 ? `${m3} m³ este mes` : ''}${p.pend ? ' <span class="pendiente">por subir</span>' : ''}</small>` : ''}</td>
-      ${celdaCorreo(correoEmpresa(p.empresa))}${celdaCap(lista() ? p.cap : null, lista())}
+      ${celdaCorreo(correoEmpresa(p.empresa), telefonoEmpresa(p.empresa))}${celdaCap(lista() ? p.cap : null, lista())}
       ${jefe() ? `<td class="cli-acc">${boton('editar-credito', p.placa, 'Editar', p.placa, IC_LAPIZ)}</td>` : ''}</tr>`;
   const filaSinPlaca = (c) => `<tr>
-      <td class="cli-placa"><span class="cli-sinplaca">Sin placa</span></td><td class="cli-nom"><b>${esc(c.nombre)}</b></td>${celdaCorreo(c.correo)}${celdaCap(null, false)}
-      ${jefe() ? `<td class="cli-acc">${boton('editar-empresa', c.norm, 'Editar', c.nombre, IC_LAPIZ)}</td>` : ''}</tr>`;
+      <td class="cli-placa"><span class="cli-sinplaca">Sin placa</span></td><td class="cli-nom"><b>${esc(c.nombre)}</b></td>${celdaCorreo(c.correo, c.telefono)}${celdaCap(null, false)}
+      ${jefe() ? `<td class="cli-acc">${boton('editar-contacto', c.nombre, 'Editar', c.nombre, IC_LAPIZ)}</td>` : ''}</tr>`;
   const filaContado = (x) => `<tr${x.activo ? '' : ' class="cli-off"'}>
       <td class="cli-placa">${chapa(x.display || x.norm)}</td>
       <td class="cli-nom">${x.nota ? `<b>${esc(x.nota)}</b>` : '<span class="cli-no">Sin nota</span>'}${x.activo ? '' : '<small>Desactivada</small>'}</td>
@@ -90,35 +103,28 @@
     const s = S(), qt = $('#p-buscar').value.trim().toLowerCase(), q = C.normPlaca(qt);
     const credito = ui.cuenta === 'credito', cont = $('#placas');
     const tiene = (norm, ...textos) => !qt || (q && norm.includes(q)) || textos.some((t) => String(t || '').toLowerCase().includes(qt));
+    const tieneTel = (tel) => window.LlenEmpresaCampo.tieneTelefono(tel, qt);
     const empresas = ui.cuenta === 'empresas', detalle = empresas && window.LlenEmpresas.enDetalle();
-    $('#p-buscar').placeholder = credito || empresas ? 'Buscar empresa, placa o correo' : 'Buscar placa, nota o correo';
+    $('#p-buscar').placeholder = credito || empresas ? 'Buscar empresa, placa, correo o teléfono' : 'Buscar placa, nota o correo';
     $('#p-buscar').closest('.buscar').hidden = detalle; $('#p-emp-filtro').hidden = !empresas || detalle;
     document.querySelectorAll('[data-cuenta]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cuenta === ui.cuenta)));
-    $('#p-filtro').hidden = !credito;
     if ($('#p-precios')) $('#p-precios').hidden = detalle;
-    $('#p-credito-acc').hidden = !(credito && jefe());
     $('#p-contado-acc').hidden = credito || empresas;
     if (empresas) return window.LlenEmpresas.pintar(cont, qt, q);
 
     if (credito) {
       const todas = s.plates.filter((p) => p.modo === 'credito');
       const usadas = new Set(s.plates.map((p) => ctx.normCliente(p.empresa)));
-      const sueltos = s.clientes.filter((c) => !usadas.has(c.norm)); // con correo, pero todavía sin placa
-      const sinCorreo = todas.filter((p) => !correoEmpresa(p.empresa)), sinCap = todas.filter((p) => !p.cap);
-      document.querySelectorAll('[data-filtro]').forEach((b) => {
-        const f = b.dataset.filtro, n = { todos: todas.length + sueltos.length, correo: s.clientesOk ? sinCorreo.length : null, cap: lista() ? sinCap.length : null }[f];
-        b.setAttribute('aria-pressed', String(f === ui.filtro));
-        b.innerHTML = `${{ todos: 'Todos', correo: 'Sin correo', cap: 'Sin capacidad' }[f]}${n == null ? '' : ` <small>${n}</small>`}`;
-      });
-      const ls = (ui.filtro === 'correo' ? sinCorreo : ui.filtro === 'cap' ? sinCap : todas).filter((p) => tiene(C.normPlaca(p.placa), p.empresa, correoEmpresa(p.empresa)));
-      const ss = ui.filtro === 'todos' ? sueltos.filter((c) => tiene('', c.nombre, c.correo)) : [];
+      const sueltos = s.clientes.filter((c) => !usadas.has(c.norm)); // creadas, pero todavía sin placa
+      const ls = todas.filter((p) => tiene(C.normPlaca(p.placa), p.empresa, correoEmpresa(p.empresa)) || tieneTel(telefonoEmpresa(p.empresa)));
+      const ss = sueltos.filter((c) => tiene('', c.nombre, c.correo) || tieneTel(c.telefono));
       const m3Mes = {};
       if (jefe()) { const mes = mesActual(); s.disp.forEach((d) => { if (String(d.fecha).startsWith(mes)) m3Mes[d.placa] = (m3Mes[d.placa] || 0) + d.m3; }); }
       let h = '';
       if (s.clientesListo && !s.clientesOk && jefe()) h += '<div class="alerta">Para guardar correos falta ejecutar supabase/45-llenadero-clientes-correo.sql en Supabase y recargar.</div>';
       if (!lista() && jefe()) h += '<div class="alerta">Para calcular capacidades falta ejecutar supabase/44-llenadero-capacidad-tanques.sql en Supabase y recargar.</div>';
-      if (ls.length || ss.length) h += tabla(['Placa', 'Empresa', 'Correo electrónico', 'Capacidad', ...(jefe() ? ['Acciones'] : [])], ls.map((p) => filaCredito(p, m3Mes[p.placa])).join('') + ss.map(filaSinPlaca).join(''));
-      else h += `<p class="vacio">${todas.length || sueltos.length ? (qt || ui.filtro === 'todos' ? 'Ningún cliente coincide.' : 'No falta ninguno.') : 'Aún no hay clientes a crédito.'}</p>`;
+      if (ls.length || ss.length) h += tabla(['Placa', 'Empresa', 'Correo y teléfono', 'Capacidad', ...(jefe() ? ['Acciones'] : [])], ls.map((p) => filaCredito(p, m3Mes[p.placa])).join('') + ss.map(filaSinPlaca).join(''));
+      else h += `<p class="vacio">${todas.length || sueltos.length ? 'Ningún cliente coincide.' : 'Aún no hay clientes a crédito.'}</p>`;
       cont.innerHTML = h;
       return;
     }
@@ -142,45 +148,44 @@
       h += `<button type="button" class="enlace cap-inactivas" data-ver-inactivas>${ui.inactivas ? '← Volver a las activas' : `Ver desactivadas (${inactivas.length})`}</button>`;
     }
     // Autorizadas de "solo contado" de la lista de vehículos (se editan como antes; su capacidad va arriba)
-    const solo = s.plates.filter((p) => p.modo === 'contado' && tiene(C.normPlaca(p.placa), p.empresa));
+    const solo = s.plates.filter((p) => p.modo === 'contado' && (tiene(C.normPlaca(p.placa), p.empresa) || tieneTel(telefonoEmpresa(p.empresa))));
     if (solo.length) {
-      h += `<details class="cap-solo"><summary>Vehículos autorizados de solo contado <small>${solo.length}</small></summary>
-        <div class="lista">${solo.map((p) => `<button type="button" class="fila cap-solo__f" data-vehiculo="${esc(p.placa)}"><span class="chapa">${esc(p.placa)}</span><div class="fila__d"><b>${esc(p.empresa)}</b><small>Datos del vehículo</small></div></button>`).join('')}</div></details>`;
+      // Si el dueño también es una empresa a crédito, desde aquí se puede editar su correo y su teléfono
+      const aCredito = jefe() ? new Set(empresasCredito().map(ctx.normCliente)) : new Set();
+      h += `<details class="cap-solo"${ui.soloAbierto ? ' open' : ''}><summary>Vehículos autorizados de solo contado <small>${solo.length}</small></summary>
+        <div class="lista">${solo.map((p) => `<div class="cap-solo__c"><button type="button" class="fila cap-solo__f" data-vehiculo="${esc(p.placa)}"><span class="chapa">${esc(p.placa)}</span><div class="fila__d"><b>${esc(p.empresa)}</b><small>Datos del vehículo</small></div></button>${
+          aCredito.has(ctx.normCliente(p.empresa)) ? boton('editar-contacto', p.empresa, 'Editar empresa', p.empresa, IC_LAPIZ) : ''}</div>`).join('')}</div></details>`;
     }
     cont.innerHTML = h;
   };
 
   // Al entrar a la pestaña: la deuda se consulta solo aquí, nunca en la lectura de cada 20 s
   const alAbrir = () => { if (ui.cuenta === 'empresas') window.LlenEmpresas.refrescar(); };
-  const editarCorreo = (empresa) => { if (jefe()) abrirCliente({ tipo: 'empresa', empresa, correo: correoEmpresa(empresa) }); };
+  const editarContacto = (empresa) => { if (jefe()) abrirCliente({ tipo: 'empresa', empresa, correo: correoEmpresa(empresa), telefono: telefonoEmpresa(empresa) }); };
   const mesActual = () => new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 7);
 
   /* =========================================================
-     Modal Editar cliente: correo (solo jefe) y nota corta (contado)
+     Modal Editar empresa: correo y teléfono (solo jefe); en una placa de contado, correo y nota corta
      ========================================================= */
-  let E = null; // abierto: { tipo: 'credito' | 'empresa' | 'nuevo' | 'contado', placa, id, empresa, correo, nota }
+  let E = null; // abierto: { tipo: 'credito' | 'empresa' | 'contado', placa, id, empresa, correo, telefono, nota }
   const dlgCli = () => $('#dlg-cli'), formCli = () => $('#form-cli');
   const decirCli = (t) => { $('.estado', formCli()).textContent = t || ''; };
   const abrirCliente = (o) => {
-    E = { correo: '', nota: '', empresa: '', ...o };
-    const contado = E.tipo === 'contado', nuevo = E.tipo === 'nuevo', particular = E.tipo === 'credito' && esParticular(E.empresa);
+    E = { correo: '', telefono: '', nota: '', empresa: '', ...o };
+    const contado = E.tipo === 'contado', particular = E.tipo === 'credito' && esParticular(E.empresa);
     const puedeCorreo = jefe() && !particular && (contado ? S().contadoOk : S().clientesOk === true);
-    $('#cl-t').textContent = nuevo ? 'Nuevo cliente' : contado ? 'Placa de contado' : E.empresa;
+    $('#cl-t').textContent = contado ? 'Placa de contado' : E.empresa;
     $('#cl-placa').innerHTML = E.placa ? chapa(E.placa) : '';
-    $('#cl-nombre-c').hidden = !nuevo; $('#cl-nombre').value = '';
     $('#cl-nota-c').hidden = !contado; $('#cl-nota').value = E.nota;
     $('#cl-correo-c').hidden = !puedeCorreo; $('#cl-correo').value = E.correo; $('#cl-correo').removeAttribute('aria-invalid');
-    $('#cl-aclara').textContent = contado ? 'Este correo es solo de esta placa.' : nuevo ? 'Este correo aplica a todas las placas de la empresa.' : `Este correo aplica a todas las placas de ${E.empresa}`;
+    $('#cl-tel-c').hidden = !puedeCorreo || contado; $('#cl-tel').value = E.telefono; $('#cl-tel').removeAttribute('aria-invalid');
+    $('#cl-aclara').textContent = contado ? 'Este correo es solo de esta placa.' : `Aplican a todas las placas de ${E.empresa}`;
+    (contado ? $('#cl-correo-c') : $('#cl-tel-c')).append($('#cl-aclara'));
     const aviso = $('#cl-aviso');
-    aviso.textContent = particular ? 'Para guardar un correo, primero escriba el nombre de la empresa en "Datos del vehículo".'
+    aviso.textContent = particular ? 'Para guardar correo y teléfono, primero escriba el nombre de la empresa en "Datos del vehículo".'
       : !jefe() || contado || puedeCorreo ? '' : S().clientesOk === false ? 'Para guardar correos falta ejecutar supabase/45-llenadero-clientes-correo.sql en Supabase.'
       : 'Todavía no se han cargado los correos. Revise la conexión y vuelva a abrir.';
     aviso.hidden = !aviso.textContent;
-    if (nuevo) {
-      const con = new Set(S().clientes.map((c) => c.norm)), sin = new Map();
-      S().plates.forEach((p) => { const n = ctx.normCliente(p.empresa); if (!esParticular(p.empresa) && !con.has(n)) sin.set(n, p.empresa); });
-      $('#cl-empresas').innerHTML = [...sin.values()].map((e) => `<option value="${esc(e)}"></option>`).join('');
-    }
     const p = E.tipo === 'credito' && S().plates.find((x) => x.placa === E.placa), x = contado && S().contado.find((r) => r.id === E.id);
     const cap = p ? p.cap : x ? x.cap : null;
     $('#cl-cap').hidden = !((p && lista()) || x);
@@ -188,13 +193,11 @@
     $('#cl-cap-b').textContent = cap ? 'Editar capacidad' : 'Calcular capacidad';
     $('#cl-vehiculo').hidden = !p;
     $('#cl-guardar').hidden = !puedeCorreo && !contado;
-    $('#cl-nombre-c').hidden = !(nuevo && puedeCorreo);
     decirCli('');
     dlgCli().showModal();
-    (nuevo && puedeCorreo ? $('#cl-nombre') : puedeCorreo ? $('#cl-correo') : contado ? $('#cl-nota') : $('#cl-cerrar')).focus();
+    (puedeCorreo ? $('#cl-correo') : contado ? $('#cl-nota') : $('#cl-cerrar')).focus();
   };
-  const editarCredito = (placa) => { const p = S().plates.find((x) => x.placa === placa); if (p && jefe()) abrirCliente({ tipo: 'credito', placa, empresa: p.empresa, correo: correoEmpresa(p.empresa) }); };
-  const editarEmpresa = (norm) => { const c = S().clientes.find((x) => x.norm === norm); if (c && jefe()) abrirCliente({ tipo: 'empresa', empresa: c.nombre, correo: c.correo }); };
+  const editarCredito = (placa) => { const p = S().plates.find((x) => x.placa === placa); if (p && jefe()) abrirCliente({ tipo: 'credito', placa, empresa: p.empresa, correo: correoEmpresa(p.empresa), telefono: telefonoEmpresa(p.empresa) }); };
   const editarContado = (id) => { const x = S().contado.find((r) => r.id === id); if (x) abrirCliente({ tipo: 'contado', id, placa: x.display || x.norm, nota: x.nota, correo: x.correo }); };
 
   const guardarCliente = async (ev) => {
@@ -202,14 +205,13 @@
     const b = $('#cl-guardar'), o = E;
     if (!o || b.hidden || b.getAttribute('aria-busy')) return;
     const sb = ctx.sb(), conCorreo = !$('#cl-correo-c').hidden, correo = conCorreo ? $('#cl-correo').value.trim() : o.correo;
-    const empresa = (o.tipo === 'nuevo' ? $('#cl-nombre').value : o.empresa).replace(/\s+/g, ' ').trim();
-    if (o.tipo === 'nuevo') {
-      if (empresa.length < 2 || esParticular(empresa)) { decirCli('Escriba el nombre de la empresa.'); return $('#cl-nombre').focus(); }
-      const ya = clienteDe(empresa);
-      if (ya) { decirCli(`${ya.nombre} ya tiene correo (${ya.correo}). Búsquela en la lista para cambiarlo.`); return $('#cl-nombre').focus(); }
-    }
-    if (conCorreo && (correo ? !CORREO.test(correo) : o.tipo === 'nuevo')) {
+    const conTel = !$('#cl-tel-c').hidden, telefono = conTel ? $('#cl-tel').value.replace(/\s+/g, ' ').trim() : o.telefono;
+    const empresa = clienteDe(o.empresa)?.nombre || o.empresa.replace(/\s+/g, ' ').trim();
+    if (conCorreo && correo && !CORREO.test(correo)) {
       $('#cl-correo').setAttribute('aria-invalid', 'true'); decirCli('Escriba un solo correo completo, ej. pagos@empresa.com'); return $('#cl-correo').focus();
+    }
+    if (conTel && telefono && telefono !== o.telefono && !window.LlenEmpresaCampo.telefonoOk(telefono)) {
+      $('#cl-tel').setAttribute('aria-invalid', 'true'); decirCli('Escriba un solo teléfono completo, ej. 300 123 4567 o +57 605 123 4567'); return $('#cl-tel').focus();
     }
     if (!navigator.onLine) return decirCli('Para guardar necesita conexión.');
     ocupado(b, true); decirCli('');
@@ -219,20 +221,21 @@
         const cambios = { nota_corta: $('#cl-nota').value.trim() || null };
         if (conCorreo && correo !== o.correo) cambios.correo = correo || null; // el operador nunca manda este campo
         r = await sb.from('llenadero_placas_contado').update(cambios).eq('id', o.id).select('id');
-      } else if (correo !== o.correo) {
-        // Quitar el correo no borra la fila: la desactiva
-        r = correo ? await sb.from('llen_clientes').upsert({ nombre: empresa, correo, activo: true }, { onConflict: 'nombre_norm' }).select('id')
-          : await sb.from('llen_clientes').update({ activo: false }).eq('nombre_norm', ctx.normCliente(empresa)).select('id');
+      } else {
+        // Solo se manda lo que cambió. Quitarlos deja la empresa en la lista, sin ese dato
+        const cambios = { ...(correo !== o.correo ? { correo: correo || null } : {}), ...(telefono !== o.telefono ? { telefono: telefono || null } : {}) };
+        if (Object.keys(cambios).length) r = await sb.from('llen_clientes').upsert({ nombre: empresa, activo: true, ...cambios }, { onConflict: 'nombre_norm' }).select('id');
       }
       if (r?.error) throw r.error;
       if (r && !r.data?.length) throw { code: '42501' };
       if (E === o) dlgCli().close();
       if (!r) return;
-      ctx.avisar(o.tipo === 'contado' ? `${o.placa} actualizada.` : correo ? `Correo de ${empresa} guardado.` : `Se quitó el correo de ${empresa}.`, 'ok');
-      if (await ctx.cargarClientes(true)) pintarVista();
+      ctx.avisar(o.tipo === 'contado' ? `${o.placa} actualizada.` : `Datos de ${empresa} guardados.`, 'ok');
+      if (await ctx.cargarClientes(true)) { pintarVista(); window.LlenNuevo.alActualizar(); }
     } catch (e) {
       console.warn('[Llenadero] cliente:', e);
-      decirCli(e?.code === '23514' ? 'Revise el correo: no tiene un formato válido.' : mensajeError(e, '45-llenadero-clientes-correo.sql'));
+      decirCli(e?.code === '23502' ? 'Para dejar una empresa sin correo falta ejecutar supabase/57-llenadero-empresa-sin-correo.sql.'
+        : e?.code === '23514' ? 'Revise el correo y el teléfono: alguno no tiene un formato válido.' : mensajeError(e, o.tipo === 'contado' ? '45-llenadero-clientes-correo.sql' : '58-llenadero-telefono-clientes.sql'));
     } finally { ocupado(b, false); }
   };
 
@@ -456,9 +459,9 @@
       if (ui.cuenta === 'empresas') window.LlenEmpresas.verLista();
       alAbrir(); pintarVista();
     });
-    $('#p-filtro').addEventListener('click', (e) => { const b = e.target.closest('[data-filtro]'); if (b) { ui.filtro = b.dataset.filtro; pintarVista(); } });
     $('#p-buscar').addEventListener('input', pintarVista);
-    $('#p-nuevo').addEventListener('click', () => abrirCliente({ tipo: 'nuevo' }));
+    $('#placas').addEventListener('toggle', (e) => { if (e.target.matches('.cap-solo')) ui.soloAbierto = e.target.open; }, true); // sigue abierta al repintar
+    if (jefe()) $('#p-contado-acc .btn').classList.replace('btn--rojo', 'btn--claro'); // el botón principal es "+ Nuevo cliente"
     formCli().addEventListener('submit', guardarCliente);
     dlgCli().addEventListener('click', (e) => { if (e.target === dlgCli() || e.target.closest('[data-cerrar]')) dlgCli().close(); });
     dlgCli().addEventListener('close', () => { E = null; });
@@ -466,7 +469,7 @@
     $('#cl-vehiculo').addEventListener('click', () => { const x = E; dlgCli().close(); ctx.abrirVehiculo(x.placa); });
     $('#placas').addEventListener('click', (e) => {
       const ec = e.target.closest('[data-editar-credito]'); if (ec) return editarCredito(ec.dataset.editarCredito);
-      const ee = e.target.closest('[data-editar-empresa]'); if (ee) return editarEmpresa(ee.dataset.editarEmpresa);
+      const ee = e.target.closest('[data-editar-contacto]'); if (ee) return editarContacto(ee.dataset.editarContacto);
       const eo = e.target.closest('[data-editar-contado]'); if (eo) return editarContado(eo.dataset.editarContado);
       const v = e.target.closest('[data-vehiculo]'); if (v) return ctx.abrirVehiculo(v.dataset.vehiculo);
       if (e.target.closest('[data-ver-inactivas]')) { ui.inactivas = !ui.inactivas; return pintarVista(); }
@@ -504,5 +507,13 @@
   // Tras recargar los datos: refresca el bloque del editor si está abierto
   const alActualizar = () => { if ($('#dlg-placa')?.open) pintarBloqueEditor(); };
 
-  window.LlenPlacas = { iniciar, pintarVista, alAbrir, editarCorreo, correoEmpresa, esParticular, tarjetaDespacho, bloqueEditor, alActualizar };
+  // Al guardar un cliente nuevo: lo que se acaba de crear queda a la vista, en la sub-pestaña donde estaba
+  const alCrear = (modo, empresaNueva) => {
+    $('#p-buscar').value = '';
+    if (modo === 'contado') { ui.soloAbierto = true; ui.inactivas = false; }
+    if (empresaNueva) window.LlenEmpresas.verTodas();
+    alAbrir(); pintarVista();
+  };
+
+  window.LlenPlacas = { iniciar, pintarVista, alAbrir, alCrear, cuenta: () => ui.cuenta, editarContacto, nombresEmpresas, empresasCredito, correoEmpresa, telefonoEmpresa, esParticular, CORREO, tarjetaDespacho, bloqueEditor, alActualizar };
 })();

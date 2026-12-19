@@ -197,26 +197,18 @@
           <button type="button" data-cuenta="credito" aria-pressed="true">Placas (Crédito)</button>
           <button type="button" data-cuenta="contado" aria-pressed="false">Contado</button>
         </div>
-        <!-- Precios: solo administrador y gerente (app.js lo quita para el operador). Abren ventanas, no formularios en la pestaña -->
+        <!-- Nuevo cliente y precios: solo administrador y gerente (app.js lo quita para el operador). Abren ventanas, no formularios en la pestaña -->
         <div class="inf-precios" id="p-precios">
+          <button type="button" class="btn btn--rojo btn--chico" id="p-nuevo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Nuevo cliente</span></button>
           <button type="button" class="btn btn--claro btn--chico" data-ver-precios>Precio por empresa</button>
           <button type="button" class="btn btn--claro btn--chico" data-ver-tarifas>Tarifas por m³</button>
         </div>
         <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-          <input id="p-buscar" placeholder="Buscar empresa, placa o correo" autocomplete="off" aria-label="Buscar cliente"></div>
+          <input id="p-buscar" placeholder="Buscar empresa, placa, correo o teléfono" autocomplete="off" aria-label="Buscar cliente"></div>
         <div class="seg seg--tres cap-filtro" id="p-emp-filtro" role="group" aria-label="Filtrar empresas" hidden>
           <button type="button" data-emp-filtro="deuda" aria-pressed="true">Con deuda</button>
           <button type="button" data-emp-filtro="aldia">Al día</button>
           <button type="button" data-emp-filtro="todas">Todas</button>
-        </div>
-        <div class="seg seg--tres cap-filtro" id="p-filtro" role="group" aria-label="Filtrar clientes">
-          <button type="button" data-filtro="todos" aria-pressed="true">Todos</button>
-          <button type="button" data-filtro="correo">Sin correo</button>
-          <button type="button" data-filtro="cap">Sin capacidad</button>
-        </div>
-        <div class="cli-botones" id="p-credito-acc" hidden>
-          <button type="button" class="btn btn--rojo" id="p-nuevo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Nuevo cliente / correo</span></button>
-          <button type="button" class="btn btn--claro" data-nueva-placa><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Agregar placa</span></button>
         </div>
         <div class="cli-botones" id="p-contado-acc" hidden><button type="button" class="btn btn--rojo" data-cap-nueva>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Calcular capacidad</span></button></div>
@@ -299,7 +291,7 @@
     <label for="fp-placa">Placa</label>
     <input id="fp-placa" class="campo chapa-campo" autocapitalize="characters" autocomplete="off" maxlength="7" required>
     <label for="fp-empresa">Empresa o dueño</label>
-    <input id="fp-empresa" class="campo" autocomplete="off" maxlength="80" placeholder="Particular">
+    <input id="fp-empresa" class="campo" autocomplete="off" maxlength="80" placeholder="Particular, o escriba la empresa">
     <div class="dos">
       <div><label for="fp-color">Color</label><input id="fp-color" class="campo" autocomplete="off" maxlength="30"></div>
       <div><label for="fp-vol">Lleva normalmente (m³)</label><input id="fp-vol" class="campo" inputmode="numeric" autocomplete="off"></div>
@@ -324,13 +316,13 @@
   <form class="dlg__caja" id="form-cli" novalidate>
     <div class="cli-cab"><h2 id="cl-t">Cliente</h2><div id="cl-placa"></div></div>
     <p class="alerta" id="cl-aviso" hidden></p>
-    <div id="cl-nombre-c" hidden><label for="cl-nombre">Empresa</label>
-      <input id="cl-nombre" class="campo" autocomplete="off" maxlength="90" list="cl-empresas"><datalist id="cl-empresas"></datalist></div>
     <div id="cl-nota-c" hidden><label for="cl-nota">Nota corta <small>(opcional)</small></label>
       <input id="cl-nota" class="campo" autocomplete="off" maxlength="60" placeholder="Carrotanque blanco"></div>
     <div id="cl-correo-c"><label for="cl-correo">Correo electrónico</label>
       <input id="cl-correo" class="campo" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="pagos@empresa.com" aria-describedby="cl-aclara">
       <small class="cap-pista" id="cl-aclara"></small></div>
+    <div id="cl-tel-c"><label for="cl-tel">Teléfono</label>
+      <input id="cl-tel" class="campo" type="tel" inputmode="tel" autocomplete="off" maxlength="25" placeholder="300 123 4567" aria-describedby="cl-aclara"></div>
     <div class="cli-capb" id="cl-cap" hidden><div><span class="cap-etq">Capacidad del tanque</span><b id="cl-cap-v"></b></div>
       <button type="button" class="btn btn--claro btn--chico" id="cl-cap-b">Calcular capacidad</button></div>
     <p class="estado" role="alert"></p>
@@ -341,6 +333,47 @@
     <button type="button" class="enlace" id="cl-vehiculo" hidden>Datos del vehículo</button>
   </form>
 </dialog>
+<!-- Ventana: + Nuevo cliente, para Empresas, Placas (Crédito) y Contado (nuevo-cliente.js; solo administrador y gerente) -->
+<dialog class="dlg" id="dlg-nuevo" aria-labelledby="nc-t">
+  <form class="dlg__caja" id="form-nuevo" novalidate>
+    <h2 id="nc-t">Nuevo cliente</h2>
+    <div class="nc-placa">
+      <div><label for="nc-placa">Placa</label>
+        <input id="nc-placa" class="campo chapa-campo" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="7" placeholder="ABC-123" aria-describedby="nc-placa-nota"></div>
+      <div><span class="etq">Modalidad de pago</span>
+        <div class="seg" role="group" aria-label="Modalidad de pago de la placa">
+          <button type="button" data-nc-modo="credito">Crédito</button>
+          <button type="button" data-nc-modo="contado">Contado</button>
+        </div></div>
+    </div>
+    <div class="ec-pista" id="nc-placa-nota" aria-live="polite"></div>
+    <div id="nc-credito">
+      <label for="nc-empresa">Empresa</label>
+      <select id="nc-empresa" class="campo"></select>
+      <dl class="nc-info" id="nc-info" aria-live="polite" hidden></dl>
+      <div id="nc-nueva" hidden>
+        <label for="nc-nombre">Nombre de la empresa</label>
+        <input id="nc-nombre" class="campo" autocomplete="off" maxlength="80" aria-describedby="nc-nombre-nota">
+        <div class="ec-pista" id="nc-nombre-nota" aria-live="polite"></div>
+        <label for="nc-correo">Correo electrónico</label>
+        <input id="nc-correo" class="campo" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="pagos@empresa.com">
+        <label for="nc-tel">Teléfono</label>
+        <input id="nc-tel" class="campo" type="tel" inputmode="tel" autocomplete="off" maxlength="25" placeholder="300 123 4567">
+        <label for="nc-precio">Precio por m³ <small>(opcional)</small></label>
+        <input id="nc-precio" class="campo campo--num" inputmode="numeric" autocomplete="off" maxlength="9" aria-describedby="nc-precio-nota">
+        <small class="cap-pista" id="nc-precio-nota">Si se deja vacío aplica $8.000/m³</small>
+      </div>
+    </div>
+    <div id="nc-contado" hidden><label for="nc-dueno">Empresa o dueño <small>(opcional)</small></label>
+      <input id="nc-dueno" class="campo" autocomplete="off" maxlength="80" placeholder="Particular"></div>
+    <p class="estado" role="alert"></p>
+    <div class="dlg__acc">
+      <button type="button" class="btn btn--claro" data-cerrar>Cancelar</button>
+      <button type="submit" class="btn btn--rojo">Guardar cliente</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog class="dlg cap-dlg" id="dlg-cap" aria-labelledby="cap-t">
   <form class="dlg__caja" id="form-cap" novalidate>
     <div class="cap-cab">
@@ -636,9 +669,11 @@
 <script src="js/llenadero/comprobantes.js"></script>
 <script src="js/llenadero/remision.js"></script>
 <script src="js/llenadero/capacidad.js"></script>
+<script src="js/llenadero/empresa-campo.js"></script>
 <script src="js/llenadero/placas.js"></script>
 <script src="js/llenadero/cuenta.js"></script>
 <script src="js/llenadero/empresas.js"></script>
+<script src="js/llenadero/nuevo-cliente.js"></script>
 <script src="js/llenadero/carpeta.js"></script>
 <script src="js/llenadero/informes.js"></script>
 <script src="js/llenadero/app.js"></script>

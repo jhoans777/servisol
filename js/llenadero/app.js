@@ -235,7 +235,7 @@
       })).sort((a, b) => b.cerradoEn - a.cerradoEn),
       plates: [...placas.values()].sort((a, b) => a.placa.localeCompare(b.placa)),
       contado: extra.contado.map(mapContado).sort((a, b) => a.norm.localeCompare(b.norm)),
-      clientes: extra.clientes.map((c) => ({ nombre: c.nombre, norm: normCliente(c.nombre), correo: c.correo })),
+      clientes: extra.clientes.map((c) => ({ nombre: c.nombre, norm: normCliente(c.nombre), correo: c.correo || '', telefono: c.telefono || '' })),
       clientesListo: extra.listo, clientesOk: extra.clientesOk, contadoOk: extra.contadoOk,
       capacidadLista: extra.contadoOk ?? filas.placas.some((r) => 'alto_cm' in r),
       nombres,
@@ -247,7 +247,7 @@
 
   /* ---------- Cola: subir cambios ---------- */
   const esRed = (e) => !navigator.onLine || (!e?.code && /fetch|network|load failed|timeout|aborted/i.test(String(e?.message || e)));
-  const encolar = (...ops) => { cola.push(...ops); guardarCola(); construir(); pintar(); vaciar(); };
+  const encolar = (...ops) => { cola.push(...ops); guardarCola(); construir(); pintar(); return vaciar(); };
   const filaDesp = (d) => {
     const { id, turno_id, creado_en, fecha, placa, empresa, conductor, vale, autorizada, ini, fin, m3, modo, medio, valor, operador, editado_por, actualizado_en } = d;
     return { id, turno_id, creado_en, fecha, placa, empresa, conductor, vale, autorizada, ini, fin, m3, modo, medio, valor, operador, editado_por, actualizado_en };
@@ -768,14 +768,14 @@
      ========================================================= */
   const pintarPlacas = () => window.LlenPlacas.pintarVista();
 
-  let placaEditando = null, fpModo = 'credito';
+  let placaEditando = null, fpModo = 'credito', campoEmp = null;
   const dlgPlaca = $('#dlg-placa'), formPlaca = $('#form-placa');
   const abrirPlaca = (placa, sugerida = '') => {
     const p = placa ? placaDe(placa) : null;
     placaEditando = p ? p.placa : null;
     $('#dp-t').textContent = p ? 'Editar vehículo' : 'Registrar vehículo';
     $('#fp-placa').value = p ? p.placa : M.normPlate(sugerida || ''); $('#fp-placa').readOnly = !!p;
-    $('#fp-empresa').value = p ? (p.empresa === 'Particular' ? '' : p.empresa) : '';
+    campoEmp.iniciar(p && p.empresa !== 'Particular' ? p.empresa : '');
     $('#fp-color').value = p?.color || ''; $('#fp-vol').value = p?.vol || '';
     fpModo = p ? p.modo : 'credito';
     $$('[data-fp-modo]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.fpModo === fpModo)));
@@ -797,6 +797,12 @@
       // La capacidad a crédito vive en llen_placas; la de contado, en la lista que se guarda en memoria
       recargar: async (credito) => { if (await (credito ? cargar() : cargarClientes(true))) { construir(); pintarSinTocarFormulario(); window.LlenPlacas.alActualizar(); } },
     });
+    if (esAdmin) window.LlenNuevo.iniciar({
+      sb: () => sb, S: () => S, avisar, cargarClientes, guardarPlaca: (d) => encolar({ t: 'placa', d }),
+      // Después de crear una empresa: placas, precios y empresas de una vez (si había una lectura en camino, se espera)
+      recargar: async () => { if (cargando) await cargando; await Promise.all([cargar(), cargarClientes(true)]); construir(); pintar(); },
+    });
+    campoEmp = LlenEmpresaCampo.poner($('#fp-empresa'), window.LlenPlacas.nombresEmpresas);
     dlgPlaca.addEventListener('click', (e) => {
       if (e.target === dlgPlaca || e.target.closest('[data-cerrar]')) return dlgPlaca.close();
       const m = e.target.closest('[data-fp-modo]');
@@ -811,7 +817,8 @@
       if (!placaEditando && placaDe(placa)) return ponerEstado(formPlaca, 'Esa placa ya está registrada. Búsquela en la lista para editarla.');
       const vol = soloNum($('#fp-vol').value);
       if (vol && Number(vol) > 100) return ponerEstado(formPlaca, 'Los m³ habituales deben ser 100 o menos.');
-      encolar({ t: 'placa', d: { placa, empresa: $('#fp-empresa').value.trim() || 'Particular', color: $('#fp-color').value.trim(), vol: vol ? Number(vol) : null, modo: fpModo,
+      const empresa = campoEmp.resolver(); if (empresa == null) return ponerEstado(formPlaca, ''); // falta decidir si es la empresa parecida
+      encolar({ t: 'placa', d: { placa, empresa: empresa || 'Particular', color: $('#fp-color').value.trim(), vol: vol ? Number(vol) : null, modo: fpModo,
         ...(placaEditando ? {} : { tarifa_m3: LlenPrecios.SIN_PRECIO }) } }); // al editar no se toca la tarifa vieja de la placa
       dlgPlaca.close();
       avisar(placaEditando ? 'Placa actualizada.' : `Placa ${placa} registrada.`, 'ok');

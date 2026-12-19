@@ -10,7 +10,8 @@ html[data-admin] .app{padding-top:var(--adm)}
 .emp .alerta{margin:0}
 .emp-debe{color:var(--mal)}
 .emp-correo{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:32px;padding:0;border:0;background:none;color:var(--tinta);font-size:13px;text-align:left}
-.emp-correo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.emp-datos{display:grid;min-width:0;line-height:1.45}
+.emp-datos span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .emp-correo svg{width:14px;height:14px;flex:none;color:var(--pet-t)}
 .emp .cli-no{color:var(--tinta-suave);font-size:13px}
 
@@ -35,7 +36,7 @@ html[data-admin] .app{padding-top:var(--adm)}
   .emp-tabla th{font-size:12.5px;font-weight:600;color:var(--tinta-suave);background:var(--cab);white-space:nowrap}
   .emp-tabla .n{text-align:right;white-space:nowrap}
   .emp-tabla td[data-t]::before{content:none}
-  .emp-tabla td[data-t=Correo]{max-width:230px}
+  .emp-tabla td[data-t=Contacto]{max-width:230px}
   .emp-ver .cli-btn{width:auto;min-height:36px;margin:0}
 }
 
@@ -82,3 +83,31 @@ html[data-admin] .app{padding-top:var(--adm)}
 .doc-previa svg+svg{border-top:6px solid var(--linea)}
 #dlg-doc .rem-acc__2 .btn{height:auto;min-height:56px;line-height:1.2;white-space:normal}
 @media (max-width:819px){#dlg-doc .rem-vista{order:-1}.doc-previa{max-height:46vh}}
+
+/* Campo Empresa con la lista de las que ya existen (empresa-campo.js) */
+.ec{position:relative}
+.ec-lista{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 4px);max-height:212px;overflow-y:auto;padding:6px;border-radius:14px;background:var(--sup);box-shadow:0 0 0 1px var(--borde),0 18px 40px -14px rgba(8,58,63,.45)}
+.ec-lista[hidden]{display:none}
+.ec-lista [role=option]{padding:11px 12px;border-radius:10px;font-weight:600;font-size:15px;cursor:pointer;overflow-wrap:anywhere}
+.ec-lista [role=option]:hover,.ec-lista .activa{background:var(--tinte);color:var(--pet-t)}
+.ec-lista [aria-selected=true]::after{content:" ✓";color:var(--ok)}
+.ec-pista{margin-top:6px;font-size:13px;color:var(--tinta-suave);overflow-wrap:anywhere}
+.ec-pista:empty{display:none}
+.ec-pista--ok{color:var(--ok)}
+.ec-pista--duda{padding:12px;border-radius:14px;background:var(--cr-f);color:var(--tinta)}
+.ec-pista--duda span{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.ec-pista--duda .btn{flex:1 1 150px;height:auto;min-height:44px;white-space:normal;line-height:1.2}
+
+/* Nuevo cliente (nuevo-cliente.js) */
+#form-nuevo [hidden]{display:none}
+.nc-placa{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:10px}
+.nc-placa .seg button{height:40px}
+.nc-info{display:grid;gap:2px;margin-top:8px;padding:8px 14px;border-radius:14px;background:var(--fondo);font-size:14px}
+.nc-info div{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:30px}
+.nc-info dt,.nc-info small{flex:none;color:var(--tinta-suave);font-size:13px}
+.nc-info dd{margin:0;min-width:0;text-align:right;overflow-wrap:anywhere;font-weight:600}
+.nc-info .cli-no{font-weight:400;color:var(--tinta-suave)}
+.nc-info .enlace{padding:4px 0 4px 8px;font-size:13px}
+.ec-pista--mal{color:var(--mal);font-weight:500}
+.ec-pista .enlace{padding:2px 0;font-size:13px}
+@media (max-width:639px){.inf-precios #p-nuevo{flex:1 0 100%}.inf-precios{flex-wrap:wrap}}

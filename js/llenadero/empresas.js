@@ -36,21 +36,23 @@ window.LlenEmpresas = (() => {
   const refrescar = () => (abierta ? cargarDetalle() : cargarLista());
   const abrir = (norm) => { abierta = norm; det = null; todos = false; cargarDetalle(); window.scrollTo(0, 0); };
   const verLista = () => { abierta = null; det = null; };
-  // El correo se guarda en llen_clientes (placas.js): si esa lista ya está en memoria, manda ella
-  const correo = (e) => { const s = ctx.S(); return (s.clientesListo && s.clientesOk ? s.clientes.find((c) => c.norm === e.empresa_norm)?.correo : e.correo) || ''; };
+  // El correo y el teléfono se guardan en llen_clientes (placas.js): si esa lista ya está en memoria, manda ella
+  const dato = (e, k) => { const s = ctx.S(); return (s.clientesListo && s.clientesOk ? s.clientes.find((c) => c.norm === e.empresa_norm)?.[k] : e[k]) || ''; };
+  const correo = (e) => dato(e, 'correo'), telefono = (e) => dato(e, 'telefono');
   const despacho = (id) => { const d = det?.despachos.find((x) => x.id === id); return d && ctx.mapDesp(d); };
 
   /* ---------- Lista ---------- */
   const saldo = (v) => (n(v) > 0 ? `<b class="emp-debe">${plata(v)}</b>` : '<span class="badge badge--ok">Al día</span>');
   const lapiz = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/></svg>';
-  const celCorreo = (e) => {
+  const celContacto = (e) => {
     if (window.LlenPlacas.esParticular(e.empresa)) return '<span class="cli-no">No aplica</span>';
-    const c = correo(e);
-    return `<button type="button" class="emp-correo" data-emp-correo="${esc(e.empresa)}" aria-label="${c ? 'Cambiar' : 'Agregar'} el correo de ${esc(e.empresa)}"><span${c ? ` title="${esc(c)}"` : ' class="cli-no"'}>${esc(c || 'Agregar correo')}</span>${lapiz}</button>`;
+    const c = correo(e), t = telefono(e), falta = (x) => `<span class="cli-no">${x}</span>`;
+    return `<button type="button" class="emp-correo" data-emp-correo="${esc(e.empresa)}" aria-label="Editar correo y teléfono de ${esc(e.empresa)}${c || t ? `: ${esc([c, t].filter(Boolean).join(', '))}` : ''}"><span class="emp-datos">${
+      c || t ? `${c ? `<span title="${esc(c)}">${esc(c)}</span>` : falta('Agregar correo')}${t ? `<span>${esc(t)}</span>` : falta('Agregar teléfono')}` : falta('Agregar correo y teléfono')}</span>${lapiz}</button>`;
   };
   const filaEmpresa = (e) => `<tr>
       <td class="emp-nom"><b>${esc(e.empresa)}</b>${e.despachos_pendientes ? `<small>${plural(e.despachos_pendientes, 'despacho', 'despachos')} por pagar</small>` : ''}</td>
-      <td data-t="Correo">${celCorreo(e)}</td><td class="n" data-t="Placas">${num(e.cantidad_placas)}</td>
+      <td data-t="Contacto">${celContacto(e)}</td><td class="n" data-t="Placas">${num(e.cantidad_placas)}</td>
       <td class="n" data-t="Total crédito">${plata(e.total_credito)}</td><td class="n" data-t="Pagado">${plata(e.total_pagado)}</td>
       <td class="n" data-t="Saldo pendiente">${saldo(e.saldo_pendiente)}</td>
       <td class="emp-ver"><button type="button" class="cli-btn" data-emp-ver="${esc(e.empresa_norm)}" aria-label="Ver o pagar ${esc(e.empresa)}">Ver / Pagar</button></td></tr>`;
@@ -61,9 +63,9 @@ window.LlenEmpresas = (() => {
       const f = b.dataset.empFiltro; b.setAttribute('aria-pressed', String(f === filtro));
       b.innerHTML = `${{ deuda: 'Con deuda', aldia: 'Al día', todas: 'Todas' }[f]} <small>${grupos[f].length}</small>`;
     });
-    const ls = grupos[filtro].filter((e) => !qt || [e.empresa, correo(e)].some((t) => ctx.normCliente(t).includes(qt)) || (q && e.placas.some((p) => p.includes(q))));
+    const ls = grupos[filtro].filter((e) => !qt || [e.empresa, correo(e)].some((t) => ctx.normCliente(t).includes(qt)) || window.LlenEmpresaCampo.tieneTelefono(telefono(e), qt) || (q && e.placas.some((p) => p.includes(q))));
     if (!ls.length) return `<p class="vacio">${qt ? 'Ninguna empresa coincide.' : filtro === 'deuda' ? 'Ninguna empresa debe.' : 'No hay empresas en esta lista.'}</p>`;
-    return `<table class="emp-tabla"><thead><tr><th scope="col">Empresa</th><th scope="col">Correo</th>${['Placas', 'Total crédito', 'Pagado', 'Saldo pendiente'].map((t) => `<th scope="col" class="n">${t}</th>`).join('')}<th></th></tr></thead><tbody>${ls.map(filaEmpresa).join('')}</tbody></table>`;
+    return `<table class="emp-tabla"><thead><tr><th scope="col">Empresa</th><th scope="col">Correo y teléfono</th>${['Placas', 'Total crédito', 'Pagado', 'Saldo pendiente'].map((t) => `<th scope="col" class="n">${t}</th>`).join('')}<th></th></tr></thead><tbody>${ls.map(filaEmpresa).join('')}</tbody></table>`;
   };
 
   /* ---------- Una empresa ---------- */
@@ -86,7 +88,7 @@ window.LlenEmpresas = (() => {
     if (!det) return volver;
     const debe = n(det.saldo_pendiente) > 0, ds = todos ? det.despachos : det.despachos.slice(0, VER);
     return `${volver}
-      <div class="emp-cab"><div><h2>${esc(det.empresa)}</h2>${celCorreo(det)}</div>
+      <div class="emp-cab"><div><h2>${esc(det.empresa)}</h2>${celContacto(det)}</div>
         <div class="emp-botones">${debe ? '<button type="button" class="btn btn--rojo" data-emp-pagar>Registrar pago</button>' : ''}<button type="button" class="btn btn--claro" data-emp-estado>Estado de cuenta</button></div></div>
       <div class="emp-kpis">${tarjeta('Total crédito', plata(det.total_credito))}${tarjeta('Pagado', plata(det.total_pagado))}${tarjeta('Saldo pendiente', debe ? plata(det.saldo_pendiente) : 'Al día', debe ? 'emp-kpi--debe' : 'emp-kpi--ok')}</div>
       <h3 class="t-sec">Placas de la empresa</h3>
@@ -257,7 +259,7 @@ window.LlenEmpresas = (() => {
       if (d.empVer != null) return abrir(d.empVer);
       if (d.empVolver != null) { verLista(); cargarLista(); return window.scrollTo(0, 0); }
       if (d.empReintentar != null) return refrescar();
-      if (d.empCorreo != null) return window.LlenPlacas.editarCorreo(d.empCorreo);
+      if (d.empCorreo != null) return window.LlenPlacas.editarContacto(d.empCorreo);
       if (d.empTodos != null) { todos = true; return ctx.repintar(); }
       if (d.empPagar != null) return abrirPago();
       if (d.empEstado != null) return abrirDoc(datosEstado());
@@ -275,5 +277,8 @@ window.LlenEmpresas = (() => {
     document.addEventListener('mi-firma', () => { if (dlgDoc.open) pintarDoc(); });
     dlgDoc.addEventListener('close', () => { doc = pdf = null; R.limpiarImpresion(); });
   };
-  return { iniciar, pintar, refrescar, verLista, enDetalle: () => !!abierta, despacho };
+  // Para "Nuevo cliente": trae los nombres si aún no están, sin mover lo que se ve en pantalla
+  const asegurar = async () => { if (!lista) { const r = await rpc(ctx.sb(), 'llen_resumen_empresas', {}, 20000); lista ||= r || []; } };
+  const verTodas = () => { filtro = 'todas'; verLista(); }; // una empresa recién creada no tiene deuda: no saldría en "Con deuda"
+  return { iniciar, pintar, refrescar, verLista, verTodas, asegurar, enDetalle: () => !!abierta, despacho, nombres: () => (lista || []).map((e) => e.empresa) };
 })();

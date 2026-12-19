@@ -32,6 +32,7 @@
 .cli-nom b{display:block;font-weight:600;overflow-wrap:anywhere}
 .cli-nom small{font-size:12px;color:var(--tinta-suave)}
 .cli-correo span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.cli-correo .cli-tel{color:var(--tinta-suave);font-variant-numeric:tabular-nums}
 .cli-tabla .cli-no{color:var(--tinta-suave);font-size:13px;font-weight:400}
 .cli-cap{margin-top:7px;font-size:13px;display:flex;gap:6px;align-items:center}
 .cli-cap::before{content:"Capacidad:";color:var(--tinta-suave)}
@@ -83,7 +84,11 @@
 .cap-solo{grid-column:1/-1;background:var(--sup);border-radius:18px;box-shadow:0 0 0 1px var(--borde);padding:4px 14px}
 .cap-solo summary{cursor:pointer;padding:10px 0;font-weight:600;font-size:14px;color:var(--tinta-suave);list-style-position:inside}
 .cap-solo summary small{font-weight:600;color:var(--pet-t);margin-left:4px}
-.cap-solo__f{width:100%;background:none;border:0;text-align:left;color:inherit}
+.cap-solo__c{display:flex;align-items:center;gap:8px}
+.cap-solo__c .fila{padding:10px 0;border:0}
+@media (max-width:639px){.cap-solo__c{flex-wrap:wrap}.cap-solo__c .cap-solo__f{flex:1 0 100%}.cap-solo__c .cli-btn{margin:-4px 0 10px auto}}
+.cap-solo__c+.cap-solo__c{border-top:1px solid var(--sep)}
+.cap-solo__f{flex:1;min-width:0;background:none;border:0;text-align:left;color:inherit}
 
 /* ---------- Despacho y editor del vehículo ---------- */
 /* La etiqueta de estado de la placa se parte en celulares angostos (antes empujaba la página a lo ancho) */

@@ -293,3 +293,45 @@ En **SQL Editor**, pegue `56-llenadero-estadisticas.sql` y dele **Run** (despué
 `llen_estadisticas_periodo`, que usa Reportes → Mes y reportes para sumar ventas, pagos y gastos por día o por mes. Solo administradores y gerentes
 del llenadero. Las ventas van por fecha de despacho y el recaudo por fecha de pago. Sin este archivo, esa pantalla avisa que falta; el Excel sigue igual.
 La última consulta debe mostrar `funcion_1 = 1`, `sin_sesion_false = false` y las otras cuatro en `true`.
+
+### Llenadero: empresa sin correo (57)
+En **SQL Editor**, pegue `57-llenadero-empresa-sin-correo.sql` y dele **Run** (después del 56). Permite que una empresa quede
+sin correo (al quitarlo, o si primero se le guarda el teléfono). No cambia datos ni permisos. La última consulta debe mostrar `YES`, `1` y `4`.
+
+### Llenadero: teléfono de las empresas y "+ Nuevo cliente" (58)
+En **SQL Editor**, pegue `58-llenadero-telefono-clientes.sql` y dele **Run** (después del 57; avisa de "operaciones destructivas" porque vuelve a crear
+una función para que devuelva una columna más: no borra datos). Agrega `telefono` (opcional) a `llen_clientes` y la función `llen_nuevo_cliente`, que
+crea la empresa, su precio opcional y su primera placa en un solo paso: se guarda todo o nada. Los permisos no cambian: el equipo del llenadero ve el
+teléfono donde ya veía el correo; solo administradores y gerentes lo guardan. Después del 58 no vuelva a correr el 55 (daría error, sin dañar nada);
+si vuelve a correr el 45, corra otra vez el 57 y el 58. La última consulta debe mostrar `telefono_opcional_1 = 1`, `reglas_4 = 4`, `con_telefono_2 = 2`,
+`sin_sesion_false = false` y las otras tres en `true`.
+
+### Parqueadero: blindaje de cobros, abonos, permisos y consumo (59)
+En **SQL Editor**, pegue `59-parqueadero-blindaje.sql` y dele **Run** (después del 58; avisa de "operaciones destructivas" porque reemplaza reglas y
+funciones: no borra cobros, abonos ni placas). **Publique la página apenas termine:** la página vieja con este archivo deja al empleado sin la lista de
+mensuales y sin tarifas, y la página nueva sin este archivo no carga. Hágalo en una hora tranquila y pida recargar la página en cada celular.
+- Cobrar menos de lo calculado, o $ 0, vuelve a ser solo de gerentes y administradores, con motivo.
+- Abonos: no pasan del saldo, no se duplican, se elige Gerencia o Caja del turno y se anulan con motivo (no se borran). Los que ya existen quedan como
+  recibidos por gerencia: ninguna caja cambia.
+- Crédito: el empleado solo registra placas autorizadas. Se cargan solas las que ya entraron a crédito; las nuevas las pone un jefe en Créditos.
+  **La pantalla no muestra Créditos por ahora** (solo diarios y mensuales); para volver a verlo, `CREDITOS = true` en `js/parqueadero/app.js`.
+- Los nombres de empresa quedan sin espacios de más y, en Mensuales, escritos siempre igual (gana la forma más usada; queda en la auditoría).
+- El empleado ya no puede leer NIT, teléfonos de mensuales, valores del mes, saldos ni pagos de gerencia.
+- La foto de un comprobante que se reemplaza se borra del almacenamiento y no se recupera.
+
+Se puede repetir. Si vuelve a correr el 08, 09, 10, 11, 14, 16, 33 o del 19 al 27 del parqueadero, corra otra vez el 59 al final.
+La última consulta debe mostrar `true` en la columna `bien` de las nueve filas. Si la 5 sale en `false`, en `detalle` están las empresas a crédito
+repetidas: no se unen solas porque tienen deuda; cámbiele el nombre a una y vuelva a correr el archivo.
+
+### Parqueadero: fotos WebP y comprobantes archivados en Drive (60)
+En **SQL Editor**, pegue `60-parqueadero-webp-archivo.sql` y dele **Run** (justo después del 59; avisa de "operaciones destructivas" porque reemplaza
+reglas y funciones: no borra pagos ni fotos). **Corra el 59 y el 60 seguidos y publique la página apenas terminen:** la página nueva los necesita a los dos.
+- El almacenamiento `parq-comprobantes` acepta WebP además de JPG; sigue privado y con máximo de 3 MB. Las fotos viejas `.jpg` se siguen viendo.
+- Borrar fotos: solo gerente o administrador, y solo las ya reemplazadas o las de pagos de meses anteriores (hora de Colombia). Las del mes actual,
+  nadie. Si un empleado cambia una foto, la anterior queda guardada, porque él no puede borrar.
+- En Mensuales → **Respaldo de comprobantes** (Chrome o Edge en PC), el jefe guarda las fotos del mes en su carpeta de Google Drive para escritorio, en
+  `AAAA-MM/Empresa - PLACA - AAAA-MM.webp`. El mes es el de la fecha en que se registró el pago.
+- Después de guardar un mes anterior sin errores puede borrar esas fotos de Supabase. El pago queda igual y dice dónde está el archivo en Drive.
+  **No se puede deshacer:** si después se borra el archivo de Drive, no hay otra copia.
+
+Se puede repetir. Si vuelve a correr el 20, el 23 o el 59, corra otra vez el 60. La última consulta debe mostrar `true` en las siete filas.

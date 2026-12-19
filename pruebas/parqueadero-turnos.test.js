@@ -45,3 +45,15 @@ test('meses, semanas y turno del catálogo', () => {
   assert.deepEqual(['D', 'N', 'C1', 'C2'].map((c) => T.horarioDe(hs, c)?.id), [undefined, 2, 1, 1]);
   assert.equal(T.horarioDe(hs.slice(0, 1), 'N'), null); // el turno del celador no es la noche del parqueadero
 });
+test('dos turnos el mismo día cuentan 2, y una falta en uno no borra el otro', () => {
+  const dias = T.diasDe('2026-12'), dos = [t('a', '03', 'C1', { orden: 2 }), t('a', '03', 'D', { orden: 1 })];
+  const idx = T.indice(dos), a = idx.get('a|2026-12-03');
+  assert.deepEqual(T.todos(a).map(T.codigo), ['D', 'C1']); // en orden, lleguen como lleguen
+  const r = T.resumen(idx, 'a', dias);
+  assert.deepEqual([r.D, r.C, r.turnos, r.horas], [1, 1, 2, 24]);
+  const s = T.resumen(T.indice(dos.map((x) => x.orden === 1 ? { ...x, falto: true } : x)), 'a', dias);
+  assert.deepEqual([s.F, s.turnos, s.horas], [1, 1, 12]);
+  assert.equal(T.avisos(dos, dias, String).size, 0);
+  assert.match(T.avisos([t('a', '03', 'N', { orden: 1 }), t('a', '03', 'C1', { orden: 2 })], dias, String).get('a|2026-12-03')[0], /misma hora/);
+  assert.match(T.avisos([...dos, t('a', '04', 'D')], dias, String).get('a|2026-12-04')[0], /Sin descanso/);
+});

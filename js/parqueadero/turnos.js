@@ -5,6 +5,7 @@
      L  libre · V vacaciones · P permiso · I incapacidad (solo lo ya guardado)
      F  el turno que tenía, marcado "falto" (Nómina no lo cuenta)
      X  cualquier otro turno (los viejos de otra duración)
+   Una persona puede tener dos turnos distintos el mismo día (columna "orden": 1 y 2): cuentan como 2.
    Las horas van completas al día en que empieza el turno: no se parten a medianoche ni se calculan recargos. */
 (() => {
   'use strict';
@@ -40,7 +41,13 @@
   const trabaja = (a) => a?.tipo === 'turno' && !a.falto;
   const horas = (a) => { if (!trabaja(a)) return 0; const [i, f] = tramo(a); return (f - i) / 60; };
   const clave = (persona, dia) => `${persona}|${dia}`;
-  const indice = (agenda) => new Map(agenda.map((a) => [clave(a.persona, a.dia), a]));
+  // persona|día → su turno. Si ese día tiene dos, el segundo queda en .otro
+  const indice = (agenda) => {
+    const m = new Map();
+    for (const a of agenda) { const k = clave(a.persona, a.dia), ya = m.get(k); m.set(k, !ya ? a : (a.orden || 1) < (ya.orden || 1) ? { ...a, otro: ya } : { ...ya, otro: a }); }
+    return m;
+  };
+  const todos = (a) => !a ? [] : a.otro ? [a, a.otro] : [a]; // los turnos de una casilla
 
   // El turno del catálogo que usa cada código (por las horas, no por el nombre)
   const horarioDe = (horarios, c) => {
@@ -52,9 +59,10 @@
   const resumen = (idx, persona, dias) => {
     const r = { D: 0, N: 0, C: 0, X: 0, turnos: 0, horas: 0, L: 0, V: 0, P: 0, F: 0, I: 0 };
     for (const d of dias) {
-      const a = idx.get(clave(persona, d)), c = codigo(a); if (!c) continue;
-      r[c[0]]++;
-      if (trabaja(a)) { r.turnos++; r.horas += horas(a); }
+      for (const a of todos(idx.get(clave(persona, d)))) {
+        r[codigo(a)[0]]++;
+        if (trabaja(a)) { r.turnos++; r.horas += horas(a); }
+      }
     }
     r.novedades = r.V + r.P + r.F + r.I;
     return r;
@@ -72,6 +80,7 @@
     });
   };
 
+  const MISMA_HORA = 'Los dos turnos de ese día son a la misma hora';
   // Avisos que no impiden guardar: Map persona|día → [textos]
   const avisos = (agenda, dias, nombre, cuenta = () => true) => {
     const m = new Map(), idx = indice(agenda), poner = (k, t) => m.set(k, [...(m.get(k) || []), t]);
@@ -80,8 +89,10 @@
       const c = codigo(a);
       const otros = PUESTOS.includes(c) ? l.filter((b) => b !== a && b.dia === a.dia && codigo(b) === c) : [];
       if (otros.length) poner(clave(a.persona, a.dia), `${CODIGOS[c].nombre} repetido: también ${otros.map((b) => nombre(b.persona)).join(' y ')}`);
-      const v = idx.get(clave(a.persona, masDias(a.dia, -1)));
-      if (trabaja(v) && tramo(v)[1] - 1440 >= tramo(a)[0]) {
+      const k = clave(a.persona, a.dia), par = todos(idx.get(k)).filter(trabaja).map(tramo);
+      if (par.length === 2 && !m.get(k)?.includes(MISMA_HORA) && par[0][0] < par[1][1] && par[1][0] < par[0][1]) poner(k, MISMA_HORA);
+      const v = todos(idx.get(clave(a.persona, masDias(a.dia, -1)))).find((x) => trabaja(x) && tramo(x)[1] - 1440 >= tramo(a)[0]);
+      if (v) {
         poner(clave(a.persona, a.dia), 'Sin descanso: sale de turno y entra enseguida');
         if (dias.includes(v.dia)) poner(clave(v.persona, v.dia), 'Sin descanso: al salir entra otra vez a turno');
       }
@@ -89,6 +100,6 @@
     return m;
   };
 
-  const api = { CODIGOS, PUESTOS, codigo, trabaja, horas, clave, indice, horarioDe, resumen, faltan, avisos, masDias, lunesDe, diasDe, semanasDe };
+  const api = { CODIGOS, PUESTOS, codigo, trabaja, horas, clave, indice, todos, tramo, horarioDe, resumen, faltan, avisos, masDias, lunesDe, diasDe, semanasDe };
   if (typeof module !== 'undefined') module.exports = api; else window.ParqTurnos = api;
 })();

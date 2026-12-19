@@ -14,6 +14,10 @@
 
   const PUESTOS = { llenadero: 'Llenadero de agua', parqueadero: 'Parqueadero', remisiones: 'Remisiones (conductor)', nomina: 'Nómina (solo gerentes)', servi10: 'EDS Servi 10 (solo gerentes)', celador: '👮 Celador' };
   const soloCelador = (apps) => apps?.length === 1 && apps[0] === 'celador'; // no entra a la app
+  // Modalidad de pago: vive en la ficha de Nómina. Se guarda con usuario_guardar_pago (supabase/62), que revisa el permiso
+  const MODALIDADES = { fijo: 'Fijo mensual', diario: 'Trabajador diario', proyecto: 'Temporal (por días, con fechas)', por_turno: 'Por turno' };
+  const VALOR_TURNO = 80000; // solo para precargar la casilla; el valor de cada persona está en la base
+  const deTurnos = (apps) => (apps || []).some((a) => a === 'parqueadero' || a === 'celador');
   const minClave = (rol) => (rol === 'admin' ? 8 : 4);
   const NIVELES = { admin: 'Administrador', gerente: 'Gerente', empleado: 'Empleado' };
   const PLURAL = { admin: 'Administradores', gerente: 'Gerentes', empleado: 'Empleados' };
@@ -51,6 +55,30 @@
     d.returnValue = ''; d.showModal();
     d.addEventListener('close', () => ok(d.returnValue === 'si'), { once: true });
   });
+  // Quién puede ver y cambiar la modalidad: administrador, gerente de Nómina, y el del parqueadero con los suyos
+  const pagoDeTodos = () => esAdm() || !!yo?.apps?.includes('nomina');
+  const puedePago = (apps) => pagoDeTodos() || (!!yo?.apps?.includes('parqueadero') && deTurnos(apps));
+  const miles = (v) => String(v ?? '').replace(/\D/g, '').slice(0, 8).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const camposPago = (modalidad, valor) => `<label for="p-modalidad">Modalidad de pago</label>
+      <select id="p-modalidad" name="modalidad" class="campo">${Object.entries(MODALIDADES).map(([k, t]) => `<option value="${k}"${k === modalidad ? ' selected' : ''}>${t}</option>`).join('')}</select>
+      <div data-por-turno><label for="p-valor">Valor del turno ($)</label><input id="p-valor" name="valor_turno" class="campo" inputmode="numeric" autocomplete="off" value="${miles(valor)}">
+        <small class="nota">Solo se paga el valor del turno reportado desde Parqueadero (sin auxilio, recargos, deducciones ni provisiones de ley).</small></div>
+      <small class="nota" data-otra-modalidad>El sueldo o el valor del día se pone en Nómina.</small>`;
+  // "Por turno" es para Parqueadero y Celador: son los que tienen turnos en Horarios
+  const ajustarPago = (f, apps) => {
+    const s = $('[name=modalidad]', f); if (!s) return;
+    const op = $('option[value=por_turno]', s); op.disabled = !deTurnos(apps) && s.dataset.antes !== 'por_turno';
+    if (op.disabled && s.value === 'por_turno') s.value = 'fijo';
+    $('[data-por-turno]', f).hidden = s.value !== 'por_turno'; $('[data-otra-modalidad]', f).hidden = s.value === 'por_turno';
+  };
+  const leerPago = (fd) => ({ modalidad: String(fd.get('modalidad') || 'fijo'), valor: Number(String(fd.get('valor_turno') || '').replace(/\D/g, '')) || 0 });
+  const guardarPago = async (persona, d) => {
+    const { data, error } = await sb.rpc('usuario_guardar_pago', { p_persona: persona, p_modalidad: d.modalidad, p_valor: d.modalidad === 'por_turno' ? d.valor : null });
+    if (!error) return data;
+    console.warn('[Usuarios] modalidad', error);
+    throw new Error(/SIN_PERMISO/.test(error.message) ? 'No tiene permiso para cambiar la modalidad de esa persona.' : /SIN_FICHA/.test(error.message) ? 'Esa persona todavía no tiene ficha en Nómina.'
+      : error.code === 'PGRST202' ? 'Falta instalar la modalidad en Supabase (archivo 62).' : 'No se pudo guardar la modalidad. Revise la conexión.');
+  };
   const ocupado = (b, si) => (si ? b.setAttribute('aria-busy', 'true') : b.removeAttribute('aria-busy'));
   const generarClave = () => {
     const letras = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
@@ -174,9 +202,18 @@
     $$('.us-fila[data-id]').forEach((f) => f.toggleAttribute('aria-current', f.dataset.id === id));
     ficha.innerHTML = `<div class="ficha__in">${id === 'nuevo' ? fichaNuevo() : fichaUsuario(usuarios.find((u) => u.id === id))}</div>`;
     $$('#f-nuevo, #f-puestos', ficha).forEach(ajustarCelador);
+    if ($('#f-pago', ficha)) cargarPago(usuarios.find((u) => u.id === id));
     if (!AVISO.isConnected) ficha.appendChild(AVISO); // no perder el aviso al redibujar
     if (!ficha.open) ficha.showModal();
     if (mover) { ficha.scrollTop = 0; $('input:not([type=checkbox]):not([type=radio]), button:not(.ficha__x)', ficha)?.focus({ preventScroll: true }); }
+  };
+  // La modalidad se pide al abrir la ficha. Sin ficha en Nómina (o sin el archivo 62) no se muestra
+  const cargarPago = async (u) => {
+    const f = $('#f-pago', ficha), { data, error } = await sb.rpc('usuario_pago', { p_persona: u.id });
+    if (error) return console.warn('[Usuarios] modalidad', error);
+    if (!data || !f.isConnected) return;
+    f.innerHTML = `<h3>${ic('puestos')}Pago</h3>${camposPago(data.modalidad, data.valor_turno || VALOR_TURNO)}<button type="submit" class="btn btn--pet btn--chico">Guardar pago</button>`;
+    $('[name=modalidad]', f).dataset.antes = data.modalidad; ajustarPago(f, u.apps); f.hidden = false;
   };
   const cerrarFicha = () => { if (ficha.open) ficha.close(); };
   ficha.addEventListener('close', () => {
@@ -219,6 +256,7 @@
       <small class="nota"><span data-min-clave>Mínimo 4 caracteres.</span> Entréguesela a la persona; puede cambiarse después.</small></div>
       <small class="nota" data-sin-clave hidden>El celador no entra a la app: no necesita contraseña. Su horario se arma en Parqueadero → Horarios.</small>
       <div data-solo="empleado gerente"><span class="etq" data-etq-puestos>Puestos donde trabaja</span>${casillasPuestos(misPuestos().filter((a) => a !== 'celador').length === 1 ? misPuestos().filter((a) => a !== 'celador') : [])}</div>
+      ${pagoDeTodos() || yo?.apps?.includes('parqueadero') ? `<div data-pago>${camposPago('fijo', VALOR_TURNO)}</div>` : ''}
       <p class="estado" role="alert"></p>
       <button type="submit" class="btn btn--rojo btn--bloque">Crear usuario</button>
     </form>`;
@@ -250,6 +288,8 @@
       ${!esAdm() && (u.apps || []).some((a) => !misPuestos().includes(a)) ? '<small class="nota">También trabaja en otros puestos que usted no maneja; esos se conservan.</small>' : ''}
       <button type="submit" class="btn btn--pet btn--chico">Guardar puestos</button>
     </form>` : ''}
+
+    ${u.rol === 'empleado' && puedePago(u.apps) ? `<form class="ficha__bloque" id="f-pago" novalidate hidden></form>` : ''}
 
     ${puedePuestos ? `<form class="ficha__bloque" id="f-correo" novalidate>
       <h3>${ic('correo')}Correo</h3>
@@ -314,13 +354,16 @@
     if (f.id !== 'f-nuevo') return;
     const sin = rol === 'empleado' && soloCelador(new FormData(f).getAll('apps'));
     $('[data-con-clave]', f).hidden = sin; $('[data-sin-clave]', f).hidden = !sin;
+    const apps = new FormData(f).getAll('apps'), pago = $('[data-pago]', f);
+    if (pago) { pago.hidden = rol !== 'empleado' || !puedePago(apps); ajustarPago(f, apps); }
   };
   ficha.addEventListener('change', (e) => {
     if (e.target.name === 'rol' && e.target.closest('#f-nuevo')) tipoNuevo(e.target.value);
     const f = e.target.closest('#f-nuevo, #f-puestos');
     if (f && (e.target.name === 'rol' || e.target.name === 'apps')) ajustarCelador(f);
+    if (e.target.name === 'modalidad') { const g = e.target.closest('form'); ajustarPago(g, g.id === 'f-nuevo' ? new FormData(g).getAll('apps') : usuarios.find((u) => u.id === sel)?.apps); }
   });
-  ficha.addEventListener('input', (e) => { if (e.target.id === 'n-cedula' || e.target.name === 'telefono') e.target.value = e.target.value.replace(/\D/g, ''); });
+  ficha.addEventListener('input', (e) => { if (e.target.name === 'valor_turno') e.target.value = miles(e.target.value); else if (e.target.id === 'n-cedula' || e.target.name === 'telefono') e.target.value = e.target.value.replace(/\D/g, ''); });
   // Enter en un campo: pasa al siguiente campo visible del mismo formulario, hasta el botón de guardar
   ficha.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
@@ -366,6 +409,7 @@
       const rol = fd.get('rol');
       const d = { accion: 'crear', rol, nombre: String(fd.get('nombre') || '').trim(), clave: String(fd.get('clave') || ''),
         cedula: String(fd.get('cedula') || ''), telefono: String(fd.get('telefono') || ''), correo: String(fd.get('correo') || '').trim(), apps: rol === 'admin' ? [] : fd.getAll('apps') };
+      const pago = rol === 'empleado' && $('[data-pago]', f) && !$('[data-pago]', f).hidden ? leerPago(fd) : null;
       const mal = d.nombre.length < 3 ? 'Escriba el nombre completo.'
         : rol === 'admin' && !esCorreo(d.correo) ? 'Escriba el correo del administrador.'
         : rol !== 'admin' && d.correo && !esCorreo(d.correo) ? 'El correo no es válido (ej. nombre@correo.com).'
@@ -373,12 +417,17 @@
         : rol === 'admin' && d.cedula && !/^\d{5,12}$/.test(d.cedula) ? 'La cédula no es válida (solo números, 5 a 12 dígitos).'
         : !(rol === 'empleado' && soloCelador(d.apps)) && d.clave.length < minClave(rol) ? `La contraseña debe tener al menos ${minClave(rol)} caracteres.`
         : d.telefono && !/^\d{7,15}$/.test(d.telefono) ? 'Escriba el celular completo (solo números).'
+        : pago?.modalidad === 'por_turno' && !pago.valor ? 'Escriba el valor del turno.'
         : rol !== 'admin' && !d.apps.length ? (rol === 'gerente' ? 'Elija los puestos que maneja.' : 'Elija al menos un puesto.') : '';
       if (mal) return ponerEstado(f, mal);
       ocupado(btn, true); ponerEstado(f, '');
       try {
         const r = await llamar(d);
-        avisar(rol === 'empleado' && soloCelador(d.apps) ? `${d.nombre} ya se puede agendar como celador.` : `${d.nombre} ya puede ingresar con ${rol === 'admin' ? 'su correo' : 'su cédula'}.`, 'ok');
+        // La ficha de Nómina nace como fijo: solo hay que guardar las demás. Si falla, la cuenta ya quedó creada
+        let sinPago = '';
+        if (pago && pago.modalidad !== 'fijo' && r?.id) { try { await guardarPago(r.id, pago); } catch (err) { sinPago = err.message; } }
+        if (sinPago) avisar(`La cuenta de ${d.nombre} quedó creada, pero la modalidad de pago no. ${sinPago} Póngala en su ficha.`, 'mal');
+        else avisar(rol === 'empleado' && soloCelador(d.apps) ? `${d.nombre} ya se puede agendar como celador.` : `${d.nombre} ya puede ingresar con ${rol === 'admin' ? 'su correo' : 'su cédula'}.`, 'ok');
         cerrarFicha();
         await cargar(); if (r?.id) resaltar(r.id);
       } catch (err) { ponerEstado(f, err.message); } finally { ocupado(btn, false); }
@@ -391,6 +440,13 @@
       ocupado(btn, true);
       const antes = usuarios.find((x) => x.id === sel);
       try { await llamar(d); avisar(soloCelador(antes?.apps) && !soloCelador(d.apps) ? 'Puestos guardados. Póngale una contraseña para que pueda entrar.' : 'Puestos guardados.', 'ok'); await cargar(); }
+      catch (err) { avisar(err.message, 'mal'); } finally { ocupado(btn, false); }
+      return;
+    }
+    if (f.id === 'f-pago') {
+      const d = leerPago(fd); if (d.modalidad === 'por_turno' && !d.valor) return avisar('Escriba el valor del turno.', 'mal');
+      ocupado(btn, true);
+      try { await guardarPago(sel, d); $('[name=modalidad]', f).dataset.antes = d.modalidad; avisar('Modalidad de pago guardada.', 'ok'); }
       catch (err) { avisar(err.message, 'mal'); } finally { ocupado(btn, false); }
       return;
     }

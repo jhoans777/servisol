@@ -1,7 +1,7 @@
 /* Servisol Group · Nómina: pagos de la quincena (15 y 30) y ficha de los empleados
    - Entran solo el administrador y el gerente con el puesto "nomina" (Usuarios).
    - Los datos están en Supabase (web.nom_empleados). Todo cambio pasa por funciones del servidor
-     (supabase/27, 30, 46 y 47), que revisan el permiso y anotan quién cambió qué.
+     (supabase/27, 30, 46, 47 y 62), que revisan el permiso y anotan quién cambió qué.
    - Fechas, cálculo y mensajes: calculo.js. PDF y carpeta del computador: certificado.js.
    - Nada de esto se guarda en el celular: son salarios y cuentas. */
 (() => {
@@ -22,7 +22,8 @@
 
   const PAGOS = { banco: 'Banco', daviplata: 'Daviplata', nequi: 'Nequi', efectivo: 'Efectivo' };
   const PERIODOS = { quincenal: 'Quincenal', mensual: 'Mensual' };
-  const CONTRATOS = { fijo: 'Fijo mensual', diario: 'Trabajador diario', proyecto: 'Temporal (por días, con fechas)' };
+  const CONTRATOS = { fijo: 'Fijo mensual', diario: 'Trabajador diario', proyecto: 'Temporal (por días, con fechas)', por_turno: 'Por turno' };
+  const esDeTurnos = (e) => e?.tipo_contrato === 'por_turno' || (e?.puestos || []).some((p) => p === 'parqueadero' || p === 'celador'); // los que se agendan en Horarios
   const MEDIOS = { Bancolombia: 'Bancolombia', Nequi: 'Nequi', Daviplata: 'Daviplata', Efectivo: 'Efectivo' };
 
   /* ---------- Estado ---------- */
@@ -54,6 +55,11 @@
     SOLO_POR_DIAS: 'Los días solo se escriben a quien trabaja por días.',
     FECHA_PAGO_NO_VALIDA: 'La fecha de pago no puede quedar vacía ni ser después de hoy.',
     FALTA_VALOR_DIARIO: 'Primero asigne el valor diario.',
+    FALTA_REPORTE: N.SIN_REPORTE + '.',
+    FALTAN_TURNOS: 'El reporte no trae turnos de esta persona.',
+    FALTA_VALOR_TURNO: 'Escriba el valor del turno.',
+    FALTA_NOTA: 'Escriba la nota: por qué se suma o se descuenta.',
+    SOLO_POR_TURNO: 'El ajuste es solo para quien se paga por turno.',
     FALTAN_DIAS: 'Primero escriba los días trabajados.',
     NETO_NO_VALIDO: 'El neto debe ser mayor que cero. Revise los descuentos.',
     VALORES_CAMBIARON: 'Los valores cambiaron mientras tanto. Ya se actualizaron: cierre, revise y vuelva a pagar.',
@@ -69,7 +75,7 @@
     CREAR_EN_USUARIOS: 'Los empleados se agregan en Usuarios.',
     CEDULA_EN_USUARIOS: 'La cédula se cambia en Usuarios.',
   };
-  const textoError = Z.errores(ERRORES, { etiqueta: 'Nómina', instalar: 'Falta instalar Nómina en Supabase (archivos 46 a 54).' });
+  const textoError = Z.errores(ERRORES, { etiqueta: 'Nómina', instalar: 'Falta instalar Nómina en Supabase (archivos 46 a 54 y 62).' });
   const rpc = (nombre, datos) => Z.rpc(sb, nombre, datos, 15000);
   const { abrir, pie } = Z.ventana(textoError);
   const fallo = (t) => { const f = $('#falla'); f.textContent = t; f.hidden = !t; };
@@ -85,10 +91,11 @@
   const faltas = (e) => {
     const f = [];
     if (!e.cedula) f.push('Falta cédula');
-    if (e.tipo_contrato !== 'fijo' && !e.tarifa_diaria) f.push('Asignar valor diario');
+    const turno = e.tipo_contrato === 'por_turno';
+    if (turno ? !Number(e.valor_turno) : e.tipo_contrato !== 'fijo' && !e.tarifa_diaria) f.push(turno ? 'Asignar valor del turno' : 'Asignar valor diario');
     if (e.medio_pago !== 'Efectivo' && !e.numero_cuenta) f.push('Falta número de cuenta');
-    if (e.bono > 0 && e.bono_salarial == null) f.push('Bono: ¿salarial?');
-    if (e.aplica_seguridad_social && (!e.eps || !e.pension)) f.push('Falta EPS o pensión');
+    if (!turno && e.bono > 0 && e.bono_salarial == null) f.push('Bono: ¿salarial?');
+    if (!turno && e.aplica_seguridad_social && (!e.eps || !e.pension)) f.push('Falta EPS o pensión');
     if (e.por_confirmar) f.push('Por confirmar');
     return f;
   };
@@ -102,7 +109,7 @@
 
   /* ---------- Datos ---------- */
   // Solo las columnas que usa la ficha
-  const COLUMNAS = 'id,nombre,cedula,cargo,telefono,correo,fecha_ingreso,periodo,salario,bono,bono_salarial,forma_pago,eps,pension,caja,arl_riesgo,nota,por_confirmar,activo,retiro,tipo_contrato,puestos,auxilio_transporte,aplica_seguridad_social,bono_fijo_mensual,bono_junto,tarifa_diaria,nombre_proyecto,fecha_inicio,fecha_fin,medio_pago,numero_cuenta';
+  const COLUMNAS = 'id,nombre,cedula,cargo,telefono,correo,fecha_ingreso,periodo,salario,bono,bono_salarial,forma_pago,eps,pension,caja,arl_riesgo,nota,por_confirmar,activo,retiro,tipo_contrato,puestos,auxilio_transporte,aplica_seguridad_social,bono_fijo_mensual,bono_junto,tarifa_diaria,valor_turno,nombre_proyecto,fecha_inicio,fecha_fin,medio_pago,numero_cuenta';
   const cargar = async () => {
     try {
       const { data, error } = await sb.from('nom_empleados').select(COLUMNAS).order('nombre').order('id');
@@ -154,7 +161,7 @@
     if (!yo || vista !== 'empleados') return;
     const act = lista.filter((e) => e.activo);
     const porCompletar = act.filter((e) => faltas(e).length);
-    const total = act.reduce((t, e) => t + sueldoDe(e) + Number(e.bono), 0);
+    const total = act.reduce((t, e) => t + (e.tipo_contrato === 'por_turno' ? 0 : sueldoDe(e) + Number(e.bono)), 0);
     $('#e-kpis').innerHTML = `
       <div class="kpi kpi--os"><small>Empleados activos</small><b>${cargado ? num(act.length) : '–'}</b><em>${cargado ? plural(lista.length - act.length, 'retirado', 'retirados') : ''}</em></div>
       <div class="kpi"><small>Salarios y bonos al mes</small><b>${cargado ? plata(total) : '–'}</b><em>antes de descuentos</em></div>
@@ -174,7 +181,7 @@
     }
     return b.join('');
   };
-  const valorPrincipal = (e) => e.tipo_contrato === 'fijo' ? (sueldoDe(e) ? plata(sueldoDe(e)) : '–') : (e.tarifa_diaria ? plata(e.tarifa_diaria) + '/día' : '–');
+  const valorPrincipal = (e) => e.tipo_contrato === 'por_turno' ? (Number(e.valor_turno) ? plata(e.valor_turno) + '/turno' : '–') : e.tipo_contrato === 'fijo' ? (sueldoDe(e) ? plata(sueldoDe(e)) : '–') : (e.tarifa_diaria ? plata(e.tarifa_diaria) + '/día' : '–');
   const fila = (e) => {
     const f = faltas(e);
     const pago = e.medio_pago || PAGOS[e.forma_pago];
@@ -184,7 +191,7 @@
       <span class="fila__d"><b>${esc(e.nombre)}</b><small>${esc(e.cedula ? 'C.C. ' + e.cedula : 'Sin cédula')}${sub ? ' · ' + esc(sub) : ''}</small>
         <span class="faltas">${insignias(e)}</span>
         ${f.length ? `<span class="faltas">${etiquetas(e)}</span>` : ''}</span>
-      <span class="fila__v"><b>${valorPrincipal(e)}</b>${ganaMinimo(e) ? '<small>salario mínimo</small>' : ''}${e.bono_fijo_mensual ? `<small>+ bono ${plata(e.bono_fijo_mensual)}</small>` : ''}${e.activo ? '' : `<span class="badge badge--mal">Retirado</span>`}</span>
+      <span class="fila__v"><b>${valorPrincipal(e)}</b>${ganaMinimo(e) ? '<small>salario mínimo</small>' : ''}${e.bono_fijo_mensual && e.tipo_contrato !== 'por_turno' ? `<small>+ bono ${plata(e.bono_fijo_mensual)}</small>` : ''}${e.activo ? '' : `<span class="badge badge--mal">Retirado</span>`}</span>
       ${ic('flecha')}</button>`;
   };
 
@@ -211,7 +218,9 @@
       ${campo('f-correo', 'Correo <small class="opc">(para enviarle el certificado de pago)</small>', x.correo, 'type="email" inputmode="email" maxlength="120"')}
 
       <h3 class="sec">Modalidad y pago</h3>
-      <div><label for="f-contrato">Modalidad</label><select id="f-contrato" class="campo">${opciones(CONTRATOS, x.tipo_contrato)}</select></div>
+      <div><label for="f-contrato">Modalidad</label><select id="f-contrato" class="campo">${opciones(Object.fromEntries(Object.entries(CONTRATOS).filter(([k]) => k !== 'por_turno' || esDeTurnos(x))), x.tipo_contrato)}</select></div>
+      <div data-si-contrato="por_turno">${campo('f-turno', 'Valor del turno ($)', num(x.valor_turno ?? 80000), 'inputmode="numeric" data-plata placeholder="$"')}
+        <small class="opc">Solo se paga el valor del turno reportado desde Parqueadero (sin auxilio, recargos, deducciones ni provisiones de ley).</small></div>
       <div data-si-contrato="fijo" class="g2">
         <div><label for="f-sueldo">Sueldo al mes</label><select id="f-sueldo" class="campo">
           <option value="minimo"${minimo ? ' selected' : ''}>Salario mínimo${min ? ` (${plata(min)})` : ''}</option>
@@ -226,6 +235,7 @@
         ${campo('f-finicio', 'Fecha de inicio', x.fecha_inicio, 'type="date"')}
         ${campo('f-ffin', 'Fecha de fin', x.fecha_fin, 'type="date"')}
       </div>
+      <div class="juntos" data-si-contrato="fijo diario proyecto">
       <div class="g2">
         ${campo('f-bono', 'Bono al mes <small class="opc">(solo si tiene)</small>', x.bono_fijo_mensual ? num(x.bono_fijo_mensual) : '', 'inputmode="numeric" data-plata placeholder="$"')}
         <div data-si-bono><label for="f-bj">¿Cómo se paga el bono?</label><select id="f-bj" class="campo">
@@ -240,6 +250,7 @@
       </div>
       <label class="marca"><input type="checkbox" id="f-auxtte"${x.auxilio_transporte ? ' checked' : ''}><span>Aplica transporte</span></label>
       <label class="marca"><input type="checkbox" id="f-segsoc"${x.aplica_seguridad_social !== false ? ' checked' : ''}><span>Aplica seguridad social${datos ? ` (Salud ${N.pct(datos.parametros.salud_pct)} / Pensión ${N.pct(datos.parametros.pension_pct)})` : ''}</span></label>
+      </div>
 
       <div class="g2">
         <div><label for="f-medio">Medio de pago</label><select id="f-medio" class="campo">${opciones(MEDIOS, x.medio_pago || PAGOS[x.forma_pago])}</select></div>
@@ -271,6 +282,7 @@
       const cedula = v('#f-cedula');
       const otro = $('#f-sueldo', g).value === 'otro';
       if (contrato === 'fijo' && otro && !Number(soloNum(v('#f-salario')))) throw new Error('ESCRIBA_SUELDO');
+      if (contrato === 'por_turno' && !Number(soloNum(v('#f-turno')))) throw new Error('FALTA_VALOR_TURNO');
       const nuevo = await rpc('nom_guardar_empleado', { p: {
         id: e?.id ?? null, nombre: v('#f-nombre'), cedula, telefono: v('#f-tel'), correo: v('#f-correo'), cargo: v('#f-cargo'),
         fecha_ingreso: v('#f-ingreso'), tipo_contrato: contrato,
@@ -280,7 +292,7 @@
         bono_salarial: bsv === '' ? null : bsv === 'si',
         auxilio_transporte: $('#f-auxtte', g)?.checked ?? false,
         aplica_seguridad_social: $('#f-segsoc', g).checked,
-        tarifa_diaria: soloNum(v('#f-tarifa')), nombre_proyecto: x.nombre_proyecto || '', // ya no se pide; se conserva lo que había
+        valor_turno: soloNum(v('#f-turno')), tarifa_diaria: soloNum(v('#f-tarifa')), nombre_proyecto: x.nombre_proyecto || '', // ya no se pide; se conserva lo que había
        
         fecha_inicio: v('#f-finicio'), fecha_fin: v('#f-ffin'),
         medio_pago: medio, numero_cuenta: medio === 'Efectivo' ? '' : v('#f-cuenta'),
@@ -295,7 +307,7 @@
     const ajustarContrato = (porCambio) => {
       const c = $('#f-contrato', f).value;
       $$('[data-si-contrato]', f).forEach((d) => { d.hidden = !d.dataset.siContrato.split(' ').includes(c); });
-      if (porCambio) $('#f-segsoc', f).checked = c !== 'diario';
+      if (porCambio) $('#f-segsoc', f).checked = c !== 'diario' && c !== 'por_turno';
     };
     $('#f-contrato', f).addEventListener('change', () => ajustarContrato(true)); ajustarContrato(false);
     // El valor del sueldo solo si no gana el mínimo
@@ -501,17 +513,30 @@
   const celda = {
     transporte: (f, c) => (c.transporte ? `<b>${plata(c.transporte)}</b>` : `<span class="q-no">${!f.pagado && f.auxilio ? (f.tipo !== 'fijo' && !c.dias ? '–' : 'Pasa el tope') : 'No aplica'}</span>`),
     descuentos: (f, c) => {
+      if (f.tipo === 'por_turno') { // solo el ajuste a mano
+        const v = c.ajuste ? `<b>${c.ajuste > 0 ? '+ ' : '- '}${plata(Math.abs(c.ajuste))}</b>${c.nota ? `<small>${esc(c.nota)}</small>` : ''}` : `<span class="q-no">${f.pagado ? 'Sin ajuste' : ''}</span>`;
+        return v + (f.pagado ? '' : `<button type="button" class="enlace" data-q="ajuste">${c.ajuste ? 'Cambiar ajuste' : 'Agregar ajuste'}</button>${Number(f.saldo_prestamo) > 0 ? `<small>Debe un préstamo de ${plata(f.saldo_prestamo)}: no se descuenta solo, póngalo como ajuste</small>` : ''}`);
+      }
       const d = [c.salud > 0 && `Salud ${N.pct(c.salud_pct)}`, c.pension > 0 && `Pensión ${N.pct(c.pension_pct)}`, c.prestamo > 0 && `Préstamo ${plata(c.prestamo)}`].filter(Boolean);
       return c.descuentos ? `<b>${plata(c.descuentos)}</b><small>${d.join(' · ')}</small>` : '<span class="q-no">Sin descuentos</span>';
     },
     neto: (f, c) => {
       const x = N.falta(f, c);
       return !x ? `<b class="q-neto">${plata(c.neto)}</b>${c.bono > 0 ? `<small>incluye bono ${plata(c.bono)}</small>` : ''}` : x === 'Asignar valor diario' ? `<button type="button" class="badge badge--mal q-falta" data-q="valor">${x}</button>`
-        : x === 'Falta el sueldo' ? `<button type="button" class="badge badge--mal q-falta" data-q="editar">${x}</button>` : `<span class="badge badge--co">${x}</span>`;
+        : x === N.SIN_REPORTE ? '<span class="q-no">Sin reporte</span>' : x === 'Falta el sueldo' || x === 'Falta el valor del turno' ? `<button type="button" class="badge badge--mal q-falta" data-q="editar">${x}</button>` : `<span class="badge badge--co">${x}</span>`;
     },
   };
   const boton = (accion, icono, t) => `<button type="button" class="q-ic" data-q="${accion}" aria-label="${t}" title="${t}">${ic(icono)}</button>`;
+  // Por turno: '12 turnos (D: 2, N: 3…) × $ 80.000 = $ 960.000' y las fechas al abrirlo
+  const celdaTurnos = (f, c) => {
+    if (!f.pagado && !f.reporte) return `<span class="badge badge--co q-aviso">${N.SIN_REPORTE}</span>`;
+    const dia = (d) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`, otros = c.lista.filter((x) => x.tipo === 'no_pagable');
+    return `<b>${plata(c.subtotal)}</b><small>${N.cuentaTurnos(c)} = ${plata(c.subtotal)}</small>
+      ${!f.pagado && f.reporte.cambio ? '<span class="badge badge--co q-aviso">El horario cambió después de enviarlo: actualice el reporte en Parqueadero → Horarios</span>' : ''}
+      ${c.lista.length ? `<details class="q-turnos"><summary>Ver fechas</summary><ul>${c.lista.map((x) => `<li${x.tipo === 'no_pagable' ? ' class="no"' : ''}>${dia(x.fecha)} <b>${esc(x.codigo)}</b></li>`).join('')}</ul>${otros.length ? '<small>En gris: falta (F), descanso (L), vacaciones (V), permiso (P) u otro turno. No se pagan.</small>' : ''}</details>` : ''}`;
+  };
   const celdaSueldo = (f, c) => {
+    if (f.tipo === 'por_turno') return celdaTurnos(f, c);
     if (f.tipo === 'fijo') return c.subtotal ? `<b>${plata(c.subtotal)}</b>${!f.pagado && f.es_minimo ? '<small>salario mínimo</small>' : ''}` : '<span class="q-no">Sin sueldo</span>';
     if (f.pagado) return `<b>${plata(c.subtotal)}</b><small>${N.nDias(c.dias)} × ${plata(c.valor_diario)}</small>${f.nota ? `<small>${esc(f.nota)}</small>` : ''}`;
     const n = esc(f.nombre);
@@ -523,8 +548,8 @@
   const filaQ = (f) => {
     const c = calc(f), e = estadoDe(f);
     return `<tr data-id="${esc(f.empleado_id)}" class="es-${e}">
-      <td class="q-nom"><b>${esc(f.nombre)}</b><span class="faltas"><span class="badge">${esc(N.puesto(f))}</span>${f.tipo !== 'fijo' ? '<span class="badge">Por días</span>' : ''}${!f.pagado && f.tipo === 'fijo' && f.periodo === 'mensual' ? '<span class="badge badge--co">Ficha: pago mensual</span>' : ''}</span>
-        ${!f.pagado && Number(f.bono) > 0 && !f.bono_junto ? `<small>Bono de ${plata(f.bono)} al mes: se paga por separado</small>` : ''}</td>
+      <td class="q-nom"><b>${esc(f.nombre)}</b><span class="faltas"><span class="badge">${esc(N.puesto(f))}</span>${f.tipo !== 'fijo' ? `<span class="badge">${f.tipo === 'por_turno' ? 'Por turno' : 'Por días'}</span>` : ''}${!f.pagado && f.tipo === 'fijo' && f.periodo === 'mensual' ? '<span class="badge badge--co">Ficha: pago mensual</span>' : ''}</span>
+        ${!f.pagado && f.tipo !== 'por_turno' && Number(f.bono) > 0 && !f.bono_junto ? `<small>Bono de ${plata(f.bono)} al mes: se paga por separado</small>` : ''}</td>
       <td data-l="Sueldo quincenal">${celdaSueldo(f, c)}</td>
       <td data-l="Transporte" data-c="transporte">${celda.transporte(f, c)}</td>
       <td data-l="Descuentos" data-c="descuentos">${celda.descuentos(f, c)}</td>
@@ -585,9 +610,26 @@
   };
 
   /* ---------- Marcar pagado ---------- */
-  const resumen = (f, c, titulo) => `<table class="q-resumen"><tbody>${N.renglones(c, f.tipo).map(([t, v, menos]) => `<tr><td>${t}</td><td>${menos ? '- ' : ''}${plata(v)}</td></tr>`).join('')}</tbody><tfoot><tr><td>${titulo}</td><td>${plata(c.neto)}</td></tr></tfoot></table>`;
+  const resumen = (f, c, titulo) => `<table class="q-resumen"><tbody>${N.renglones(c, f.tipo).map(([t, v, menos]) => `<tr><td>${esc(t)}</td><td>${menos ? '- ' : ''}${plata(v)}</td></tr>`).join('')}</tbody><tfoot><tr><td>${titulo}</td><td>${plata(c.neto)}</td></tr></tfoot></table>`;
+  // Por turno: lo único que se puede sumar o descontar, siempre con su nota
+  const ajustar = (f) => {
+    const a = Number(f.ajuste) || 0;
+    abrir(`<h2 id="dlg-t">Ajuste de ${esc(f.nombre)}</h2><p>Quincena del ${N.periodo(q)}</p>
+      <div class="g2"><div><label for="j-tipo">Qué es</label><select id="j-tipo" class="campo">${opciones({ menos: 'Descuento', mas: 'Pago adicional' }, a > 0 ? 'mas' : 'menos')}</select></div>
+        ${campo('j-valor', 'Valor <small class="opc">(vacío = sin ajuste)</small>', a ? num(Math.abs(a)) : '', 'inputmode="numeric" data-plata placeholder="$"')}</div>
+      ${campo('j-nota', 'Nota', f.nota, 'maxlength="120" placeholder="Anticipo, uniforme…"')}
+      ${pie('Guardar')}`, async (d) => {
+      const n = Number(soloNum($('#j-valor', d).value)) || 0, nota = $('#j-nota', d).value.trim(), ajuste = $('#j-tipo', d).value === 'mas' ? n : -n || 0;
+      if (n && !nota) throw new Error('FALTA_NOTA');
+      const p = ids(f);
+      await rpc('nom_guardar_ajuste', { p: { ...p, ajuste: String(ajuste), nota } });
+      const ahora = p.anio === q.anio && p.mes === q.mes && p.quincena === q.quincena && filaDe(f.empleado_id);
+      if (ahora) { Object.assign(ahora, { ajuste, nota }); repintarFila(ahora); }
+      avisar('Ajuste guardado.', 'ok');
+    });
+  };
   const pagar = (f) => {
-    const prueba = { ...f, con_bono: !!f.bono_junto && Number(f.bono) > 0 }, hoy = Z.hoyStr(), antes = N.deudas(f, datos.pago).filter((x) => x.pago < datos.pago);
+    const plano = f.tipo === 'por_turno', prueba = { ...f, con_bono: !plano && !!f.bono_junto && Number(f.bono) > 0 }, hoy = Z.hoyStr(), antes = N.deudas(f, datos.pago).filter((x) => x.pago < datos.pago);
     const { f: g } = abrir(`<h2 id="dlg-t">Pagar a ${esc(f.nombre)}</h2>
       <p>Quincena del ${N.periodo(q)}</p>
       ${antes.length ? `<div class="alerta">Todavía falta pagarle la del ${antes.map((x) => N.fechaCorta(x.pago)).join(' y la del ')}. Aquí va a pagar la del ${N.fechaCorta(datos.pago)}.</div>` : ''}
@@ -596,9 +638,9 @@
         ${campo('p-fecha', 'Fecha en que se pagó', hoy, `type="date" max="${hoy}"`)}
         <div><label for="p-metodo">Método de pago</label><select id="p-metodo" class="campo">${opciones(METODOS, f.medio_pago || 'Efectivo')}</select></div>
       </div>
-      ${campo('p-prestamo', 'Préstamo o anticipo a descontar <small class="opc">(si tiene)</small>', f.prestamo ? num(f.prestamo) : '', 'inputmode="numeric" data-plata placeholder="$"')}
-      ${Number(f.bono) > 0 ? `<label class="marca"><input type="checkbox" id="p-bono"${f.bono_junto ? ' checked' : ''}><span>Pagar el bono junto con esta quincena (${plata(Number(f.bono) / 2)})</span></label>` : ''}
-      <p>Márquelo cuando el dinero ya esté entregado: después estos valores quedan fijos.</p>
+      ${plano ? (f.reporte?.cambio ? '<div class="alerta">El horario cambió después de enviar este reporte. Si paga ahora, se paga lo reportado y esos días quedan cerrados.</div>' : '') : campo('p-prestamo', 'Préstamo o anticipo a descontar <small class="opc">(si tiene)</small>', f.prestamo ? num(f.prestamo) : '', 'inputmode="numeric" data-plata placeholder="$"')}
+      ${!plano && Number(f.bono) > 0 ? `<label class="marca"><input type="checkbox" id="p-bono"${f.bono_junto ? ' checked' : ''}><span>Pagar el bono junto con esta quincena (${plata(Number(f.bono) / 2)})</span></label>` : ''}
+      <p>Márquelo cuando el dinero ya esté entregado: después estos valores quedan fijos${plano ? ' y los días de esta quincena ya no se cambian en Horarios' : ''}.</p>
       ${pie('Marcar pagado')}`, async (d) => {
       const c = calc(prueba), x = N.falta(prueba, c), quincena = q;
       if (x) throw new Error('NETO_NO_VALIDO');
@@ -616,7 +658,7 @@
       return false; // la ventana sigue abierta, ahora con el comprobante
     });
     const cambiar = (k, v) => { prueba[k] = v; $('[data-resumen]', g).innerHTML = resumen(prueba, calc(prueba), 'Neto a pagar'); };
-    $('#p-prestamo', g).addEventListener('input', (ev) => cambiar('prestamo', Number(soloNum(ev.target.value)) || 0));
+    $('#p-prestamo', g)?.addEventListener('input', (ev) => cambiar('prestamo', Number(soloNum(ev.target.value)) || 0));
     $('#p-bono', g)?.addEventListener('change', (ev) => cambiar('con_bono', ev.target.checked));
   };
 
@@ -793,7 +835,7 @@
     abrir(`<h2 id="dlg-t">Préstamos y anticipos</h2>
       <p>La cuota se descuenta sola en cada quincena que se pague, hasta terminar.</p>
       <div class="g2">
-        <div><label for="pr-emp">Empleado</label><select id="pr-emp" class="campo">${datos.filas.map((x) => `<option value="${esc(x.empleado_id)}">${esc(x.nombre)}</option>`).join('')}</select></div>
+        <div><label for="pr-emp">Empleado</label><select id="pr-emp" class="campo">${datos.filas.filter((x) => x.tipo !== 'por_turno').map((x) => `<option value="${esc(x.empleado_id)}">${esc(x.nombre)}</option>`).join('')}</select></div>
         ${campo('pr-concepto', 'Concepto', '', 'maxlength="120" placeholder="Préstamo, anticipo…"')}
       </div>
       <div class="g2">
@@ -833,6 +875,7 @@
       const tr = b.closest('tr'), f = filaDe(tr.dataset.id), x = b.dataset.q;
       if (x === 'ir') irAQuincena(N.deClave(b.dataset.clave));
       else if (x === 'pagar') pagar(f);
+      else if (x === 'ajuste') ajustar(f);
       else if (x === 'certificado') certificado(f);
       else if (x === 'correo' || x === 'whatsapp') enviar(f, x);
       else if (x === 'valor') $('[data-k="valor_diario"]', tr).focus();

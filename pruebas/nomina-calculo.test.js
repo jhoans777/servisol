@@ -84,3 +84,22 @@ test('puesto', () => {
   assert.equal(N.puesto({ puestos: [] }), 'Sin puesto');
   assert.equal(N.puesto({}), 'Sin puesto');
 });
+
+test('por turno: turnos reportados por su valor, sin nada de ley, y el ajuste con su nota', () => {
+  const reporte = { turnos: 12, d: 2, n: 3, c1: 4, c2: 3, f: 1, lista: [] };
+  const f = { tipo: 'por_turno', valor_turno: 80000, reporte, ajuste: 0, auxilio: true, seguridad: true, bono: 50000, con_bono: true, prestamo: 9000 };
+  const c = N.calcular(f, P);
+  assert.equal(`${N.cuentaTurnos(c)} = ${N.plata(c.subtotal)}`.replace(/\s/g, ' '), '12 turnos (D: 2, N: 3, C1: 4, C2: 3) × $ 80.000 = $ 960.000');
+  assert.deepEqual([c.neto, c.transporte, c.salud, c.pension, c.bono, c.prestamo, c.descuentos], [960000, 0, 0, 0, 0, 0, 0]);
+  assert.equal(N.falta(f, c), '');
+  const menos = N.calcular({ ...f, ajuste: -50000, nota: 'Anticipo' }, P);
+  assert.equal(menos.neto, 910000);
+  assert.deepEqual(N.renglones(menos, 'por_turno')[1], ['Descuento: Anticipo', 50000, true]);
+  assert.equal(N.calcular({ ...f, ajuste: 20000 }, P).neto, 980000);
+  assert.equal(N.calcular({ ...f, valor_turno: 85000 }, P).neto, 1020000);
+  assert.equal(N.calcular({ ...f, valor_turno: 85000, pagado: true, snapshot: c }, P).neto, 960000); // la foto no cambia
+});
+test('por turno: sin reporte no se inventan turnos', () => {
+  const f = { tipo: 'por_turno', valor_turno: 80000, reporte: null, ajuste: 0 }, c = N.calcular(f, P);
+  assert.deepEqual([c.turnos, c.neto, N.falta(f, c)], [0, 0, 'Falta enviar el reporte quincenal desde Parqueadero → Horarios']);
+});

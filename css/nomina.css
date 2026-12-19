@@ -28,6 +28,7 @@
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 .g2>div{display:flex;flex-direction:column;min-width:0}
 .g2[hidden],.g2>[hidden]{display:none}
+.juntos{display:contents}
 .dlg__caja label .opc,.dlg__caja label small{font-weight:400;color:var(--tinta-suave)}
 textarea.campo{height:auto;min-height:64px;padding:10px 14px;resize:vertical;font:inherit;font-size:16px;color:inherit}
 .dlg__caja .estado{color:var(--mal);margin-top:10px}
@@ -77,6 +78,9 @@ textarea.campo{height:auto;min-height:64px;padding:10px 14px;resize:vertical;fon
 .q-nom{min-width:150px;overflow-wrap:anywhere}
 .q-tabla .q-neto{font-family:"Sora",sans-serif;font-size:15px}
 .q-no{color:var(--tinta-suave);font-size:13px}
+.q-turnos{display:block;max-width:300px;white-space:normal}.q-turnos summary{cursor:pointer;color:var(--pet-t);font-size:12.5px;min-height:24px;line-height:24px}
+.q-turnos ul{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:4px}.q-turnos li{padding:2px 7px;border-radius:7px;background:var(--fondo);font-size:12px;font-variant-numeric:tabular-nums}.q-turnos li.no{color:var(--tinta-suave)}
+.q-aviso.badge{white-space:normal;border-radius:10px;text-align:left;max-width:300px}
 .q-falta{border:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .es-debe .q-plazo{color:var(--mal);font-weight:600}
 .es-pendiente .q-plazo{color:var(--amb);font-weight:600}

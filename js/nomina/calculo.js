@@ -1,5 +1,5 @@
 /* Servisol Group · Nómina: fechas de la quincena, estado, cálculo y textos (sin pantalla; se prueba con node).
-   El cálculo es el mismo de web.nom_calcular (supabase/47-nomina-bono.sql): si cambia uno, cambia el otro.
+   El cálculo es el mismo de web.nom_calcular (49) y web.nom_calcular_turnos (62): si cambia uno, cambia el otro.
    Los porcentajes y el auxilio llegan siempre de Supabase: aquí no hay valores legales escritos. */
 (function (raiz) {
   'use strict';
@@ -53,6 +53,11 @@
      Devuelve siempre la misma forma; si está pagado, la foto guardada ese día (no se recalcula). */
   const calcular = (f, p) => {
     if (f.pagado) return f.snapshot;
+    if (f.tipo === 'por_turno') { // plano: lo reportado desde Horarios × valor del turno ± ajuste a mano
+      const r = f.reporte, turnos = r?.turnos || 0, valor = Number(f.valor_turno) || 0, s = turnos * valor, ajuste = Number(f.ajuste) || 0;
+      return { turnos, valor_turno: valor, d: r?.d || 0, n: r?.n || 0, c1: r?.c1 || 0, c2: r?.c2 || 0, lista: r?.lista || [], ajuste, nota: f.nota, sueldo_mensual: null, sueldo: s, subtotal: s, dias: null, valor_diario: null,
+        transporte: 0, bono: 0, otros: 0, salud: 0, pension: 0, salud_pct: 0, pension_pct: 0, prestamo: 0, descuentos: Math.max(-ajuste, 0), neto: s + ajuste };
+    }
     const fijo = f.tipo === 'fijo', dias = Number(f.dias) || 0, dia = Number(f.valor_diario || f.tarifa_diaria) || 0;
     const mensual = fijo ? Number(f.salario) || 0 : dia * 30;
     const sub = fijo ? redondo(mensual / 2) : redondo(dias * dia);
@@ -66,9 +71,16 @@
     return { sueldo_mensual: fijo ? mensual : null, sueldo: sub, subtotal: sub, dias: fijo ? null : dias, valor_diario: fijo ? null : dia,
       transporte, bono, otros: 0, salud, pension, salud_pct: sp, pension_pct: pp, prestamo, descuentos, neto: sub + transporte + bono - descuentos };
   };
+  const SIN_REPORTE = 'Falta enviar el reporte quincenal desde Parqueadero → Horarios';
   // Qué impide pagar esta fila ('' = nada)
   const falta = (f, c) => {
     if (f.pagado) return '';
+    if (f.tipo === 'por_turno') {
+      if (!f.reporte) return SIN_REPORTE;
+      if (!c.turnos) return 'Sin turnos en el reporte';
+      if (!(c.valor_turno > 0)) return 'Falta el valor del turno';
+      return c.neto > 0 ? '' : 'Los descuentos superan el pago';
+    }
     if (f.tipo === 'fijo') { if (!(Number(f.salario) > 0)) return 'Falta el sueldo'; }
     else if (!(c.valor_diario > 0)) return 'Asignar valor diario';
     else if (!(c.dias > 0)) return 'Faltan los días';
@@ -79,8 +91,15 @@
   const pct = (n) => String(Number(n) || 0).replace('.', ',') + ' %';
   const nDias = (n) => `${String(Number(n) || 0).replace('.', ',')} ${Number(n) === 1 ? 'día' : 'días'}`;
   const puesto = (f) => (f.puestos || []).map((p) => PUESTOS[p]).filter(Boolean).join(', ') || 'Sin puesto';
+  const nTurnos = (n) => `${Number(n) || 0} ${Number(n) === 1 ? 'turno' : 'turnos'}`;
+  // 'D: 2, N: 3, C1: 4' (solo los que tiene)
+  const conteo = (c) => [['D', c.d], ['N', c.n], ['C1', c.c1], ['C2', c.c2]].filter(([, n]) => n > 0).map(([k, n]) => `${k}: ${n}`).join(', ');
+  const cuentaTurnos = (c) => `${nTurnos(c.turnos)}${c.turnos ? ` (${conteo(c)})` : ''} × ${plata(c.valor_turno)}`;
   // Renglones del pago: [texto, valor, esDescuento]. Los usan la ventana, el PDF y los mensajes
-  const renglones = (c, tipo) => [
+  const renglones = (c, tipo) => tipo === 'por_turno' ? [
+    [cuentaTurnos(c), c.subtotal, false],
+    ...(c.ajuste ? [[`${c.ajuste > 0 ? 'Ajuste' : 'Descuento'}${c.nota ? `: ${c.nota.slice(0, 45)}` : ''}`, Math.abs(c.ajuste), c.ajuste < 0]] : []),
+  ] : [
     [tipo === 'fijo' ? 'Sueldo quincenal' : `${nDias(c.dias)} × ${plata(c.valor_diario)}`, c.subtotal, false],
     [`Auxilio de transporte${tipo === 'fijo' ? '' : ' (proporcional)'}`, c.transporte, false],
     ['Bono', c.bono, false],
@@ -123,7 +142,7 @@
   const referencia = (f, q) => `NOM-${q.anio}${dos(q.mes)}-${q.quincena}Q-${String(f.cedula || '').slice(-4)}`;
 
   const N = { MESES, PUESTOS, ESTADOS, num, plata, finDeMes, diaPago, fechaPago, deFecha, mover, clave, deClave, maxDias, periodo, fechaCorta,
-    estado, textoEstado, deudas, plazo, calcular, falta, pct, nDias, puesto, renglones, mensaje, ADJUNTO, textoEnlace, asunto, telefono, correoValido, archivo, carpetaMes, referencia };
+    estado, textoEstado, deudas, plazo, calcular, falta, SIN_REPORTE, pct, nDias, nTurnos, conteo, cuentaTurnos, puesto, renglones, mensaje, ADJUNTO, textoEnlace, asunto, telefono, correoValido, archivo, carpetaMes, referencia };
   if (typeof module !== 'undefined' && module.exports) module.exports = N;
   else raiz.NomCalculo = N;
 })(typeof window !== 'undefined' ? window : globalThis);

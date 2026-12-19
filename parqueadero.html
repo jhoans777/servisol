@@ -174,17 +174,22 @@
           <div class="vista__g" id="dia-especiales"></div>
         </div>
         <div class="vista__g" id="turno-horario" hidden>
+          <div class="hor-modo" id="sem-modo" hidden>
+            <div class="seg" role="group" aria-label="Ver por"><button type="button" data-modo="semana" aria-pressed="true">Semana</button><button type="button" data-modo="mes" aria-pressed="false">Mes</button></div>
+            <input type="month" id="sem-mes" class="campo" aria-label="Ir al mes">
+            <button type="button" class="btn btn--claro" data-excel-horario>Excel del mes</button>
+          </div>
           <div class="dia"><button type="button" id="sem-ant" aria-label="Semana anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><b id="sem-t" aria-live="polite"></b><button type="button" id="sem-sig" aria-label="Semana siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div>
+          <div class="hor-grilla"><div id="sem-pincel"></div><div id="sem-cuadro"></div></div>
+          <div class="vista__g" id="sem-resumen"></div>
           <div class="sem-acc" id="sem-acc" hidden>
-            <button type="button" class="btn btn--pet" data-auto>✨ Asignación automática</button>
+            <button type="button" class="btn btn--pet" data-auto data-solo-semana>✨ Asignación automática</button>
             <button type="button" class="btn btn--pet" data-rango>🏖️ Vacaciones o permisos</button>
-            <button type="button" class="btn btn--claro" data-copiar-semana>Copiar semana anterior</button>
+            <button type="button" class="btn btn--claro" data-copiar-semana data-solo-semana>Copiar semana anterior</button>
             <button type="button" class="btn btn--claro" data-editar-horarios>Editar turnos</button>
-            <button type="button" class="btn btn--claro" data-borrar-semana>🗑️ Borrar horario</button>
+            <button type="button" class="btn btn--claro" data-borrar-semana data-solo-semana>🗑️ Borrar horario</button>
           </div>
           <div class="vista__g" id="sem-hoy"></div>
-          <div id="sem-pincel"></div>
-          <div class="vista__g" id="sem-cuadro"></div>
           <div class="vista__g" id="sem-horas"></div>
         </div>
         <div class="flot" id="turno-cerrar" hidden><button type="button" class="btn btn--pet btn--bloque btn--alto" data-cerrar-turno>Cerrar turno</button></div>
@@ -247,6 +252,7 @@
 <script src="js/mi-turno.js"></script>
 <script src="js/parqueadero/cobro.js"></script>
 <script src="js/parqueadero/reparto.js"></script>
+<script src="js/parqueadero/turnos.js"></script>
 <script src="js/parqueadero/excel.js"></script>
 <script src="js/parqueadero/respaldo.js"></script>
 <script src="js/empresa.js"></script>

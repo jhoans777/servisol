@@ -2,7 +2,17 @@
 .app{padding-top:var(--adm)} /* la barra del administrador es fija: se le deja su espacio */
 #falla{margin-top:12px}
 .entrada{display:flex;flex-direction:column;gap:12px}
-.medidor--parq,.medidor--parq.medidor{grid-template-columns:repeat(3,1fr)}
+.medidor--parq,.medidor--parq.medidor{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
+/* Adentro: filtros, con la cantidad debajo en celular */
+#a-filtro button{padding:0 2px;font-size:14px}
+#a-filtro b{font-weight:700;font-variant-numeric:tabular-nums}
+.sumas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px}
+.sumas:empty{display:none}
+.sumas>div{background:var(--sup);border-radius:14px;padding:12px 14px;box-shadow:0 0 0 1px var(--borde)}
+.sumas small,.sumas span{display:block;font-size:12.5px;color:var(--tinta-suave)}
+.sumas b{display:block;font:600 18px "Sora",sans-serif;font-variant-numeric:tabular-nums;margin:2px 0}
+.cr__en{display:flex;flex-wrap:wrap;gap:4px 18px}
+.cr .resultado b{white-space:nowrap}
 .paso label{margin:0;font:600 15px "Sora",sans-serif;color:var(--tinta)}
 .opc{margin-left:auto;font-size:13px;color:var(--tinta-suave)}
 .entrada .chapa-input{width:100%;max-width:260px;height:60px;font-size:30px}
@@ -95,7 +105,10 @@ input[type=date].campo,input[type=time].campo{min-width:0;padding:0 10px;-webkit
 .op b{display:block;font-size:14.5px;font-weight:600;color:var(--tinta)}
 .op small{color:var(--tinta-suave);font-size:12.5px}
 /* Apartado Horarios */
-.tabs button:nth-last-child(n+6),.tabs button:nth-last-child(n+6)~button{font-size:10.5px} /* seis pestañas en celular */
+/* Seis pestañas en celular (jefes): cada una toma solo el ancho de su texto, así caben hasta en 320 px. Con siete (Créditos), letra menor */
+.tabs:has(button:nth-child(6)){grid-auto-columns:auto;justify-content:space-between;padding-left:4px;padding-right:4px}
+.tabs:has(button:nth-child(6)) button{font-size:clamp(11px,3.2vw,11.5px);letter-spacing:-.01em;padding:0 2px;min-width:0}
+.tabs:has(button:nth-child(7)) button{font-size:clamp(9px,2.8vw,10.5px)}
 .sem-acc{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .sem-acc[hidden]{display:none}
 .sem-acc--2{margin-top:12px}
@@ -306,6 +319,29 @@ input[type=date].campo,input[type=time].campo{min-width:0;padding:0 10px;-webkit
 .foto-g{margin:10px 0}
 .foto-g img{display:block;width:100%;max-height:60vh;object-fit:contain;border-radius:12px;background:var(--fondo)}
 .foto-cambiar{margin-top:8px}
+.arch{overflow-wrap:anywhere}
+.ml__u small.arch:not(:first-child){display:block;white-space:normal;color:var(--tinta-suave)}
+/* Respaldo de comprobantes (jefes, en PC) */
+#m-respaldo{margin:0 0 12px}
+#m-respaldo[hidden]{display:none}
+.resp__no{margin:0}
+.resp summary{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;list-style:none}
+.resp summary::-webkit-details-marker{display:none}
+.resp summary b::after{content:'';display:inline-block;width:7px;height:7px;margin-left:10px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-3px) rotate(45deg)}
+.resp[open] summary b::after{transform:rotate(225deg)}
+.resp__f{display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px;align-items:end;margin:14px 0 4px}
+.resp__c{display:flex;align-items:center;gap:12px;min-width:0}
+.resp__c .btn{flex:none}
+.resp__c small{color:var(--tinta-suave);overflow-wrap:anywhere}
+.resp__x{display:flex;align-items:center;gap:10px;margin:10px 0;cursor:pointer}
+.resp__x input{width:20px;height:20px;accent-color:var(--petroleo);flex:none}
+.resp__e{margin:10px 0 0;font-weight:600}
+.resp__e:empty{display:none}
+.resp__e--mal{color:var(--mal)}
+.resp__b{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:12px}
+.resp__b .nota{margin:0}
+.resp__rojo{color:var(--mal)}
+.resp__rojo[hidden]{display:none}
 .foto-cambiar summary{cursor:pointer;font-weight:600;color:var(--pet-t);padding:8px 0}
 /* Ficha: cliente y conductor */
 .m-mas{margin-top:14px;border-top:1px solid var(--sep);padding-top:6px}
@@ -341,3 +377,20 @@ input[type=date].campo,input[type=time].campo{min-width:0;padding:0 10px;-webkit
 /* Puesto del celador: P parqueadero, B bomba (Servi 10) */
 .pto{display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 3px;margin-right:3px;border-radius:5px;font:700 10px/1 Inter,sans-serif;font-style:normal;vertical-align:1px;color:#fff;background:#0f5e63}
 .pto--bomba{background:#d9261c}
+
+/* Celular angosto: el nombre "Parqueadero" se ve completo; el estado de la señal queda en el punto (y en letras si no hay señal) */
+@media (max-width:399px){
+  .cab__in{gap:7px;padding-left:12px;padding-right:12px}
+  .cab__logo img{height:22px}
+  .cab__app{padding-left:8px;font-size:14px}
+  .red{padding:10px}
+  .red[data-estado="ok"] span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .kpi b{font-size:17px} /* los millones completos */
+  /* Adentro: los botones bajan a su propio renglón para que el nombre, el tiempo y el valor se lean completos */
+  #adentro .pl{row-gap:8px}
+  #adentro .pl__toca{flex-basis:100%}
+  #adentro .pl__acc{flex:1 0 100%;flex-direction:row-reverse;align-items:center;justify-content:space-between}
+  #a-filtro button{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;font-size:12.5px}
+}
+@media (max-width:359px){.ml__c:first-child>small:first-child{display:none}} /* Mensuales: el valor no se monta sobre "Debe" */
+@media (max-width:639px){.ml__u small.arch:not(:first-child){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}} /* en celular, la ruta completa está en la ficha */

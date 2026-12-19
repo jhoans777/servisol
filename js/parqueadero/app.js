@@ -2,7 +2,7 @@
    - Entra con la misma cuenta de la página. Lo usan el administrador y quien tenga el
      puesto "parqueadero" en Usuarios.
    - Los datos están en Supabase (tablas web.parq_*). Aquí solo se leen; todo cambio pasa
-     por funciones del servidor (supabase/08 a 11-parqueadero*.sql), que revisan el permiso y
+     por funciones del servidor (supabase/*-parqueadero-*.sql), que revisan el permiso y
      ponen la hora y el cobro. Ocultar botones aquí es solo comodidad.
    - Para guardar se necesita conexión. Sin señal se ve la última lista de este equipo. */
 (() => {
@@ -26,11 +26,14 @@
     foto: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 8"/>',
     wa: '<path d="M4 20l1.3-3.900A8 8 0 1 1 8.200 18.900z"/><path d="M9 9.500c0 3 2.500 5.500 5.500 5.500l1-1.500-2-1-1 .800a4 4 0 0 1-1.800-1.800l.800-1-1-2z"/>',
     camara: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
-    credito: '<rect x="3" y="7" width="18" height="12" rx="2"/><path d="M3 11h18"/><path d="M7 15h4"/>',
+    creditos: '<rect x="3" y="7" width="18" height="12" rx="2"/><path d="M3 11h18"/><path d="M7 15h4"/>',
   };
   const ic = Z.iconos(IC);
 
   /* ---------- Estado ---------- */
+  // Créditos está apagado: solo se atienden diarios y mensuales. Con true vuelven la pestaña, el selector de Placa, el conteo y el filtro.
+  // Una entrada vieja a crédito se sigue viendo y se cuenta aparte: no suma en Mensuales ni en lo recaudado.
+  const CREDITOS = false;
   const VACIO = { turno: null, estadias: [], mensuales: [], inactivos: [], tarifas: [], ultimos: [], creditos: [] };
   // Qué se guarda en el parqueadero. Cada uno con su tarifa (pestaña Tarifas)
   const TIPOV = { carro: ['🚗', 'Carro'], moto: ['🏍️', 'Moto'], mula: ['🚛', 'Mula'], trailer: ['🚚', 'Tráiler'], objeto: ['📦', 'Objeto o carpa'] };
@@ -39,13 +42,14 @@
   const cuentaTipo = (v, en, sa) => { const t = tarifaDe(v); return t.dia ? C.cuenta(v, en, sa, t.dia, t.hora) : { dias: 0, horas: 0, total: null }; };
   let sb = null, yo = null, jefe = false, D = VACIO, vista = 'placa', cargado = false;
   let filtro = 'todos', intento = null; // intento: { placa, id } para no registrar dos veces si se repite el envío
-  const claveCache = () => 'parq_cache_' + yo.id;
+  const claveCache = () => 'parq_cache2_' + yo.id;
   const abiertas = () => D.estadias.filter((e) => e.estado === 'abierta');
   const mensualDe = (p) => D.mensuales.find((m) => m.placa === p);
   const inactivoDe = (p) => (D.inactivos || []).find((x) => x.placa === p);
   const adentroDe = (p) => abiertas().find((e) => e.placa === p);
   const empresaDe = (id) => D.creditos.find((x) => x.id === id);
   const empresasActivas = () => D.creditos.filter((x) => x.activo);
+  const autorizada = (x, p) => (x?.placas || []).includes(p); // placa autorizada para entrar a crédito con esa empresa
   const ms = (t) => Date.parse(t);
   const cuentaDe = (e) => cuentaTipo(e.vehiculo, ms(e.entrada_en), Date.now());
   const badgeV = (e) => `<span class="badge">${tipoV(e.vehiculo).join(' ')}</span>`;
@@ -83,7 +87,6 @@
     PERSONA_NO_VALIDA: 'Esa persona ya no tiene ese puesto. Revíselo en Usuarios.',
     FALTA_HORARIO: 'Elija qué poner.',
     PUESTO_NO_VALIDO: 'El celador es del parqueadero o de la bomba.',
-    CELADOR_NOCHE: 'El celador solo trabaja de noche, de 6 p. m. a 6 a. m.',
     DOS_TURNOS: 'Hay alguien puesto dos veces el mismo día. Cámbielo antes de guardar.',
     FALTA_PERSONA: 'Elija la persona.',
     RANGO_NO_VALIDO: 'Revise las fechas. Se pueden agendar hasta 62 días a la vez.',
@@ -96,11 +99,16 @@
     PLAZO_NO_VALIDO: 'Elija una fecha de hoy en adelante.',
     FALTA_CONCEPTO: 'Escriba en qué se gastó.',
     FALTA_FOTO: 'Falta la foto del comprobante.',
+    YA_ARCHIVADO: 'Ese comprobante ya está archivado en Drive: no se puede cambiar.',
+    MES_ACTUAL: 'Las fotos del mes actual no se pueden borrar.',
+    FALTA_SINCRONIZAR: 'Espere el chulo verde de Google Drive y marque la casilla.',
+    CARPETA_SIN_PERMISO: 'El navegador no dio permiso para leer la carpeta.',
+    RESPALDO_CAMBIO: 'Algo cambió desde que guardó (un pago, una foto o un archivo de la carpeta). No se borró nada: guarde los comprobantes otra vez.',
     FOTO_NO_VALIDA: 'No se pudo usar esa foto. Tómela otra vez.',
     FOTO_NO_LEIDA: 'No se pudo leer esa imagen. Tome la foto otra vez o elija otra.',
     FOTO_NO_SUBIO: 'No se pudo subir la foto. Revise la señal e intente de nuevo.',
     PAGO_NO_EXISTE: 'Ese pago ya no existe.',
-    FECHA_FUTURA: 'La fecha de ingreso no puede ser después de hoy.',
+    FECHA_FUTURA: 'La fecha no puede ser después de hoy.',
     TIENE_PAGO: 'Ese mes tiene un pago registrado. Anule el pago en la lista de pagos de la placa.',
     SIN_FECHA: 'Esta placa no tiene fecha de pago. Póngasela en Cambiar datos.',
     FALTAN_CARROS: 'Elija al menos un carro.',
@@ -113,14 +121,20 @@
     SOLO_JEFE_MENOS: 'Cobrar menos de lo calculado solo lo puede hacer el gerente o el administrador.',
     EMPRESA_NO_VALIDA: 'Esa empresa ya no existe o está inactiva.',
     EMPRESA_REPETIDA: 'Ya hay una empresa con ese nombre.',
-    FALTA_TARIFA_CREDITO: 'Falta la tarifa de crédito de esa empresa.',
+    PLACA_NO_AUTORIZADA: 'Esa placa no está autorizada para crédito con esa empresa. Pídale al gerente que la agregue en Créditos.',
+    ABONO_MAYOR: 'El abono es mayor que lo que debe la empresa.',
+    ABONO_YA_GUARDADO: 'Ese abono ya había quedado guardado con otros datos. Cierre y revise el historial antes de hacer otro.',
+    ABONO_NO_EXISTE: 'Ese abono ya no existe.',
+    FALTA_QUIEN_RECIBE: 'Elija quién recibe la plata: gerencia o la caja del turno.',
     DEBE_MENSUALIDAD: 'Esa placa debe meses: primero tiene que pagar. Después sí se puede dejar inactiva.',
     FALTA_FECHA_PAGO: 'Escriba la fecha del próximo pago.',
     ESTA_INACTIVA: 'Esa placa está en Inactivos: reactívela desde allí y conserva sus datos.',
   };
-  const sinInstalar = Z.sinInstalar;
-  const textoError = Z.errores(ERRORES, { etiqueta: 'Parqueadero', sinRed: 'No hay conexión: no se guardó. Intente de nuevo cuando vuelva la señal.',
-    instalar: 'Falta instalar el parqueadero en Supabase (archivos 08, 09, 10, 11, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25 y 26).' });
+  const sinInstalar = (e) => Z.sinInstalar(e) || e?.code === '42703'; // 42703: falta una columna nueva
+  const textoBase = Z.errores(ERRORES, { etiqueta: 'Parqueadero', sinRed: 'No hay conexión: no se guardó. Intente de nuevo cuando vuelva la señal.',
+    instalar: 'Falta instalar el parqueadero en Supabase (archivos 08, 09, 10, 11, 13, 14, 15, 16, 19 a 27, 33, 38, 59 y 60).' });
+  // El servidor dice cuánto se debe todavía: "ABONO_MAYOR saldo=50000"
+  const textoError = (e) => { if (e?.code === '42703') return textoBase({ code: '42P01' }); const x = /ABONO_MAYOR saldo=(\d+)/.exec(e?.message || ''); return !x ? textoBase(e) : Number(x[1]) ? `El abono no puede ser mayor que el saldo: la empresa debe ${plata(x[1])}.` : 'Esa empresa no debe nada.'; };
   const textoLectura = (e) => sinInstalar(e) ? textoError(e) : 'No se pudo cargar. Revise la conexión.';
   const rpc = (nombre, datos) => Z.rpc(sb, nombre, datos);
   const { dlg, abrir, pie } = Z.ventana(textoError);
@@ -144,36 +158,55 @@
       if (data.length < 1000) return out;
     }
   };
-  let pidiendo = null, otraVez = false;
+  /* Dos clases de datos, para gastar pocos datos:
+     - Lo vivo (turno, carros adentro y los que salieron): cada minuto, y solo las columnas que se usan.
+     - Las listas (mensuales, tarifas, créditos, inactivas, últimos pagos): al entrar, al abrir su pestaña, al tocar
+       "En línea" y después de guardar. Las arma parq_catalogo; al empleado no le llegan NIT, teléfonos, valores ni saldos. */
+  const CADA = 60000, VIEJAS = 10 * 60000;
+  const COLS = 'id,placa,vehiculo,tipo,estado,empresa,nombre,telefono,objeto,numero,entrada_en,entrada_por_nombre,entrada_turno_nombre,entrada_motivo,entrada_editada_por,salida_en,salida_por_nombre,dias,horas,valor_dia,valor_hora,calculado,cobrado,medio,corregido,cobro_anulado,recibo_perdido,retira_nombre,retira_cedula,empresa_credito_id,turno_id,agregada,fechas_motivo';
+  const COLS_MES = 'id,placa,empresa,meses,valor,medio,gerencia,turno_id,hasta,motivo,creado_en,creado_por,creado_por_nombre,anulado,anulado_por,anulado_motivo,foto,foto_por,foto_en,grupo,comprobante_archivado_en';
+  const colsMes = () => COLS_MES + (jefe ? ',comprobante_ruta_drive' : ''); // dónde quedó en Drive solo lo ven los jefes
+  const LISTAS = ['mensuales', 'tarifas', 'inactivos', 'ultimos', ...(CREDITOS ? ['creditos'] : [])];
+  let pidiendo = null, otraVez = false, faltan = new Set(), listasDe = { t: 0, dia: '' };
   const pedir = async () => {
-    const inicioDia = new Date(hoyStr() + 'T00:00:00-05:00').toISOString();
-    const pTurno = rpc('parq_turno');
-    // Las salidas de hoy y, si el turno abierto empezó ayer (el de la noche), también las de su turno
-    const desde = (t) => t?.abierto_en && ms(t.abierto_en) < ms(inicioDia) ? new Date(ms(t.abierto_en)).toISOString() : inicioDia;
-    const [dentro, salidas, mensuales, tarifas, turno, ultimos, creditos, inactivos] = await Promise.all([
-      todas(() => sb.from('parq_estadias').select('*').eq('estado', 'abierta').order('id')),
-      pTurno.then((t) => todas(() => sb.from('parq_estadias').select('*').eq('estado', 'cerrada').gte('salida_en', desde(t)).order('id'))),
-      todas(() => sb.from('parq_mensuales').select('*').order('placa')),
-      sb.from('parq_tarifas').select('*').then(({ data, error }) => { if (error) throw error; return data; }),
-      pTurno,
-      rpc('parq_ultimos_pagos').catch(() => null), // último pago de cada placa mensual
-      rpc('parq_resumen_creditos').catch(() => D.creditos || []), // empresas a crédito y su saldo
-      jefe ? todas(() => sb.from('parq_mensuales_inactivos').select('*').order('placa')).catch(() => D.inactivos || []) : [], // mensuales que no siguieron
-    ]);
-    if (otraVez) return; // se guardó algo mientras se leía: se vuelve a leer
-    const fuera = new Set(salidas.map((e) => e.id));
-    D = { turno: turno || null, estadias: [...dentro.filter((e) => !fuera.has(e.id)), ...salidas], mensuales, tarifas, ultimos: ultimos || D.ultimos || [], creditos: creditos || [], inactivos: inactivos || [] };
-    cargado = true;
-    try { localStorage.setItem(claveCache(), JSON.stringify(D)); } catch {}
+    const que = [...faltan]; faltan = new Set();
+    try {
+      const inicioDia = new Date(hoyStr() + 'T00:00:00-05:00').toISOString();
+      const pTurno = rpc('parq_turno');
+      // Las salidas de hoy y, si el turno abierto empezó ayer (el de la noche), también las de su turno
+      const desde = (t) => t?.abierto_en && ms(t.abierto_en) < ms(inicioDia) ? new Date(ms(t.abierto_en)).toISOString() : inicioDia;
+      const [dentro, salidas, turno, listas] = await Promise.all([
+        todas(() => sb.from('parq_estadias').select(COLS).eq('estado', 'abierta').order('id')),
+        pTurno.then((t) => todas(() => sb.from('parq_estadias').select(COLS).eq('estado', 'cerrada').gte('salida_en', desde(t)).order('id'))),
+        pTurno,
+        que.length ? rpc('parq_catalogo', { p_que: que }) : {},
+      ]);
+      if (otraVez) return que.forEach((x) => faltan.add(x)); // se guardó algo mientras se leía: se vuelve a leer
+      const fuera = new Set(salidas.map((e) => e.id));
+      D = { ...D, ...listas, turno: turno || null, estadias: [...dentro.filter((e) => !fuera.has(e.id)), ...salidas] };
+      if (que.includes('creditos')) historiales.clear();
+      if (LISTAS.every((x) => que.includes(x))) listasDe = { t: Date.now(), dia: hoyStr() };
+      cargado = true;
+      guardarCopia();
+    } catch (e) { que.forEach((x) => faltan.add(x)); throw e; } // lo que no llegó se pide la próxima vez
+  };
+  // Copia para ver la lista sin señal. Sin NIT, cédulas ni teléfonos: queda en el celular
+  const sinPrivado = ({ nit, tel_cliente, tel_conductor, telefono, retira_cedula, contacto, ...x }) => x;
+  const guardarCopia = () => {
+    const c = { ...D, estadias: D.estadias.map(sinPrivado), mensuales: D.mensuales.map(sinPrivado), creditos: D.creditos.map(sinPrivado),
+      inactivos: (D.inactivos || []).map((x) => ({ ...x, datos: sinPrivado(x.datos || {}) })) };
+    try { localStorage.setItem(claveCache(), JSON.stringify(c)); } catch {}
   };
   const fallo = (t) => { const f = $('#falla'); f.textContent = t; f.hidden = !t; };
-  const cargar = () => {
-    if (pidiendo) { otraVez = true; return pidiendo; }
+  // que: las listas que hay que volver a leer. auto: es el repaso de cada minuto, no algo que hizo la persona
+  const cargar = (que = [], auto = false) => {
+    que.forEach((x) => faltan.add(x));
+    if (pidiendo) { if (!auto || que.length) otraVez = true; return pidiendo; }
     pidiendo = (async () => {
       try {
         do { otraVez = false; await pedir(); } while (otraVez);
         fallo('');
-        if (vista === 'turno') cargarSub(); else if (vista === 'horario') cargarSemana();
+        if (!auto) { if (vista === 'turno') cargarSub(); else if (vista === 'horario') cargarSemana(); }
         return true;
       } catch (e) {
         if (sinInstalar(e)) fallo(textoError(e));
@@ -183,6 +216,8 @@
     })();
     return pidiendo;
   };
+  // Si las listas son de otro día (cambia quién debe) o tienen más de 10 minutos
+  const siViejas = () => listasDe.dia !== hoyStr() || Date.now() - listasDe.t > VIEJAS ? LISTAS : [];
   const ponerEstadia = (e) => { // mostrar enseguida lo que respondió el servidor
     D = { ...D, estadias: [e, ...D.estadias.filter((x) => x.id !== e.id)].filter((x) => x.estado !== 'anulada') };
     pintar(); cargar();
@@ -193,27 +228,33 @@
     $('span', b).textContent = sin ? 'Sin señal' : 'En línea';
     b.title = sin ? 'Se ve la última lista guardada. Para registrar necesita señal.' : 'Toque para actualizar';
   };
-  window.addEventListener('online', () => { if (yo) cargar(); });
+  window.addEventListener('online', () => { if (yo) cargar(siViejas()); });
   window.addEventListener('offline', () => { if (yo) estadoRed(); });
 
   /* ---------- Arranque de la app ---------- */
   const iniciarApp = async () => {
+    Object.keys(localStorage).filter((k) => k.startsWith('parq_cache_')).forEach((k) => localStorage.removeItem(k)); // la copia vieja traía NIT y teléfonos
     try { const c = JSON.parse(localStorage.getItem(claveCache())); if (c?.estadias && c?.mensuales && c?.tarifas) { D = { ...VACIO, ...c }; cargado = true; } } catch {}
     mostrar('app');
-    armar(); irA('placa'); estadoRed();
+    armar(); verVista('placa'); estadoRed();
     window.MiTurno.mostrar($('#mi-turno'), sb, yo);
-    await cargar();
-    setInterval(() => { if (document.hidden) return; if (navigator.onLine) cargar(); else pintar(); }, 20000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) cargar(); });
+    let ultimo = Date.now();
+    await cargar(LISTAS);
+    // Con la pantalla oculta no se pide nada; al volver se actualiza enseguida
+    setInterval(() => { if (document.hidden) return; ultimo = Date.now(); if (navigator.onLine) cargar(listasDe.dia === hoyStr() ? [] : LISTAS, true); else pintar(); }, CADA);
+    const volvio = () => { if (document.hidden || Date.now() - ultimo < 5000) return; ultimo = Date.now(); cargar(siViejas()); };
+    document.addEventListener('visibilitychange', volvio); window.addEventListener('focus', volvio);
   };
 
-  const TABS = () => [['placa', 'Placa'], ['adentro', 'Adentro'], ['turno', 'Turno'], ['mensual', 'Mensuales'], ...(jefe ? [['creditos', 'Créditos'], ['horario', 'Horarios'], ['tarifas', 'Tarifas']] : [])];
+  const TABS = () => [['placa', 'Placa'], ['adentro', 'Adentro'], ['turno', 'Turno'], ['mensual', 'Mensuales'], ...(jefe && CREDITOS ? [['creditos', 'Créditos']] : []), ...(jefe ? [['horario', 'Horarios'], ['tarifas', 'Tarifas']] : [])];
   const armar = () => {
     Z.cuenta(yo, yo.rol === 'admin' ? 'Administrador' : yo.rol === 'gerente' ? 'Gerente del parqueadero' : 'Empleado del parqueadero');
     Z.pestanas(TABS(), ic);
     $('#m-agregar').hidden = !jefe;
     $('#m-excel').hidden = !jefe;
+    if (jefe) armarRespaldo(); else $('#m-respaldo').remove();
     $('#cr-agregar').hidden = !jefe;
+    if (CREDITOS) { $('#a-filtro').classList.replace('seg--tres', 'seg--cuatro'); $('#a-filtro').insertAdjacentHTML('beforeend', '<button type="button" data-filtro="credito"></button>'); }
     if (jefe) {
       // El horario tiene su propio apartado para quien lo arma
       $('[data-vista=horario]').append($('#turno-horario')); $('#turno-horario').hidden = false;
@@ -221,12 +262,14 @@
       Z.barraAdmin(yo, 'parqueadero');
     }
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
-    $('#red').addEventListener('click', async () => { if (await cargar()) avisar('Lista actualizada.'); else avisar('No se pudo actualizar.', 'mal'); });
+    $('#red').addEventListener('click', async () => { if (await cargar(LISTAS)) avisar('Lista actualizada.'); else avisar('No se pudo actualizar.', 'mal'); });
     Z.menuCuenta();
     eventosPlaca(); eventosAdentro(); eventosTurno(); eventosHorario(); eventosMensuales(); eventosTarifas(); eventosCreditos();
   };
 
-  const irA = (v) => {
+  const DE_PESTANA = { mensual: ['mensuales', 'ultimos', 'inactivos'], creditos: ['creditos'], tarifas: ['tarifas'] };
+  const irA = (v) => { verVista(v); if (navigator.onLine) { const q = DE_PESTANA[v] || (v === 'placa' ? siViejas() : []); if (q.length) cargar(q, true); } };
+  const verVista = (v) => {
     vista = v;
     $$('.vista').forEach((s) => { s.hidden = s.dataset.vista !== v; });
     $$('[data-tab]').forEach((b) => b.toggleAttribute('aria-current', b.dataset.tab === v));
@@ -234,11 +277,12 @@
     pintar(); if (v === 'turno') cargarSub(); else if (v === 'horario') cargarSemana(); window.scrollTo(0, 0);
     if (v === 'placa' && matchMedia('(min-width:1024px)').matches) $('#placa').focus();
   };
+  const porTipo = (l) => l.reduce((c, e) => { c.todos++; c[e.tipo]++; return c; }, { todos: 0, diario: 0, mensual: 0, credito: 0 });
   const pintar = () => {
     if (!yo) return;
     $('#titulo-sub').textContent = Z.hoyLargo();
-    const a = abiertas(), d = a.filter((e) => e.tipo === 'diario').length, n = (x) => cargado ? num(x) : '–';
-    $('#franja').innerHTML = `<div><small>Adentro</small><b>${n(a.length)}</b></div><div><small>Diarios</small><b>${n(d)}</b></div><div><small>Mensuales</small><b>${n(a.length - d)}</b></div>`;
+    const c = porTipo(abiertas()), n = (x) => cargado ? num(x) : '–';
+    $('#franja').innerHTML = [['Adentro', c.todos], ['Diarios', c.diario], ['Mensuales', c.mensual], ...(CREDITOS ? [['Crédito', c.credito]] : [])].map(([t, x]) => `<div><small>${t}</small><b>${n(x)}</b></div>`).join('');
     ({ placa: pintarPlaca, adentro: pintarAdentro, turno: pintarTurno, mensual: pintarMensuales, horario: pintarSemana, tarifas: llenarTarifas, creditos: pintarCreditos })[vista]();
   };
 
@@ -261,7 +305,7 @@
       return;
     }
     const p = placaEscrita(), ok = C.valida(p), m = mensualDe(p), e = adentroDe(p);
-    if (!tipoElegido) queEntra = C.parece(p) || (m?.vence ? m.vehiculo : null);
+    if (!tipoElegido) queEntra = C.parece(p) || (m && mesDe(m).k !== 'sin' ? m.vehiculo : null);
     const obj = queEntra === 'objeto', tar = queEntra && tarifaDe(queEntra);
     $('#tipos').innerHTML || ($('#tipos').innerHTML = Object.entries(TIPOV).map(([k, [i, n]]) => `<button type="button" data-tipo="${k}"><span aria-hidden="true">${i}</span>${n}</button>`).join(''));
     $$('#tipos button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tipo === queEntra)));
@@ -274,15 +318,20 @@
     }
     $('#placa-limpiar').hidden = !$('#placa').value;
     // Crédito: solo para placas diarias normales (no mensuales), con alguna empresa activa
-    const puedeCredito = cargado && ok && !e && !m && empresasActivas().length > 0;
+    // El empleado solo ve las empresas que tienen autorizada esa placa; un jefe las ve todas (al registrar, queda autorizada)
+    const puedeCredito = CREDITOS && cargado && ok && !e && !m && empresasActivas().length > 0, deEsta = puedeCredito ? empresasActivas().filter((x) => jefe || autorizada(x, p)) : [];
     $('#caja-credito').hidden = !puedeCredito;
     if (!puedeCredito && modoCredito) { modoCredito = false; empresaElegida = null; }
     if (puedeCredito) {
       $$('#pago-modo button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.modo === 'credito') === modoCredito)));
-      $('#credito-empresa').hidden = !modoCredito;
+      $('#credito-empresa').hidden = !modoCredito || !deEsta.length;
+      if (empresaElegida && !deEsta.some((x) => x.id === empresaElegida)) empresaElegida = null; // cambió la placa
       if (modoCredito) {
-        const opts = `<option value="">Elija la empresa</option>${empresasActivas().map((x) => `<option value="${esc(x.id)}"${x.id === empresaElegida ? ' selected' : ''}>${esc(x.nombre)}</option>`).join('')}`;
-        if ($('#e-empresa').dataset.opts !== opts) { $('#e-empresa').innerHTML = opts; $('#e-empresa').dataset.opts = opts; $('#e-empresa').value = empresaElegida || ''; }
+        const suyas = deEsta.filter((x) => autorizada(x, p));
+        if (!empresaElegida && suyas.length === 1) empresaElegida = suyas[0].id;
+        const opts = `<option value="">Elija la empresa</option>${deEsta.map((x) => `<option value="${esc(x.id)}"${x.id === empresaElegida ? ' selected' : ''}>${esc(x.nombre)}</option>`).join('')}`;
+        if ($('#e-empresa').dataset.opts !== opts) { $('#e-empresa').innerHTML = opts; $('#e-empresa').dataset.opts = opts; }
+        $('#e-empresa').value = empresaElegida || '';
       }
     }
     const credito = modoCredito && puedeCredito;
@@ -301,7 +350,9 @@
     } else if (credito) {
       const emp = empresaDe(empresaElegida);
       est = `<b>A crédito</b>${badge('credito')}`;
-      info = emp ? `<div class="alerta alerta--info">${esc(emp.nombre)}: al salir se suma ${plata(Math.round(Number(emp.tarifa_credito) || 0))} a su deuda. No entra al efectivo ni a la caja.</div>` : '<div class="alerta">Elija la empresa.</div>';
+      info = !deEsta.length ? '<div class="alerta">Esta placa no está autorizada para crédito. Pídale al gerente que la agregue en Créditos. <button type="button" class="enlace" data-ver-creditos>Ya la agregaron: actualizar</button></div>'
+        : !emp ? '<div class="alerta">Elija la empresa.</div>'
+        : `<div class="alerta alerta--info">${esc(emp.nombre)}: al salir se suma ${jefe ? plata(Math.round(Number(emp.tarifa_credito) || 0)) : 'el cobro'} a su deuda. No entra al efectivo ni a la caja.</div>${jefe && !autorizada(emp, p) ? '<div class="alerta">Esta placa no estaba autorizada con esa empresa: al registrarla, queda autorizada.</div>' : ''}`;
     } else if (ok) {
       est = `<b>No es mensual</b>${badge('diario')}`;
       const dudosa = C.comun(p) ? '' : '<div class="alerta">Esta placa no tiene la forma de siempre. Revise que esté bien escrita.</div>';
@@ -329,12 +380,14 @@
     if (intento?.placa !== clave) intento = { placa: clave, id: crypto.randomUUID() };
     try {
       const r = await rpc('parq_entrar', { p_id: intento.id, p_vehiculo: queEntra, p_placa: obj ? '' : placa, p_objeto: obj ? $('#o-que').value : '', p_nombre: $(obj ? '#o-nombre' : '#q-nombre').value, p_telefono: $(obj ? '#o-tel' : '#q-tel').value, ...(credito ? { p_empresa_credito_id: empresaElegida } : {}) });
+      if (r.tipo === 'credito' && !autorizada(empresaDe(r.empresa_credito_id), r.placa)) D = { ...D, creditos: D.creditos.map((x) => x.id === r.empresa_credito_id ? { ...x, placas: [...(x.placas || []), r.placa].sort() } : x) };
       ponerEstadia(r); limpiarPlaca();
       avisar(`Entró ${r.objeto ? r.objeto + ' · ' : ''}${C.mostrar(r.placa)}${r.tipo === 'mensual' ? ' · mensual' : r.tipo === 'credito' ? ' · a crédito' : ''}.`, 'ok');
       if (r.tipo === 'diario') verRecibo(r, 'entrada'); // el recibo que se le entrega al cliente
     } catch (err) {
       avisar(textoError(err), 'mal');
       if (/YA_ESTA_ADENTRO|REPETIDO|YA_SALIO|TURNO/.test(err?.message)) { intento = null; cargar(); }
+      else if (/PLACA_NO_AUTORIZADA|EMPRESA_NO_VALIDA|YA_ES_MENSUAL/.test(err?.message)) cargar(['creditos', 'mensuales']);
     } finally { guardando = false; btn.removeAttribute('aria-busy'); campo.readOnly = false; pintarPlaca(); }
   };
   const eventosPlaca = () => {
@@ -343,6 +396,7 @@
     $('#pago-modo').addEventListener('click', (e) => { const b = e.target.closest('[data-modo]'); if (!b || guardando) return; modoCredito = b.dataset.modo === 'credito'; if (!modoCredito) empresaElegida = null; pintarPlaca(); });
     $('#e-empresa').addEventListener('change', (e) => { empresaElegida = e.target.value || null; pintarPlaca(); });
     $('#placa-limpiar').addEventListener('click', limpiarPlaca);
+    $('#placa-info').addEventListener('click', (e) => { if (e.target.closest('[data-ver-creditos]')) cargar(['creditos']); });
     $('#sugerencias').addEventListener('click', (e) => {
       const b = e.target.closest('[data-elegir]'); if (!b) return;
       $('#placa').value = C.mostrar(b.dataset.elegir); pintarPlaca();
@@ -358,7 +412,7 @@
       if (!C.valida(p)) return avisar('Escriba la placa completa.', 'mal');
       if (!queEntra) { $('#tipos').scrollIntoView({ block: 'center' }); return avisar(ERRORES.FALTA_TIPO, 'mal'); }
       if (modoCredito && !empresaElegida) { $('#e-empresa').focus(); return avisar(ERRORES.FALTA_EMPRESA, 'mal'); }
-      if (C.comun(p) || mensualDe(p) || modoCredito) return registrar(p);
+      if (C.comun(p) || mensualDe(p) || (modoCredito && autorizada(empresaDe(empresaElegida), p))) return registrar(p);
       abrir(`<h2 id="dlg-t">¿La placa está bien?</h2><div class="dlg__placa">${chapa(p)}</div><p>No tiene la forma de siempre (ABC-123 o R-40457).</p>${pie('Sí, registrar', 'Corregir')}`,
         () => { registrar(p); }, true);
     };
@@ -368,10 +422,11 @@
   /* =========================================================
      2 · ADENTRO: lista y salidas
      ========================================================= */
-  const deQuien = (e) => e.tipo === 'mensual' ? e.empresa : e.tipo === 'credito' ? (empresaDe(e.empresa_credito_id)?.nombre || '') : [e.objeto, e.nombre, e.telefono].filter(Boolean).join(' · ');
+  const deQuien = (e) => e.tipo === 'mensual' ? e.empresa : e.tipo === 'credito' ? (empresaDe(e.empresa_credito_id)?.nombre || 'Empresa a crédito') : [e.objeto, e.nombre, e.telefono].filter(Boolean).join(' · ');
   const accionesCobro = (e) => {
     const pl = esc(C.mostrar(e.placa)), id = esc(e.id);
-    return `<div class="fila__acc"><button type="button" data-fechas="${id}" aria-label="Cambiar las fechas de ${pl}">${ic('calendario')}</button><button type="button" data-corregir="${id}" aria-label="Corregir el cobro de ${pl}">${ic('lapiz')}</button>${e.cobro_anulado ? '' : `<button type="button" class="borrar" data-anular-cobro="${id}" aria-label="Anular el cobro de ${pl}">${ic('basura')}</button>`}</div>`;
+    // A crédito no se cambian fechas: no cuenta por tiempo, se suma la tarifa de la empresa
+    return `<div class="fila__acc">${e.tipo === 'credito' ? '' : `<button type="button" data-fechas="${id}" aria-label="Cambiar las fechas de ${pl}">${ic('calendario')}</button>`}<button type="button" data-corregir="${id}" aria-label="Corregir el cobro de ${pl}">${ic('lapiz')}</button>${e.cobro_anulado ? '' : `<button type="button" class="borrar" data-anular-cobro="${id}" aria-label="Anular el cobro de ${pl}">${ic('basura')}</button>`}</div>`;
   };
   const estadia = (id) => D.estadias.find((x) => x.id === id) || cierres?.carros?.find((x) => x.id === id);
   let carroAbierto = null; // id del carro que se tocó en la lista
@@ -380,41 +435,43 @@
     const f = [e.numero != null && ['Recibo', `N.° ${R2.numero(e.numero)}`], ['Lo registró', esc(e.entrada_por_nombre)], turno && turno !== e.entrada_por_nombre && ['Estaba de turno', esc(turno)],
       ['Qué es', e.vehiculo === 'objeto' ? esc(e.objeto) : `${tipoV(e.vehiculo)[1]}${jefe ? ` <button type="button" class="enlace" data-vehiculo="${esc(e.id)}">Cambiar</button>` : ''}`],
       ['Entró', esc(cuando(e.entrada_en))], ['Lleva adentro', C.tiempo(Date.now() - ms(e.entrada_en))],
-      e.tipo === 'mensual' ? ['Empresa', esc(e.empresa)] : ['Quién lo dejó', esc(e.nombre) || 'Sin nombre'],
+      e.tipo !== 'diario' ? ['Empresa', esc(deQuien(e))] : ['Quién lo dejó', esc(e.nombre) || 'Sin nombre'],
       e.telefono && ['Teléfono', `<a href="tel:${esc(e.telefono.replace(/[^\d+]/g, ''))}">${esc(e.telefono)}</a>`],
-      e.tipo === 'mensual' ? ['Cobro', 'Es mensual: no se cobra'] : c?.total != null && ['Debe hasta ahora', plata(c.total)],
+      e.tipo === 'mensual' ? ['Cobro', 'Es mensual: no se cobra'] : e.tipo === 'credito' ? ['Cobro', 'Al salir se suma a la deuda de la empresa'] : c?.total != null && ['Debe hasta ahora', plata(c.total)],
       e.entrada_motivo && ['Hora cambiada por', `${esc(e.entrada_editada_por)}: ${esc(e.entrada_motivo)}`]].filter(Boolean);
     return `<dl class="pl__mas" id="carro-${esc(e.id)}">${f.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`;
   };
   const pintarAdentro = () => {
     const q = sinTildes($('#a-buscar').value.trim()), qp = C.normalizar(q), todosA = abiertas();
     const pasa = (e) => (filtro === 'todos' || e.tipo === filtro)
-      && (!q || (qp && e.placa.includes(qp)) || sinTildes(`${e.objeto || ''} ${tipoV(e.vehiculo)[1]} ${e.nombre} ${e.telefono} ${e.empresa}`).includes(q));
-    const cuenta = { todos: todosA.length, diario: todosA.filter((e) => e.tipo === 'diario').length };
-    cuenta.mensual = cuenta.todos - cuenta.diario;
+      && (!q || (qp && e.placa.includes(qp)) || sinTildes(`${e.objeto || ''} ${tipoV(e.vehiculo)[1]} ${e.nombre || ''} ${e.telefono || ''} ${e.tipo === 'credito' ? deQuien(e) : e.empresa || ''}`).includes(q));
+    const cuenta = porTipo(todosA);
     $$('#a-filtro button').forEach((b) => {
       const f = b.dataset.filtro; b.setAttribute('aria-pressed', String(f === filtro));
-      b.textContent = `${{ todos: 'Todos', diario: 'Diarios', mensual: 'Mensuales' }[f]} ${num(cuenta[f])}`;
+      b.innerHTML = `${{ todos: 'Todos', diario: 'Diarios', mensual: 'Mensuales', credito: 'Crédito' }[f]} <b>${num(cuenta[f])}</b>`;
     });
-    // Los diarios primero, el que más tiempo lleva arriba; después los mensuales, igual
-    const l = todosA.filter(pasa).sort((a, b) => (a.tipo === 'mensual') - (b.tipo === 'mensual') || ms(a.entrada_en) - ms(b.entrada_en));
+    // Los diarios primero, el que más tiempo lleva arriba; después los de crédito y los mensuales, igual
+    const orden = { diario: 0, credito: 1, mensual: 2 }, l = todosA.filter(pasa).sort((a, b) => orden[a.tipo] - orden[b.tipo] || ms(a.entrada_en) - ms(b.entrada_en));
     $('#adentro').innerHTML = l.length ? l.map((e) => {
       const c = e.tipo === 'diario' ? cuentaDe(e) : null;
       const ver = e.id === carroAbierto;
-      return `<div class="pl${ver ? ' pl--ver' : ''}"><button type="button" class="pl__toca" data-carro="${esc(e.id)}" aria-expanded="${ver}"${ver ? ` aria-controls="carro-${esc(e.id)}"` : ''}>${chapa(e.placa)}<span class="pl__d"><b>${esc(deQuien(e) || 'Sin nombre')}</b><small>hace ${C.tiempo(Date.now() - ms(e.entrada_en))}</small><br>${badgeV(e)}${e.tipo === 'mensual' ? ' ' + badge(e.tipo) : ''}${c?.total != null ? ` <span class="pl__v">${plata(c.total)}</span>` : ''}</span></button>
+      return `<div class="pl${ver ? ' pl--ver' : ''}"><button type="button" class="pl__toca" data-carro="${esc(e.id)}" aria-expanded="${ver}"${ver ? ` aria-controls="carro-${esc(e.id)}"` : ''}>${chapa(e.placa)}<span class="pl__d"><b>${esc(deQuien(e) || 'Sin nombre')}</b><small>hace ${C.tiempo(Date.now() - ms(e.entrada_en))}</small><br>${badgeV(e)}${e.tipo !== 'diario' ? ' ' + badge(e.tipo) : ''}${c?.total != null ? ` <span class="pl__v">${plata(c.total)}</span>` : ''}</span></button>
         <div class="pl__acc"><button type="button" class="btn btn--claro btn--chico" data-salida="${esc(e.id)}" aria-label="Dar salida a ${esc(C.mostrar(e.placa))}">Salida</button><div class="pl__en">${e.tipo === 'diario' ? `<button type="button" class="enlace" data-recibo="${esc(e.id)}|entrada" aria-label="Ver el recibo de entrada de ${esc(C.mostrar(e.placa))}">Recibo</button>` : ''}<button type="button" class="enlace" data-hora="${esc(e.id)}" aria-label="Cambiar la hora de entrada de ${esc(C.mostrar(e.placa))}">Hora</button>${jefe ? `<button type="button" class="enlace" data-anular-entrada="${esc(e.id)}" aria-label="Anular la entrada de ${esc(C.mostrar(e.placa))}">Anular</button>` : ''}</div></div>${ver ? fichaCarro(e, c) : ''}</div>`;
     }).join('') : `<p class="vacio">${!cargado ? 'Cargando…' : todosA.length ? 'Ningún carro coincide.' : 'No hay carros adentro.'}</p>`;
 
     // Con turno abierto: lo que salió en este turno (el de la noche pasa de medianoche). Sin turno: lo de hoy.
     const t0 = D.turno?.abierto_en ? ms(D.turno.abierto_en) : null;
     const sal = D.estadias.filter((e) => e.estado === 'cerrada' && (t0 ? ms(e.salida_en) >= t0 : hoyStr(e.salida_en) === hoyStr())).sort((a, b) => ms(b.salida_en) - ms(a.salida_en));
-    const total = sal.reduce((s, e) => s + Number(e.cobrado || 0), 0);
+    // Lo de crédito es deuda de la empresa: no es plata recaudada
+    const suma = (medio) => sal.reduce((s, e) => s + (e.medio === medio && !e.cobro_anulado ? Number(e.cobrado || 0) : 0), 0);
+    const ef = suma('Efectivo'), tr = suma('Transferencia'), tj = suma('Tarjeta'), cr = suma('Credito'), hayCr = sal.some((e) => e.tipo === 'credito');
     $('#salieron-t').textContent = t0 ? 'Salieron en este turno' : 'Salieron hoy';
-    $('#salieron-sub').textContent = sal.length ? `${jefe || t0 ? '' : 'de usted · '}${plural(sal.length, 'carro', 'carros')} · ${plata(total)}` : '';
+    $('#salieron-sub').textContent = sal.length ? `${jefe || t0 ? '' : 'de usted · '}${plural(sal.length, 'carro', 'carros')}` : '';
+    $('#salieron-sumas').innerHTML = !sal.length ? '' : `<div><small>Recaudado</small><b>${plata(ef + tr + tj)}</b><span>${[['Efectivo', ef], ['Transferencia', tr], ['Tarjeta', tj]].filter(([, v]) => v).map(([n, v]) => `${n} ${plata(v)}`).join(' · ') || 'Sin cobros'}</span></div>${hayCr ? `<div><small>Enviado a crédito</small><b>${plata(cr)}</b><span>No entra a la caja</span></div>` : ''}`;
     $('#salieron').innerHTML = sal.length ? sal.map((e) => {
-      const men = e.tipo === 'mensual', est = e.cobro_anulado ? ' · cobro anulado' : e.corregido ? ' · corregido' : '';
-      return `<div class="fila">${chapa(e.placa)}<div class="fila__d"><b>${men ? 'Mensual' : esc(e.medio)}</b><small>${esc(e.objeto || tipoV(e.vehiculo)[1])} · ${hora(e.salida_en)} · ${esc(e.salida_por_nombre)}${est}</small></div>
-        ${men ? '' : `<div class="fila__v"><b>${plata(e.cobrado)}</b><button type="button" class="enlace" data-recibo="${esc(e.id)}|pago" aria-label="Ver el recibo de pago de ${esc(C.mostrar(e.placa))}">Recibo</button></div>`}
+      const men = e.tipo === 'mensual', cre = e.tipo === 'credito', est = e.cobro_anulado ? ' · cobro anulado' : e.corregido ? ' · corregido' : '';
+      return `<div class="fila">${chapa(e.placa)}<div class="fila__d"><b>${men ? 'Mensual' : cre ? `Crédito · ${esc(deQuien(e))}` : esc(e.medio)}</b><small>${esc(e.objeto || tipoV(e.vehiculo)[1])} · ${hora(e.salida_en)} · ${esc(e.salida_por_nombre)}${est}</small></div>
+        ${men ? '' : `<div class="fila__v"><b>${plata(e.cobrado)}</b>${cre ? '' : `<button type="button" class="enlace" data-recibo="${esc(e.id)}|pago" aria-label="Ver el recibo de pago de ${esc(C.mostrar(e.placa))}">Recibo</button>`}</div>`}
         ${jefe && !men ? accionesCobro(e) : ''}</div>`;
     }).join('') : `<p class="vacio">${t0 ? 'Todavía no ha salido ningún carro en este turno.' : jefe ? 'Todavía no ha salido ningún carro hoy.' : 'Usted no ha registrado salidas hoy.'}</p>`;
   };
@@ -565,7 +622,7 @@
     const cab = `<div class="dlg__placa">${chapa(e.placa)}<b>${esc(deQuien(e) || 'Sin nombre')}</b>${e.vehiculo === 'objeto' ? '' : badgeV(e)}</div>`;
     const alSalir = (r) => {
       ponerEstadia(r);
-      avisar(r.tipo === 'mensual' ? `Salió ${C.mostrar(r.placa)}, sin cobro.` : r.tipo === 'credito' ? `Salió ${C.mostrar(r.placa)} · ${plata(r.cobrado)} a la deuda de ${esc(empresaDe(r.empresa_credito_id)?.nombre || '')}.` : `Salió ${C.mostrar(r.placa)} · ${plata(r.cobrado)}.`, 'ok');
+      avisar(r.tipo === 'mensual' ? `Salió ${C.mostrar(r.placa)}, sin cobro.` : r.tipo === 'credito' ? `Salió ${C.mostrar(r.placa)} · ${plata(r.cobrado)} a la deuda de ${esc(empresaDe(r.empresa_credito_id)?.nombre || 'la empresa')}.` : `Salió ${C.mostrar(r.placa)} · ${plata(r.cobrado)}.`, 'ok');
       if (vista === 'placa' && placaEscrita() === r.placa) limpiarPlaca();
       if (r.tipo === 'diario') verRecibo(r, 'pago'); // el recibo de pago sale siempre
     };
@@ -575,9 +632,9 @@
       return;
     }
     if (e.tipo === 'credito') {
-      const emp = empresaDe(e.empresa_credito_id), tarifa = Math.round(Number(emp?.tarifa_credito) || 0);
-      abrir(`<h2 id="dlg-t">Dar salida</h2>${cab}${linea('Entró', cuando(e.entrada_en))}${linea('Empresa', esc(emp?.nombre || ''))}
-        <p>Se suma ${plata(tarifa)} a la deuda de la empresa. No entra al efectivo ni a la caja del turno.</p>${pie('Dar salida')}`,
+      const emp = empresaDe(e.empresa_credito_id);
+      abrir(`<h2 id="dlg-t">Dar salida</h2>${cab}${linea('Entró', cuando(e.entrada_en))}${emp ? linea('Empresa', esc(emp.nombre)) : ''}
+        <p>Se suma ${jefe && emp ? plata(Math.round(Number(emp.tarifa_credito) || 0)) : 'el cobro'} a la deuda de la empresa. No entra al efectivo ni a la caja del turno.</p>${pie('Dar salida')}`,
         async () => { alSalir(await rpc('parq_salida', { p_id: id })); }, true);
       return;
     }
@@ -701,13 +758,14 @@
       if (ds.fechas) return ventanaFechas(ds.fechas);
       if ('agregarSalida' in ds) return ventanaSalioAntes(null, elDia());
       const e = estadia(id); if (!e) return;
+      const alCorregir = (x) => { cierres = null; ponerEstadia(x); if (x.tipo === 'credito') cargar(['creditos']); if (vista === 'turno' && sub === 'dia') cargarDia(); };
       const cab = `<div class="dlg__placa">${chapa(e.placa)}</div>`;
-      if (ds.corregir) abrir(`<h2 id="dlg-t">Corregir cobro</h2>${cab}<label for="c-valor">Valor cobrado</label><input id="c-valor" class="campo campo--num" inputmode="numeric" autocomplete="off" data-plata value="${num(e.cobrado)}">${segMedio(e.medio)}${campoMotivo}${pie('Guardar')}`, async (f) => {
+      if (ds.corregir) abrir(`<h2 id="dlg-t">Corregir cobro</h2>${cab}<label for="c-valor">Valor cobrado</label><input id="c-valor" class="campo campo--num" inputmode="numeric" autocomplete="off" data-plata value="${num(e.cobrado)}">${e.tipo === 'credito' ? '<p class="nota nota--0">Es a crédito: cambia lo que debe la empresa, no la caja.</p>' : segMedio(e.medio)}${campoMotivo}${pie('Guardar')}`, async (f) => {
         const v = valorDe($('#c-valor')); if (v == null) throw new Error('VALOR_NO_VALIDO');
-        ponerEstadia(await rpc('parq_corregir_cobro', { p_id: id, p_valor: v, p_medio: medioDe(f), p_motivo: motivo() })); avisar('Cobro corregido.', 'ok');
+        alCorregir(await rpc('parq_corregir_cobro', { p_id: id, p_valor: v, p_medio: e.tipo === 'credito' ? 'Credito' : medioDe(f), p_motivo: motivo() })); avisar('Cobro corregido.', 'ok');
       });
       else if (ds.anularCobro) abrir(`<h2 id="dlg-t">Anular cobro</h2>${cab}<p>El cobro de ${plata(e.cobrado)} queda en $ 0. El carro sigue afuera.</p>${campoMotivo}${pie('Anular cobro')}`, async () => {
-        ponerEstadia(await rpc('parq_anular_cobro', { p_id: id, p_motivo: motivo() })); avisar('Cobro anulado.', 'ok');
+        alCorregir(await rpc('parq_anular_cobro', { p_id: id, p_motivo: motivo() })); avisar('Cobro anulado.', 'ok');
       });
       else abrir(`<h2 id="dlg-t">Anular entrada</h2>${cab}<p>Úselo si la placa se registró por error. El carro sale de la lista sin cobro.</p>${campoMotivo}${pie('Anular entrada')}`, async () => {
         ponerEstadia(await rpc('parq_anular_entrada', { p_id: id, p_motivo: motivo() })); avisar('Entrada anulada.', 'ok');
@@ -739,7 +797,7 @@
       ? `<div class="tarjeta turno-cab"><div><b>No hay turno abierto</b><small>Para registrar carros y cobrar hay que abrirlo. La caja empieza en $ 0.</small></div></div>
          <button type="button" class="btn btn--rojo btn--bloque btn--alto" data-abrir-turno>Abrir turno</button>`
       : `<div class="tarjeta turno-cab"><div><b>Turno de ${esc(t.nombre)}</b><small>Abierto: ${esc(cuando(t.abierto_en))}</small></div><span class="badge badge--ok">Abierto</span></div>`
-        + (ve ? `<div class="kpis">${kpi('Efectivo que debe tener', menos(t.debe), 'Cobros menos gastos', true)}${kpi('Transferencias', plata(t.transferencias), carros(t.carros_tr))}${kpi('Tarjeta', plata(t.tarjeta), carros(t.carros_tj))}${kpi('Cobrado en el turno', plata(t.efectivo + t.transferencias + (t.tarjeta || 0)), carros(t.carros_ef + t.carros_tr + (t.carros_tj || 0)))}${kpi('Gastos', plata(t.gastos), plural(t.lista.length, 'gasto', 'gastos'))}</div>`
+        + (ve ? `<div class="kpis">${kpi('Efectivo que debe tener', menos(t.debe), 'Cobros menos gastos', true)}${kpi('Transferencias', plata(t.transferencias), carros(t.carros_tr))}${kpi('Tarjeta', plata(t.tarjeta), carros(t.carros_tj))}${kpi('Cobrado en el turno', plata(t.efectivo + t.transferencias + (t.tarjeta || 0)), carros(t.carros_ef + t.carros_tr + (t.carros_tj || 0)))}${t.abonos_n ? kpi('Abonos de empresas', plata(t.abonos), 'Ya están sumados') : ''}${kpi('Gastos', plata(t.gastos), plural(t.lista.length, 'gasto', 'gastos'))}</div>`
           : '<div class="alerta alerta--info">Para abrir el suyo, esta persona debe cerrar primero. Si ya se fue, pídale al gerente que lo cierre.</div>');
     $('#turno-gastos').hidden = !ve;
     $('#turno-cerrar').hidden = !ve;
@@ -760,8 +818,16 @@
     try {
       r = { dia: d, lista: await rpc('parq_cierres', { p_dia: d }) };
       const ids = r.lista.map((t) => t.id);
-      r.meses = await todas(() => sb.from('parq_mensualidades').select('*').gte('creado_en', new Date(d + 'T00:00:00-05:00').toISOString()).lt('creado_en', new Date(Date.parse(d + 'T00:00:00-05:00') + 864e5).toISOString()).order('id')).catch(() => []);
-      if (jefe && ids.length) r.carros = await todas(() => sb.from('parq_estadias').select('*').eq('estado', 'cerrada').in('turno_id', ids).order('id'));
+      // Las mensualidades van con el turno que las cobró: un pago a las 2 a. m. sale en el cierre de ese turno, no en el del día siguiente.
+      // Lo que recibió gerencia no pasó por ninguna caja: va aparte, por el día.
+      const [iniD, finD] = [0, 864e5].map((n) => new Date(Date.parse(d + 'T00:00:00-05:00') + n).toISOString());
+      const [caja, ger, car, abo] = await Promise.all([
+        ids.length ? todas(() => sb.from('parq_mensualidades').select(colsMes()).in('turno_id', ids).order('id')) : [],
+        jefe ? todas(() => sb.from('parq_mensualidades').select(colsMes()).eq('gerencia', true).gte('creado_en', iniD).lt('creado_en', finD).order('id')) : [],
+        jefe && ids.length ? todas(() => sb.from('parq_estadias').select(COLS).eq('estado', 'cerrada').in('turno_id', ids).order('id')) : [],
+        jefe && r.lista.some((t) => t.cuentas.abonos_n) ? todas(() => sb.from('parq_abonos').select('id,empresa_id,monto,medio_pago,fecha,creado_por_nombre,turno_id,estado,anulado_por_nombre,motivo_anulacion').in('turno_id', ids).order('id')) : [],
+      ]);
+      Object.assign(r, { meses: caja.filter((x) => !x.gerencia), gerencia: ger, carros: car, abonos: abo });
     }
     catch (e) { r = cierres?.dia === d ? cierres : { dia: d, error: textoLectura(e) }; }
     if (d !== elDia()) return; // ya se pasó a otro día
@@ -783,8 +849,13 @@
     $('#dia-turnos').innerHTML = !l.length ? '<p class="vacio">No hubo turnos ese día.</p>' : l.map((t) => `<button type="button" class="fila fila--btn" data-ver-turno="${esc(t.id)}">
       <span class="fila__d"><b>${esc(t.abierto_por_nombre)}</b><small>${horario(t)}${corregido(t) ? ' · corregido después' : ''}</small></span>
       <span class="fila__v"><b>${plata(t.cuentas.efectivo + t.cuentas.transferencias + (t.cuentas.tarjeta || 0))}</b>${t.cerrado_en ? descuadre(t.contado - t.esperado) : '<span class="badge">Abierto</span>'}</span></button>`).join('');
-    const mes = (c.meses || []).filter((x) => jefe || !x.gerencia).sort((x, y) => ms(y.creado_en) - ms(x.creado_en)), ger = mes.filter((x) => x.gerencia && !x.anulado);
-    $('#dia-meses').innerHTML = !mes.length ? '' : `<h2 class="t-sec">Mensualidades${ger.length ? ` <small>gerencia recibió ${plata(ger.reduce((t, x) => t + Number(x.valor), 0))}, aparte de la caja</small>` : ''}</h2><div class="tarjeta lista">${mes.map((x) => filaMes(x, false, true)).join('')}</div>`;
+    const sumaMes = (l2) => l2.reduce((t, x) => t + (x.anulado ? 0 : Number(x.valor)), 0), nuevos = (l2) => [...(l2 || [])].sort((x, y) => ms(y.creado_en) - ms(x.creado_en));
+    const seccion = (t, nota, l2, fila) => !l2.length ? '' : `<h2 class="t-sec">${t} <small>${nota}</small></h2><div class="tarjeta lista">${l2.map(fila).join('')}</div>`;
+    $('#dia-meses').innerHTML = seccion('Mensualidades en caja', `${plata(sumaMes(c.meses || []))}, ya sumados arriba`, nuevos(c.meses), (x) => filaMes(x, false, true))
+      + seccion('Mensualidades que recibió gerencia', `${plata(sumaMes(c.gerencia || []))}, no entran a la caja`, jefe ? nuevos(c.gerencia) : [], (x) => filaMes(x, false, true))
+      + seccion('Abonos de empresas en caja', `${plata((c.abonos || []).reduce((t, x) => t + (x.estado === 'anulado' ? 0 : Number(x.monto)), 0))}, ya sumados arriba`, [...(c.abonos || [])].sort((x, y) => ms(y.fecha) - ms(x.fecha)), (x) => {
+        const nulo = x.estado === 'anulado';
+        return `<div class="fila"><div class="fila__d"><b>${esc(empresaDe(x.empresa_id)?.nombre || 'Empresa')}</b><small>${esc(x.medio_pago)} · ${esc(cuando(x.fecha))} · ${esc(x.creado_por_nombre)}</small>${nulo ? `<small>Anulado por ${esc(x.anulado_por_nombre)}: ${esc(x.motivo_anulacion)}</small>` : ''}</div><div class="fila__v"><b${nulo ? ' class="tachado"' : ''}>${plata(x.monto)}</b></div></div>`; });
     const car = [...(c.carros || [])].sort((a, b) => ms(b.salida_en) - ms(a.salida_en));
     $('#dia-carros').innerHTML = !car.length ? '' : `<h2 class="t-sec">Carros cobrados <small>${num(car.length)}</small></h2><div class="tarjeta lista">${car.map((e) => `<div class="fila">${chapa(e.placa)}<div class="fila__d"><b>${esc(e.medio)}</b><small>${hoyStr(e.salida_en) === d ? hora(e.salida_en) : esc(cuando(e.salida_en))} · ${esc(e.salida_por_nombre)}${e.cobro_anulado ? ' · cobro anulado' : e.agregada ? ' · agregado después' : e.fechas_motivo ? ' · fechas cambiadas' : e.corregido ? ' · corregido' : ''}</small></div><div class="fila__v"><b>${plata(e.cobrado)}</b></div>${accionesCobro(e)}</div>`).join('')}</div>`;
     const esp = l.flatMap((t) => (t.especiales || []).map((x) => ({ ...x, de: t.abierto_por_nombre })));
@@ -795,11 +866,12 @@
   const verTurno = (t) => {
     const c = t.cuentas;
     abrir(`<h2 id="dlg-t">Turno de ${esc(t.abierto_por_nombre)}</h2><p>${esc(cuando(t.abierto_en))}${t.cerrado_en ? ` a ${hoyStr(t.cerrado_en) === hoyStr(t.abierto_en) ? hora(t.cerrado_en) : esc(cuando(t.cerrado_en))}` : ' · sigue abierto'}</p>
-      ${linea('Efectivo · ' + carros(c.carros_ef), plata(c.efectivo))}${linea('Gastos', plata(c.gastos))}${linea('Transferencias · ' + carros(c.carros_tr), plata(c.transferencias))}${linea('Tarjeta · ' + carros(c.carros_tj), plata(c.tarjeta))}
+      ${linea('Efectivo · ' + carros(c.carros_ef), plata(c.efectivo))}${linea('Gastos', plata(c.gastos))}${linea('Transferencias · ' + carros(c.carros_tr), plata(c.transferencias))}${linea('Tarjeta · ' + carros(c.carros_tj), plata(c.tarjeta))}${c.abonos_n ? linea('De eso, abonos de empresas', plata(c.abonos)) : ''}
       ${t.cerrado_en ? linea('Debía tener al cerrar', menos(t.esperado)) + linea('Contó', plata(t.contado)) + linea('Resultado', descuadre(t.contado - t.esperado)) : linea('Debe tener', menos(c.debe))}
       ${t.motivo ? `<div class="alerta">Motivo: ${esc(t.motivo)}</div>` : ''}
       ${t.cerrado_por && t.cerrado_por !== t.abierto_por ? `<div class="alerta alerta--info">Lo cerró ${esc(t.cerrado_por_nombre)}.</div>` : ''}
       ${corregido(t) ? `<div class="alerta">Después de cerrar se corrigieron o agregaron cobros. Ahora el efectivo daría ${menos(c.debe)}, las transferencias ${plata(c.transferencias)} y la tarjeta ${plata(c.tarjeta)}.</div>` : ''}
+      ${(() => { const l = (cierres?.meses || []).filter((x) => x.turno_id === t.id); return l.length ? `<h3 class="t-sec">Mensualidades</h3><div class="lista">${l.map((x) => filaMes(x, false, true)).join('')}</div>` : ''; })()}
       ${c.lista.length ? `<h3 class="t-sec">Gastos</h3><div class="lista">${c.lista.map((g) => filaGasto(g)).join('')}</div>` : ''}
       <div class="dlg__acc dlg__acc--uno"><button type="button" class="btn btn--claro" data-cerrar>Volver</button></div>`);
   };
@@ -1241,7 +1313,7 @@
     try { t = await rpc('parq_turno'); } catch (e) { return avisar(textoError(e), 'mal'); }
     if (!t || t.debe == null) { if (dlg.open) dlg.close(); cargar(); return avisar(ERRORES.TURNO_CERRADO, 'mal'); }
     const { f } = abrir(`<h2 id="dlg-t">Cerrar turno${t.abierto_por === yo.id ? '' : ' de ' + esc(t.nombre)}</h2>
-      ${linea('Cobrado en efectivo · ' + carros(t.carros_ef), plata(t.efectivo))}${linea('Gastos', menos(-t.gastos))}${linea('Transferencias · ' + carros(t.carros_tr), plata(t.transferencias))}${linea('Tarjeta · ' + carros(t.carros_tj), plata(t.tarjeta))}
+      ${linea('Cobrado en efectivo · ' + carros(t.carros_ef), plata(t.efectivo))}${linea('Gastos', menos(-t.gastos))}${linea('Transferencias · ' + carros(t.carros_tr), plata(t.transferencias))}${linea('Tarjeta · ' + carros(t.carros_tj), plata(t.tarjeta))}${t.abonos_n ? linea('De eso, abonos de empresas', plata(t.abonos)) : ''}
       <div class="resultado"><div><small>Efectivo que debe tener</small><b>${menos(t.debe)}</b></div></div>
       <label for="k-contado">¿Cuánto efectivo contó?</label><input id="k-contado" class="campo campo--num" inputmode="numeric" autocomplete="off" data-plata>
       <div id="k-dif" aria-live="polite"></div>
@@ -1299,7 +1371,7 @@
       if ('verTurno' in x.dataset) { const t = cierres?.lista?.find((y) => y.id === x.dataset.verTurno); if (t) verTurno(t); return; }
       if ('quitarGasto' in x.dataset) {
         const g = D.turno?.lista?.find((y) => y.id === x.dataset.quitarGasto); if (!g) return;
-        return abrir(`<h2 id="dlg-t">¿Quitar este gasto?</h2><p>${esc(g.concepto)} · ${plata(g.valor)}</p>${pie('Quitar')}`, async () => { ponerTurno(await rpc('parq_quitar_gasto', { p_id: g.id })); avisar('Gasto quitado.', 'ok'); }, true);
+        return abrir(`<h2 id="dlg-t">¿Quitar este gasto?</h2><p>${esc(g.concepto)} · ${plata(g.valor)}</p>${campoMotivo}${pie('Quitar')}`, async () => { ponerTurno(await rpc('parq_quitar_gasto', { p_id: g.id, p_motivo: motivo() })); avisar('Gasto quitado.', 'ok'); }, true);
       }
       if (x.disabled) return;
       ocupado(x, true);
@@ -1313,7 +1385,9 @@
      4 · MENSUALES: placas, estado de pago y pagos
      ========================================================= */
   const fechaDia = (d) => new Date(d + 'T12:00:00-05:00').toLocaleDateString('es-CO', { ...TZ, day: 'numeric', month: 'long', ...(d.slice(0, 4) === hoyStr().slice(0, 4) ? {} : { year: 'numeric' }) });
-  const mesDe = (m) => C.estadoMes(m, hoyStr());
+  // Al empleado solo le llega { placa, empresa, vehiculo, estado: 'sin' | 'ok' | 'debe' }
+  const mesDe = (m) => !m.estado ? C.estadoMes(m, hoyStr()) : m.estado === 'debe' ? { k: 'mal', meses: 1, faltan: -1 } : { k: m.estado, meses: 0, faltan: 9 };
+  const ligera = (m) => jefe || !m ? m : { placa: m.placa, empresa: m.empresa, vehiculo: m.vehiculo, estado: !m.vence ? 'sin' : m.vence < hoyStr() ? 'debe' : 'ok' };
   const valorMes = (m) => m.valor_mes != null ? Number(m.valor_mes) : tarifaDe(m.vehiculo).mes;
   const meses = (n) => plural(n, 'mes', 'meses');
   /* El empleado solo ve si está al día o debe: ni fechas, ni días que faltan, ni cuánto debe */
@@ -1344,8 +1418,8 @@
     return `<div class="cuadre cuadre--${s.k === 'ok' ? 'ok' : s.k === 'mal' ? 'mal' : 'amb'}">${ic(s.k === 'ok' ? 'ok' : 'alerta')}<div><b>${t}</b><p>${detalleMes(m)}</p>${boton && s.k !== 'ok' ? `<button type="button" class="btn btn--pet btn--bloque" data-pagar-mes="${esc(m.placa)}">Cobrar mensualidad</button>` : ''}</div></div>`;
   };
   const ponerMensual = (r, placa = r?.placa) => {
-    D = { ...D, mensuales: [...D.mensuales.filter((x) => x.placa !== placa), ...(r?.placa ? [r] : [])].sort((a, b) => a.placa.localeCompare(b.placa)) };
-    pintar(); cargar();
+    D = { ...D, mensuales: [...D.mensuales.filter((x) => x.placa !== placa), ...(r?.placa ? [ligera(r)] : [])].sort((a, b) => a.placa.localeCompare(b.placa)) };
+    pintar(); cargar(['mensuales', 'ultimos', 'inactivos']);
   };
   let mFiltro = 'todos';
   const pintarMensuales = () => {
@@ -1365,6 +1439,7 @@
     const emp = selE.value;
     document.querySelectorAll('#m-filtro button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mfiltro === mFiltro)));
     $('#m-buscar-x').hidden = !q;
+    if (jefe) { pintarRespaldo(); $('#m-respaldo').hidden = !!q; }
     $('#m-resumen').hidden = $('.m-filtros').hidden = !!q; // al buscar, los resultados quedan justo debajo del buscador
     $('#m-filtro').hidden = $('.m-filtros__d').hidden = !jefe; // el empleado no ve quién debe ni filtra por empresa
     const conFiltro = mFiltro !== 'todos' || !!emp; // al buscar se busca en todas las placas, sin los filtros
@@ -1394,7 +1469,7 @@
       + l.map(({ m }) => {
         const v = valorMes(m), u = ult.get(m.placa);
         if (u) recordarPago(u);
-        const pago = u ? `${fechaCorta(u.creado_en)} · ${plata(u.valor)} · ${esc(u.medio)}<small>${u.gerencia ? 'Gerencia: ' : ''}${esc(u.creado_por_nombre)}</small>` : '<span class="ml__no">Sin pagos</span>';
+        const pago = u ? `${fechaCorta(u.creado_en)} · ${plata(u.valor)} · ${esc(u.medio)}<small>${u.gerencia ? 'Gerencia: ' : ''}${esc(u.creado_por_nombre)}</small>${textoArchivo(u) ? `<small class="arch">${textoArchivo(u)}</small>` : ''}` : '<span class="ml__no">Sin pagos</span>';
         return `<div class="ml"><button type="button" class="ml__toca" data-mensual="${esc(m.placa)}" aria-label="Ver ${esc(C.mostrar(m.placa))}">${chapa(m.placa)}
           <span class="ml__emp"><b>${esc(m.empresa)}</b>${m.conductor ? `<small>${esc(m.conductor)}</small>` : ''}${m.ingreso ? `<small>Entró ${fechaVence(m.ingreso)}</small>` : ''}${m.nota ? `<small>${esc(m.nota)}</small>` : ''}${adentroDe(m.placa) ? '<small>Adentro</small>' : ''}</span>
           <span class="ml__vence"><small>Vence</small><b>${m.vence ? fechaVence(m.vence) : 'Sin fecha'}</b>${m.plazo && mesDe(m).meses ? `<small>plazo hasta ${fechaVence(m.plazo)}</small>` : ''}</span>
@@ -1426,12 +1501,13 @@
   const pagosVistos = new Map(); // id → pago, para abrir su foto desde cualquier lista
   const recordarPago = (x) => { pagosVistos.set(x.id, x); return x; };
   const puedeFoto = (x) => jefe || x.creado_por === yo?.id;
-  const botonFoto = (x) => x.anulado && !x.foto ? '' : x.foto && !puedeFoto(x) ? `<span class="foto-b foto-b--solo" role="img" aria-label="Tiene foto del comprobante">${ic('foto')}</span>` : x.foto
+  const textoArchivo = (x) => !x.comprobante_archivado_en ? '' : jefe ? `Archivado en Drive · ${esc(x.comprobante_ruta_drive)}` : 'Foto archivada';
+  const botonFoto = (x) => x.comprobante_archivado_en ? `<span class="foto-b foto-b--solo" role="img" title="${textoArchivo(x)}" aria-label="${textoArchivo(x)}">${ic('foto')}</span>` : x.anulado && !x.foto ? '' : x.foto && !puedeFoto(x) ? `<span class="foto-b foto-b--solo" role="img" aria-label="Tiene foto del comprobante">${ic('foto')}</span>` : x.foto
     ? `<button type="button" class="foto-b" data-ver-foto="${esc(x.id)}" aria-label="Ver la foto del comprobante">${ic('foto')}</button>`
     : puedeFoto(x) ? `<button type="button" class="foto-b foto-b--falta" data-ver-foto="${esc(x.id)}" aria-label="Poner la foto del comprobante">${ic('camara')}<span>Sin foto</span></button>`
     : '<span class="foto-b foto-b--falta foto-b--solo"><span>Sin foto</span></span>';
   const nombreFoto = (medio) => medio === 'Efectivo' ? 'Foto del recibo' : medio ? 'Pantallazo de la transferencia' : 'Foto del comprobante';
-  // La foto se achica en el celular (lado mayor 1600 px, JPG) para que suba rápido y ocupe poco
+  // La foto se achica en el celular (lado mayor 1400 px, sin agrandar) y se guarda en WebP; si el navegador no sabe (Safari viejo), en JPG
   const reducirFoto = async (file) => {
     if (file.type && !/^image\//.test(file.type)) throw new Error('FOTO_NO_LEIDA');
     let img;
@@ -1441,19 +1517,21 @@
     }
     const w = img.width || img.naturalWidth, h = img.height || img.naturalHeight;
     if (!w || !h) throw new Error('FOTO_NO_LEIDA');
-    const k = Math.min(1, 1600 / Math.max(w, h)), c = document.createElement('canvas');
+    const k = Math.min(1, 1400 / Math.max(w, h)), c = document.createElement('canvas');
     c.width = Math.round(w * k); c.height = Math.round(h * k);
     const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
     img.close?.();
-    for (const q of [0.75, 0.6, 0.45]) {
-      const b = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', q));
+    const sacar = (tipo, q) => new Promise((ok) => c.toBlob(ok, tipo, q));
+    for (const q of [0.78, 0.6, 0.45]) {
+      let b = await sacar('image/webp', q);
+      if (b?.type !== 'image/webp') b = await sacar('image/jpeg', q); // sin WebP, el navegador entrega PNG o nada
       if (b && b.size <= 2.8 * 1024 * 1024) return b;
     }
     throw new Error('FOTO_NO_LEIDA');
   };
   const subirFoto = async (ruta, blob) => {
     if (!navigator.onLine) throw new Error('network');
-    const { error } = await sb.storage.from('parq-comprobantes').upload(ruta, blob, { contentType: 'image/jpeg', upsert: false });
+    const { error } = await sb.storage.from('parq-comprobantes').upload(ruta, blob, { contentType: blob.type, upsert: false });
     if (!error) return;
     const t = `${error.message || ''} ${error.statusCode || ''} ${error.error || ''}`;
     if (/exist|duplicate|409/i.test(t)) return; // ya había subido en un intento anterior
@@ -1476,7 +1554,7 @@
         const b = await reducirFoto(file);
         if (url) URL.revokeObjectURL(url);
         url = URL.createObjectURL(b);
-        const im = $('[data-foto-ver]', f); im.src = url; im.hidden = false; msg.hidden = true;
+        const im = $('[data-foto-ver]', f); im.src = url; im.hidden = false; msg.textContent = `Pesa ${ParqRespaldo.peso(b.size)}`;
         $('[data-foto-l1]', f).textContent = 'Tomar otra';
         al(b);
       } catch (err) { msg.hidden = true; est.textContent = textoError(err); }
@@ -1486,7 +1564,7 @@
   // Ver la foto de un pago y, si puede, cambiarla
   const ventanaFoto = async (x, volver) => {
     const puede = puedeFoto(x);
-    if (!x.foto && !puede) return;
+    if (x.comprobante_archivado_en || (!x.foto && !puede)) return;
     let nueva = null;
     const { f, vigente } = abrir(`<h2 id="dlg-t">${x.foto ? 'Comprobante' : 'Poner comprobante'}</h2><div class="dlg__placa">${chapa(x.placa)}<b>${plata(x.valor)} · ${esc(x.medio)}</b></div>
       <p class="nota nota--0">${esc(cuando(x.creado_en))} · ${x.gerencia ? 'Gerencia: ' : ''}${esc(x.creado_por_nombre)}${x.foto_por && x.foto_en && x.foto_por !== x.creado_por_nombre ? ` · foto de ${esc(x.foto_por)}` : ''}</p>
@@ -1494,11 +1572,13 @@
       ${puede ? `<details class="foto-cambiar"${x.foto ? '' : ' open'}><summary>${x.foto ? 'Cambiar foto' : 'Poner la foto'}</summary>${campoFoto(nombreFoto(x.medio))}</details>` : ''}
       <p class="estado" role="alert"></p><div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar data-volver>${volver ? 'Volver' : 'Cerrar'}</button>${puede ? `<button type="submit" class="btn btn--rojo"${x.foto ? ' hidden' : ''}>Guardar foto</button>` : ''}</div>`, async () => {
       if (!nueva) throw new Error('FALTA_FOTO');
-      const ruta = `pagos/${x.grupo || x.id}-${Date.now().toString(36)}.jpg`; // pago de varios carros: la foto es del grupo
+      const ruta = `pagos/${x.grupo || x.id}-${Date.now().toString(36)}.${ParqRespaldo.extDe(nueva.type)}`; // pago de varios carros: la foto es del grupo
       await subirFoto(ruta, nueva);
       const r = recordarPago(await rpc('parq_foto_mes', { p_id: x.id, p_foto: ruta }));
       D = { ...D, ultimos: (D.ultimos || []).map((y) => y.id === r.id ? r : y) };
-      avisar('Foto guardada.', 'ok'); pintar();
+      // La nueva ya quedó guardada: la anterior no la usa nadie y se borra para no llenar el almacenamiento (solo un jefe puede borrar). Si falla, no pasa nada
+      if (jefe && x.foto && x.foto !== r.foto) sb.storage.from('parq-comprobantes').remove([x.foto]).catch(() => {});
+      avisar('Foto guardada.', 'ok'); cierres = null; cargar(['ultimos']); pintar();
       if (volver) { setTimeout(volver); return false; }
     });
     if (volver) $('[data-volver]', f).addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); volver(); });
@@ -1514,10 +1594,16 @@
   };
 
   /* Registrar el pago. El empleado, a la caja de su turno; un jefe elige si va a la caja o lo recibe gerencia */
-  const ventanaPago = (placa, aviso = '') => {
-    const m = mensualDe(placa);
-    if (!m) { if (dlg.open) dlg.close(); return avisar(ERRORES.YA_NO_ES_MENSUAL, 'mal'); }
+  const ventanaPago = async (placa, aviso = '') => {
     if (!jefe && !turnoListo(null, null, () => ventanaPago(placa))) return;
+    // Valor y fecha se piden al momento de cobrar: así están al día y no viajan a cada rato
+    const espera = abrir(`<h2 id="dlg-t">Pago de mensualidad</h2><div class="dlg__placa">${chapa(placa)}</div><p>Cargando…</p>${pie('Guardar pago')}`, () => false);
+    $('button[type=submit]', espera.f).disabled = true;
+    let m;
+    try { m = (await rpc('parq_para_cobrar', { p_placa: placa }))[0]; }
+    catch (e) { if (espera.vigente()) { dlg.close(); avisar(textoError(e), 'mal'); } return; }
+    if (!espera.vigente()) return;
+    if (!m) { dlg.close(); cargar(['mensuales']); return avisar(ERRORES.YA_NO_ES_MENSUAL, 'mal'); }
     const v = valorMes(m), s = mesDe(m), idPago = crypto.randomUUID();
     let n = Math.min(12, Math.max(1, s.meses)), foto = null, subida = false, escrito = false; // escrito: el jefe cambió a mano lo que pagó
     // Solo jefes: escriben cuánto pagó; si es menos de lo calculado (o la placa no tiene valor del mes) hay que poner la razón
@@ -1536,7 +1622,7 @@
       const medio = medioDe(fm), gerencia = $('[data-recibe="gerencia"]', fm)?.getAttribute('aria-pressed') === 'true';
       if (!medio) throw new Error('FALTA_MEDIO');
       if (!foto) throw new Error('FALTA_FOTO');
-      const datos = { p_id: idPago, p_placa: placa, p_meses: n, p_vence: m.vence || null, p_esperado: v * n, p_medio: medio, p_gerencia: gerencia, p_foto: `pagos/${idPago}.jpg` };
+      const datos = { p_id: idPago, p_placa: placa, p_meses: n, p_vence: m.vence || null, p_esperado: v * n, p_medio: medio, p_gerencia: gerencia, p_foto: `pagos/${idPago}.${ParqRespaldo.extDe(foto.type)}` };
       if (jefe) {
         const pg = pago();
         if (pg == null) { $('#y-valor', fm).focus(); throw new Error('VALOR_NO_VALIDO'); }
@@ -1551,9 +1637,9 @@
         const r = await rpc('parq_pagar_mes_foto', datos);
         ponerMensual(r); avisar(!jefe ? `Pago guardado: ${C.mostrar(r.placa)}.` : `Pago guardado. ${C.mostrar(r.placa)} queda al ${mesDe(r).meses ? 'debe ' + meses(mesDe(r).meses) : 'día hasta el ' + fechaDia(r.vence)}.`.replace('queda al debe', 'todavía debe'), 'ok');
       } catch (err) {
-        if (/TURNO|YA_NO_ES/.test(err?.message)) cargar();
+        if (/TURNO|YA_NO_ES/.test(err?.message)) cargar(['mensuales']);
         if (!/PAGO_CAMBIO|VALOR_CAMBIO/.test(err?.message)) throw err;
-        await cargar(); ventanaPago(placa, ERRORES[/PAGO_CAMBIO/.test(err.message) ? 'PAGO_CAMBIO' : 'VALOR_CAMBIO']);
+        ventanaPago(placa, ERRORES[/PAGO_CAMBIO/.test(err.message) ? 'PAGO_CAMBIO' : 'VALOR_CAMBIO']);
         return false;
       }
     });
@@ -1591,7 +1677,8 @@
      Se escribe cuánto pagó y se marcan solos los carros (y meses) que alcanza a cubrir, empezando por el que vence primero. */
   const ventanaPagoVarios = (empresa = '', aviso = '') => {
     if (!jefe && !turnoListo(null, null, () => ventanaPagoVarios(empresa))) return;
-    const empresas = [...new Set(D.mensuales.filter((m) => valorMes(m)).map((m) => (m.empresa || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+    let lista = [], pedido = 0; // los carros de la empresa elegida, con su valor y su fecha de ahora
+    const empresas = [...new Set(D.mensuales.map((m) => (m.empresa || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
     if (!empresas.includes(empresa)) empresa = '';
     const idGrupo = crypto.randomUUID(), ids = new Map();
     let foto = null, subida = false, pagado = null, n = new Map(); // placa → meses que cubre
@@ -1609,7 +1696,7 @@
       return out;
     };
     const cobra = (m) => { const k = n.get(m.placa) || 0, o = otros.get(m.placa); return !k ? 0 : rep ? (partes().get(m.placa) || 0) : o ? (o.valor ?? 0) : k * valorMes(m); };
-    const carros = () => D.mensuales.filter((m) => (m.empresa || '').trim() === empresa && valorMes(m))
+    const carros = () => lista.filter((m) => valorMes(m))
       .sort((a, b) => (a.vence || '0000').localeCompare(b.vence || '0000') || a.placa.localeCompare(b.placa));
     const cubre = () => carros().reduce((t, m) => t + cobra(m), 0);
     const repartir = () => { // con lo que pagó: un mes a cada carro (el que vence antes primero); si sobra, otra vuelta
@@ -1620,7 +1707,7 @@
         if (!dio) break;
       }
     };
-    const { f } = abrir(`<h2 id="dlg-t">Realizar pago</h2>
+    const { f, vigente } = abrir(`<h2 id="dlg-t">Realizar pago</h2>
       <p class="nota nota--0">Un solo pago para varios carros de la misma empresa, con un solo comprobante.</p>
       <label for="pv-empresa">Empresa o dueño</label><select id="pv-empresa" class="campo"><option value="">Elija la empresa</option>${empresas.map((e) => `<option value="${esc(e)}"${e === empresa ? ' selected' : ''}>${esc(e)}</option>`).join('')}</select>
       <label for="pv-pagado">¿Cuánto pagó?</label><input id="pv-pagado" class="campo campo--num" inputmode="numeric" autocomplete="off" data-plata placeholder="$ 0">
@@ -1642,18 +1729,18 @@
         const o = rep ? { valor: partes().get(m.placa), motivo: rep.motivo } : otros.get(m.placa);
         return { id: ids.get(m.placa), placa: m.placa, meses: n.get(m.placa), vence: m.vence || null, esperado: n.get(m.placa) * valorMes(m),
           ...(o ? { valor: o.valor, motivo: o.motivo.trim() } : {}) }; });
-      const ruta = `pagos/${idGrupo}.jpg`;
+      const ruta = `pagos/${idGrupo}.${ParqRespaldo.extDe(foto.type)}`;
       if (!subida) { await subirFoto(ruta, foto); subida = true; }
       try {
         const r = await rpc('parq_pagar_grupo', { p_grupo: idGrupo, p_items: items, p_pagado: pagado, p_medio: medio, p_foto: ruta, p_gerencia: gerencia });
-        const nuevos = new Map((r || []).map((x) => [x.placa, x]));
+        const nuevos = new Map((r || []).map((x) => [x.placa, ligera(x)]));
         D = { ...D, mensuales: D.mensuales.map((x) => nuevos.get(x.placa) || x) };
-        pintar(); cargar(); cierres = null;
+        cierres = null; pintar(); cargar(['mensuales', 'ultimos']);
         avisar(`Pago guardado: ${plural(sel.length, 'carro', 'carros')} de ${empresa} por ${plata(pagado)}.`, 'ok');
       } catch (err) {
-        if (/TURNO|YA_NO_ES/.test(err?.message)) cargar();
+        if (/TURNO|YA_NO_ES/.test(err?.message)) cargar(['mensuales']);
         if (!/PAGO_CAMBIO|VALOR_CAMBIO/.test(err?.message)) throw err;
-        await cargar(); ventanaPagoVarios(empresa, ERRORES[/PAGO_CAMBIO/.test(err.message) ? 'PAGO_CAMBIO' : 'VALOR_CAMBIO']);
+        ventanaPagoVarios(empresa, ERRORES[/PAGO_CAMBIO/.test(err.message) ? 'PAGO_CAMBIO' : 'VALOR_CAMBIO']);
         return false;
       }
     });
@@ -1670,7 +1757,7 @@
           ${k && jefe && !rep ? `<div class="pv__otro">${o ? `<div class="pv__otro-c"><label for="pvo-v-${esc(m.placa)}">Valor que se cobra <small>(calculado ${plata(k * v)})</small></label><input id="pvo-v-${esc(m.placa)}" class="campo campo--num" inputmode="numeric" autocomplete="off" data-plata data-pvo-valor="${esc(m.placa)}" value="${o.valor == null ? '' : num(o.valor)}">
             <label for="pvo-m-${esc(m.placa)}">Motivo</label><input id="pvo-m-${esc(m.placa)}" class="campo" autocomplete="off" maxlength="200" data-pvo-motivo="${esc(m.placa)}" value="${esc(o.motivo)}" placeholder="Por qué paga ese valor"></div>` : ''}
             <button type="button" class="enlace" data-pvo="${esc(m.placa)}">${o ? 'Usar el calculado' : 'Otro valor'}</button></div>` : ''}</div>`; }).join('')}</div>`
-        : '<p class="vacio">Esta empresa no tiene carros con valor del mes.</p>';
+        : `<p class="vacio">${leyendo || 'Esta empresa no tiene carros con valor del mes.'}</p>`;
       const caja = $('#pv-rep', f);
       if (caja) {
         caja.hidden = !rep;
@@ -1692,7 +1779,16 @@
         const t = $('[data-rep-t]', f); if (t) t.textContent = `· lo calculado es ${plata(calc())}; los ${plata(pagado || 0)} se reparten entre ${plural(cuantos, 'carro', 'carros')}.`;
       }
     };
-    $('#pv-empresa').addEventListener('change', (e) => { empresa = e.target.value; ids.clear(); motivoRep = ''; tocado = false; otros.clear(); repartir(); ver(); });
+    let leyendo = '';
+    const traer = async () => {
+      const mio = ++pedido; lista = []; leyendo = empresa ? 'Cargando…' : ''; repartir(); ver();
+      if (!empresa) return;
+      let l = [], mal = '';
+      try { l = await rpc('parq_para_cobrar', { p_empresa: empresa }); } catch (e) { mal = esc(textoError(e)); }
+      if (mio !== pedido || !vigente()) return; // ya eligió otra
+      lista = l; leyendo = mal; repartir(); ver();
+    };
+    $('#pv-empresa').addEventListener('change', (e) => { empresa = e.target.value; ids.clear(); motivoRep = ''; tocado = false; otros.clear(); traer(); });
     $('#pv-pagado').addEventListener('input', (e) => { pagado = valorDe(e.target); if (!tocado) repartir(); ver(); });
     f.addEventListener('input', (e) => { // escribir el otro valor o el motivo no vuelve a pintar la lista (no se pierde el cursor)
       const iv = e.target.closest('[data-pvo-valor]'), im = e.target.closest('[data-pvo-motivo]');
@@ -1711,11 +1807,18 @@
       if (md) $('[data-foto-t]', f).firstChild.textContent = nombreFoto(md.dataset.medio) + ' ';
     });
     activarFoto(f, (b) => { foto = b; subida = false; });
-    ver();
+    traer();
     if (!empresa) $('#pv-empresa').focus(); else $('#pv-pagado').focus();
   };
 
   /* Ficha de la placa: cómo va, sus pagos y, para los jefes, plazo y datos */
+  // Antes de cambiar una ficha se leen sus datos de ahora: la copia sin señal no tiene NIT ni teléfonos, y guardarla así los borraría
+  const conLoUltimo = async (que, abrirla) => {
+    const b = document.activeElement?.closest?.('button'); if (b) ocupado(b, true);
+    const ok = await cargar(que);
+    if (b) ocupado(b, false);
+    if (ok) abrirla(); else avisar('No hay conexión: para cambiar los datos se necesita señal.', 'mal');
+  };
   const ventanaFicha = async (placa) => {
     const m = mensualDe(placa); if (!m) return;
     const v = valorMes(m);
@@ -1726,7 +1829,7 @@
       <h3 class="t-sec">Pagos</h3><div class="lista" id="f-pagos"><p class="vacio">Cargando…</p></div>
       <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button><button type="button" class="btn btn--rojo" data-pagar-mes="${esc(m.placa)}">Pagar</button></div>
       ${jefe ? '<button type="button" class="enlace enlace--rojo" data-eliminar-mes>No sigue · dejar inactiva</button>' : ''}`, null);
-    $('[data-editar]', f)?.addEventListener('click', () => ventanaMensual(mensualDe(placa)));
+    $('[data-editar]', f)?.addEventListener('click', () => conLoUltimo(['mensuales'], () => { const x = mensualDe(placa); if (x) ventanaMensual(x); else { dlg.close(); avisar(ERRORES.YA_NO_ES_MENSUAL, 'mal'); } }));
     $('[data-plazo]', f)?.addEventListener('click', () => ventanaPlazo(m));
     $('[data-quitar-meses]', f)?.addEventListener('click', () => ventanaQuitarMeses(m, l));
     $('[data-eliminar-mes]', f)?.addEventListener('click', () => ventanaEliminar(m));
@@ -1740,11 +1843,13 @@
       });
     });
     try {
-      const { data, error } = await sb.from('parq_mensualidades').select('*').eq('placa', placa).order('creado_en', { ascending: false }).range(0, 23);
+      let cons = sb.from('parq_mensualidades').select(colsMes()).eq('placa', placa);
+      if (!jefe) cons = cons.eq('gerencia', false); // lo que recibió gerencia no lo ve el empleado (el servidor tampoco se lo entrega)
+      const { data, error } = await cons.order('creado_en', { ascending: false }).range(0, 23);
       if (error) throw error;
-      l = [...data].sort((a, b) => ms(b.creado_en) - ms(a.creado_en)).map(recordarPago);
+      l = data.filter((x) => jefe || !x.gerencia).sort((a, b) => ms(b.creado_en) - ms(a.creado_en)).map(recordarPago);
       const ultimo = l.find((x) => !x.anulado);
-      if (vigente()) $('#f-pagos').innerHTML = l.length ? l.map((x) => filaMes(x, x === ultimo)).join('') : '<p class="vacio">Todavía no tiene pagos.</p>';
+      if (vigente()) $('#f-pagos').innerHTML = l.length ? l.map((x) => filaMes(x, x === ultimo)).join('') : `<p class="vacio">${jefe ? 'Todavía no tiene pagos.' : 'No tiene pagos recibidos en caja.'}</p>`;
     } catch (e) { if (vigente()) $('#f-pagos').innerHTML = `<p class="vacio">${esc(textoLectura(e))}</p>`; }
   };
   // Placa que sale al día sin haber pagado: la fecha de pago se devuelve 1 a 3 meses y queda debiendo
@@ -1792,7 +1897,7 @@
     m.ingreso && linea('Ingresó', fechaDia(m.ingreso)),
     m.nota && `<div class="alerta alerta--info">${esc(m.nota)}</div>`,
   ].filter(Boolean).join('');
-  const filaMes = (x, anular, conPlaca) => `<div class="fila">${conPlaca ? chapa(x.placa) : ''}<div class="fila__d"><b>${x.anulado ? 'Anulado' : `${meses(x.meses)} · ${esc(x.medio)}`}</b><small>${esc(cuando(x.creado_en))} · ${x.gerencia ? 'Gerencia: ' : ''}${esc(x.creado_por_nombre)}</small>${x.anulado ? `<small>${esc(x.anulado_por)}: ${esc(x.anulado_motivo)}</small>` : jefe ? `<small>Pago hasta el ${fechaDia(x.hasta)}</small>` : ''}${x.motivo ? `<small>Otro valor: ${esc(x.motivo)}</small>` : ''}${x.grupo ? '<small>Pago de varios carros (mismo comprobante)</small>' : ''}</div><div class="fila__v"><b${x.anulado ? ' class="tachado"' : ''}>${plata(x.valor)}</b></div><div class="fila__acc">${botonFoto(recordarPago(x))}${jefe && anular ? `<button type="button" class="borrar" data-anular-mes="${esc(x.id)}" aria-label="Anular este pago">${ic('basura')}</button>` : ''}</div></div>`;
+  const filaMes = (x, anular, conPlaca) => `<div class="fila">${conPlaca ? chapa(x.placa) : ''}<div class="fila__d"><b>${x.anulado ? 'Anulado' : `${meses(x.meses)} · ${esc(x.medio)}`}</b><small>${esc(cuando(x.creado_en))} · ${x.gerencia ? 'Gerencia: ' : ''}${esc(x.creado_por_nombre)}</small>${x.anulado ? `<small>${esc(x.anulado_por)}: ${esc(x.anulado_motivo)}</small>` : jefe ? `<small>Pago hasta el ${fechaDia(x.hasta)}</small>` : ''}${x.motivo ? `<small>Otro valor: ${esc(x.motivo)}</small>` : ''}${x.grupo ? '<small>Pago de varios carros (mismo comprobante)</small>' : ''}${textoArchivo(x) ? `<small class="arch">${textoArchivo(x)}</small>` : ''}</div><div class="fila__v"><b${x.anulado ? ' class="tachado"' : ''}>${plata(x.valor)}</b></div><div class="fila__acc">${botonFoto(recordarPago(x))}${jefe && anular ? `<button type="button" class="borrar" data-anular-mes="${esc(x.id)}" aria-label="Anular este pago">${ic('basura')}</button>` : ''}</div></div>`;
   const ventanaPlazo = (m) => {
     const { f } = abrir(`<h2 id="dlg-t">Dar plazo</h2><div class="dlg__placa">${chapa(m.placa)}</div><p>Sigue debiendo, pero el aviso sale amarillo hasta ese día.</p>
       <label for="x-plazo">Paga el</label><input id="x-plazo" class="campo" type="date" min="${hoyStr()}" value="${m.plazo || masDias(hoyStr(), 3)}">${m.plazo ? '<button type="button" class="enlace enlace--rojo" data-sin-plazo>Quitar el plazo</button>' : ''}${pie('Guardar')}`, async () => {
@@ -1846,44 +1951,190 @@
     });
     $('[data-quitar]', f)?.addEventListener('click', () => ventanaEliminar(m));
   };
-  // Excel del mes: un .xlsx con el resumen, todas las placas (con filtros de Excel) y los pagos registrados en el mes
+  // Excel del mes (AAAA-MM): el resumen, todas las placas (con filtros de Excel) y los pagos registrados en el mes
+  const armarExcel = async (elMes) => {
+    if (!await cargar(['mensuales', 'ultimos'])) throw new Error('network'); // con los datos de ahora, NIT y teléfonos
+    const h = hoyStr(), pagos = await pagosDelMes(elMes);
+    const mes = new Date(elMes + '-01T12:00:00-05:00').toLocaleDateString('es-CO', { ...TZ, month: 'long', year: 'numeric' }).replace(' de ', ' ');
+    const pared = (t) => ms(t) - 5 * 3600e3; // hora de Colombia (sin horario de verano)
+    const todos = D.mensuales.map((m) => ({ m, s: mesDe(m) }))
+      .sort((a, b2) => (a.m.vence || '9999').localeCompare(b2.m.vence || '9999') || a.m.placa.localeCompare(b2.m.placa));
+    const pagan = todos.filter((x) => x.m.vence), alDia = pagan.filter((x) => !x.s.meses), deben = pagan.filter((x) => x.s.meses);
+    const suma = (l2, f) => l2.reduce((t, x) => t + f(x), 0), ok = pagos.filter((x) => !x.anulado);
+    const ult = new Map((D.ultimos || []).map((x) => [x.placa, x]));
+    const estado = (s) => ({ sin: 'Sin fecha', ok: 'Al día', amb: s.faltan === 0 ? 'Paga hoy' : `Faltan ${s.faltan} días`, mal: 'Debe', plazo: 'Debe (con plazo)' }[s.k]);
+    const archivo = ParqExcel.libro([
+      { nombre: 'Resumen', titulo: `Mensualidades de ${mes}`, columnas: [{ t: 'Concepto', ancho: 26 }, { t: 'Valor', tipo: 'plata', ancho: 16 }, { t: 'Placas', tipo: 'num', ancho: 10 }],
+        filas: [['Se recoge al mes', suma(pagan, (x) => valorMes(x.m)), pagan.length], ['Al día', suma(alDia, (x) => valorMes(x.m)), alDia.length],
+          ['Deben', suma(deben, (x) => x.s.meses * valorMes(x.m)), deben.length], [`Pagado en ${mes.split(' ')[0]} (registrado en la app)`, suma(ok, (x) => Number(x.valor)), ok.length],
+          [], ...(elMes === mesActual() ? [] : [['Las placas y lo que deben son de hoy; los pagos, de ese mes']]), ['Sacado el', new Date().toLocaleString('es-CO', { ...TZ, dateStyle: 'long', timeStyle: 'short' })], ['Por', yo.nombre]] },
+      { nombre: 'Placas', filtro: true, columnas: [{ t: 'Placa', ancho: 11 }, { t: 'Empresa', ancho: 30 }, { t: 'NIT o cédula', ancho: 18 }, { t: 'Tel. cliente', ancho: 16 }, { t: 'Conductor', ancho: 20 },
+        { t: 'Tel. conductor', ancho: 14 }, { t: 'Vehículo', ancho: 10 }, { t: 'Ingreso', tipo: 'fecha', ancho: 11 }, { t: 'Vence', tipo: 'fecha', ancho: 11 }, { t: 'Estado', ancho: 16 },
+        { t: 'Meses que debe', tipo: 'num', ancho: 9 }, { t: 'Valor del mes', tipo: 'plata', ancho: 14 }, { t: 'Debe', tipo: 'plata', ancho: 14 },
+        { t: 'Último pago', tipo: 'fechahora' }, { t: 'Valor último pago', tipo: 'plata', ancho: 14 }, { t: 'Nota', ancho: 30 }],
+        filas: todos.map(({ m, s }) => { const v = valorMes(m), u = ult.get(m.placa);
+          return [C.mostrar(m.placa), m.empresa, m.nit, m.tel_cliente, m.conductor, m.tel_conductor, (TIPOV[m.vehiculo] || [, m.vehiculo])[1], m.ingreso, m.vence, estado(s),
+            s.meses || null, v || null, s.meses && v ? s.meses * v : null, u ? pared(u.creado_en) : null, u ? Number(u.valor) : null, m.nota]; }) },
+      { nombre: `Pagos ${mes.split(' ')[0]}`, filtro: true, columnas: [{ t: 'Fecha', tipo: 'fechahora' }, { t: 'Placa', ancho: 11 }, { t: 'Empresa', ancho: 30 }, { t: 'Meses', tipo: 'num', ancho: 8 },
+        { t: 'Pagó hasta', tipo: 'fecha', ancho: 11 }, { t: 'Medio', ancho: 14 }, { t: 'Recibió', ancho: 22 }, { t: 'Quién recibe la plata', ancho: 16 }, { t: 'Valor', tipo: 'plata', ancho: 14 },
+        { t: 'Anulado', ancho: 9 }, { t: 'Motivo de anulación', ancho: 30 }],
+        filas: pagos.map((x) => [pared(x.creado_en), C.mostrar(x.placa), x.empresa, x.meses, x.hasta, x.medio, x.creado_por_nombre, x.gerencia ? 'Gerencia' : 'Caja del turno',
+          Number(x.valor), x.anulado ? 'Sí' : '', x.anulado ? x.anulado_motivo : '']) },
+    ]);
+    return { blob: new Blob([archivo], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nombre: `Mensualidades ${mes} (${h}).xlsx` };
+  };
   const excelDelMes = async () => {
     const b = $('#m-excel'); if (b.disabled) return; b.disabled = true;
     try {
-      const h = hoyStr(), inicio = new Date(h.slice(0, 8) + '01T00:00:00-05:00').toISOString();
-      const pagos = await todas(() => sb.from('parq_mensualidades').select('*').gte('creado_en', inicio).order('creado_en'));
-      const mes = new Date(h + 'T12:00:00-05:00').toLocaleDateString('es-CO', { ...TZ, month: 'long', year: 'numeric' }).replace(' de ', ' ');
-      const pared = (t) => ms(t) - 5 * 3600e3; // hora de Colombia (sin horario de verano)
-      const todos = D.mensuales.map((m) => ({ m, s: mesDe(m) }))
-        .sort((a, b2) => (a.m.vence || '9999').localeCompare(b2.m.vence || '9999') || a.m.placa.localeCompare(b2.m.placa));
-      const pagan = todos.filter((x) => x.m.vence), alDia = pagan.filter((x) => !x.s.meses), deben = pagan.filter((x) => x.s.meses);
-      const suma = (l2, f) => l2.reduce((t, x) => t + f(x), 0), ok = pagos.filter((x) => !x.anulado);
-      const ult = new Map((D.ultimos || []).map((x) => [x.placa, x]));
-      const estado = (s) => ({ sin: 'Sin fecha', ok: 'Al día', amb: s.faltan === 0 ? 'Paga hoy' : `Faltan ${s.faltan} días`, mal: 'Debe', plazo: 'Debe (con plazo)' }[s.k]);
-      const archivo = ParqExcel.libro([
-        { nombre: 'Resumen', titulo: `Mensualidades de ${mes}`, columnas: [{ t: 'Concepto', ancho: 26 }, { t: 'Valor', tipo: 'plata', ancho: 16 }, { t: 'Placas', tipo: 'num', ancho: 10 }],
-          filas: [['Se recoge al mes', suma(pagan, (x) => valorMes(x.m)), pagan.length], ['Al día', suma(alDia, (x) => valorMes(x.m)), alDia.length],
-            ['Deben', suma(deben, (x) => x.s.meses * valorMes(x.m)), deben.length], [`Pagado en ${mes.split(' ')[0]} (registrado en la app)`, suma(ok, (x) => Number(x.valor)), ok.length],
-            [], ['Sacado el', new Date().toLocaleString('es-CO', { ...TZ, dateStyle: 'long', timeStyle: 'short' })], ['Por', yo.nombre]] },
-        { nombre: 'Placas', filtro: true, columnas: [{ t: 'Placa', ancho: 11 }, { t: 'Empresa', ancho: 30 }, { t: 'NIT o cédula', ancho: 18 }, { t: 'Tel. cliente', ancho: 16 }, { t: 'Conductor', ancho: 20 },
-          { t: 'Tel. conductor', ancho: 14 }, { t: 'Vehículo', ancho: 10 }, { t: 'Ingreso', tipo: 'fecha', ancho: 11 }, { t: 'Vence', tipo: 'fecha', ancho: 11 }, { t: 'Estado', ancho: 16 },
-          { t: 'Meses que debe', tipo: 'num', ancho: 9 }, { t: 'Valor del mes', tipo: 'plata', ancho: 14 }, { t: 'Debe', tipo: 'plata', ancho: 14 },
-          { t: 'Último pago', tipo: 'fechahora' }, { t: 'Valor último pago', tipo: 'plata', ancho: 14 }, { t: 'Nota', ancho: 30 }],
-          filas: todos.map(({ m, s }) => { const v = valorMes(m), u = ult.get(m.placa);
-            return [C.mostrar(m.placa), m.empresa, m.nit, m.tel_cliente, m.conductor, m.tel_conductor, (TIPOV[m.vehiculo] || [, m.vehiculo])[1], m.ingreso, m.vence, estado(s),
-              s.meses || null, v || null, s.meses && v ? s.meses * v : null, u ? pared(u.creado_en) : null, u ? Number(u.valor) : null, m.nota]; }) },
-        { nombre: `Pagos ${mes.split(' ')[0]}`, filtro: true, columnas: [{ t: 'Fecha', tipo: 'fechahora' }, { t: 'Placa', ancho: 11 }, { t: 'Empresa', ancho: 30 }, { t: 'Meses', tipo: 'num', ancho: 8 },
-          { t: 'Pagó hasta', tipo: 'fecha', ancho: 11 }, { t: 'Medio', ancho: 14 }, { t: 'Recibió', ancho: 22 }, { t: 'Quién recibe la plata', ancho: 16 }, { t: 'Valor', tipo: 'plata', ancho: 14 },
-          { t: 'Anulado', ancho: 9 }, { t: 'Motivo de anulación', ancho: 30 }],
-          filas: pagos.map((x) => [pared(x.creado_en), C.mostrar(x.placa), x.empresa, x.meses, x.hasta, x.medio, x.creado_por_nombre, x.gerencia ? 'Gerencia' : 'Caja del turno',
-            Number(x.valor), x.anulado ? 'Sí' : '', x.anulado ? x.anulado_motivo : '']) },
-      ]);
-      const url = URL.createObjectURL(new Blob([archivo], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-      const a = Object.assign(document.createElement('a'), { href: url, download: `Mensualidades ${mes} (${h}).xlsx` });
+      const x = await armarExcel(mesActual()), url = URL.createObjectURL(x.blob);
+      const a = Object.assign(document.createElement('a'), { href: url, download: x.nombre });
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
       avisar('Excel descargado.', 'ok');
     } catch (e) { avisar(textoLectura(e), 'mal'); }
     finally { b.disabled = false; }
+  };
+  /* ---------- Respaldo de comprobantes en una carpeta (solo jefes, Chrome o Edge en PC) ----------
+     Nada de esto corre solo: las fotos se descargan al pulsar "Guardar" y se borran de Supabase al confirmarlo. */
+  const R6 = window.ParqRespaldo, PEND = 'parq_archivo_pend';
+  const mesActual = () => hoyStr().slice(0, 7);
+  const resp = { mes: '', ocupado: false, hecho: null }; // hecho: el respaldo sin errores de esta sesión { mes, items: [{ id, placa, foto, nombre, bytes }] }
+  const pagosDelMes = (mes) => {
+    const [ini, fin] = [0, 1].map((n) => new Date(C.masMeses(mes + '-01', n) + 'T00:00:00-05:00').toISOString());
+    return todas(() => sb.from('parq_mensualidades').select(colsMes()).gte('creado_en', ini).lt('creado_en', fin).order('creado_en').order('id'));
+  };
+  // Cuántas placas tienen pago ese mes. En el actual, las que hoy están al día; en uno anterior, las que quedaron pagas hasta después de ese mes
+  const cuentaMes = (mes) => {
+    const fin = C.masMeses(mes + '-01', 1), l = D.mensuales.filter((m) => m.vence && (mes === mesActual() || !m.ingreso || m.ingreso < fin));
+    return { n: l.length, ok: l.filter((m) => mes === mesActual() ? !mesDe(m).meses : m.vence >= fin).length };
+  };
+  const armarRespaldo = async () => {
+    const c = $('#m-respaldo');
+    if (!R6.puede) { c.innerHTML = '<p class="nota resp__no">El respaldo de comprobantes en carpeta está disponible en Chrome/Edge desde PC.</p>'; return; }
+    resp.mes = mesActual();
+    c.innerHTML = `<details class="tarjeta resp"><summary><b>Respaldo de comprobantes</b><span class="badge" data-r-cuenta></span></summary>
+      <div class="resp__f"><div><label for="r-mes">Mes</label><input id="r-mes" class="campo" type="month" max="${resp.mes}" value="${resp.mes}"></div>
+        <div class="resp__c"><button type="button" class="btn btn--claro" data-r-elegir>Elegir carpeta</button><small data-r-carpeta></small></div></div>
+      <label class="resp__x"><input type="checkbox" id="r-excel"> Guardar también el Excel de mensuales de ese mes</label>
+      <button type="button" class="btn btn--claro btn--bloque" data-r-guardar>Guardar comprobantes del mes</button>
+      <p class="resp__e" data-r-estado role="status"></p>
+      <div class="resp__b"><button type="button" class="btn btn--claro resp__rojo" data-r-borrar></button><p class="nota" data-r-nota></p></div></details>`;
+    $('#r-mes').addEventListener('change', (e) => {
+      if (!/^\d{4}-\d{2}$/.test(e.target.value) || e.target.value > mesActual()) e.target.value = resp.mes;
+      if (e.target.value === resp.mes) return;
+      resp.mes = e.target.value; resp.hecho = null; decir(''); pintarRespaldo();
+    });
+    $('[data-r-elegir]').addEventListener('click', async () => {
+      try { await R6.elegir(); resp.hecho = null; decir(''); } catch (e) { if (e?.name !== 'AbortError') decir('No se pudo usar esa carpeta. Elija otra.', true); }
+      pintarRespaldo();
+    });
+    $('[data-r-guardar]').addEventListener('click', () => {
+      const { n, ok } = cuentaMes(resp.mes), faltan = n - ok;
+      if (!faltan) return respaldar();
+      abrir(`<h2 id="dlg-t">${faltan === 1 ? 'Falta 1 placa' : `Faltan ${faltan} placas`} por pagar</h2><p>En ${resp.mes} van ${ok} de ${n} al día. Puede guardar lo que hay y repetirlo después: no se duplica nada.</p>${pie('Guardar igual')}`, () => { respaldar(); }, true);
+    });
+    $('[data-r-borrar]').addEventListener('click', ventanaBorrarFotos);
+    await R6.iniciar();
+    pintarRespaldo();
+    terminarPendiente().catch(() => {}); // si la página se cerró entre borrar y marcar
+  };
+  const decir = (t, mal = false) => { const e = $('[data-r-estado]'); e.textContent = t; e.classList.toggle('resp__e--mal', mal); };
+  const pintarRespaldo = () => {
+    if (!resp.mes) return;
+    const { n, ok } = cuentaMes(resp.mes), todo = n > 0 && ok === n, viejo = resp.mes < mesActual(), h = resp.hecho, g = $('[data-r-guardar]');
+    const b = $('[data-r-cuenta]'); b.textContent = `${ok} / ${n} al día`; b.classList.toggle('badge--ok', todo);
+    g.classList.toggle('btn--pet', todo); g.classList.toggle('btn--claro', !todo);
+    g.disabled = resp.ocupado || !R6.nombre() || !cargado;
+    $('[data-r-elegir]').textContent = R6.nombre() ? 'Cambiar carpeta' : 'Elegir carpeta';
+    $('[data-r-carpeta]').textContent = R6.nombre() ? `${R6.nombre()} / ${resp.mes}` : 'Elija la carpeta de Google Drive en este computador.';
+    ['[data-r-elegir]', '#r-mes', '#r-excel'].forEach((s) => { $(s).disabled = resp.ocupado; });
+    const bb = $('[data-r-borrar]'); bb.hidden = !viejo; bb.textContent = `Borrar fotos de ${resp.mes} en Supabase`; bb.disabled = resp.ocupado || !viejo || h?.mes !== resp.mes;
+    $('[data-r-nota]').textContent = !viejo ? 'Las fotos del mes actual siempre quedan en la página.' : bb.disabled ? 'Se habilita al guardar los comprobantes de ese mes sin errores.' : '';
+  };
+  // Una foto vieja (.jpg) se pasa a WebP; si el navegador no sabe hacerlo, queda como está
+  const paraCarpeta = async (blob, foto) => {
+    if (/\.webp$/.test(foto)) return { blob, ext: 'webp' };
+    const b = await reducirFoto(blob);
+    return b.type === 'image/webp' ? { blob: b, ext: 'webp' } : { blob, ext: R6.extDe(blob.type) };
+  };
+  const respaldar = async () => {
+    if (resp.ocupado) return;
+    const mes = resp.mes, conExcel = $('#r-excel').checked;
+    resp.ocupado = true; resp.hecho = null; decir('Preparando…'); pintarRespaldo();
+    try {
+      if (!await R6.autorizar()) return decir('El navegador no dio permiso para escribir en la carpeta. Pulse Guardar otra vez y acepte, o elija la carpeta de nuevo.', true);
+      await terminarPendiente();
+      const l = (await pagosDelMes(mes)).filter((x) => !x.anulado), nombres = R6.nombrar(l, mes), fotos = new Map(), items = [], malos = [];
+      l.filter((x) => x.foto).forEach((x) => fotos.set(x.foto, [...(fotos.get(x.foto) || []), x])); // un pago de varios carros comparte la foto
+      let van = 0; const total = nombres.size;
+      for (const [foto, pagos] of fotos) {
+        let a = null, bytes = 0;
+        try {
+          const { data, error } = await sb.storage.from('parq-comprobantes').download(foto);
+          if (error) throw error;
+          if (!data?.size) throw new Error('ARCHIVO_VACIO');
+          bytes = data.size; a = await paraCarpeta(data, foto);
+        } catch (e) { console.warn('[Parqueadero] respaldo:', foto, e); }
+        for (const x of pagos) {
+          decir(`Guardando ${++van} de ${total}…`);
+          const nombre = `${nombres.get(x.id)}.${a?.ext}`;
+          try { if (!a) throw new Error('FOTO_NO_LEIDA'); await R6.escribir(mes, nombre, a.blob); items.push({ id: x.id, placa: x.placa, foto, nombre, bytes }); }
+          catch (e) { console.warn('[Parqueadero] respaldo:', nombre, e); malos.push(x.placa); }
+        }
+      }
+      let excel = '', excelMal = false;
+      if (conExcel) {
+        decir('Guardando el Excel…');
+        try { await R6.escribir(mes, `Mensuales ${mes}.xlsx`, (await armarExcel(mes)).blob); excel = ' y el Excel'; } catch (e) { console.warn('[Parqueadero] Excel:', e); excelMal = true; }
+      }
+      const yaArch = l.filter((x) => x.comprobante_archivado_en).length, sinFoto = l.filter((x) => !x.foto && !x.comprobante_archivado_en);
+      decir([total ? `${plural(items.length, 'guardado', 'guardados')} en ${mes}${excel}${malos.length ? `, ${malos.length} con error: ${malos.join(', ')}` : ''}.` : `No hay comprobantes por guardar en ${mes}${excel ? '; se guardó el Excel' : ''}.`,
+        excelMal && 'El Excel no se pudo guardar: ciérrelo si lo tiene abierto y repita.',
+        yaArch && `${plural(yaArch, 'ya estaba archivado', 'ya estaban archivados')}.`, sinFoto.length && `Sin foto: ${sinFoto.map((x) => x.placa).join(', ')}.`].filter(Boolean).join(' '), !!malos.length || excelMal);
+      if (items.length && !malos.length && !excelMal && mes < mesActual()) resp.hecho = { mes, items };
+    } catch (e) { decir(textoLectura(e), true); }
+    finally { resp.ocupado = false; pintarRespaldo(); }
+  };
+  // Marca en la base los pagos cuya foto ya se borró. El servidor comprueba una por una que la foto no siga guardada.
+  const marcarArchivados = (mes, items) => rpc('parq_marcar_comprobantes_archivados', { p_mes: mes, p_items: items.map((x) => ({ pago_id: x.id, ruta_drive: `${mes}/${x.nombre}` })) });
+  const terminarPendiente = async () => {
+    let p = null; try { p = JSON.parse(localStorage.getItem(PEND)); } catch {}
+    if (!p?.items?.length) return;
+    const r = await marcarArchivados(p.mes, p.items);
+    localStorage.removeItem(PEND);
+    if (r.archivados) { cierres = null; await cargar(['ultimos']); }
+  };
+  const ventanaBorrarFotos = () => {
+    const h = resp.hecho; if (!h || h.mes !== resp.mes || h.mes >= mesActual()) return;
+    const fotos = new Map(h.items.map((x) => [x.foto, x.bytes]));
+    abrir(`<h2 id="dlg-t">Borrar fotos de ${h.mes}</h2><p>Se borran <b>${plural(fotos.size, 'foto', 'fotos')}</b> de Supabase y se liberan cerca de <b>${R6.peso([...fotos.values()].reduce((a, b) => a + b, 0))}</b>. Los pagos conservan todos sus datos.</p>
+      <div class="alerta">Antes de seguir, espere a que Google Drive para escritorio termine de sincronizar la carpeta <b>${esc(R6.nombre())} / ${h.mes}</b> (chulo verde).</div>
+      <label class="resp__x"><input type="checkbox" data-r-listo> Drive ya terminó: veo el chulo verde</label>
+      <p>En Supabase no se puede deshacer.</p>${pie('Borrar fotos')}`, async (f) => {
+      if (!$('[data-r-listo]', f).checked) throw new Error('FALTA_SINCRONIZAR');
+      if (!await R6.autorizar()) throw new Error('CARPETA_SIN_PERMISO');
+      await terminarPendiente(); // por si en un intento anterior se borraron fotos y faltó marcarlas
+      // Todo debe seguir igual que al guardar: los mismos pagos, las mismas fotos y los archivos completos en la carpeta
+      const ahora = new Map((await pagosDelMes(h.mes)).filter((x) => !x.anulado && x.foto).map((x) => [x.id, x.foto])), suyos = new Map(h.items.map((x) => [x.id, x.foto]));
+      const items = h.items.filter((x) => ahora.has(x.id));
+      let igual = [...ahora].every(([id, foto]) => suyos.get(id) === foto);
+      for (const x of items) if (igual && !await R6.pesoDe(h.mes, x.nombre)) igual = false;
+      if (!igual) { resp.hecho = null; pintarRespaldo(); throw new Error('RESPALDO_CAMBIO'); }
+      const rutas = [...new Set(items.map((x) => x.foto))], borradas = new Set();
+      if (rutas.length) localStorage.setItem(PEND, JSON.stringify({ mes: h.mes, items: items.map(({ id, nombre }) => ({ id, nombre })) }));
+      for (let i = 0; i < rutas.length; i += 20) {
+        $('.estado', f).textContent = `Borrando ${Math.min(i + 20, rutas.length)} de ${rutas.length}…`;
+        const { data, error } = await sb.storage.from('parq-comprobantes').remove(rutas.slice(i, i + 20));
+        if (error) console.warn('[Parqueadero] borrar fotos:', error); else (data || []).forEach((x) => borradas.add(x.name)); // solo lo que el servidor confirma
+      }
+      $('.estado', f).textContent = '';
+      const si = items.filter((x) => borradas.has(x.foto)), no = items.filter((x) => !borradas.has(x.foto));
+      if (si.length) await marcarArchivados(h.mes, si);
+      // Las que no se confirmaron quedan anotadas: si en verdad se borraron y solo se perdió la respuesta, se marcan al reintentar
+      if (no.length) localStorage.setItem(PEND, JSON.stringify({ mes: h.mes, items: no.map(({ id, nombre }) => ({ id, nombre })) })); else localStorage.removeItem(PEND);
+      resp.hecho = no.length ? { mes: h.mes, items: no } : null;
+      decir(`${rutas.length ? `${plural(borradas.size, 'foto borrada', 'fotos borradas')} de Supabase` : 'Esas fotos ya estaban borradas'}.${no.length ? ` Sin confirmar: ${no.map((x) => x.placa).join(', ')}. Pulse Borrar otra vez.` : ' Los pagos quedaron con la referencia de Drive.'}`, !!no.length);
+      pintarRespaldo(); cierres = null; await cargar(['ultimos']);
+    }, true);
   };
   // No sigue el próximo mes: queda inactiva (no se borra). Si debe, primero tiene que pagar.
   const ventanaEliminar = (m) => {
@@ -1897,7 +2148,7 @@
       <p class="nota nota--0">Sus datos, sus pagos y las fotos quedan guardados en Inactivas. Si vuelve, se reactiva desde allí.</p>${campoMotivo}${pie('Dejar inactiva')}`, async () => {
       const r = await rpc('parq_retirar_mensual', { p_placa: m.placa, p_motivo: motivo() });
       D = { ...D, mensuales: D.mensuales.filter((x) => x.placa !== m.placa), inactivos: [...(D.inactivos || []).filter((x) => x.placa !== m.placa), r].sort((a, b) => a.placa.localeCompare(b.placa)) };
-      pintar(); cargar(); avisar(`${C.mostrar(m.placa)} quedó inactiva.`, 'ok');
+      pintar(); cargar(['mensuales', 'inactivos']); avisar(`${C.mostrar(m.placa)} quedó inactiva.`, 'ok');
     }, true);
   };
   /* Ficha de una placa inactiva: cuándo y por qué dejó de ser mensual, sus datos y sus pagos */
@@ -1910,7 +2161,7 @@
       <h3 class="t-sec">Pagos</h3><div class="lista" id="f-pagos"><p class="vacio">Cargando…</p></div>
       <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button><button type="button" class="btn btn--rojo" data-reactivar="${esc(x.placa)}">Reactivar</button></div>`, null);
     try {
-      const { data, error } = await sb.from('parq_mensualidades').select('*').eq('placa', x.placa).order('creado_en', { ascending: false }).range(0, 23);
+      const { data, error } = await sb.from('parq_mensualidades').select(colsMes()).eq('placa', x.placa).order('creado_en', { ascending: false }).range(0, 23);
       if (error) throw error;
       if (vigente()) $('#f-pagos').innerHTML = data.length ? data.map((y) => filaMes(y, false)).join('') : '<p class="vacio">No tiene pagos registrados.</p>';
     } catch (e) { if (vigente()) $('#f-pagos').innerHTML = `<p class="vacio">${esc(textoLectura(e))}</p>`; }
@@ -1961,7 +2212,7 @@
   let creditoAbierto = null; // id de la empresa con el historial desplegado
   const historiales = new Map(); // empresa id → su historial (se limpia al registrar un abono)
   const saldoDe = (x) => Number(x.saldo || 0);
-  const ponerCreditos = (actualizar) => { D = { ...D, creditos: actualizar(D.creditos) }; pintar(); cargar(); };
+  const ponerCreditos = (actualizar) => { D = { ...D, creditos: actualizar(D.creditos) }; pintar(); cargar(['creditos']); };
   const pintarCreditos = () => {
     const l = D.creditos;
     $('#cr-lista').innerHTML = !cargado ? '<p class="vacio">Cargando…</p>' : !l.length ? '<p class="vacio">Todavía no hay empresas a crédito.</p>'
@@ -1970,17 +2221,17 @@
         return `<div class="tarjeta cr${x.activo ? '' : ' cr--inactiva'}">
           <div class="cr__cab"><b>${esc(x.nombre)}</b>${x.activo ? '' : '<span class="badge">Inactiva</span>'}<button type="button" class="enlace" data-cr-editar="${esc(x.id)}">Editar</button></div>
           ${x.contacto ? `<small>${esc(x.contacto)}</small>` : ''}
-          <div class="kpis kpis--tres"><div class="kpi"><small>Placas vinculadas</small><b>${num((x.placas || []).length)}</b></div><div class="kpi"><small>Total causado</small><b>${plata(x.causado)}</b></div><div class="kpi"><small>Total abonado</small><b>${plata(x.abonado)}</b></div></div>
+          <div class="kpis kpis--tres"><div class="kpi"><small>Placas autorizadas</small><b>${num((x.placas || []).length)}</b></div><div class="kpi"><small>Total causado</small><b>${plata(x.causado)}</b></div><div class="kpi"><small>Total abonado</small><b>${plata(x.abonado)}</b></div></div>
           <div class="resultado"><div><small>Saldo pendiente</small><b class="${saldoDe(x) > 0 ? 'cr__debe' : ''}">${plata(saldoDe(x))}</b></div>
-            <button type="button" class="btn btn--pet" data-cr-abono="${esc(x.id)}">+ Registrar Abono</button></div>
-          <button type="button" class="enlace" data-cr-historial="${esc(x.id)}">${ver ? 'Ocultar' : 'Ver'} historial y movimientos</button>
+            <button type="button" class="btn btn--pet" data-cr-abono="${esc(x.id)}"${saldoDe(x) > 0 ? '' : ' disabled'}>+ Registrar Abono</button></div>
+          <div class="cr__en"><button type="button" class="enlace" data-cr-placas="${esc(x.id)}">Placas autorizadas</button><button type="button" class="enlace" data-cr-historial="${esc(x.id)}">${ver ? 'Ocultar' : 'Ver'} historial</button></div>
           ${ver ? `<div class="lista" id="cr-hist-${esc(x.id)}"><p class="vacio">Cargando…</p></div>` : ''}
         </div>`;
       }).join('');
     if (creditoAbierto) verHistorial(creditoAbierto);
   };
   const filaHistorial = (l) => !l.length ? '<p class="vacio">Sin movimientos.</p>' : l.map((x) => x.tipo === 'abono'
-    ? `<div class="fila"><div class="fila__d"><b>Abono · ${esc(x.medio)}</b><small>${esc(cuando(x.fecha))} · ${esc(x.por)}${x.referencia ? ` · ${esc(x.referencia)}` : ''}</small>${x.observacion ? `<small>${esc(x.observacion)}</small>` : ''}</div><div class="fila__v"><b>${plata(x.valor)}</b></div></div>`
+    ? `<div class="fila"><div class="fila__d"><b>${x.anulado ? 'Abono anulado' : `Abono · ${esc(x.medio)}`}</b><small>${esc(cuando(x.fecha))} · ${esc(x.por)} · ${x.recibido_en === 'caja' ? 'Caja del turno' : 'Gerencia'}${x.referencia ? ` · ${esc(x.referencia)}` : ''}</small>${x.observacion ? `<small>${esc(x.observacion)}</small>` : ''}${x.anulado ? `<small>${esc(x.anulado_por)}: ${esc(x.motivo_anulacion)}</small>` : ''}</div><div class="fila__v"><b${x.anulado ? ' class="tachado"' : ''}>${plata(x.valor)}</b></div>${x.anulado ? '' : `<div class="fila__acc"><button type="button" class="borrar" data-anular-abono="${esc(x.id)}" aria-label="Anular el abono de ${plata(x.valor)}">${ic('basura')}</button></div>`}</div>`
     : `<div class="fila">${chapa(x.placa)}<div class="fila__d"><b>${x.estado === 'abierta' ? 'Adentro' : x.anulado ? 'Anulado' : 'Movimiento'}</b><small>${esc(cuando(x.fecha))} · ${esc(x.por)}</small></div><div class="fila__v"><b${x.anulado ? ' class="tachado"' : ''}>${x.valor != null ? plata(x.valor) : '—'}</b></div></div>`
   ).join('');
   const verHistorial = async (id) => {
@@ -2009,35 +2260,77 @@
       avisar('Empresa guardada.', 'ok');
     }, true);
   };
+  // Placas que pueden entrar a crédito con la empresa. Las de antes ya vienen puestas
+  const ventanaPlacas = (id) => {
+    const x = empresaDe(id); if (!x) return;
+    const lista = (l) => l.length ? l.map((p) => `<div class="fila">${chapa(p)}<div class="fila__d"></div><div class="fila__acc"><button type="button" class="borrar" data-quitar-placa="${esc(p)}" aria-label="Quitar ${esc(C.mostrar(p))}">${ic('basura')}</button></div></div>`).join('') : '<p class="vacio">Todavía no tiene placas autorizadas.</p>';
+    const { f } = abrir(`<h2 id="dlg-t">Placas autorizadas</h2><p class="nota nota--0"><b>${esc(x.nombre)}</b>. Los empleados solo pueden registrar a crédito estas placas.</p>
+      <label for="cp-placa">Agregar placa</label><input id="cp-placa" class="campo chapa-campo" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="12" placeholder="ABC-123">
+      <p class="estado" role="alert"></p><button type="submit" class="btn btn--pet btn--bloque">Agregar</button>
+      <div class="lista" id="cp-lista">${lista(x.placas || [])}</div>
+      <div class="dlg__acc dlg__acc--uno"><button type="button" class="btn btn--claro" data-cerrar>Listo</button></div>`, async () => {
+      const p = C.normalizar($('#cp-placa').value); if (!C.valida(p)) throw new Error('PLACA_NO_VALIDA');
+      await poner(p, true); $('#cp-placa').value = ''; $('#cp-placa').focus(); return false;
+    });
+    const poner = async (p, activa) => {
+      const l = await rpc('parq_autorizar_placa', { p_empresa: id, p_placa: p, p_activa: activa });
+      ponerCreditos((c) => c.map((y) => y.id === id ? { ...y, placas: l } : y));
+      if ($('#cp-lista', f)) $('#cp-lista', f).innerHTML = lista(l);
+      avisar(`${C.mostrar(p)} ${activa ? 'quedó autorizada' : 'ya no está autorizada'}.`, 'ok');
+    };
+    f.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-quitar-placa]'); if (!b || b.disabled) return;
+      ocupado(b, true);
+      try { await poner(b.dataset.quitarPlaca, false); } catch (err) { ocupado(b, false); ponerEstado(f, textoError(err)); }
+    });
+  };
+  const ventanaAnularAbono = (id) => {
+    const x = historiales.get(creditoAbierto)?.find((y) => y.id === id); if (!x) return;
+    abrir(`<h2 id="dlg-t">Anular abono</h2><p>El abono de ${plata(x.valor)} (${esc(cuando(x.fecha))}) queda anulado y la empresa vuelve a deber esa plata.${x.recibido_en === 'caja' ? ' También se resta del turno que lo recibió.' : ''} No se borra: queda en el historial.</p>${campoMotivo}${pie('Anular abono')}`, async () => {
+      await rpc('parq_anular_abono', { p_id: id, p_motivo: motivo() });
+      cierres = null; await cargar(['creditos']); avisar('Abono anulado.', 'ok');
+    }, true);
+  };
   const ventanaAbono = (x) => {
-    const saldo = saldoDe(x);
+    const saldo = saldoDe(x), id = crypto.randomUUID(); // el mismo mientras la ventana esté abierta: si se repite el envío, no se duplica
     const { f } = abrir(`<h2 id="dlg-t">Registrar abono</h2><p class="nota nota--0"><b>${esc(x.nombre)}</b> · saldo pendiente ${plata(saldo)}</p>
       <label for="ab-monto">Monto</label><input id="ab-monto" class="campo campo--num" inputmode="numeric" autocomplete="off" data-plata>
       ${saldo > 0 ? '<button type="button" class="enlace" data-saldar>Saldar deuda completa</button>' : ''}
       ${segMedio(null)}
+      <span class="etq">¿Quién recibe la plata?</span><div class="seg seg--0" role="group" aria-label="Quién recibe la plata"><button type="button" data-recibe="gerencia" aria-pressed="true">Gerencia</button><button type="button" data-recibe="caja" aria-pressed="false"${D.turno ? '' : ' disabled'}>Caja del turno</button></div><p class="nota nota--0">${D.turno ? `Caja del turno: entra a las cuentas de ${esc(D.turno.nombre)}, con la fecha de hoy.` : 'No hay turno abierto.'}</p>
       <label for="ab-ref">Referencia o comprobante <small class="opc">(opcional)</small></label><input id="ab-ref" class="campo" autocomplete="off" maxlength="100">
-      <label for="ab-fecha">Fecha</label><input id="ab-fecha" class="campo" type="date" max="${hoyStr()}" value="${hoyStr()}">
+      <div data-caja-fecha><label for="ab-fecha">Fecha</label><input id="ab-fecha" class="campo" type="date" max="${hoyStr()}" value="${hoyStr()}"></div>
       <label for="ab-obs">Observación <small class="opc">(opcional)</small></label><input id="ab-obs" class="campo" autocomplete="off" maxlength="300">
       ${pie('Guardar abono')}`, async (fm) => {
       const monto = valorDe($('#ab-monto')), medio = medioDe(fm);
       if (!monto || monto <= 0) throw new Error('VALOR_NO_VALIDO');
       if (!medio) throw new Error('FALTA_MEDIO');
-      const id = crypto.randomUUID();
-      const fecha = $('#ab-fecha').value ? new Date($('#ab-fecha').value + 'T12:00:00-05:00').toISOString() : new Date().toISOString();
-      await rpc('parq_registrar_abono', { p_id: id, p_empresa: x.id, p_monto: monto, p_medio: medio, p_referencia: $('#ab-ref').value, p_fecha: fecha, p_observacion: $('#ab-obs').value });
-      historiales.delete(x.id);
-      ponerCreditos((l) => l.map((y) => y.id === x.id ? { ...y, abonado: Number(y.abonado || 0) + monto, saldo: Number(y.saldo || 0) - monto } : y));
+      if (monto > saldo) throw new Error(`ABONO_MAYOR saldo=${Math.max(0, saldo)}`);
+      const recibe = $('[data-recibe][aria-pressed="true"]', fm).dataset.recibe;
+      const fecha = recibe !== 'caja' && $('#ab-fecha').value && $('#ab-fecha').value !== hoyStr() ? new Date($('#ab-fecha').value + 'T12:00:00-05:00').toISOString() : new Date().toISOString();
+      try { await rpc('parq_registrar_abono', { p_id: id, p_empresa: x.id, p_monto: monto, p_medio: medio, p_referencia: $('#ab-ref').value, p_fecha: fecha, p_observacion: $('#ab-obs').value, p_recibido_en: recibe }); }
+      catch (err) { if (/ABONO_|SIN_TURNO/.test(err?.message)) cargar(['creditos']); throw err; }
+      cierres = null; await cargar(['creditos']); // el saldo lo dice el servidor
       avisar('Abono guardado.', 'ok');
     });
     $('[data-saldar]', f)?.addEventListener('click', () => { $('#ab-monto').value = num(saldo); });
+    f.addEventListener('click', (e) => {
+      const r = e.target.closest('[data-recibe]'); if (!r) return;
+      $$('[data-recibe]', f).forEach((y) => y.setAttribute('aria-pressed', String(y === r)));
+      $('[data-caja-fecha]', f).hidden = r.dataset.recibe === 'caja';
+    });
   };
   const eventosCreditos = () => {
     document.addEventListener('click', (e) => {
       if (jefe && e.target.closest('[data-credito-nuevo]')) return ventanaEmpresa(null);
       const ed = e.target.closest('[data-cr-editar]');
-      if (jefe && ed) { const x = empresaDe(ed.dataset.crEditar); return x && ventanaEmpresa(x); }
+      if (jefe && ed) { const x = empresaDe(ed.dataset.crEditar); return x && conLoUltimo(['creditos'], () => ventanaEmpresa(empresaDe(x.id))); }
       const ab = e.target.closest('[data-cr-abono]');
-      if (jefe && ab) { const x = empresaDe(ab.dataset.crAbono); return x && ventanaAbono(x); }
+      if (jefe && ab) { const x = empresaDe(ab.dataset.crAbono); return x && conLoUltimo(['creditos'], () => { const y = empresaDe(x.id); if (saldoDe(y) > 0) ventanaAbono(y); else avisar('Esa empresa no debe nada.'); }); }
+      const pl = e.target.closest('[data-cr-placas]');
+      if (jefe && pl) return ventanaPlacas(pl.dataset.crPlacas);
+      const aa = e.target.closest('[data-anular-abono]');
+      if (jefe && aa) return ventanaAnularAbono(aa.dataset.anularAbono);
       const hs = e.target.closest('[data-cr-historial]');
       if (hs) { const id = hs.dataset.crHistorial; creditoAbierto = creditoAbierto === id ? null : id; pintarCreditos(); }
     });
@@ -2073,7 +2366,7 @@
       try {
         const r = await rpc('parq_guardar_tarifas_tipos', { p_tarifas: lista });
         D = { ...D, tarifas: r };
-        tarifasTocadas = false; ponerEstado(f, 'Tarifas guardadas.', true); cargar();
+        tarifasTocadas = false; ponerEstado(f, 'Tarifas guardadas.', true); cargar(['tarifas']);
       } catch (err) { ponerEstado(f, textoError(err)); }
       finally { ocupado(b, false); }
     });

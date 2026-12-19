@@ -1,5 +1,8 @@
 /* Llenadero · reportes en Excel (.xlsx) y resumen para WhatsApp.
-   Copiado de la app anterior (llenadero/js/reports.js, v2.7.0); solo cambian los colores. */
+   Viene de la app anterior (llenadero/js/reports.js, v2.7.0). Aquí solo se arman los archivos y los textos:
+   los datos, los filtros y los botones están en informes.js.
+   - Crédito pagado = el despacho ya quedó en un pago de la empresa (pago_credito_id, supabase/55).
+   - El recaudo de crédito (res.pagos) solo llega para administrador y gerente; si no llega, no se menciona. */
 (function (global) {
   'use strict';
 
@@ -14,169 +17,125 @@
   const HEAD_FILL = '083A3F';
   const SECTION_FILL = 'E2E8F0';
   const TOTAL_FILL = 'E2E8F0';
-  const COLORS = {
-    cash: { fill: 'DCFCE7', font: '14532D' },
-    transfer: { fill: 'CCFBF1', font: '134E4A' },
-    credit: { fill: 'DBEAFE', font: '1E3A8A' }
-  };
+  const VERDE = { f: 'DCFCE7', c: '14532D' };
+  const AZUL = { f: 'DBEAFE', c: '1E3A8A' };
+  const AMBAR = { f: 'FEF3C7', c: '92400E' };
+  const ROJO = { f: 'FEE2E2', c: '991B1B' };
+  const TURQUESA = { f: 'CCFBF1', c: '134E4A' };
 
-  function pad(n) { return String(n).padStart(2, '0'); }
   function isFecha(v) { return /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')); }
 
-  function daysInMonth(month) {
-    const p = String(month || '').split('-');
-    const y = Number(p[0]);
-    const m = Number(p[1]);
-    if (!y || !m) return 31;
-    return new Date(y, m, 0).getDate();
+  function finDeMes(month) {
+    const p = month.split('-').map(Number);
+    return month + '-' + String(new Date(p[0], p[1], 0).getDate()).padStart(2, '0');
   }
 
+  /* Todos los días entre dos fechas, sin tope */
   function eachDate(from, to) {
-    if (!isFecha(from) || !isFecha(to)) return [];
     const out = [];
-    const p1 = from.split('-').map(Number);
-    const p2 = to.split('-').map(Number);
-    const d = new Date(p1[0], p1[1] - 1, p1[2]);
-    const end = new Date(p2[0], p2[1] - 1, p2[2]);
-    while (d <= end) {
-      out.push(d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()));
-      d.setDate(d.getDate() + 1);
-      if (out.length > 1000) break;
+    const d = new Date(from + 'T12:00:00Z');
+    for (let f = from; f <= to; f = d.toISOString().slice(0, 10)) {
+      out.push(f);
+      d.setUTCDate(d.getUTCDate() + 1);
     }
     return out;
   }
 
-  function partyOf(d) {
-    const parts = [];
-    const company = d.emp && d.emp !== 'Particular' ? d.emp : '';
-    const name = d.ec && d.ec !== d.emp ? d.ec : '';
-    if (company) parts.push(company);
-    if (name) parts.push(name);
-    if (!parts.length) parts.push(d.ec || d.emp || 'Particular');
-    if (d.vale) parts.push('Vale: ' + d.vale);
-    return parts.join(' · ');
+  function estadoPago(d) { return d.modo !== 'Crédito' ? 'Contado' : d.pago != null ? 'Crédito Pagado' : 'Crédito Pendiente'; }
+  function colorOf(d) { return d.modo === 'Crédito' ? (d.pago != null ? VERDE : AZUL) : d.medio === 'Transferencia' ? TURQUESA : VERDE; }
+  /* Sin nombre propio, la app guarda el de la empresa: en el Excel el conductor queda vacío */
+  function conductorOf(d) {
+    const c = M.normEmpresa(d.ec);
+    return c === M.normEmpresa(d.emp) || c === 'particular' ? '' : d.ec;
+  }
+  function suma(o) { return Object.keys(o).reduce(function (a, k) { return a + o[k]; }, 0); }
+
+  /* ---------------- períodos ---------------- */
+
+  /* Deja las fechas completas y en orden. Se usa antes de pedir los datos y al armar el reporte. */
+  function periodo(filter) {
+    const hoy = M.todayStr();
+    if (filter.type === 'mes') {
+      const month = /^\d{4}-\d{2}$/.test(String(filter.month || '')) ? filter.month : hoy.slice(0, 7);
+      return { from: month + '-01', to: finDeMes(month) };
+    }
+    if (filter.type === 'rango') {
+      const a = isFecha(filter.from) ? filter.from : hoy;
+      const b = isFecha(filter.to) ? filter.to : a;
+      return a <= b ? { from: a, to: b } : { from: b, to: a };
+    }
+    const day = isFecha(filter.day) ? filter.day : hoy;
+    return { from: day, to: day };
   }
 
-  function paymentOf(d) {
-    if (d.modo === 'Crédito') return 'Crédito abierto';
-    return d.medio === 'Transferencia' ? 'Transferencia' : 'Efectivo';
+  /* Turnos que se cuadran en un día: los que vendieron ese día, completos. Un turno casi siempre se abre
+     al cerrar el anterior, así que su fecha puede ser la del día antes. */
+  function turnosDelDia(state, day) {
+    const ids = new Set(state.disp.filter(function (d) { return d.fecha === day && !M.sinMedidor(d); }).map(function (d) { return d.turnoId; }));
+    return state.cierres.map(deCierre).concat(state.turno ? [state.turno] : []).map(function (t) {
+      return { turno: t, disp: state.disp.filter(function (d) { return d.turnoId === t.id; }) };
+    }).filter(function (x) {
+      // Un turno cerrado sin ventas también puede traer diferencia (el medidor se movió)
+      return ids.has(x.turno.id) || (x.turno.fecha === day && !x.disp.length && x.turno.end != null && x.turno.ini != null);
+    }).sort(function (a, b) { return (a.turno.abiertoEn || 0) - (b.turno.abiertoEn || 0); });
+  }
+  /* Un cierre (S.cierres) en la forma de un turno */
+  function deCierre(c) {
+    return { id: c.turnoId, fecha: c.fecha, ini: c.ini, end: c.last, operador: c.operador, abiertoEn: c.abiertoEn, cerradoEn: c.cerradoEn };
   }
 
-  function colorOf(d) {
-    if (d.modo === 'Crédito') return COLORS.credit;
-    return d.medio === 'Transferencia' ? COLORS.transfer : COLORS.cash;
-  }
-
-  function collectedOf(d) {
-    return d.modo === 'Crédito' ? 0 : (Number(d.valor) || 0);
-  }
-
-  function portfolioOf(d) {
-    return d.modo === 'Crédito' ? (Number(d.valor) || 0) : 0;
-  }
-
-  /* ---------------- resolución de períodos ---------------- */
-
-  function resolve(state, filter) {
-    filter = filter || { type: 'turno' };
-    state = state || { disp: [], gastos: [], cierres: [], turno: null, plates: [] };
-
-    let disp = [];
-    let gastos = [];
-    let closures = [];
-    let label = '';
-    let from = '';
-    let to = '';
-    let turno = null;
-    let dayTurn = null;
+  /* state: { disp, gastos, cierres, turno }. filter.type: turno (con filter.turno) | dia | mes | rango.
+     extra.pagos: pagos de crédito activos del período (solo jefe) */
+  function resolve(state, filter, extra) {
     const empresa = String(filter.empresa || '').trim();
+    const norm = M.normEmpresa(empresa);
+    let pagos = (extra && extra.pagos) || null;
+    let disp, gastos, label, p, cuadre = null;
 
     if (filter.type === 'turno') {
-      turno = state.turno;
-      if (turno) {
-        disp = state.disp.filter(function (d) { return d.turnoId === turno.id; });
-        gastos = state.gastos.filter(function (g) { return g.turnoId === turno.id; });
-        closures = state.cierres.filter(function (c) { return c.turnoId === turno.id; });
-        from = to = turno.fecha;
-        label = 'Turno del ' + M.dateLabel(turno.fecha);
-      }
-    } else if (filter.type === 'dia') {
-      const day = isFecha(filter.day) ? filter.day : M.todayStr();
-      disp = state.disp.filter(function (d) { return d.fecha === day; });
-      gastos = state.gastos.filter(function (g) { return g.fecha === day; });
-      closures = state.cierres.filter(function (c) { return c.fecha === day; });
-      from = to = day;
-      label = 'Día ' + M.dateLabel(day);
-
-      if (state.turno && state.turno.fecha === day) {
-        dayTurn = state.turno;
-      } else {
-        const cs = closures.slice().sort(function (a, b) { return a.cerradoEn - b.cerradoEn; });
-        if (cs.length) {
-          const c = cs[cs.length - 1];
-          dayTurn = {
-            ini: c.ini,
-            end: (c.endReal === false || c.hasEnd === false) ? null : c.last
-          };
-        }
-      }
-    } else if (filter.type === 'mes') {
-      const month = /^\d{4}-\d{2}$/.test(String(filter.month || '')) ? filter.month : M.todayStr().slice(0, 7);
-      disp = state.disp.filter(function (d) { return String(d.fecha).slice(0, 7) === month; });
-      gastos = state.gastos.filter(function (g) { return String(g.fecha).slice(0, 7) === month; });
-      closures = state.cierres.filter(function (c) { return String(c.fecha).slice(0, 7) === month; });
-      from = month + '-01';
-      to = month + '-' + pad(daysInMonth(month));
-      label = 'Mes ' + month;
+      const t = filter.turno;
+      p = { from: t.fecha, to: t.fecha };
+      disp = state.disp.filter(function (d) { return d.turnoId === t.id; });
+      gastos = state.gastos.filter(function (g) { return g.turnoId === t.id; });
+      cuadre = M.cuadre([{ turno: t, disp: disp }]);
+      label = 'Turno del ' + M.dateLabel(t.fecha);
     } else {
-      from = isFecha(filter.from) ? filter.from : M.todayStr();
-      to = isFecha(filter.to) ? filter.to : from;
-      if (from > to) { const tmp = from; from = to; to = tmp; }
-      disp = state.disp.filter(function (d) { return d.fecha >= from && d.fecha <= to; });
-      gastos = state.gastos.filter(function (g) { return g.fecha >= from && g.fecha <= to; });
-      closures = state.cierres.filter(function (c) { return c.fecha >= from && c.fecha <= to; });
-      label = 'Del ' + M.dateLabel(from) + ' al ' + M.dateLabel(to);
+      p = periodo(filter);
+      disp = state.disp.filter(function (d) { return d.fecha >= p.from && d.fecha <= p.to; });
+      gastos = state.gastos.filter(function (g) { return g.fecha >= p.from && g.fecha <= p.to; });
+      if (filter.type === 'dia') {
+        if (!norm) cuadre = M.cuadre(turnosDelDia(state, p.from));
+        label = 'Día ' + M.dateLabel(p.from);
+      } else label = filter.type === 'mes' ? 'Mes ' + p.from.slice(0, 7) : 'Del ' + M.dateLabel(p.from) + ' al ' + M.dateLabel(p.to);
     }
-
-    if (empresa && empresa !== 'Todas') {
-      disp = disp.filter(function (d) { return d.emp === empresa || d.ec === empresa; });
-      /* Un gasto no se puede asignar a una empresa: se excluye para no restar
-         dinero de otras empresas del consolidado filtrado. */
+    if (norm) {
+      disp = disp.filter(function (d) { return (M.normEmpresa(d.emp) || 'particular') === norm; });
+      if (pagos) pagos = pagos.filter(function (g) { return g.empresa_norm === norm; });
+      /* Un gasto no se puede asignar a una empresa: se excluye para no restar dinero de otras. */
       gastos = [];
       label += ' · Empresa: ' + empresa;
     }
+    const porHora = function (a, b) { return a.ts - b.ts; };
+    disp = disp.slice().sort(porHora);
+    gastos = gastos.slice().sort(porHora);
+    const stats = M.statsFor(disp, gastos);
+    return { filter: filter, label: label, empresa: empresa, from: p.from, to: p.to, disp: disp, gastos: gastos, pagos: pagos,
+      cuadre: cuadre, stats: stats, operadores: Object.keys(stats.operadores) };
+  }
 
-    disp = disp.slice().sort(function (a, b) { return a.ts - b.ts; });
-    gastos = gastos.slice().sort(function (a, b) { return a.ts - b.ts; });
+  /* Las cifras de un período. No se mezclan fechas: lo vendido va por día de despacho; el recaudo, por día de pago. */
+  function cifras(res) {
+    const s = res.stats;
+    const recaudo = res.pagos ? res.pagos.reduce(function (a, g) { return a + (Number(g.valor_total) || 0); }, 0) : null;
+    return { m3: s.reg, viajes: s.count, contado: s.total, efectivo: s.ef, transferencia: s.tr, credito: s.crVal, pagado: s.crPag, pendiente: s.cartera,
+      recaudo: recaudo, gastos: res.empresa ? null : s.gas, neta: recaudo === null || res.empresa ? null : s.total + recaudo - s.gas };
+  }
 
-    const statsOpts = {};
-    if (filter.type === 'turno' && turno) {
-      statsOpts.ini = turno.ini != null ? turno.ini : undefined;
-      statsOpts.end = turno.end != null ? turno.end : undefined;
-    } else if (filter.type === 'dia' && dayTurn) {
-      statsOpts.ini = dayTurn.ini != null ? dayTurn.ini : undefined;
-      statsOpts.end = dayTurn.end != null ? dayTurn.end : undefined;
-    }
-
-    const stats = M.statsFor(disp, gastos, statsOpts);
-    const fechas = Array.from(new Set(disp.map(function (d) { return d.fecha; }))).sort();
-    const operadores = Object.keys(stats.operadores || {});
-    const days = eachDate(from, to);
-
-    return {
-      filter: filter,
-      label: label,
-      empresa: empresa,
-      from: from,
-      to: to,
-      days: days,
-      disp: disp,
-      gastos: gastos,
-      closures: closures,
-      stats: stats,
-      fechas: fechas,
-      operadores: operadores
-    };
+  /* Filas de llen_estadisticas_periodo (supabase/56): lo vendido, y el día o mes con más m³ o más ventas (null si no hubo) */
+  function ventas(x) { return Number(x.contado) + Number(x.credito_pagado) + Number(x.credito_pendiente); }
+  function mejorPeriodo(series, medida) {
+    const v = function (x) { return medida === 'm3' ? Number(x.m3) : ventas(x); };
+    return series.reduce(function (a, x) { return v(x) > (a ? v(a) : 0) ? x : a; }, null);
   }
 
   /* ---------------- utilidades de hoja ---------------- */
@@ -185,17 +144,8 @@
     opts = opts || {};
     const isNum = typeof value === 'number' && isFinite(value);
     const style = {
-      font: {
-        name: 'Calibri',
-        sz: opts.sz || 11,
-        bold: !!opts.b,
-        color: { rgb: opts.c || '0F172A' }
-      },
-      alignment: {
-        horizontal: opts.h || (isNum ? 'right' : 'left'),
-        vertical: 'center',
-        wrapText: !!opts.w
-      }
+      font: { name: 'Calibri', sz: opts.sz || 11, bold: !!opts.b, color: { rgb: opts.c || '0F172A' } },
+      alignment: { horizontal: opts.h || (isNum ? 'right' : 'left'), vertical: 'center', wrapText: !!opts.w }
     };
     if (!opts.nb) style.border = BORDER;
     if (opts.f) style.fill = { patternType: 'solid', fgColor: { rgb: opts.f } };
@@ -204,560 +154,381 @@
     return out;
   }
 
-  function rowOf(text, cols, opts) {
-    const row = [cell(text, opts)];
-    for (let i = 1; i < cols; i++) row.push(cell('', opts));
-    return row;
-  }
-
   function mergeRow(data, merges, text, cols, opts) {
     const r = data.length;
-    data.push(rowOf(text, cols, opts));
+    const row = [cell(text, opts)];
+    for (let i = 1; i < cols; i++) row.push(cell('', opts));
+    data.push(row);
     merges.push({ s: { r: r, c: 0 }, e: { r: r, c: cols - 1 } });
   }
 
-  function section(data, merges, text, cols, fill, color) {
-    mergeRow(data, merges, text, cols, {
-      b: 1,
-      c: color || '0F172A',
-      f: fill || SECTION_FILL,
-      nb: 1,
-      w: 1
-    });
+  function section(data, merges, text, cols, color) {
+    mergeRow(data, merges, text, cols, { b: 1, c: color ? color.c : '0F172A', f: color ? color.f : SECTION_FILL, nb: 1, w: 1 });
   }
 
-  function titleBlock(data, merges, cols, title, subtitle) {
-    mergeRow(data, merges, title, cols, { b: 1, c: 'FFFFFF', f: TITLE_FILL, nb: 1, sz: 15 });
-    mergeRow(data, merges, subtitle, cols, { b: 1, c: '475569', nb: 1, sz: 11 });
-    data.push(rowOf('', cols, { nb: 1 }));
+  function titleBlock(data, merges, cols, title, resolved, userName) {
+    mergeRow(data, merges, 'SERVISOL GROUP · ' + title, cols, { b: 1, c: 'FFFFFF', f: TITLE_FILL, nb: 1, sz: 15 });
+    mergeRow(data, merges, resolved.label +
+      '   ·   Despachos: ' + resolved.disp.length +
+      '   ·   Operador(es): ' + (resolved.operadores.join(', ') || 'Sin despachos') +
+      '   ·   Exportado: ' + M.todayStr() + ' por ' + (userName || 'Sin sesión'), cols, { b: 1, c: '475569', nb: 1, sz: 11 });
+    data.push([cell('', { nb: 1 })]);
   }
 
   function headerRow(headers) {
-    return headers.map(function (h) {
-      return cell(h, { b: 1, c: 'FFFFFF', f: HEAD_FILL, h: 'center', w: 1 });
-    });
+    return headers.map(function (h) { return cell(h, { b: 1, c: 'FFFFFF', f: HEAD_FILL, h: 'center', w: 1 }); });
   }
 
-  function setSheetShape(ws, data, cols, merges) {
-    ws['!cols'] = cols.map(function (w) { return { wch: w }; });
-    ws['!merges'] = merges || [];
+  function hoja(data, anchos, merges) {
+    const ws = global.XLSX.utils.aoa_to_sheet(data);
+    ws['!cols'] = anchos.map(function (w) { return { wch: w }; });
+    ws['!merges'] = merges;
     ws['!rows'] = data.map(function (row, i) {
       if (i === 0) return { hpt: 36 };
       if (i === 1) return { hpt: 24 };
       if (i === 3) return { hpt: 34 };
-      const text = String(row && row[0] && row[0].v != null ? row[0].v : '');
-      if (text.length > 85) return { hpt: 44 };
-      if (text.length > 45) return { hpt: 30 };
-      return { hpt: 22 };
+      const text = String(row[0] && row[0].v != null ? row[0].v : '');
+      return { hpt: text.length > 85 ? 44 : text.length > 45 ? 30 : 22 };
     });
-  }
-
-  function subtitleFor(resolved, userName) {
-    return resolved.label +
-      '   ·   Despachos: ' + resolved.disp.length +
-      '   ·   Operador(es): ' + (resolved.operadores.join(', ') || 'Sin despachos') +
-      '   ·   Exportado: ' + M.todayStr() + ' por ' + (userName || 'Sin sesión');
-  }
-
-  const DETAIL_HEADERS = [
-    'Fecha', 'Hora', 'Placa', 'Empresa / Conductor / Vale', 'Cantidad (m³)',
-    'Modalidad', 'Medio de Pago', 'Valor Cobrado ($ COP)', 'Valor Cartera ($ COP)',
-    'Lectura Inicial', 'Lectura Final', 'Operador'
-  ];
-  const DETAIL_COLS = [12, 9, 11, 44, 14, 18, 17, 20, 20, 15, 15, 18];
-
-  function detailRow(d) {
-    const c = colorOf(d);
-    const base = { f: c.fill, c: c.font };
-    return [
-      cell(d.fecha, Object.assign({ h: 'center' }, base)),
-      cell(M.nowTime(d.ts), Object.assign({ h: 'center' }, base)),
-      cell(d.placa, Object.assign({ b: 1, h: 'center' }, base)),
-      cell(partyOf(d), Object.assign({ w: 1 }, base)),
-      cell(Number(d.m3) || 0, Object.assign({ z: M3 }, base)),
-      cell(d.modo === 'Crédito' ? 'Crédito abierto' : 'Contado', Object.assign({ h: 'center' }, base)),
-      cell(paymentOf(d), Object.assign({ h: 'center' }, base)),
-      cell(collectedOf(d), Object.assign({ z: MONEY }, base)),
-      cell(portfolioOf(d), Object.assign({ z: MONEY }, base)),
-      cell(Number(d.ini) || 0, Object.assign({ z: M3 }, base)),
-      cell(Number(d.fin) || 0, Object.assign({ z: M3 }, base)),
-      cell(d.operador || 'Sin registrar', Object.assign({ h: 'center' }, base))
-    ];
-  }
-
-  function totalDetailRow(label, m3, collected, portfolio, fill) {
-    const style = { b: 1, f: fill || TOTAL_FILL };
-    return [
-      cell(label, style), cell('', style), cell('', style), cell('', style),
-      cell(m3, Object.assign({ z: M3 }, style)), cell('', style), cell('', style),
-      cell(collected, Object.assign({ z: MONEY }, style)),
-      cell(portfolio, Object.assign({ z: MONEY }, style)),
-      cell('', style), cell('', style), cell('', style)
-    ];
-  }
-
-  /* ---------------- hoja diaria ---------------- */
-
-  function buildDailySheet(resolved, userName) {
-    const data = [];
-    const merges = [];
-    titleBlock(data, merges, DETAIL_HEADERS.length,
-      'SERVISOL GROUP · REPORTE DIARIO DE DESPACHO DE AGUA',
-      subtitleFor(resolved, userName));
-    data.push(headerRow(DETAIL_HEADERS));
-
-    const cash = resolved.disp.filter(function (d) { return d.modo !== 'Crédito'; })
-      .sort(function (a, b) { return a.ts - b.ts; });
-    const credit = resolved.disp.filter(function (d) { return d.modo === 'Crédito'; })
-      .sort(function (a, b) { return a.ts - b.ts; });
-
-    if (cash.length) {
-      section(data, merges, 'CONTADO · DINERO PAGADO EN EL MOMENTO (EFECTIVO / TRANSFERENCIA)',
-        DETAIL_HEADERS.length, 'DCFCE7', '14532D');
-      cash.forEach(function (d) { data.push(detailRow(d)); });
-    }
-    if (credit.length) {
-      section(data, merges, 'CRÉDITO ABIERTO · PENDIENTE POR COBRAR (CUENTA CORRIENTE)',
-        DETAIL_HEADERS.length, 'DBEAFE', '1E3A8A');
-      credit.forEach(function (d) { data.push(detailRow(d)); });
-    }
-    if (!resolved.disp.length) {
-      mergeRow(data, merges, 'Sin despachos en el período seleccionado.', DETAIL_HEADERS.length, { nb: 1 });
-    } else {
-      const s = resolved.stats;
-      data.push(totalDetailRow('TOTAL CONTADO', s.co, s.ef + s.tr, 0, 'DCFCE7'));
-      data.push(totalDetailRow('TOTAL CRÉDITO ABIERTO', s.cr, 0, s.cartera, 'DBEAFE'));
-      data.push(totalDetailRow('TOTAL GENERAL', s.reg, s.total, s.cartera, 'E2E8F0'));
-    }
-
-    const ws = global.XLSX.utils.aoa_to_sheet(data);
-    setSheetShape(ws, data, DETAIL_COLS, merges);
     return ws;
   }
 
-  function buildResumenCierre(resolved, userName) {
-    const s = resolved.stats;
-    const cols = 3;
-    const data = [];
-    const merges = [];
-    titleBlock(data, merges, cols,
-      'SERVISOL GROUP · RESUMEN DEL CIERRE',
-      subtitleFor(resolved, userName));
+  /* Hoja sencilla. cols: [[título, ancho, estilo]]; total: la última fila */
+  function tabla(titulo, resolved, userName, cols, filas, total, vacio) {
+    const data = [], merges = [];
+    titleBlock(data, merges, cols.length, titulo, resolved, userName);
+    data.push(headerRow(cols.map(function (c) { return c[0]; })));
+    filas.forEach(function (f) { data.push(f.map(function (v, i) { return cell(v, cols[i][2]); })); });
+    if (filas.length) data.push(total.map(function (v, i) { return cell(v, Object.assign({}, cols[i][2], { b: 1, f: TOTAL_FILL, c: null })); }));
+    else mergeRow(data, merges, vacio, cols.length, { nb: 1 });
+    return hoja(data, cols.map(function (c) { return c[1]; }), merges);
+  }
 
+  /* ---------------- detalle de despachos ---------------- */
+
+  const DETALLE = [
+    ['No. Remisión', 13, { h: 'center', z: '0000' }], ['Fecha', 12, { h: 'center' }], ['Hora', 9, { h: 'center' }], ['Placa', 11, { b: 1, h: 'center' }],
+    ['Empresa', 32, { w: 1 }], ['Conductor', 24, { w: 1 }], ['Vale / Observación', 24, { w: 1 }], ['Cantidad (m³)', 13, { z: M3 }],
+    ['Medio de Pago', 16, { h: 'center' }], ['Estado de pago', 19, { h: 'center' }],
+    ['Contado ($)', 16, { z: MONEY }], ['Crédito Pagado ($)', 18, { z: MONEY }], ['Crédito Pendiente ($)', 20, { z: MONEY }],
+    ['Lectura Inicial', 14, { z: '0' }], ['Lectura Final', 14, { z: '0' }], ['Operador', 22, { h: 'center' }]
+  ];
+  const TITULOS = DETALLE.map(function (x) { return x[0]; });
+
+  /* Los valores de una fila, en el orden de DETALLE (los usan el Excel y el CSV) */
+  function valores(d) {
+    const v = Number(d.valor) || 0, e = estadoPago(d), sin = M.sinMedidor(d);
+    return [d.numero == null ? 'Pendiente' : Number(d.numero), d.fecha, M.nowTime(d.ts), d.placa, String(d.emp || 'Particular').replace(/\s+/g, ' ').trim(), conductorOf(d), d.vale || '', Number(d.m3) || 0,
+      d.modo === 'Crédito' ? 'Crédito' : d.medio === 'Transferencia' ? 'Transferencia' : 'Efectivo', e,
+      e === 'Contado' ? v : 0, e === 'Crédito Pagado' ? v : 0, e === 'Crédito Pendiente' ? v : 0,
+      sin ? 'Sin medidor' : Number(d.ini), sin ? 'Sin medidor' : Number(d.fin), d.operador || 'Sin registrar'];
+  }
+
+  function totalRow(label, m3, dinero, fill) {
+    const st = { b: 1, f: fill || TOTAL_FILL };
+    const fila = TITULOS.map(function () { return cell('', st); });
+    fila[0] = cell(label, st);
+    fila[7] = cell(m3, Object.assign({ z: M3 }, st));
+    dinero.forEach(function (v, i) { fila[10 + i] = cell(v, Object.assign({ z: MONEY }, st)); });
+    return fila;
+  }
+
+  /* porPago: separa contado, crédito pagado y pendiente (turno y diario); si no, va en orden de hora */
+  function hojaDetalle(resolved, userName, titulo, porPago) {
+    const data = [], merges = [], n = TITULOS.length, s = resolved.stats;
+    const de = function (e) { return resolved.disp.filter(function (d) { return estadoPago(d) === e; }); };
+    const poner = function (lista) {
+      lista.forEach(function (d) {
+        const color = colorOf(d);
+        data.push(valores(d).map(function (v, i) { return cell(v, Object.assign({}, DETALLE[i][2], color)); }));
+      });
+    };
+    titleBlock(data, merges, n, titulo, resolved, userName);
+    data.push(headerRow(TITULOS));
+    if (!resolved.disp.length) mergeRow(data, merges, 'Sin despachos en el período seleccionado.', n, { nb: 1 });
+    else {
+      if (!porPago) poner(resolved.disp);
+      else [['Contado', 'CONTADO · DINERO PAGADO EN EL MOMENTO (EFECTIVO / TRANSFERENCIA)', VERDE], ['Crédito Pagado', 'CRÉDITO · YA PAGADO POR LA EMPRESA', VERDE],
+        ['Crédito Pendiente', 'CRÉDITO · PENDIENTE POR COBRAR', AZUL]].forEach(function (g) {
+        const lista = de(g[0]);
+        if (lista.length) { section(data, merges, g[1], n, g[2]); poner(lista); }
+      });
+      const m3 = function (e) { return de(e).reduce(function (a, d) { return a + (Number(d.m3) || 0); }, 0); };
+      data.push(totalRow('TOTAL CONTADO', s.co, [s.total, 0, 0], VERDE.f));
+      data.push(totalRow('TOTAL CRÉDITO PAGADO', m3('Crédito Pagado'), [0, s.crPag, 0], VERDE.f));
+      data.push(totalRow('TOTAL CRÉDITO PENDIENTE', m3('Crédito Pendiente'), [0, 0, s.cartera], AZUL.f));
+      data.push(totalRow('TOTAL GENERAL', s.reg, [s.total, s.crPag, s.cartera]));
+    }
+    return hoja(data, DETALLE.map(function (x) { return x[1]; }), merges);
+  }
+
+  /* ---------------- cierre del turno o del día ---------------- */
+
+  function hojaCierre(resolved, userName) {
+    const s = resolved.stats, q = resolved.cuadre, cols = 3, data = [], merges = [];
+    titleBlock(data, merges, cols, 'RESUMEN DEL CIERRE', resolved, userName);
     function kv(label, value, opts, z, extra) {
       opts = opts || {};
-      data.push([
-        cell(label, { b: !!opts.lb, f: opts.f, c: opts.c, w: 1 }),
-        cell(value, { b: 1, h: 'right', z: z, f: opts.f, c: opts.c }),
-        cell(extra || '', { f: opts.f, c: opts.c, w: 1 })
-      ]);
+      data.push([cell(label, { b: !!opts.lb, f: opts.f, c: opts.c, w: 1 }), cell(value, { b: 1, h: 'right', z: z, f: opts.f, c: opts.c }), cell(extra || '', { f: opts.f, c: opts.c, w: 1 })]);
     }
+    const fuerte = function (c) { return Object.assign({ lb: 1 }, c); };
+    const tono = function (x) { return !x.hasEnd ? AMBAR : x.desc === 0 ? VERDE : ROJO; };
 
-    section(data, merges, 'METRAJE Y CONSUMO DEL MEDIDOR', cols);
-    kv('Lectura inicial del día', s.ti == null ? '—' : s.ti, {}, M3);
-    kv('Lectura final REAL del día', s.hasEnd ? s.last : '— pendiente de escribir', s.hasEnd ? {} : { f: 'FEF3C7', c: '92400E', lb: 1 }, M3);
-    kv('Consumo del medidor (m³)' + (s.hasEnd ? '' : ' · ESTIMADO'), s.dif, { f: 'FEF9C3', lb: 1 }, M3);
-    kv('Total m³ registrados en despachos', s.reg, {}, M3);
-    kv('Descuadre (m³)', s.desc, s.hasEnd
-      ? (s.desc === 0 ? { f: 'DCFCE7', c: '14532D', lb: 1 } : { f: 'FEE2E2', c: '991B1B', lb: 1 })
-      : { f: 'FEF3C7', c: '92400E', lb: 1 }, M3);
-    kv('Descuadre en texto', M.signed(s.desc) + ' m³', s.hasEnd ? {} : { f: 'FEF3C7', c: '92400E' }, '0');
-    if (!s.hasEnd) {
-      mergeRow(data, merges,
-        'Consumo ESTIMADO según la última lectura registrada en los despachos; falta confirmarlo con la lectura final REAL del medidor al cierre.',
-        cols, { b: 1, w: 1, f: 'FEF3C7', c: '92400E' });
+    if (!resolved.empresa) {
+      section(data, merges, 'METRAJE Y CONSUMO DEL MEDIDOR', cols);
+      if (!q) kv('Sin lecturas del medidor en este período', '—');
+      else {
+        q.filas.forEach(function (f, i) {
+          if (q.filas.length > 1) section(data, merges, 'Turno ' + (i + 1) + ' · abierto el ' + M.dateLabel(f.turno.fecha) + (f.turno.operador ? ' · ' + f.turno.operador : ''), cols);
+          kv('Lectura inicial', f.ti, {}, '0');
+          kv('Lectura final REAL', f.hasEnd ? f.last : '— pendiente de escribir', f.hasEnd ? {} : fuerte(AMBAR), '0');
+          kv('Consumo del medidor (m³)' + (f.hasEnd ? '' : ' · ESTIMADO'), f.dif, { f: 'FEF9C3', lb: 1 }, M3);
+          kv('m³ registrados en los despachos del turno', f.reg, {}, M3);
+          kv('Descuadre (m³)', f.desc, fuerte(tono(f)), M3);
+          if (f.gap > 0) kv('Saltos entre carros (m³)', f.gap, AMBAR, M3);
+        });
+        if (q.filas.length > 1) kv('DESCUADRE TOTAL (suma de los ' + q.filas.length + ' turnos)', q.desc, fuerte(tono(q)), M3);
+        mergeRow(data, merges, M.explainText(q), cols, { b: 1, w: 1, f: tono(q).f, c: tono(q).c });
+      }
+      if (s.hist) kv('m³ de carga histórica (no pasan por el cuadre)', s.hist, {}, M3);
     }
-    mergeRow(data, merges, M.explainText(s), cols, {
-      b: 1, w: 1,
-      f: s.hasEnd ? (s.desc === 0 ? 'DCFCE7' : 'FEE2E2') : 'FEF3C7',
-      c: s.hasEnd ? (s.desc === 0 ? '14532D' : '991B1B') : '92400E'
-    });
-    if (s.gap > 0 && s.desc !== 0) kv('Saltos entre carros (m³)', s.gap, { f: 'FEF3C7', c: '92400E' }, M3);
 
     section(data, merges, 'VOLUMEN DESPACHADO', cols);
-    kv('m³ a crédito abierto', s.cr, { f: 'DBEAFE', c: '1E3A8A' }, M3);
-    kv('m³ de contado', s.co, { f: 'DCFCE7', c: '14532D' }, M3);
+    kv('Total m³ registrados en despachos', s.reg, { lb: 1 }, M3);
+    kv('m³ a crédito', s.cr, AZUL, M3);
+    kv('m³ de contado', s.co, VERDE, M3);
 
-    section(data, merges, 'DINERO RECAUDADO', cols);
-    kv('Efectivo cobrado', s.ef, { f: 'DCFCE7', c: '14532D' }, MONEY);
-    kv('Transferencias', s.tr, { f: 'CCFBF1', c: '134E4A' }, MONEY);
-    kv('Gastos ($)', s.gas, { f: 'FEE2E2', c: '991B1B' }, MONEY);
-    kv('Total recaudado (efectivo + transferencias)', s.total, { f: 'FEF9C3', lb: 1 }, MONEY);
-    kv('Cartera a crédito (pendiente por cobrar)', s.cartera, { f: 'DBEAFE', c: '1E3A8A', lb: 1 }, MONEY);
+    section(data, merges, 'DINERO', cols);
+    kv('Efectivo cobrado', s.ef, VERDE, MONEY);
+    kv('Transferencias', s.tr, TURQUESA, MONEY);
+    kv('Total contado (efectivo + transferencias)', s.total, { f: 'FEF9C3', lb: 1 }, MONEY);
+    if (!resolved.empresa) {
+      kv('Gastos ($)', s.gas, ROJO, MONEY);
+      kv('Efectivo en caja (efectivo − gastos)', s.efn, { lb: 1 }, MONEY);
+    }
+    kv('Crédito vendido', s.crVal, { lb: 1 }, MONEY);
+    kv('      Ya pagado por las empresas', s.crPag, VERDE, MONEY);
+    kv('      Pendiente por cobrar', s.cartera, fuerte(AZUL), MONEY);
+    if (resolved.pagos) kv('Recaudo de crédito recibido en el día', cifras(resolved).recaudo, VERDE, MONEY, 'Pagos registrados en Clientes → Empresas, por fecha de pago');
 
-    section(data, merges, 'CARTERA A CRÉDITO POR EMPRESA / PLACA (PENDIENTE POR COBRAR)', cols);
-    const empresas = Object.keys(s.by || {});
-    if (!empresas.length) kv('Sin crédito abierto en el período', '', {}, MONEY);
+    section(data, merges, 'CRÉDITO POR EMPRESA / PLACA', cols);
+    const falta = function (v) { return v ? 'pendiente ' + M.money(v) : 'pagado'; };
+    const empresas = Object.keys(s.by);
+    if (!empresas.length) kv('Sin crédito en el período', '');
     empresas.forEach(function (emp) {
-      const totalM3 = Object.keys(s.by[emp]).reduce(function (a, p) { return a + s.by[emp][p]; }, 0);
-      const totalVal = Object.keys((s.byVal && s.byVal[emp]) || {}).reduce(function (a, p) {
-        return a + ((s.byVal[emp] && s.byVal[emp][p]) || 0);
-      }, 0);
-      kv(emp, totalVal, { lb: 1, f: 'DBEAFE', c: '1E3A8A' }, MONEY, totalM3 + ' m³');
-      Object.keys(s.by[emp]).forEach(function (p) {
-        const val = (s.byVal && s.byVal[emp] && s.byVal[emp][p]) || 0;
-        kv('      ' + p, val, {}, MONEY, s.by[emp][p] + ' m³');
-      });
+      kv(emp, suma(s.byVal[emp]), fuerte(AZUL), MONEY, suma(s.by[emp]) + ' m³ · ' + falta(suma(s.byPend[emp])));
+      Object.keys(s.by[emp]).forEach(function (p) { kv('      ' + p, s.byVal[emp][p], {}, MONEY, s.by[emp][p] + ' m³ · ' + falta(s.byPend[emp][p])); });
     });
 
     section(data, merges, 'm³ POR EMPRESA / CLIENTE', cols);
-    const be = Object.keys(s.be || {});
-    if (!be.length) kv('Sin despachos en el período', '', {}, M3);
+    const be = Object.keys(s.be);
+    if (!be.length) kv('Sin despachos en el período', '');
     be.forEach(function (emp) {
-      kv(emp, s.be[emp].t, { lb: 1 }, M3,
-        'Crédito ' + s.be[emp].cr + ' m³ · Contado ' + s.be[emp].co + ' m³ · ' + M.money(s.be[emp].val || 0));
+      kv(emp, s.be[emp].t, { lb: 1 }, M3, 'Crédito ' + s.be[emp].cr + ' m³ · Contado ' + s.be[emp].co + ' m³ · ' + M.money(s.be[emp].val));
     });
 
     section(data, merges, 'DESPACHOS POR OPERADOR', cols);
-    const ops = Object.keys(s.operadores || {});
-    if (!ops.length) kv('Sin despachos', '', {}, '0');
-    ops.forEach(function (op) { kv(op, s.operadores[op], {}, '0', 'despacho(s)'); });
+    if (!resolved.operadores.length) kv('Sin despachos', '');
+    resolved.operadores.forEach(function (op) { kv(op, s.operadores[op], {}, '0', 'despacho(s)'); });
 
     if (resolved.gastos.length) {
       section(data, merges, 'DETALLE DE GASTOS ($)', cols);
-      resolved.gastos.forEach(function (g) {
-        kv(M.nowTime(g.ts) + ' · ' + g.desc, g.valor, { f: 'FEF2F2' }, MONEY, g.operador || '');
-      });
+      resolved.gastos.forEach(function (g) { kv(M.nowTime(g.ts) + ' · ' + g.desc, g.valor, { f: 'FEF2F2' }, MONEY, g.operador || ''); });
     }
-
-    const ws = global.XLSX.utils.aoa_to_sheet(data);
-    setSheetShape(ws, data, [48, 24, 62], merges);
-    return ws;
+    return hoja(data, [48, 24, 62], merges);
   }
 
-  /* ---------------- detalle mensual / rango ---------------- */
+  /* ---------------- mes y rango ---------------- */
 
-  function buildPeriodDetail(resolved, userName, title, sheetName) {
-    const data = [];
-    const merges = [];
-    titleBlock(data, merges, DETAIL_HEADERS.length, title, subtitleFor(resolved, userName));
-    data.push(headerRow(DETAIL_HEADERS));
-    resolved.disp.forEach(function (d) { data.push(detailRow(d)); });
-    if (!resolved.disp.length) {
-      mergeRow(data, merges, 'Sin despachos en el período seleccionado.', DETAIL_HEADERS.length, { nb: 1 });
-    } else {
-      const s = resolved.stats;
-      data.push(totalDetailRow('TOTAL CONTADO', s.co, s.ef + s.tr, 0, 'DCFCE7'));
-      data.push(totalDetailRow('TOTAL CRÉDITO ABIERTO', s.cr, 0, s.cartera, 'DBEAFE'));
-      data.push(totalDetailRow('TOTAL GENERAL', s.reg, s.total, s.cartera, 'E2E8F0'));
-    }
-    const ws = global.XLSX.utils.aoa_to_sheet(data);
-    setSheetShape(ws, data, DETAIL_COLS, merges);
-    ws._servicomName = sheetName;
-    return ws;
-  }
-
-  function buildResumenPorDia(resolved, userName) {
-    const cols = 10;
-    const data = [];
-    const merges = [];
-    titleBlock(data, merges, cols,
-      'SERVISOL GROUP · RESUMEN POR DÍA',
-      subtitleFor(resolved, userName));
-    data.push(headerRow([
-      'Fecha', 'Despachos', 'Total m³', 'Crédito m³', 'Contado m³',
-      'Efectivo ($)', 'Transferencias ($)', 'Total Recaudado ($)',
-      'Cartera Crédito ($)', 'Operadores'
-    ]));
-
-    const totals = { count: 0, reg: 0, cr: 0, co: 0, ef: 0, tr: 0, total: 0, cartera: 0 };
-    resolved.days.forEach(function (day) {
-      const list = resolved.disp.filter(function (d) { return d.fecha === day; });
-      const st = M.statsFor(list, [], {});
-      totals.count += st.count;
-      totals.reg += st.reg;
-      totals.cr += st.cr;
-      totals.co += st.co;
-      totals.ef += st.ef;
-      totals.tr += st.tr;
-      totals.total += st.total;
-      totals.cartera += st.cartera;
-      data.push([
-        cell(day, { h: 'center', b: 1 }),
-        cell(st.count, { h: 'center', z: '0' }),
-        cell(st.reg, { z: M3 }),
-        cell(st.cr, { z: M3, f: 'DBEAFE', c: '1E3A8A' }),
-        cell(st.co, { z: M3, f: 'DCFCE7', c: '14532D' }),
-        cell(st.ef, { z: MONEY, f: 'DCFCE7', c: '14532D' }),
-        cell(st.tr, { z: MONEY, f: 'CCFBF1', c: '134E4A' }),
-        cell(st.total, { z: MONEY, b: 1 }),
-        cell(st.cartera, { z: MONEY, f: 'DBEAFE', c: '1E3A8A' }),
-        cell(Object.keys(st.operadores || {}).join(', ') || '—', { w: 1 })
-      ]);
+  function hojaResumen(resolved, userName) {
+    const c = cifras(resolved), no = 'No se pudo consultar', data = [], merges = [];
+    const filas = [['Agua despachada (m³)', c.m3, M3, 'Por fecha de despacho'], ['Viajes', c.viajes, '0', 'Por fecha de despacho'],
+      ['Contado', c.contado, MONEY, 'Por fecha de despacho · efectivo ' + M.money(c.efectivo) + ' y transferencias ' + M.money(c.transferencia)],
+      ['Crédito vendido', c.credito, MONEY, 'Por fecha de despacho'], ['      Pagado', c.pagado, MONEY, 'Ya quedó en un pago de la empresa'],
+      ['      Pendiente', c.pendiente, MONEY, 'Falta por cobrar'],
+      ['Recaudo de crédito real', c.recaudo === null ? no : c.recaudo, MONEY, 'Por fecha de pago; puede ser de ventas de otros meses']];
+    if (!resolved.empresa) filas.push(['Gastos', c.gastos, MONEY, 'Por fecha del gasto'], ['CAJA NETA', c.neta === null ? no : c.neta, MONEY, 'Contado + Recaudo de crédito − Gastos']);
+    titleBlock(data, merges, 3, 'RESUMEN DEL PERÍODO', resolved, userName);
+    data.push(headerRow(['Concepto', 'Valor', 'Qué incluye']));
+    filas.forEach(function (f) {
+      const st = f[0] === 'CAJA NETA' ? { b: 1, f: 'FEF9C3' } : {};
+      data.push([cell(f[0], st), cell(f[1], Object.assign({}, st, { b: 1, h: 'right', z: f[2] })), cell(f[3], Object.assign({ w: 1 }, st))]);
     });
-
-    data.push([
-      cell('TOTAL DEL PERÍODO', { b: 1, f: TOTAL_FILL }),
-      cell(totals.count, { b: 1, f: TOTAL_FILL, h: 'center', z: '0' }),
-      cell(totals.reg, { b: 1, f: TOTAL_FILL, z: M3 }),
-      cell(totals.cr, { b: 1, f: TOTAL_FILL, z: M3 }),
-      cell(totals.co, { b: 1, f: TOTAL_FILL, z: M3 }),
-      cell(totals.ef, { b: 1, f: TOTAL_FILL, z: MONEY }),
-      cell(totals.tr, { b: 1, f: TOTAL_FILL, z: MONEY }),
-      cell(totals.total, { b: 1, f: TOTAL_FILL, z: MONEY }),
-      cell(totals.cartera, { b: 1, f: TOTAL_FILL, z: MONEY }),
-      cell('', { b: 1, f: TOTAL_FILL })
-    ]);
-
-    const ws = global.XLSX.utils.aoa_to_sheet(data);
-    setSheetShape(ws, data, [13, 11, 13, 13, 14, 16, 18, 20, 22, 30], merges);
-    return ws;
+    return hoja(data, [34, 22, 70], merges);
   }
 
-  function buildConsolidadoEmpresas(resolved, userName) {
-    const cols = 7;
-    const data = [];
-    const merges = [];
-    titleBlock(data, merges, cols,
-      'SERVISOL GROUP · CONSOLIDADO POR EMPRESA / PLACA',
-      subtitleFor(resolved, userName));
-    data.push(headerRow([
-      'Empresa / Cliente', 'Placa', 'm³ Crédito', 'm³ Contado',
-      'm³ Total', 'Valor Cobrado ($)', 'Cartera Crédito ($)'
-    ]));
+  function hojaPorDia(resolved, userName) {
+    const gastos = !resolved.empresa, en = function (z, c) { return Object.assign({ z: z }, c); };
+    const cols = [['Fecha', 13, { h: 'center', b: 1 }], ['Despachos', 11, { h: 'center', z: '0' }], ['Total m³', 13, en(M3)], ['Crédito m³', 13, en(M3, AZUL)], ['Contado m³', 14, en(M3, VERDE)],
+      ['Efectivo ($)', 16, en(MONEY)], ['Transferencias ($)', 18, en(MONEY)], ['Total Contado ($)', 18, en(MONEY, { b: 1 })],
+      ['Crédito Pagado ($)', 18, en(MONEY, VERDE)], ['Crédito Pendiente ($)', 20, en(MONEY, AZUL)]]
+      .concat(gastos ? [['Gastos ($)', 16, en(MONEY, ROJO)]] : [], [['Operadores', 30, { w: 1 }]]);
+    const porDia = function (lista) {
+      const m = {};
+      lista.forEach(function (x) { (m[x.fecha] = m[x.fecha] || []).push(x); });
+      return m;
+    };
+    const d = porDia(resolved.disp), g = porDia(resolved.gastos);
+    const fila = function (primera, s, ops) {
+      return [primera, s.count, s.reg, s.cr, s.co, s.ef, s.tr, s.total, s.crPag, s.cartera].concat(gastos ? [s.gas] : [], [ops]);
+    };
+    return tabla('RESUMEN POR DÍA', resolved, userName, cols, eachDate(resolved.from, resolved.to).map(function (f) {
+      const s = M.statsFor(d[f], g[f]);
+      return fila(f, s, Object.keys(s.operadores).join(', ') || '—');
+    }), fila('TOTAL', resolved.stats, ''));
+  }
 
-    const map = {};
+  function hojaEmpresas(resolved, userName) {
+    const cols = [['Empresa / Cliente', 34], ['Placa', 16, { b: 1, h: 'center' }], ['m³ Crédito', 14, Object.assign({ z: M3 }, AZUL)], ['m³ Contado', 14, Object.assign({ z: M3 }, VERDE)],
+      ['m³ Total', 14, { z: M3, b: 1 }], ['Contado ($)', 18, Object.assign({ z: MONEY }, VERDE)], ['Crédito Pagado ($)', 20, Object.assign({ z: MONEY }, VERDE)],
+      ['Crédito Pendiente ($)', 22, Object.assign({ z: MONEY }, AZUL)]];
+    const data = [], merges = [], map = {}, cero = function () { return [0, 0, 0, 0, 0, 0]; }, total = cero();
+    titleBlock(data, merges, cols.length, 'CONSOLIDADO POR EMPRESA / PLACA', resolved, userName);
+    data.push(headerRow(cols.map(function (c) { return c[0]; })));
     resolved.disp.forEach(function (d) {
-      const emp = d.emp || 'Particular';
-      if (!map[emp]) map[emp] = {};
-      if (!map[emp][d.placa]) {
-        map[emp][d.placa] = { cr: 0, co: 0, m3: 0, collected: 0, portfolio: 0 };
-      }
-      const row = map[emp][d.placa];
-      const m3 = Number(d.m3) || 0;
-      const value = Number(d.valor) || 0;
-      row.m3 += m3;
-      if (d.modo === 'Crédito') {
-        row.cr += m3;
-        row.portfolio += value;
-      } else {
-        row.co += m3;
-        row.collected += value;
-      }
-    });
-
-    const grand = { cr: 0, co: 0, m3: 0, collected: 0, portfolio: 0 };
-    Object.keys(map).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (emp) {
-      const plates = Object.keys(map[emp]).sort(function (a, b) { return a.localeCompare(b); });
-      const sub = { cr: 0, co: 0, m3: 0, collected: 0, portfolio: 0 };
-      plates.forEach(function (p) {
-        sub.cr += map[emp][p].cr;
-        sub.co += map[emp][p].co;
-        sub.m3 += map[emp][p].m3;
-        sub.collected += map[emp][p].collected;
-        sub.portfolio += map[emp][p].portfolio;
-      });
-      grand.cr += sub.cr;
-      grand.co += sub.co;
-      grand.m3 += sub.m3;
-      grand.collected += sub.collected;
-      grand.portfolio += sub.portfolio;
-
-      data.push([
-        cell(emp, { b: 1, f: SECTION_FILL }),
-        cell('TOTAL EMPRESA', { b: 1, f: SECTION_FILL }),
-        cell(sub.cr, { b: 1, f: SECTION_FILL, z: M3 }),
-        cell(sub.co, { b: 1, f: SECTION_FILL, z: M3 }),
-        cell(sub.m3, { b: 1, f: SECTION_FILL, z: M3 }),
-        cell(sub.collected, { b: 1, f: SECTION_FILL, z: MONEY }),
-        cell(sub.portfolio, { b: 1, f: SECTION_FILL, z: MONEY })
-      ]);
-
-      plates.forEach(function (p) {
-        const row = map[emp][p];
-        data.push([
-          cell('', {}),
-          cell(p, { b: 1, h: 'center' }),
-          cell(row.cr, { z: M3, f: 'DBEAFE', c: '1E3A8A' }),
-          cell(row.co, { z: M3, f: 'DCFCE7', c: '14532D' }),
-          cell(row.m3, { z: M3, b: 1 }),
-          cell(row.collected, { z: MONEY, f: 'DCFCE7', c: '14532D' }),
-          cell(row.portfolio, { z: MONEY, f: 'DBEAFE', c: '1E3A8A' })
-        ]);
+      const k = M.normEmpresa(d.emp) || 'particular', pk = String(d.placa || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const m3 = Number(d.m3) || 0, v = Number(d.valor) || 0, e = estadoPago(d);
+      const emp = map[k] = map[k] || { nombre: String(d.emp || 'Particular').replace(/\s+/g, ' ').trim(), suma: cero(), placas: {} };
+      const pl = emp.placas[pk] = emp.placas[pk] || { placa: d.placa, suma: cero() };
+      [total, emp.suma, pl.suma].forEach(function (x) {
+        x[e === 'Contado' ? 1 : 0] += m3;
+        x[2] += m3;
+        x[e === 'Contado' ? 3 : e === 'Crédito Pagado' ? 4 : 5] += v;
       });
     });
-
-    if (!Object.keys(map).length) {
-      mergeRow(data, merges, 'Sin despachos en el período seleccionado.', cols, { nb: 1 });
-    } else {
-      data.push([
-        cell('TOTAL GENERAL', { b: 1, f: TOTAL_FILL }),
-        cell('', { b: 1, f: TOTAL_FILL }),
-        cell(grand.cr, { b: 1, f: TOTAL_FILL, z: M3 }),
-        cell(grand.co, { b: 1, f: TOTAL_FILL, z: M3 }),
-        cell(grand.m3, { b: 1, f: TOTAL_FILL, z: M3 }),
-        cell(grand.collected, { b: 1, f: TOTAL_FILL, z: MONEY }),
-        cell(grand.portfolio, { b: 1, f: TOTAL_FILL, z: MONEY })
-      ]);
-    }
-
-    const ws = global.XLSX.utils.aoa_to_sheet(data);
-    setSheetShape(ws, data, [34, 14, 14, 14, 14, 20, 22], merges);
-    return ws;
+    const gris = function (a, b, nums, f) {
+      data.push([a, b].concat(nums).map(function (v, i) { return cell(v, { b: 1, f: f, z: i < 2 ? undefined : i < 5 ? M3 : MONEY }); }));
+    };
+    const emps = Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) { return a.nombre.localeCompare(b.nombre); });
+    emps.forEach(function (e) {
+      gris(e.nombre, 'TOTAL EMPRESA', e.suma, SECTION_FILL);
+      Object.keys(e.placas).sort().forEach(function (pk) {
+        data.push(['', e.placas[pk].placa].concat(e.placas[pk].suma).map(function (v, i) { return cell(v, cols[i][2]); }));
+      });
+    });
+    if (emps.length) gris('TOTAL GENERAL', '', total, TOTAL_FILL);
+    else mergeRow(data, merges, 'Sin despachos en el período seleccionado.', cols.length, { nb: 1 });
+    return hoja(data, cols.map(function (c) { return c[1]; }), merges);
   }
 
-  /* ---------------- libro y descarga ---------------- */
+  function hojaGastos(resolved, userName) {
+    return tabla('GASTOS', resolved, userName,
+      [['Fecha', 13, { h: 'center' }], ['Hora', 10, { h: 'center' }], ['Concepto', 46, { w: 1 }], ['Valor ($)', 18, { z: MONEY }], ['Operador', 26]],
+      resolved.gastos.map(function (g) { return [g.fecha, M.nowTime(g.ts), g.desc, g.valor, g.operador || '']; }), ['TOTAL', '', '', resolved.stats.gas, ''],
+      resolved.empresa ? 'Los gastos son de todo el Llenadero: no se pueden repartir a una sola empresa.' : 'Sin gastos en el período.');
+  }
 
-  function buildWorkbook(resolved, userName, kind) {
-    const wb = global.XLSX.utils.book_new();
-    if (kind === 'dia') {
-      global.XLSX.utils.book_append_sheet(wb, buildDailySheet(resolved, userName), 'Despachos_Dia');
-      global.XLSX.utils.book_append_sheet(wb, buildResumenCierre(resolved, userName), 'Resumen_Cierre');
-    } else if (kind === 'mes') {
-      const month = resolved.from.slice(0, 7);
-      global.XLSX.utils.book_append_sheet(wb,
-        buildPeriodDetail(resolved, userName, 'SERVISOL GROUP · DETALLE MENSUAL DE DESPACHOS ' + month, 'Detalle_Mensual'),
-        'Detalle_Mensual');
-      global.XLSX.utils.book_append_sheet(wb, buildResumenPorDia(resolved, userName), 'Resumen_Por_Dia');
-      global.XLSX.utils.book_append_sheet(wb, buildConsolidadoEmpresas(resolved, userName), 'Consolidado_Empresas');
-    } else {
-      global.XLSX.utils.book_append_sheet(wb,
-        buildPeriodDetail(resolved, userName,
-          'SERVISOL GROUP · DETALLE POR RANGO ' + resolved.from + ' A ' + resolved.to,
-          'Detalle_Rango'),
-        'Detalle_Rango');
-      global.XLSX.utils.book_append_sheet(wb, buildResumenPorDia(resolved, userName), 'Resumen_Por_Dia');
-      global.XLSX.utils.book_append_sheet(wb, buildConsolidadoEmpresas(resolved, userName), 'Consolidado_Empresas');
+  function hojaPagos(resolved, userName) {
+    return tabla('PAGOS DE CRÉDITO RECIBIDOS (POR FECHA DE PAGO)', resolved, userName,
+      [['Comprobante No.', 17, { h: 'center', z: '0000' }], ['Fecha de pago', 15, { h: 'center' }], ['Empresa', 38, { w: 1 }], ['Placas', 36, { w: 1 }], ['Método', 18], ['Referencia', 22],
+        ['Valor ($)', 20, { z: MONEY }]],
+      (resolved.pagos || []).map(function (g) { return [Number(g.numero), g.fecha_pago, g.empresa, (g.placas || []).join(', '), g.metodo, g.referencia || '', Number(g.valor_total) || 0]; }),
+      ['TOTAL', '', '', '', '', '', cifras(resolved).recaudo],
+      resolved.pagos ? 'Sin pagos de crédito en el período.' : 'No se pudieron consultar los pagos. Descargue de nuevo con conexión.');
+  }
+
+  /* ---------------- archivo ---------------- */
+
+  /* Llenadero_Turno_… (pestaña Turno) y Llenadero_Diario_… (pestaña Reportes) nunca se llaman igual */
+  function nombre(resolved, ext) {
+    const f = resolved.filter;
+    let n;
+    if (f.type === 'turno') {
+      const fin = f.turno.cerradoEn, dia = fin && M.dateFromTs(fin);
+      n = 'Turno_' + resolved.from + (fin ? '_cierre_' + (dia !== resolved.from ? dia + '_' : '') + M.nowTime(fin).replace(':', '') : '_abierto');
+    } else n = f.type === 'dia' ? 'Diario_' + resolved.from : f.type === 'mes' ? 'Mensual_' + resolved.from.slice(0, 7) : 'Rango_' + resolved.from + '_a_' + resolved.to;
+    const emp = resolved.empresa.normalize('NFD').replace(/[^A-Za-z0-9 -]/g, '').trim().replace(/\s+/g, '-').slice(0, 40);
+    return 'Llenadero_' + n + (emp ? '_' + emp : '') + '.' + ext;
+  }
+
+  function libro(resolved, userName) {
+    const wb = global.XLSX.utils.book_new(), t = resolved.filter.type;
+    const poner = function (n, ws) { global.XLSX.utils.book_append_sheet(wb, ws, n); };
+    if (t === 'turno' || t === 'dia') {
+      poner(t === 'turno' ? 'Despachos_Turno' : 'Despachos_Dia', hojaDetalle(resolved, userName, t === 'turno' ? 'REPORTE DEL TURNO' : 'REPORTE DIARIO DE DESPACHO DE AGUA', true));
+      poner('Resumen_Cierre', hojaCierre(resolved, userName));
+      return wb;
     }
+    poner('Resumen', hojaResumen(resolved, userName));
+    poner(t === 'mes' ? 'Detalle_Mensual' : 'Detalle_Rango', hojaDetalle(resolved, userName, t === 'mes' ? 'DETALLE MENSUAL DE DESPACHOS' : 'DETALLE DE DESPACHOS POR RANGO'));
+    poner('Resumen_Por_Dia', hojaPorDia(resolved, userName));
+    poner('Consolidado_Empresas', hojaEmpresas(resolved, userName));
+    poner('Gastos', hojaGastos(resolved, userName));
+    poner('Pagos_Credito', hojaPagos(resolved, userName));
     return wb;
   }
 
-  function filenameFor(resolved, kind, ext) {
-    if (kind === 'dia') return 'Reporte_Agua_Diario_' + resolved.from + '.' + ext;
-    if (kind === 'mes') return 'Reporte_Mensual_Agua_' + resolved.from.slice(0, 7) + '.' + ext;
-    return 'Reporte_Agua_' + resolved.from + '_a_' + resolved.to + '.' + ext;
-  }
-
-  function downloadBlob(content, filename, mime) {
-    const blob = content instanceof global.Blob ? content : new global.Blob([content], { type: mime || 'application/octet-stream' });
-    const url = global.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(function () { global.URL.revokeObjectURL(url); }, 1500);
-  }
-
-  function csvFallback(resolved, kind) {
-    const s = resolved.stats;
-    const rows = [];
-    rows.push(['SERVISOL GROUP · REPORTE DE DESPACHO DE AGUA']);
-    rows.push(['Período', resolved.label]);
-    rows.push(['Empresa', resolved.empresa || 'Todas']);
-    rows.push([]);
-    rows.push(DETAIL_HEADERS);
-    resolved.disp.forEach(function (d) {
-      rows.push([
-        d.fecha, M.nowTime(d.ts), d.placa, partyOf(d), d.m3,
-        d.modo === 'Crédito' ? 'Crédito abierto' : 'Contado',
-        paymentOf(d), collectedOf(d), portfolioOf(d), d.ini, d.fin, d.operador
-      ]);
-    });
-    rows.push([]);
-    rows.push(['RESUMEN DEL CIERRE']);
-    rows.push(['Lectura inicial del día', s.ti == null ? '' : s.ti]);
-    rows.push(['Lectura final REAL del día', s.hasEnd ? s.last : 'PENDIENTE']);
-    rows.push(['Consumo del medidor (m³)', s.dif]);
-    rows.push(['Total m³ registrados', s.reg]);
-    rows.push(['Descuadre (m³)', s.desc]);
-    rows.push(['Explicación del descuadre', M.explainText(s)]);
-    rows.push(['m³ crédito abierto', s.cr]);
-    rows.push(['m³ contado', s.co]);
-    rows.push(['Efectivo cobrado', s.ef]);
-    rows.push(['Transferencias', s.tr]);
-    rows.push(['Gastos ($)', s.gas]);
-    rows.push(['Total recaudado', s.total]);
-    rows.push(['Cartera a crédito', s.cartera]);
-    const csv = '\ufeff' + rows.map(function (r) {
-      return r.map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(',');
+  function csv(resolved) {
+    const s = resolved.stats, q = resolved.cuadre, c = cifras(resolved);
+    const rows = [['SERVISOL GROUP · REPORTE DE DESPACHO DE AGUA'], ['Período', resolved.label], ['Empresa', resolved.empresa || 'Todas'], [], TITULOS]
+      .concat(resolved.disp.map(valores), [[], ['RESUMEN']]);
+    if (q) rows.push(['Consumo del medidor (m³)', q.dif], ['Descuadre (m³)', q.desc], ['Explicación del descuadre', M.explainText(q)]);
+    rows.push(['Total m³ registrados', s.reg], ['m³ crédito', s.cr], ['m³ contado', s.co], ['Efectivo cobrado', s.ef], ['Transferencias', s.tr], ['Total contado', s.total]);
+    if (!resolved.empresa) rows.push(['Gastos ($)', s.gas]);
+    rows.push(['Crédito vendido', s.crVal], ['Crédito pagado', s.crPag], ['Crédito pendiente', s.cartera]);
+    if (c.recaudo !== null) rows.push(['Recaudo de crédito real (por fecha de pago)', c.recaudo]);
+    if (c.neta !== null) rows.push(['Caja neta', c.neta]);
+    return '\ufeff' + rows.map(function (r) {
+      return r.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(',');
     }).join('\r\n');
-    downloadBlob(csv, filenameFor(resolved, kind, 'csv'), 'text/csv;charset=utf-8');
-    return { filename: filenameFor(resolved, kind, 'csv'), fallback: true };
   }
 
-  function makeXlsx(resolved, userName, kind) {
-    const filename = filenameFor(resolved, kind, 'xlsx');
+  /* → { file, csv }. Si la librería de Excel no cargó, sale un CSV */
+  function archivo(resolved, userName) {
     try {
-      if (typeof global.XLSX === 'undefined' || !global.XLSX.utils) throw new Error('xlsx-js-style no disponible');
-      const wb = buildWorkbook(resolved, userName || 'Sin sesión', kind);
-      const out = global.XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-      downloadBlob(out, filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      return { filename: filename, fallback: false };
+      if (!global.XLSX || !global.XLSX.utils) throw new Error('xlsx-js-style no disponible');
+      const out = global.XLSX.write(libro(resolved, userName), { bookType: 'xlsx', type: 'array' });
+      return { file: new File([out], nombre(resolved, 'xlsx'), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), csv: false };
     } catch (e) {
       console.warn('[Llenadero] No se pudo generar .xlsx, se descarga CSV:', e);
-      return csvFallback(resolved, kind);
+      return { file: new File([csv(resolved)], nombre(resolved, 'csv'), { type: 'text/csv;charset=utf-8' }), csv: true };
     }
-  }
-
-  function exportDaily(resolved, userName) { return makeXlsx(resolved, userName, 'dia'); }
-  function exportMonthly(resolved, userName) { return makeXlsx(resolved, userName, 'mes'); }
-  function exportRange(resolved, userName) { return makeXlsx(resolved, userName, 'rango'); }
-
-  function exportXlsx(resolved, userName) {
-    const type = resolved && resolved.filter ? resolved.filter.type : 'dia';
-    if (type === 'mes') return exportMonthly(resolved, userName);
-    if (type === 'rango') return exportRange(resolved, userName);
-    return exportDaily(resolved, userName);
   }
 
   /* ---------------- WhatsApp ---------------- */
 
   function whatsapp(resolved) {
-    const s = resolved.stats;
-    let t = '*CIERRE AGUA · ' + CFG.app.empresa + '*\n';
-    t += '_' + resolved.label + '_\n';
-    t += 'Operador(es): ' + (resolved.operadores.join(', ') || 'Sin despachos') + '\n\n';
-    t += 'Consumo del medidor (m³): ' + M.num(s.dif) + ' m³ (' +
-      (s.ti == null ? '—' : s.ti) + ' → ' + (s.hasEnd ? s.last : 'pendiente') + ')\n';
-    t += 'Lectura final REAL: ' + (s.hasEnd ? s.last : 'PENDIENTE de escribir al cierre') + '\n';
-    t += 'Total registrado en despachos: ' + M.num(s.reg) + ' m³ (contado ' + M.num(s.co) +
-      ' · crédito abierto ' + M.num(s.cr) + ')\n';
-    t += 'Descuadre: ' + M.signed(s.desc) + ' m³\n';
-    t += '*Explicación:* ' + M.explainText(s) + '\n';
-    t += 'Despachos: ' + s.count + '\n\n';
-    t += 'Efectivo cobrado: ' + M.money(s.ef) + '\n';
-    t += 'Transferencias: ' + M.money(s.tr) + '\n';
-    t += 'Gastos ($): ' + M.money(s.gas);
-    if (resolved.gastos.length) {
-      resolved.gastos.forEach(function (g) { t += '\n   - ' + g.desc + ': ' + M.money(g.valor); });
+    const s = resolved.stats, q = resolved.cuadre, c = cifras(resolved), t = resolved.filter.type, cierre = t === 'turno' || t === 'dia';
+    const l = ['*' + (cierre ? 'CIERRE AGUA' : 'RESUMEN AGUA') + ' · ' + CFG.app.empresa + '*', '_' + resolved.label + '_',
+      'Operador(es): ' + (resolved.operadores.join(', ') || 'Sin despachos'), ''];
+    // El cuadre del medidor solo tiene sentido en un turno o en un día completo
+    if (q) {
+      const varios = q.filas.length > 1;
+      q.filas.forEach(function (f, i) {
+        l.push((varios ? 'Turno ' + (i + 1) + ': medidor ' : 'Consumo del medidor: ') + M.num(f.dif) + ' m³ (' + f.ti + ' → ' + (f.hasEnd ? f.last : 'pendiente') + ')' +
+          (varios ? ' · registrado ' + M.num(f.reg) + ' m³ · descuadre ' + M.signed(f.desc) + ' m³' : ''));
+      });
+      if (!varios) l.push('Lectura final REAL: ' + (q.hasEnd ? q.last : 'PENDIENTE de escribir al cierre'));
+      l.push('Descuadre' + (varios ? ' total' : '') + ': ' + M.signed(q.desc) + ' m³', '*Explicación:* ' + M.explainText(q));
     }
-    t += '\n*Total recaudado: ' + M.money(s.total) + '*\n';
-    t += '*Cartera a crédito (pendiente): ' + M.money(s.cartera) + '*';
+    l.push('Total registrado en despachos: ' + M.num(s.reg) + ' m³ (contado ' + M.num(s.co) + ' · crédito ' + M.num(s.cr) + ')',
+      'Despachos: ' + s.count, '', 'Efectivo cobrado: ' + M.money(s.ef), 'Transferencias: ' + M.money(s.tr));
+    if (!resolved.empresa) {
+      l.push('Gastos ($): ' + M.money(s.gas));
+      if (cierre) resolved.gastos.forEach(function (g) { l.push('   - ' + g.desc + ': ' + M.money(g.valor)); });
+    }
+    l.push('*Total contado: ' + M.money(s.total) + '*', '*Crédito vendido: ' + M.money(s.crVal) + '*');
+    if (s.crPag) l.push('   Ya pagado: ' + M.money(s.crPag));
+    if (s.crVal) l.push('   Pendiente por cobrar: ' + M.money(s.cartera));
+    if (c.recaudo !== null) l.push('*Recaudo de crédito real: ' + M.money(c.recaudo) + '*');
+    if (c.neta !== null) l.push('*Caja neta: ' + M.money(c.neta) + '* (contado + recaudo − gastos)');
 
-    const empresas = Object.keys(s.by || {});
-    if (empresas.length) {
-      t += '\n\n*Crédito abierto por empresa (pendiente por cobrar):*';
-      empresas.forEach(function (emp) {
-        const total = Object.keys(s.by[emp]).reduce(function (a, p) { return a + s.by[emp][p]; }, 0);
-        const totalVal = Object.keys((s.byVal && s.byVal[emp]) || {}).reduce(function (a, p) {
-          return a + ((s.byVal[emp] && s.byVal[emp][p]) || 0);
-        }, 0);
-        t += '\n' + emp + ': ' + total + ' m³ · ' + M.money(totalVal);
-        Object.keys(s.by[emp]).forEach(function (p) {
-          const val = (s.byVal && s.byVal[emp] && s.byVal[emp][p]) || 0;
-          t += '\n  - ' + p + ': ' + s.by[emp][p] + ' m³ · ' + M.money(val);
-        });
+    const deben = Object.keys(s.byPend).filter(function (e) { return suma(s.byPend[e]) > 0; });
+    if (deben.length) {
+      l.push('', '*Crédito pendiente por empresa:*');
+      deben.forEach(function (e) {
+        l.push(e + ': ' + M.money(suma(s.byPend[e])));
+        if (cierre) Object.keys(s.byPend[e]).forEach(function (p) { if (s.byPend[e][p] > 0) l.push('  - ' + p + ': ' + s.by[e][p] + ' m³ · ' + M.money(s.byPend[e][p])); });
       });
     }
-    const be = Object.keys(s.be || {});
+    const be = Object.keys(s.be);
     if (be.length) {
-      t += '\n\n*m³ por empresa:*';
-      be.forEach(function (emp) {
-        t += '\n' + emp + ': ' + s.be[emp].t + ' m³ (' + M.money(s.be[emp].val || 0) + ')';
-      });
+      l.push('', '*m³ por empresa:*');
+      be.forEach(function (e) { l.push(e + ': ' + s.be[e].t + ' m³ (' + M.money(s.be[e].val) + ')'); });
     }
-    return t;
+    return l.join('\n');
   }
 
-  global.SCReports = {
-    resolve: resolve,
-    exportDaily: exportDaily,
-    exportMonthly: exportMonthly,
-    exportRange: exportRange,
-    exportXlsx: exportXlsx,
-    whatsapp: whatsapp,
-    downloadBlob: downloadBlob
-  };
-})(window);
+  global.SCReports = { periodo: periodo, resolve: resolve, deCierre: deCierre, cifras: cifras, ventas: ventas, mejorPeriodo: mejorPeriodo, eachDate: eachDate, estadoPago: estadoPago,
+    libro: libro, archivo: archivo, nombre: nombre, whatsapp: whatsapp };
+})(typeof window !== 'undefined' ? window : globalThis);

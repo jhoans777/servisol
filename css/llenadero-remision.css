@@ -52,10 +52,7 @@
 .rem-val b{font:600 16px "Sora",sans-serif;font-variant-numeric:tabular-nums}
 .rem-val--total{border-top:1px solid var(--sep);font-weight:600}
 .rem-val--total b{font-size:19px;color:var(--pet-t)}
-.rem-gasto{display:grid;grid-template-columns:minmax(0,1fr) 112px 36px;gap:8px;align-items:center;margin-bottom:8px}
-.rem-gasto .campo{height:44px;padding-inline:11px}
-.rem-gasto .campo[aria-invalid],.rem-form .campo[aria-invalid]{border-color:var(--mal);background:var(--mal-f)}
-.rem-gasto .rem-x{width:36px;margin:0}
+.rem-form .campo[aria-invalid]{border-color:var(--mal);background:var(--mal-f)}
 .rem-form .enlace[hidden]{display:none}
 .rem-mensaje{height:auto;min-height:150px;padding:10px 12px;font:400 14.5px/1.45 "Inter",sans-serif;resize:vertical}
 @media (max-width:479px){
@@ -74,4 +71,6 @@
   /* Un pelo menos que la hoja, para que nunca salte a otra página */
   html.rem-imprime #rem-papel svg{display:block;width:100%;height:auto;max-height:5.48in;break-inside:avoid}
   html.rem-imprime #rem-papel[data-papel=doble] svg{max-height:10.98in}
+  html.rem-imprime #rem-papel[data-papel=carta] svg{max-height:10.98in}
+  html.rem-imprime #rem-papel[data-papel=carta] svg+svg{break-before:page}
 }

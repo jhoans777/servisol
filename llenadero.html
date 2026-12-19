@@ -17,6 +17,8 @@
 <link rel="stylesheet" href="css/zona.css">
 <link rel="stylesheet" href="css/llenadero-placas.css">
 <link rel="stylesheet" href="css/llenadero-remision.css">
+<link rel="stylesheet" href="css/llenadero-empresas.css">
+<link rel="stylesheet" href="css/llenadero-informes.css">
 </head>
 <body>
 
@@ -173,17 +175,40 @@
 
         <h2 class="t-sec">Crédito del turno por empresa</h2>
         <div class="tarjeta lista" id="t-credito"></div>
+        <div id="t-enviar" hidden>
+          <h2 class="t-sec">Enviar y guardar</h2>
+          <div class="tarjeta inf-enviar">
+            <div class="inf-enviar__b">
+              <button type="button" class="btn btn--claro" id="t-wa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/></svg><span>WhatsApp del turno</span></button>
+              <button type="button" class="btn btn--claro" id="t-xlsx"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Excel del turno</span></button>
+            </div>
+            <details class="inf-previa"><summary>Ver el mensaje</summary><pre class="wa-prev" id="t-previa"></pre></details>
+          </div>
+        </div>
+        <button type="button" class="accion" id="t-ultimo" hidden><span class="accion__ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span><span class="accion__d"><b>Último turno cerrado</b><small id="t-ultimo-d"></small></span><span class="accion__fl" aria-hidden="true">›</span></button>
         <div class="flot"><button type="button" class="btn btn--pet btn--bloque btn--alto" id="cerrar-turno">Cerrar turno</button></div>
       </section>
 
-      <!-- 3 · PLACAS -->
-      <section class="vista" data-vista="placas" aria-label="Clientes: correo y capacidad de tanques" hidden>
-        <div class="seg seg--pet cap-cuenta" id="p-cuenta" role="group" aria-label="Tipo de cliente">
-          <button type="button" data-cuenta="credito" aria-pressed="true">Crédito</button>
+      <!-- 3 · CLIENTES -->
+      <section class="vista" data-vista="placas" aria-label="Clientes: empresas, placas a crédito y contado" hidden>
+        <div class="seg seg--pet seg--tres cap-cuenta" id="p-cuenta" role="group" aria-label="Tipo de cliente">
+          <!-- Empresas: solo administrador y gerente (placas.js la quita para el operador) -->
+          <button type="button" data-cuenta="empresas" aria-pressed="false" hidden>Empresas</button>
+          <button type="button" data-cuenta="credito" aria-pressed="true">Placas (Crédito)</button>
           <button type="button" data-cuenta="contado" aria-pressed="false">Contado</button>
+        </div>
+        <!-- Precios: solo administrador y gerente (app.js lo quita para el operador). Abren ventanas, no formularios en la pestaña -->
+        <div class="inf-precios" id="p-precios">
+          <button type="button" class="btn btn--claro btn--chico" data-ver-precios>Precio por empresa</button>
+          <button type="button" class="btn btn--claro btn--chico" data-ver-tarifas>Tarifas por m³</button>
         </div>
         <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
           <input id="p-buscar" placeholder="Buscar empresa, placa o correo" autocomplete="off" aria-label="Buscar cliente"></div>
+        <div class="seg seg--tres cap-filtro" id="p-emp-filtro" role="group" aria-label="Filtrar empresas" hidden>
+          <button type="button" data-emp-filtro="deuda" aria-pressed="true">Con deuda</button>
+          <button type="button" data-emp-filtro="aldia">Al día</button>
+          <button type="button" data-emp-filtro="todas">Todas</button>
+        </div>
         <div class="seg seg--tres cap-filtro" id="p-filtro" role="group" aria-label="Filtrar clientes">
           <button type="button" data-filtro="todos" aria-pressed="true">Todos</button>
           <button type="button" data-filtro="correo">Sin correo</button>
@@ -198,14 +223,68 @@
         <div id="placas"></div>
       </section>
 
-      <!-- 4 · REPORTES -->
+      <!-- 4 · REPORTES (informes.js llena solo los resultados: los filtros no se vuelven a pintar) -->
       <section class="vista" data-vista="reportes" aria-label="Reportes" hidden>
-        <div id="reportes"></div>
-      </section>
+        <div class="seg seg--pet" id="rep-partes" role="group" aria-label="Qué ver" hidden>
+          <button type="button" data-rep-parte="mes" aria-pressed="true">Mes y reportes</button>
+          <button type="button" data-rep-parte="turnos" aria-pressed="false">Turnos y facturas</button>
+        </div>
 
-      <!-- 5 · RESUMEN (solo administrador) -->
-      <section class="vista" data-vista="resumen" aria-label="Resumen del llenadero" hidden>
-        <div id="resumen"></div>
+        <!-- Solo administrador y gerente: informes.js lo quita de la página para el operador -->
+        <div class="inf" id="rep-mes" hidden>
+          <div class="seg seg--tres" id="rm-modo" role="group" aria-label="Período">
+            <button type="button" data-rm-modo="15d" aria-pressed="false">15 días</button>
+            <button type="button" data-rm-modo="mes" aria-pressed="true">1 mes</button>
+            <button type="button" data-rm-modo="anio" aria-pressed="false">1 año</button>
+          </div>
+          <div class="inf-filtros">
+            <div class="inf-mes">
+              <button type="button" class="btn btn--claro" id="rm-ant" aria-label="Mes anterior">←</button>
+              <label class="inf-mes__v"><span id="rm-titulo"></span><input type="month" id="rm-mes" min="2020-01" aria-label="Elegir el mes"></label>
+              <button type="button" class="btn btn--claro" id="rm-sig" aria-label="Mes siguiente">→</button>
+            </div>
+            <select id="rm-empresa" class="campo" aria-label="Empresa"><option value="">Todas las empresas</option></select>
+          </div>
+          <div id="rm-cuerpo"></div>
+
+          <div class="tarjeta">
+            <div class="inf-cab"><h2>Descargar Excel</h2><span class="badge badge--cr" data-rm-emp hidden></span></div>
+            <div class="inf-des">
+              <div><b>Mensual</b><small id="rd-mes"></small></div>
+              <div class="inf-des__b"><button type="button" class="btn btn--pet btn--chico" data-rd-xlsx="mes"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Excel Mensual</span></button><button type="button" class="btn btn--claro btn--chico" data-rd-wa="mes" aria-label="WhatsApp del mes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/></svg></button></div>
+            </div>
+            <div class="inf-des">
+              <div><label for="rd-dia">Diario</label><input type="date" id="rd-dia" class="campo" min="2020-01-01"></div>
+              <div class="inf-des__b"><button type="button" class="btn btn--pet btn--chico" data-rd-xlsx="dia"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Excel Diario</span></button><button type="button" class="btn btn--claro btn--chico" data-rd-wa="dia" aria-label="WhatsApp del día"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/></svg></button></div>
+            </div>
+            <div class="inf-des">
+              <div class="dos"><div><label for="rr-desde">Desde</label><input type="date" id="rr-desde" class="campo" min="2020-01-01"></div><div><label for="rr-hasta">Hasta</label><input type="date" id="rr-hasta" class="campo" min="2020-01-01"></div></div>
+              <div class="inf-des__b"><button type="button" class="btn btn--pet btn--chico" data-rd-xlsx="rango"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Excel por rango</span></button><button type="button" class="btn btn--claro btn--chico" data-rd-wa="rango" aria-label="WhatsApp del rango"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/></svg></button></div>
+            </div>
+            <div class="inf-carpeta" id="rd-carpeta" hidden>
+              <small id="rd-donde"></small>
+              <button type="button" class="enlace" id="rd-elegir"><span>Elegir carpeta de Excel</span></button>
+              <button type="button" class="enlace" id="rd-quitar" hidden>Usar Descargas</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="inf inf--dos" id="rep-turnos">
+          <div class="tarjeta">
+            <div class="inf-cab"><h2>Facturas por fecha</h2><input type="date" id="rf-dia" class="campo" min="2020-01-01" aria-label="Día de las facturas"></div>
+            <p class="inf-nota">El PDF del día es un resumen de los viajes de la empresa: no es la factura de cada venta.</p>
+            <div id="rf-lista"></div>
+          </div>
+          <div class="tarjeta">
+            <div class="inf-cab"><h2>Turnos anteriores</h2><button type="button" class="enlace" id="ch-abrir" hidden>+ Carga histórica</button></div>
+            <div class="inf-buscar">
+              <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="ra-buscar" placeholder="Buscar operador o fecha" autocomplete="off" aria-label="Buscar turno"></div>
+              <input type="date" id="ra-fecha" class="campo" min="2020-01-01" aria-label="Filtrar por fecha">
+              <button type="button" class="enlace" id="ra-quitar" hidden>Quitar fecha</button>
+            </div>
+            <div id="ra-lista"></div>
+          </div>
+        </div>
       </section>
     </main>
   </div>
@@ -225,8 +304,6 @@
       <div><label for="fp-color">Color</label><input id="fp-color" class="campo" autocomplete="off" maxlength="30"></div>
       <div><label for="fp-vol">Lleva normalmente (m³)</label><input id="fp-vol" class="campo" inputmode="numeric" autocomplete="off"></div>
     </div>
-    <label for="fp-tarifa">Tarifa por m³</label>
-    <input id="fp-tarifa" class="campo" inputmode="numeric" autocomplete="off" placeholder="7000">
     <span class="etq">Modalidad de pago</span>
     <div class="seg" role="group" aria-label="Modalidad de pago de la placa">
       <button type="button" data-fp-modo="credito">Crédito</button>
@@ -296,6 +373,33 @@
   </form>
 </dialog>
 
+<!-- Ventana: precios de todas las empresas a crédito (gerente y administrador) -->
+<dialog class="dlg" id="dlg-precios" aria-labelledby="pl-t">
+  <div class="dlg__caja">
+    <div class="rem-cab"><h2 id="pl-t">Precio por empresa</h2><button type="button" class="rem-x" data-cerrar aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <p>Lo que paga cada empresa a crédito. Sin precio propio, se cobra $ 8.000 por m³.</p>
+    <div class="alerta" id="pl-aviso" hidden></div>
+    <div class="buscar inf-sep"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="pl-buscar" placeholder="Buscar empresa" autocomplete="off" aria-label="Buscar empresa"></div>
+    <div class="lista" id="pl-lista"></div>
+  </div>
+</dialog>
+
+<!-- Ventana: tarifas de contado por cantidad (gerente y administrador) -->
+<dialog class="dlg dlg--chico" id="dlg-tarifas" aria-labelledby="ta-t">
+  <form class="dlg__caja" id="form-tarifas" novalidate>
+    <h2 id="ta-t">Tarifas por m³</h2>
+    <p>Para las ventas de contado. No cambian los despachos ya guardados.</p>
+    <label for="ta-menor">Menos de 4 m³ (por m³)</label><input id="ta-menor" class="campo campo--num" inputmode="numeric" autocomplete="off" maxlength="7">
+    <label for="ta-mayor">Desde 4 m³ (por m³)</label><input id="ta-mayor" class="campo campo--num" inputmode="numeric" autocomplete="off" maxlength="7">
+    <label for="ta-umbral">Cambia de tarifa a partir de (m³)</label><input id="ta-umbral" class="campo campo--num" inputmode="numeric" autocomplete="off" maxlength="4">
+    <p class="estado" role="alert"></p>
+    <div class="dlg__acc">
+      <button type="button" class="btn btn--claro" data-cerrar>Cancelar</button>
+      <button type="submit" class="btn btn--rojo">Guardar tarifas</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- Ventana: precio por m³ de una empresa (gerente y administrador) -->
 <dialog class="dlg dlg--chico" id="dlg-precio" aria-labelledby="pe-t">
   <form class="dlg__caja" id="form-precio" novalidate>
@@ -309,6 +413,20 @@
       <button type="submit" class="btn btn--rojo">Guardar precio</button>
     </div>
   </form>
+</dialog>
+
+<!-- Ventana: resumen de un turno cerrado o de un período, para WhatsApp y Excel -->
+<dialog class="dlg" id="dlg-resumen" aria-labelledby="rs-t">
+  <div class="dlg__caja">
+    <div class="rem-cab"><h2 id="rs-t">Resumen</h2><button type="button" class="rem-x" data-cerrar aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <p id="rs-sub"></p>
+    <pre class="wa-prev inf-sep" id="rs-pre" tabindex="0"></pre>
+    <div class="dlg__acc">
+      <button type="button" class="btn btn--claro" id="rs-xlsx"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Excel</span></button>
+      <button type="button" class="btn btn--pet" id="rs-wa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/></svg><span>WhatsApp</span></button>
+    </div>
+    <button type="button" class="enlace" id="rs-facturas" hidden>Ver las facturas de ese día</button>
+  </div>
 </dialog>
 
 <!-- Ventana: comprobante en PDF -->
@@ -351,12 +469,8 @@
             <div class="rem-c" data-campo="observaciones"><label for="re-observaciones">Observaciones</label><input id="re-observaciones" name="observaciones" class="campo" autocomplete="off" maxlength="180"></div>
           </div>
         </fieldset>
-        <fieldset class="rem-noenter"><legend>Valor</legend>
-          <div class="rem-val"><span>Valor del despacho</span><b id="re-valor"></b></div>
-          <!-- Los otros gastos salen en el papel y en el correo: no cambian la venta ni la caja -->
-          <div id="re-gastos"></div>
-          <button type="button" class="enlace" id="re-mas">+ Agregar otro gasto</button>
-          <div class="rem-val rem-val--total"><span>Total</span><b id="re-total"></b></div>
+        <fieldset><legend>Valor</legend>
+          <div class="rem-val rem-val--total"><span>Total del despacho</span><b id="re-valor"></b></div>
         </fieldset>
         <fieldset class="rem-noenter"><legend>Correo</legend>
           <div class="rem-c"><label for="re-para">Para (correo)</label><input id="re-para" name="para" type="email" class="campo" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="pagos@empresa.com"></div>
@@ -388,31 +502,107 @@
         <button type="button" class="btn btn--pet btn--alto" id="re-correo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg><span>Enviar por correo</span></button>
       </div>
     </div>
-    <template id="re-gasto-t"><div class="rem-gasto">
-      <input class="campo" data-g="concepto" maxlength="50" autocomplete="off" placeholder="Ej. Peaje" aria-label="Sustentación del gasto">
-      <input class="campo" data-g="valor" inputmode="numeric" maxlength="9" autocomplete="off" placeholder="Valor $" aria-label="Valor del gasto">
-      <button type="button" class="rem-x" data-quitar aria-label="Quitar este gasto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div></template>
+  </form>
+</dialog>
+
+<!-- Ventana: registrar el pago de una empresa (Clientes → Empresas; gerente y administrador) -->
+<dialog class="dlg" id="dlg-pago" aria-labelledby="pg-t">
+  <form class="dlg__caja" id="form-pago" novalidate>
+    <div class="rem-cab"><h2 id="pg-t">Registrar pago</h2><button type="button" class="rem-x" data-cerrar aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div class="seg seg--pet" role="group" aria-label="Qué se paga">
+      <button type="button" data-pg-tipo="todo" aria-pressed="true">Pagar todo</button>
+      <button type="button" data-pg-tipo="placas" aria-pressed="false">Pagar por placas</button>
+    </div>
+    <div class="pg-placas" id="pg-placas"></div>
+    <div class="pg-total" aria-live="polite"><span id="pg-cuantos"></span><b id="pg-total"></b></div>
+    <div class="dos dos--txt">
+      <div><label for="pg-fecha">Fecha de pago</label><input type="date" id="pg-fecha" class="campo" required></div>
+      <div><label for="pg-metodo">Método</label><select id="pg-metodo" class="campo"><option>Transferencia</option><option>Consignación</option><option>Efectivo</option><option>Nequi</option></select></div>
+    </div>
+    <label for="pg-ref">Referencia / comprobante <small>(opcional)</small></label>
+    <input id="pg-ref" class="campo" autocomplete="off" maxlength="80">
+    <label for="pg-nota">Nota <small>(opcional)</small></label>
+    <input id="pg-nota" class="campo" autocomplete="off" maxlength="200">
+    <p class="estado" role="alert"></p>
+    <div class="dlg__acc">
+      <button type="button" class="btn btn--claro" data-cerrar>Cancelar</button>
+      <button type="submit" class="btn btn--rojo" id="pg-guardar">Guardar pago</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Ventana: anular un pago -->
+<dialog class="dlg dlg--chico" id="dlg-anular" aria-labelledby="an-t">
+  <form class="dlg__caja" id="form-anular" novalidate>
+    <h2 id="an-t">Anular pago</h2>
+    <p id="an-txt"></p>
+    <label for="an-motivo">Motivo</label>
+    <input id="an-motivo" class="campo" autocomplete="off" maxlength="200" required>
+    <p class="estado" role="alert"></p>
+    <div class="dlg__acc">
+      <button type="button" class="btn btn--claro" data-cerrar>Cancelar</button>
+      <button type="submit" class="btn btn--rojo">Anular pago</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Ventana: estado de cuenta o comprobante de pago (se arma en el navegador, no se guarda en el servidor) -->
+<dialog class="dlg rem-dlg" id="dlg-doc" aria-labelledby="do-t">
+  <form class="dlg__caja" id="form-doc" novalidate>
+    <div class="rem-cab"><h2 id="do-t"></h2><button type="button" class="rem-x" data-cerrar aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div class="alerta alerta--ok" id="do-listo" hidden></div>
+    <div class="rem-cols">
+      <div class="rem-form">
+        <fieldset><legend>Correo</legend>
+          <div class="rem-c"><label for="do-para">Para (correo)</label><input id="do-para" name="para" type="email" class="campo" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="pagos@empresa.com"></div>
+          <div class="rem-c"><label for="do-asunto">Asunto</label><input id="do-asunto" name="asunto" class="campo" autocomplete="off" maxlength="200"></div>
+          <div class="rem-c"><label for="do-mensaje">Mensaje</label><textarea id="do-mensaje" name="mensaje" class="campo rem-mensaje" rows="9" maxlength="1500"></textarea></div>
+        </fieldset>
+      </div>
+      <div class="rem-vista">
+        <label class="marca" id="do-firmar" hidden><input type="checkbox" name="firmar" checked><span>Poner mi firma</span></label>
+        <div class="rem-previa doc-previa" id="do-previa"></div>
+      </div>
+    </div>
+    <div class="rem-acc">
+      <p class="estado" role="alert"></p>
+      <div class="rem-enviado" id="do-enviado" hidden>
+        <button type="button" class="btn btn--claro btn--chico" id="do-copiar"><span>Copiar correo</span></button>
+        <a class="btn btn--claro btn--chico" id="do-gmail" target="_blank" rel="noopener">Abrir Gmail</a>
+      </div>
+      <div class="rem-acc__2">
+        <button type="button" class="btn btn--rojo btn--alto" id="do-imprimir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H4v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7h-3M7 14h10v7H7z"/></svg><span></span></button>
+        <button type="button" class="btn btn--pet btn--alto" id="do-correo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg><span></span></button>
+      </div>
+    </div>
   </form>
 </dialog>
 
 <!-- Ventana: carga histórica de ventas de días pasados (solo administrador y gerente) -->
-<dialog class="dlg" id="dlg-historico" aria-labelledby="ch-t">
+<dialog class="dlg inf-ancho" id="dlg-historico" aria-labelledby="ch-t">
   <form class="dlg__caja" id="form-historico" novalidate>
     <h2 id="ch-t">Carga histórica</h2>
-    <label for="ch-fecha">Fecha (un día anterior a hoy)</label>
-    <input type="date" id="ch-fecha" class="campo" required>
-    <div style="overflow-x:auto">
-      <table class="ch-tab" style="width:100%;border-collapse:collapse;margin-top:10px">
+    <div id="ch-paso1">
+      <label for="ch-fecha">Fecha (un día anterior a hoy)</label>
+      <input type="date" id="ch-fecha" class="campo" min="2020-01-01" required>
+      <div class="inf-tabla"><table class="ch-tab">
         <thead><tr><th>Hora</th><th>Placa</th><th>Cliente/empresa</th><th>m³</th><th>Valor</th><th>Pago</th><th>Vale</th><th></th></tr></thead>
         <tbody id="ch-filas"></tbody>
-      </table>
+      </table></div>
+      <button type="button" class="enlace" id="ch-agregar">+ Agregar fila</button>
+      <div class="dlg__acc">
+        <button type="button" class="btn btn--claro" data-cerrar>Cancelar</button>
+        <button type="submit" class="btn btn--rojo">Revisar</button>
+      </div>
     </div>
-    <button type="button" class="enlace" id="ch-agregar" style="margin-top:8px">+ Agregar fila</button>
+    <div id="ch-paso2" hidden>
+      <div id="ch-revisa"></div>
+      <div class="dlg__acc">
+        <button type="button" class="btn btn--claro" id="ch-volver">Volver a corregir</button>
+        <button type="button" class="btn btn--rojo" id="ch-guardar">Guardar</button>
+      </div>
+    </div>
     <p class="estado" role="alert"></p>
-    <div class="dlg__acc">
-      <button type="button" class="btn btn--claro" data-cerrar>Cancelar</button>
-      <button type="submit" class="btn btn--rojo">Guardar todas</button>
-    </div>
   </form>
 </dialog>
 
@@ -440,12 +630,17 @@
 <script src="js/mi-turno.js"></script>
 <script src="js/llenadero/medidor.js"></script>
 <script src="js/llenadero/reportes.js"></script>
+<script src="js/llenadero/precios.js"></script>
 <script src="js/empresa.js"></script>
 <script src="js/llenadero/logo.js"></script>
 <script src="js/llenadero/comprobantes.js"></script>
 <script src="js/llenadero/remision.js"></script>
 <script src="js/llenadero/capacidad.js"></script>
 <script src="js/llenadero/placas.js"></script>
+<script src="js/llenadero/cuenta.js"></script>
+<script src="js/llenadero/empresas.js"></script>
+<script src="js/llenadero/carpeta.js"></script>
+<script src="js/llenadero/informes.js"></script>
 <script src="js/llenadero/app.js"></script>
 </body>
 </html>

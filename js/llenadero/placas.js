@@ -1,5 +1,6 @@
 /* Servisol Group · Llenadero · Clientes: correo y capacidad del tanque
-   - Pestaña "Clientes" en lista: Crédito (primero, por defecto) | Contado, nunca mezclados.
+   - Pestaña "Clientes": Empresas (deuda y pagos: empresas.js, solo administrador y gerente; abre primero) | Placas (Crédito) | Contado.
+     El operador no ve Empresas: abre en Placas (Crédito), solo para consultar.
    - Correo: uno por empresa a crédito (web.llen_clientes) o uno por placa de contado.
    - Modal reutilizable "Registrar / Editar capacidad" (tanque cilíndrico, 3 medidas en cm).
    - Tarjeta informativa en el despacho y bloque "Capacidad del tanque" en el editor de crédito.
@@ -89,11 +90,15 @@
     const s = S(), qt = $('#p-buscar').value.trim().toLowerCase(), q = C.normPlaca(qt);
     const credito = ui.cuenta === 'credito', cont = $('#placas');
     const tiene = (norm, ...textos) => !qt || (q && norm.includes(q)) || textos.some((t) => String(t || '').toLowerCase().includes(qt));
-    $('#p-buscar').placeholder = credito ? 'Buscar empresa, placa o correo' : 'Buscar placa, nota o correo';
+    const empresas = ui.cuenta === 'empresas', detalle = empresas && window.LlenEmpresas.enDetalle();
+    $('#p-buscar').placeholder = credito || empresas ? 'Buscar empresa, placa o correo' : 'Buscar placa, nota o correo';
+    $('#p-buscar').closest('.buscar').hidden = detalle; $('#p-emp-filtro').hidden = !empresas || detalle;
     document.querySelectorAll('[data-cuenta]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cuenta === ui.cuenta)));
     $('#p-filtro').hidden = !credito;
+    if ($('#p-precios')) $('#p-precios').hidden = detalle;
     $('#p-credito-acc').hidden = !(credito && jefe());
-    $('#p-contado-acc').hidden = credito;
+    $('#p-contado-acc').hidden = credito || empresas;
+    if (empresas) return window.LlenEmpresas.pintar(cont, qt, q);
 
     if (credito) {
       const todas = s.plates.filter((p) => p.modo === 'credito');
@@ -145,6 +150,9 @@
     cont.innerHTML = h;
   };
 
+  // Al entrar a la pestaña: la deuda se consulta solo aquí, nunca en la lectura de cada 20 s
+  const alAbrir = () => { if (ui.cuenta === 'empresas') window.LlenEmpresas.refrescar(); };
+  const editarCorreo = (empresa) => { if (jefe()) abrirCliente({ tipo: 'empresa', empresa, correo: correoEmpresa(empresa) }); };
   const mesActual = () => new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 7);
 
   /* =========================================================
@@ -371,7 +379,7 @@
     if (/SOLO_JEFE_CORREO/.test(m)) return 'Solo el administrador o el gerente del llenadero guardan correos.';
     if (/SOLO_JEFE_DESACTIVAR/.test(m)) return 'Solo el administrador o el gerente del llenadero desactivan o reactivan placas.';
     if (/PLACA_INACTIVA/.test(m)) return 'Esa placa está desactivada. Un gerente puede reactivarla.';
-    if (/PLACA_DE_CREDITO/.test(m)) return 'Esa placa es de crédito: su capacidad se registra en Clientes → Crédito.';
+    if (/PLACA_DE_CREDITO/.test(m)) return 'Esa placa es de crédito: su capacidad se registra en Clientes → Placas (Crédito).';
     if (/CAPACIDAD_SOLO_CREDITO/.test(m)) return 'Esa placa ya no está a crédito. Registre su capacidad en Contado.';
     if (e?.code === '23505') return 'Esa placa ya tiene capacidad registrada en Contado (puede estar desactivada).';
     if (e?.code === '42P01' || e?.code === '42703' || e?.code === 'PGRST204' || e?.code === 'PGRST205') return `Falta instalar ${sql} en Supabase.`;
@@ -405,7 +413,7 @@
         if (M.nuevaPlaca) {
           const norm = C.normPlaca($('#cap-placa').value);
           if (norm.length < 5 || norm.length > 7) { estado('Escriba la placa completa (ej. ABC 123).'); $('#cap-placa').focus(); return; }
-          if (creditoDe(norm)) { estado('Esa placa es de crédito: su capacidad se registra en Clientes → Crédito.'); return; }
+          if (creditoDe(norm)) { estado('Esa placa es de crédito: su capacidad se registra en Clientes → Placas (Crédito).'); return; }
           const ya = contadoDe(norm);
           if (ya) { estado(ya.activo ? 'Esa placa ya está registrada en Contado. Búsquela para editarla.' : 'Esa placa está desactivada. Un gerente puede reactivarla.'); return; }
           r = await sb.from('llenadero_placas_contado').insert({ placa_normalizada: norm, placa_display: placaVer(norm), nota_corta: nota, ...datos }).select('id');
@@ -440,7 +448,14 @@
   const iniciar = (c) => {
     ctx = c;
     const d = dlg(), f = form();
-    $('#p-cuenta').addEventListener('click', (e) => { const b = e.target.closest('[data-cuenta]'); if (b) { ui.cuenta = b.dataset.cuenta; ui.inactivas = false; pintarVista(); } });
+    if (jefe()) { ui.cuenta = 'empresas'; $('[data-cuenta=empresas]').hidden = false; }
+    else { $('[data-cuenta=empresas]').remove(); $('#p-emp-filtro').replaceChildren(); $('#p-cuenta').classList.remove('seg--tres'); }
+    $('#p-cuenta').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-cuenta]'); if (!b) return;
+      ui.cuenta = b.dataset.cuenta; ui.inactivas = false;
+      if (ui.cuenta === 'empresas') window.LlenEmpresas.verLista();
+      alAbrir(); pintarVista();
+    });
     $('#p-filtro').addEventListener('click', (e) => { const b = e.target.closest('[data-filtro]'); if (b) { ui.filtro = b.dataset.filtro; pintarVista(); } });
     $('#p-buscar').addEventListener('input', pintarVista);
     $('#p-nuevo').addEventListener('click', () => abrirCliente({ tipo: 'nuevo' }));
@@ -489,5 +504,5 @@
   // Tras recargar los datos: refresca el bloque del editor si está abierto
   const alActualizar = () => { if ($('#dlg-placa')?.open) pintarBloqueEditor(); };
 
-  window.LlenPlacas = { iniciar, pintarVista, tarjetaDespacho, bloqueEditor, alActualizar };
+  window.LlenPlacas = { iniciar, pintarVista, alAbrir, editarCorreo, correoEmpresa, esParticular, tarjetaDespacho, bloqueEditor, alActualizar };
 })();

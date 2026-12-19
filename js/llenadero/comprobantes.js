@@ -16,7 +16,7 @@
   const cifra = (n) => String(n).padStart(4, '0');
   // Si se cobró un valor a mano que no da exacto, no se inventa un precio por m³
   const precio = (d) => (d.m3 && Number.isInteger(d.valor / d.m3) ? plata(d.valor / d.m3) : '');
-  const pago = (d) => (d.modo === 'Crédito' ? 'Crédito' : d.medio === 'Transferencia' ? 'Transferencia' : 'Efectivo');
+  const pago = (d) => (d.modo === 'Crédito' ? (d.pago != null ? 'Crédito pagado' : 'Crédito') : d.medio === 'Transferencia' ? 'Transferencia' : 'Efectivo');
 
   let lib = null;
   const cargar = () => (lib = lib || new Promise((ok, mal) => {
@@ -51,7 +51,7 @@
   /* Todo lo de una empresa en un día: hoja carta */
   const dia = async (g) => {
     const J = await cargar(), W = 216, H = 279, m = 16, p = new J({ unit: 'mm', format: 'letter' });
-    encabezado(p, W, m, 'Resumen de ventas', 'Ventas del día');
+    encabezado(p, W, m, 'Resumen de ventas', 'Resumen del día · no es factura');
     letra(p, 9, SUAVE); p.text('Cliente', m, 38);
     letra(p, 15, TINTA, 'bold'); p.text(corta(p, g.nombre, W - 2 * m), m, 45);
     letra(p, 10, SUAVE); p.text(fechaLarga(g.fecha), m, 51.5);
@@ -90,7 +90,7 @@
       p.setPage(i); letra(p, 7.5, SUAVE); p.text(AVISO, m, H - 10);
       if (hojas > 1) p.text(`${i} de ${hojas}`, W - m, H - 10, der);
     }
-    return archivo(p, `Ventas-${g.fecha}-${paraNombre(g.nombre)}.pdf`);
+    return archivo(p, `Resumen-del-dia-${g.fecha}-${paraNombre(g.nombre)}.pdf`);
   };
 
   /* Ventas de un día agrupadas por empresa. Las particulares van por placa. */
@@ -99,9 +99,11 @@
     for (const d of disp) {
       if (d.fecha !== fecha) continue;
       const part = norm(d.emp) === 'particular' || !d.emp, k = part ? 'p:' + d.placa : 'e:' + norm(d.emp);
-      const g = gs.get(k) || { clave: k, nombre: part ? `Particular ${d.placa}` : d.emp, fecha, lista: [], m3: 0, total: 0, credito: 0, pagado: 0 };
+      const g = gs.get(k) || { clave: k, nombre: part ? `Particular ${d.placa}` : d.emp, fecha, lista: [], m3: 0, total: 0, credito: 0, creditoPagado: 0, pagado: 0 };
       g.lista.push(d); g.m3 += d.m3; g.total += d.valor;
-      if (d.modo === 'Crédito') g.credito += d.valor; else g.pagado += d.valor;
+      // credito: lo que falta por cobrar. pagado: contado + crédito que la empresa ya pagó
+      if (d.modo === 'Crédito' && d.pago == null) g.credito += d.valor;
+      else { g.pagado += d.valor; if (d.modo === 'Crédito') g.creditoPagado += d.valor; }
       gs.set(k, g);
     }
     return [...gs.values()].sort((a, b) => (a.clave[0] === b.clave[0] ? a.nombre.localeCompare(b.nombre) : a.clave[0] === 'e' ? -1 : 1));
@@ -208,12 +210,11 @@
     [[a1, 0], [b1, 1], [b2, 1], [c2, 2]].forEach(([x, i]) => k.linea(x, yd + i * M.fila, x, yd + (i + 1) * M.fila));
     k.caja(m, yd, A, 3 * M.fila, { r: 2.5, borde: BORDE });
 
-    // Detalle con valores: suministro, otros gastos (si hay) y TOTAL en el último renglón.
-    // Siempre ocupa el mismo alto: con muchos gastos los renglones se angostan.
-    const gastos = r.gastos || [], yt = Y(M.tabla), yf = yt + M.cab, yz = yf + M.filas * M.alto;
+    // Detalle: el suministro y el TOTAL en el último renglón. Siempre ocupa el mismo alto
+    const yt = Y(M.tabla), yf = yt + M.cab, yz = yf + M.filas * M.alto;
     const C = [m, m + 23, m + 103, m + 129, m + 155, m + 169, der], medio = (i) => (C[i] + C[i + 1]) / 2, dinero = (v) => `$ ${num(v)}`;
-    const desc = renglones(k, r.descripcion, C[2] - C[1] - 5, gastos.length ? 2 : M.filas - 1, M.letra, true);
-    const filas = Math.max(M.filas, desc.length + gastos.length + 1), alto = (yz - yf) / filas, letraF = Math.min(M.letra, alto / PT * 0.78);
+    const desc = renglones(k, r.descripcion, C[2] - C[1] - 5, M.filas - 1, M.letra, true);
+    const filas = M.filas, alto = M.alto, letraF = M.letra;
     const base = (i) => yf + i * alto + alto / 2 + letraF * PT * 0.36, yT = yz - alto;
     // Achica la letra lo necesario para que el texto quepa; si aun así no cabe, termina en "..."
     const ajustado = (t, x, y, an, al = 'left') => {
@@ -227,12 +228,8 @@
     [[r.m3 ? num(r.m3) : '', 0], [horaRem(r.entrega), 2], [horaRem(r.salida), 3], ['m³', 4]].forEach(([t, i]) => k.texto(limpio(t), medio(i), base(0), letraF, true, NEGRO, 'center'));
     desc.forEach((t, i) => k.texto(t, C[1] + 2.5, base(i), letraF, true));
     ajustado(dinero(r.valor), der - 2.5, base(0), der - C[5] - 4, 'right');
-    gastos.forEach((g, i) => {
-      ajustado(limpio(g.concepto), C[1] + 2.5, base(desc.length + i), C[2] - C[1] - 5);
-      ajustado(dinero(g.valor), der - 2.5, base(desc.length + i), der - C[5] - 4, 'right');
-    });
     k.texto('TOTAL', C[5] - 3, base(filas - 1), letraF + 0.5, true, NEGRO, 'right');
-    ajustado(dinero(r.total), der - 2.5, base(filas - 1), der - C[5] - 4, 'right');
+    ajustado(dinero(r.valor), der - 2.5, base(filas - 1), der - C[5] - 4, 'right');
     for (let i = 1; i < filas - 1; i++) k.linea(m, yf + i * alto, der, yf + i * alto, FINA, 0.18);
     k.linea(m, yf, der, yf, BORDE); k.linea(m, yT, der, yT, BORDE, 0.5);
     C.slice(1, -1).forEach((x, i) => k.linea(x, yt, x, i === 4 ? yz : yT));
@@ -283,5 +280,7 @@
     a.href = u; a.download = f.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
   };
 
-  window.LlenComprobantes = { dia, agrupar, numRem, remision, remisionSvg, preparar: cargar, bajar };
+  window.LlenComprobantes = { dia, agrupar, numRem, remision, remisionSvg, preparar: cargar, bajar,
+    // Para los papeles de Clientes → Empresas (cuenta.js): los mismos lápices, letras y colores
+    taller: { cargar, archivo, lapizPdf, lapizSvg, renglones, limpio, num, cifra, LETRA_SVG, color: { PET, SUAVE, NEGRO, ROJO, BORDE, FINA } } };
 })();

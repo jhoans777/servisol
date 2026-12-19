@@ -1,5 +1,5 @@
 /* Llenadero · cálculo del medidor, tarifas y cuadre.
-   Copiado de la app anterior (llenadero/js/meter.js, v2.7.0) sin cambiar las reglas. */
+   Viene de la app anterior (llenadero/js/meter.js, v2.7.0). Las fechas y horas van siempre en hora de Colombia. */
 (function (global) {
   'use strict';
 
@@ -8,17 +8,19 @@
   function isInt(v) { return /^\d+$/.test(String(v == null ? '' : v)); }
   function num(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
   function money(n) { return '$' + num(n); }
-  function pad(n) { return String(n).padStart(2, '0'); }
 
-  function dateFromTs(ts) {
-    const d = new Date(ts || Date.now());
-    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-  }
+  const TZ = 'America/Bogota';
+  const FECHA = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const HORA = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  function dateFromTs(ts) { return FECHA.format(new Date(ts || Date.now())); }
   function todayStr() { return dateFromTs(Date.now()); }
-  function nowTime(ts) {
-    const d = new Date(ts || Date.now());
-    return pad(d.getHours()) + ':' + pad(d.getMinutes());
-  }
+  function nowTime(ts) { return HORA.format(new Date(ts || Date.now())); }
+
+  /* La misma empresa aunque la escriban distinto: igual que web.llen_norm_empresa en Supabase (Clientes → Empresas) */
+  function normEmpresa(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase(); }
+  /* La carga histórica entra sin lecturas (0 y 0): suma agua y plata, pero no es parte del medidor */
+  function sinMedidor(d) { return !Number(d.ini) && !Number(d.fin); }
+
   function dateLabel(fecha) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(fecha || ''))) return String(fecha || '');
     const p = fecha.split('-');
@@ -70,7 +72,7 @@
   }
 
   function lastReading(state) {
-    const list = (state.disp || []).slice().sort(function (a, b) { return a.ts - b.ts; });
+    const list = (state.disp || []).filter(function (d) { return !sinMedidor(d); }).sort(function (a, b) { return a.ts - b.ts; });
     return list.length ? list[list.length - 1].fin : null;
   }
 
@@ -89,64 +91,71 @@
     return null;
   }
 
-  /* Estadísticas de un conjunto de despachos/gastos. */
+  /* Estadísticas de un conjunto de despachos/gastos.
+     Crédito: crVal es lo vendido; crPag lo que la empresa ya pagó y cartera lo que falta por cobrar. */
   function statsFor(dispatches, gastos, opts) {
     opts = opts || {};
     const list = (dispatches || []).slice().sort(function (a, b) { return a.ts - b.ts; });
     const by = {};
     const byVal = {};
+    const byPend = {};
     const be = {};
+    const nombres = {};
     const operadores = {};
-    let reg = 0, cr = 0, co = 0, crVal = 0, coVal = 0, ef = 0, tr = 0, gap = 0;
+    let reg = 0, cr = 0, co = 0, crVal = 0, crPag = 0, coVal = 0, ef = 0, tr = 0, gap = 0, hist = 0;
+    let prev = null;
 
-    list.forEach(function (d, i) {
+    list.forEach(function (d) {
       const m3 = Number(d.m3) || 0;
       const valor = Number(d.valor) || 0;
+      const norm = normEmpresa(d.emp) || 'particular';
+      const emp = nombres[norm] || (nombres[norm] = String(d.emp || 'Particular').replace(/\s+/g, ' ').trim());
       reg += m3;
       const op = d.operador || 'Sin registrar';
       operadores[op] = (operadores[op] || 0) + 1;
 
-      if (!be[d.emp]) be[d.emp] = { t: 0, cr: 0, co: 0, crVal: 0, coVal: 0, val: 0, count: 0 };
-      be[d.emp].t += m3;
-      be[d.emp].val += valor;
-      be[d.emp].count += 1;
+      if (!be[emp]) be[emp] = { t: 0, cr: 0, co: 0, crVal: 0, coVal: 0, val: 0, count: 0 };
+      be[emp].t += m3;
+      be[emp].val += valor;
+      be[emp].count += 1;
 
       if (d.modo === 'Crédito') {
         cr += m3;
         crVal += valor;
-        be[d.emp].cr += m3;
-        be[d.emp].crVal += valor;
-        if (!by[d.emp]) by[d.emp] = {};
-        by[d.emp][d.placa] = (by[d.emp][d.placa] || 0) + m3;
-        if (!byVal[d.emp]) byVal[d.emp] = {};
-        byVal[d.emp][d.placa] = (byVal[d.emp][d.placa] || 0) + valor;
+        if (d.pago != null) crPag += valor;
+        be[emp].cr += m3;
+        be[emp].crVal += valor;
+        if (!by[emp]) { by[emp] = {}; byVal[emp] = {}; byPend[emp] = {}; }
+        by[emp][d.placa] = (by[emp][d.placa] || 0) + m3;
+        byVal[emp][d.placa] = (byVal[emp][d.placa] || 0) + valor;
+        byPend[emp][d.placa] = (byPend[emp][d.placa] || 0) + (d.pago != null ? 0 : valor);
       } else {
         co += m3;
         coVal += valor;
-        be[d.emp].co += m3;
-        be[d.emp].coVal += valor;
+        be[emp].co += m3;
+        be[emp].coVal += valor;
         if (d.medio === 'Transferencia') tr += valor;
         else ef += valor;
       }
 
-      if (i > 0 && Number(d.ini) > Number(list[i - 1].fin)) {
-        const prev = list[i - 1];
+      if (sinMedidor(d)) { hist += m3; return; }
+      if (prev && Number(d.ini) > Number(prev.fin)) {
         const sameShift = d.turnoId && prev.turnoId && d.turnoId === prev.turnoId;
-        if (sameShift || d.fecha === prev.fecha) {
-          gap += Number(d.ini) - Number(prev.fin);
-        }
+        if (sameShift || d.fecha === prev.fecha) gap += Number(d.ini) - Number(prev.fin);
       }
+      prev = d;
     });
 
+    const medidos = list.filter(function (d) { return !sinMedidor(d); });
     const gas = (gastos || []).reduce(function (a, g) { return a + (Number(g.valor) || 0); }, 0);
     const hasIni = opts.ini !== undefined && opts.ini !== null && opts.ini !== '';
     const hasEnd = opts.end !== undefined && opts.end !== null && opts.end !== '';
     const ti = hasIni
       ? Number(opts.ini)
-      : (list.length ? Number(list[0].ini) : null);
+      : (medidos.length ? Number(medidos[0].ini) : null);
     const last = hasEnd
       ? Number(opts.end)
-      : (list.length ? Number(list[list.length - 1].fin) : null);
+      : (medidos.length ? Number(medidos[medidos.length - 1].fin) : null);
     const dif = ti !== null && last !== null ? last - ti : 0;
 
     return {
@@ -159,13 +168,15 @@
       last: last,
       dif: dif,
       reg: reg,
-      desc: dif - reg,
+      hist: hist,
+      desc: ti === null ? 0 : dif - (reg - hist),
       gap: gap,
       cr: cr,
       co: co,
       crVal: crVal,
+      crPag: crPag,
       coVal: coVal,
-      cartera: crVal,
+      cartera: crVal - crPag,
       ef: ef,
       tr: tr,
       gas: gas,
@@ -173,9 +184,23 @@
       total: ef + tr,
       by: by,
       byVal: byVal,
+      byPend: byPend,
       be: be,
       operadores: operadores
     };
+  }
+
+  /* Cuadre de un día: cada turno con SUS lecturas y SUS despachos, y al final se suman las diferencias.
+     turnos: [{ turno: { id, fecha, ini, end, operador }, disp }] */
+  function cuadre(turnos) {
+    const filas = (turnos || []).map(function (x) {
+      const s = statsFor(x.disp, [], { ini: x.turno.ini, end: x.turno.end });
+      return { turno: x.turno, ti: s.ti, last: s.last, hasEnd: s.hasEnd, dif: s.dif, reg: s.reg - s.hist, desc: s.desc, gap: s.gap };
+    }).filter(function (f) { return f.ti !== null; });
+    if (!filas.length) return null;
+    const suma = function (k) { return filas.reduce(function (a, f) { return a + f[k]; }, 0); };
+    return { filas: filas, ti: filas[0].ti, last: filas[filas.length - 1].last, dif: suma('dif'), reg: suma('reg'), desc: suma('desc'), gap: suma('gap'),
+      hasEnd: filas.every(function (f) { return f.hasEnd; }) };
   }
 
   function stats(state, turnoId) {
@@ -200,24 +225,6 @@
       return 'Descuadre de -' + abs + ' m³: se registraron ' + abs + ' m³ MÁS en los despachos de lo que marcó el consumo del medidor (revisar si se anotó agua de más, si hubo error en una lectura o si el reloj no marcó ese volumen).';
     }
     return 'Descuadre de +' + abs + ' m³: el medidor registró ' + abs + ' m³ de consumo que NO quedaron anotados en los despachos (faltó registrar agua despachada o hubo fuga/purga sin anotar).';
-  }
-
-  function explain(s) {
-    if (s.ti === null || s.last === null) {
-      return ['Aún no hay lecturas suficientes para explicar el cierre. Registra la lectura inicial y la lectura final REAL del medidor.'];
-    }
-    const out = [];
-    out.push('Consumo del medidor (m³): ' + num(s.dif) + ' m³ (' + num(s.ti) + ' → ' + num(s.last) + ').');
-    out.push('Total registrado en despachos: ' + num(s.reg) + ' m³ en ' + s.count + ' despacho(s).');
-    if (!s.hasEnd) {
-      out.push('El consumo mostrado es ESTIMADO según la última lectura registrada en los despachos; falta confirmarlo con la lectura final REAL del medidor al cierre.');
-    } else {
-      out.push(explainText(s));
-    }
-    if (s.gap > 0) {
-      out.push('Nota: ' + num(s.gap) + ' m³ corresponden a saltos entre carros (la lectura inicial de un carro superó la final del anterior y ese consumo no quedó asignado a ningún despacho).');
-    }
-    return out;
   }
 
   function newTurno(ini, user) {
@@ -251,10 +258,12 @@
     lastReading: lastReading,
     currentTurnDispatches: currentTurnDispatches,
     suggestInitial: suggestInitial,
+    normEmpresa: normEmpresa,
+    sinMedidor: sinMedidor,
     statsFor: statsFor,
+    cuadre: cuadre,
     stats: stats,
-    explain: explain,
     explainText: explainText,
     newTurno: newTurno
   };
-})(window);
+})(typeof window !== 'undefined' ? window : globalThis);

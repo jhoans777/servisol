@@ -1,0 +1,119 @@
+/* Llenadero · Reportes, envíos del turno y ventanas de precios (informes.js y precios.js) */
+.inf{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.inf[hidden],.accion[hidden],.inf-precios[hidden],.inf-carpeta[hidden],.enlace[hidden]{display:none}
+.inf h2{font-size:17px;margin:0}
+.inf-sep{margin:12px 0}
+.inf-nota{margin:4px 0 8px;font-size:13px;color:var(--tinta-suave)}
+.inf-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.inf-cab .campo{width:170px;margin:0}
+
+/* Filtros del mes */
+.inf-filtros{display:grid;gap:10px}
+.inf-filtros>.campo{margin:0;min-width:0;width:100%}
+.inf-mes{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;gap:8px}
+.inf-mes .btn{padding:0;height:48px;font-size:18px}
+.inf-mes .btn:disabled{opacity:.4}
+.inf-mes__v{position:relative;display:grid;place-items:center;height:48px;margin:0;border-radius:14px;background:var(--sup);box-shadow:0 0 0 1px var(--borde);font:600 16px "Sora",sans-serif;color:var(--tinta);cursor:pointer}
+.inf-mes__v input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.inf-mes__v input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.inf-mes__v:focus-within{box-shadow:0 0 0 2px var(--petroleo)}
+
+/* Cifras del mes */
+#rep-partes{margin-bottom:14px}
+#rm-cuerpo{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+#rm-cuerpo .alerta,#rm-cuerpo .inf-nota{margin:0}
+.inf-kpis .kpi b{font-size:20px}
+.inf-kpis .kpi em{overflow-wrap:anywhere}
+.kpi em span{display:block}
+.inf-pag{color:var(--ok)}.inf-pen{color:var(--cr)}
+.inf-neta{box-shadow:0 0 0 2px var(--petroleo)}
+.inf-deuda{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-radius:16px;background:var(--cr-f);color:var(--cr);font-weight:600}
+.inf-deuda small{display:block;font-weight:500;font-size:12.5px}
+.inf-deuda b{font:600 19px "Sora",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.graf--mes{gap:3px;padding-top:18px}
+.graf--mes i{border-radius:4px 4px 2px 2px}
+.graf--mes small{font-size:10px}
+
+.graf--mes div.mejor i{background:var(--petroleo)}
+.graf--mes div.mejor span,.graf--mes div.ahora small{font-weight:700;color:var(--tinta)}
+.graf--anio{gap:8px;height:190px}
+.graf--anio [data-rm-ir]{cursor:pointer}
+.inf-cab h2 small{font:500 13px "Inter",sans-serif;color:var(--tinta-suave)}
+.panel .inf-cab h2{display:block;margin:0}
+.inf-mes__v input[hidden]{display:none}
+.inf-medida{width:112px;flex:none}
+.inf-medida button{height:36px}
+.inf-mejor{margin:10px 0 4px;padding:8px 12px;border-radius:12px;background:var(--tinte);color:var(--pet-t);font-size:14px}
+
+/* Los 12 meses */
+.inf-12 th,.inf-12 td{padding:8px 6px}
+.inf-12 th button{border:0;background:none;padding:4px 0;font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
+.inf-12 thead i{display:inline-block;width:12px;font-style:normal;text-align:center}
+.inf-12 .n{font-size:13px}
+.inf-12 thead .n{font:600 12px "Inter",sans-serif}
+.inf-12 tbody th,.inf-12 tfoot th{border-bottom:1px solid var(--sep);vertical-align:middle;font-size:13.5px;color:var(--tinta)}
+.inf-12 tbody th .enlace{color:var(--pet-t);text-decoration:underline}
+.inf-12 [data-rm-ir]{cursor:pointer}
+.inf-12 .mejor>*{background:var(--tinte)}
+.inf-12 .futuro>*{color:var(--tinta-suave);opacity:.6}
+.inf-12 tfoot>tr>*{border-bottom:0;font-weight:700}
+.inf-det .fila__d small{white-space:normal}
+.inf-det summary small{font-weight:500;color:var(--tinta-suave)}
+
+/* Descargas */
+.inf-des{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:12px 0;border-bottom:1px solid var(--sep)}
+.inf-des small{display:block;color:var(--tinta-suave);font-size:13px}
+.inf-des .dos{grid-template-columns:repeat(2,minmax(0,1fr))}
+.inf-des .campo{margin:0;min-width:0;width:100%}
+.inf-des__b{display:flex;gap:8px}
+.inf-des__b .btn{height:44px}
+.inf-des__b [data-rd-xlsx]{flex:1}
+.inf-carpeta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;padding-top:8px}
+.inf-carpeta small{flex:1 1 220px;color:var(--tinta-suave);font-size:12.5px;overflow-wrap:anywhere}
+.inf-carpeta .enlace{font-size:13px}
+
+/* Turnos y facturas */
+.inf .fila__acc .inf-btn{display:inline-flex;align-items:center;gap:6px;width:auto;height:36px;padding:0 12px;color:var(--pet-t);font-weight:600;font-size:13px;white-space:nowrap}
+.inf-buscar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 4px}
+.inf-buscar .buscar{flex:1 1 190px;height:44px;background:var(--fondo)}
+.inf-buscar .campo{flex:0 1 150px;height:44px;margin:0}
+.inf-pag-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;font-size:13px;color:var(--tinta-suave)}
+.inf-pag-nav .btn:disabled{opacity:.4}
+#ra-lista .fila__d small{white-space:normal}
+
+/* Turno y Clientes */
+#t-enviar{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}#t-enviar[hidden]{display:none}
+.inf-enviar__b{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.inf-enviar__b .btn{padding-inline:8px;font-size:14px}
+.inf-previa{margin-top:10px}
+.inf-previa summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--pet-t);padding:6px 0}
+.inf-precios{display:flex;gap:8px;justify-content:flex-end}
+
+/* Ventanas */
+#dlg-precios .fila__d small{display:block;white-space:normal}
+#dlg-resumen .wa-prev{max-height:46vh}
+.dlg.inf-ancho{width:min(900px,calc(100vw - 24px))}
+.inf-tabla{overflow-x:auto}
+.inf-tabla table{width:100%;border-collapse:collapse;margin-top:10px}
+#ch-revisa .tabla-env{margin-top:12px;max-height:36vh;overflow:auto}
+
+@media (max-width:639px){
+  .graf__no{visibility:hidden}
+  .graf--mes{gap:2px}.graf--mes div:not(.mejor) i span{display:none}
+  .graf--anio{gap:5px}
+  .inf-12 .inf-mas{display:none}
+  .inf-12 .n{font-size:12.5px}.inf-12 th,.inf-12 td{padding-inline:4px}
+  #rf-lista>.lista .fila,#ra-lista .fila{flex-wrap:wrap}
+  .inf-des .dos .campo{padding-inline:8px;font-size:14px}
+  .inf-enviar__b .btn{font-size:12.5px;gap:5px;padding-inline:4px}.inf-enviar__b svg{width:16px;height:16px}
+  .inf-precios .btn{flex:1;padding-inline:8px;font-size:13px}
+  .inf-kpis .kpi b{font-size:18px}
+}
+@media (min-width:760px){
+  .inf-filtros{grid-template-columns:340px minmax(0,320px);justify-content:space-between}
+  .inf-des{grid-template-columns:minmax(0,1fr) auto;align-items:end}
+}
+@media (min-width:1024px){
+  .inf-kpis{grid-template-columns:repeat(3,1fr)}
+  .inf--dos{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+}

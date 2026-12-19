@@ -279,3 +279,17 @@ que es público). Si vuelve a correr el 27 o el 46, corra otra vez el 53. La úl
 En **SQL Editor**, pegue `54-firmas.sql` y dele **Run** (después del 53). Cada uno dibuja su firma en "Mi firma" (menú de su cuenta, en Llenadero y
 Nómina) y sale en la factura del Llenadero y en el certificado de Nómina que genere. Si vuelve a correr el 52, corra otra vez el 54.
 La última consulta debe mostrar `true`, `false`, `false`, `true`.
+
+### Llenadero: deuda y pagos de las empresas (55)
+En **SQL Editor**, pegue `55-llenadero-empresas-pagos.sql` y dele **Run** (necesita el 45; avisa de "operaciones destructivas" porque reemplaza
+reglas y un trigger; no borra datos). Crea `llen_pagos_credito` y marca en cada despacho a crédito el pago que lo cubrió. Solo administradores y
+gerentes del llenadero. El valor lo suma el servidor; un pago no se borra: se anula con motivo y sus despachos vuelven a quedar pendientes.
+Un despacho ya pagado no se puede corregir ni borrar hasta anular el pago. Al instalarlo, **todo el crédito histórico aparece pendiente**.
+La última consulta debe mostrar `reglas_3 = 3`, `rls_activo_true = true`, `escribe_directo_false = false`, `columna_1 = 1`, `funciones_4 = 4` y
+`mal_enlazados_0 = 0`; `deuda_total` es lo que deben todas las empresas.
+
+### Llenadero: estadísticas de 15 días, 1 mes y 1 año (56)
+En **SQL Editor**, pegue `56-llenadero-estadisticas.sql` y dele **Run** (después del 55). Solo lee: no crea tablas ni borra nada. Crea la función
+`llen_estadisticas_periodo`, que usa Reportes → Mes y reportes para sumar ventas, pagos y gastos por día o por mes. Solo administradores y gerentes
+del llenadero. Las ventas van por fecha de despacho y el recaudo por fecha de pago. Sin este archivo, esa pantalla avisa que falta; el Excel sigue igual.
+La última consulta debe mostrar `funcion_1 = 1`, `sin_sesion_false = false` y las otras cuatro en `true`.

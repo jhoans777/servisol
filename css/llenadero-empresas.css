@@ -1,0 +1,84 @@
+/* Servisol Group · Llenadero · Clientes → Empresas (después de llenadero-placas.css y llenadero-remision.css) */
+/* La barra de administrador es fija: sin este espacio tapaba el título y la franja del medidor al abrir en Despacho */
+html[data-admin] .app{padding-top:var(--adm)}
+
+.cap-cuenta button{white-space:nowrap;padding-inline:4px}
+@media (max-width:479px){.cap-cuenta button{font-size:13px}}
+.buscar[hidden]{display:none}
+
+.emp{display:grid;gap:12px;min-width:0}
+.emp .alerta{margin:0}
+.emp-debe{color:var(--mal)}
+.emp-correo{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:32px;padding:0;border:0;background:none;color:var(--tinta);font-size:13px;text-align:left}
+.emp-correo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.emp-correo svg{width:14px;height:14px;flex:none;color:var(--pet-t)}
+.emp .cli-no{color:var(--tinta-suave);font-size:13px}
+
+/* Lista: tarjetas en el celular, columnas en el computador */
+.emp-tabla,.emp-tabla tbody{display:block}
+.emp-tabla{background:var(--sup);border-radius:18px;box-shadow:0 0 0 1px var(--borde);overflow:hidden;font-size:14px;min-width:0}
+.emp-tabla thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.emp-tabla tr{display:grid;gap:2px;padding:13px 14px}
+.emp-tabla tbody tr+tr{border-top:1px solid var(--sep)}
+.emp-tabla td{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0;min-height:26px;min-width:0}
+.emp-tabla td[data-t]::before{content:attr(data-t);flex:none;color:var(--tinta-suave);font-size:13px}
+.emp-tabla .emp-nom{display:block;margin-bottom:4px}
+.emp-nom b{display:block;font-weight:600;font-size:15px;overflow-wrap:anywhere}
+.emp-nom small{font-size:12.5px;color:var(--tinta-suave)}
+.emp-tabla .n{font-variant-numeric:tabular-nums}
+.emp-ver .cli-btn{width:100%;min-height:44px;margin-top:6px}
+@media (min-width:900px){
+  .emp-tabla{display:table;width:100%;border-collapse:collapse}
+  .emp-tabla thead{position:static;width:auto;height:auto;clip-path:none;display:table-header-group}
+  .emp-tabla tbody{display:table-row-group}.emp-tabla tr{display:table-row}
+  .emp-tabla th,.emp-tabla td,.emp-tabla .emp-nom{display:table-cell;padding:10px 12px;text-align:left;vertical-align:middle;margin:0}
+  .emp-tabla th{font-size:12.5px;font-weight:600;color:var(--tinta-suave);background:var(--cab);white-space:nowrap}
+  .emp-tabla .n{text-align:right;white-space:nowrap}
+  .emp-tabla td[data-t]::before{content:none}
+  .emp-tabla td[data-t=Correo]{max-width:230px}
+  .emp-ver .cli-btn{width:auto;min-height:36px;margin:0}
+}
+
+/* Una empresa */
+.emp-volver{justify-self:start}
+.emp-cab{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.emp-cab>div{min-width:0}
+.emp-cab h2{margin:0;font-size:21px;overflow-wrap:anywhere}
+.emp-botones{display:flex;flex-wrap:wrap;gap:8px}
+.emp-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.emp-kpi--debe b{color:var(--mal)}
+.emp-kpi--ok b{color:var(--ok)}
+.emp .t-sec{margin:8px 2px -4px}
+.emp .fila .cap-chapa{min-width:92px;height:32px;font-size:16px;padding:0 6px}
+.emp-pago{flex-wrap:wrap}
+.emp-pago .fila__d small{display:block;overflow-wrap:anywhere;white-space:normal}
+.emp-pago .badge{margin-left:4px}
+.emp-pago__acc{display:flex;gap:6px}
+.emp-pago--anulado .fila__v b{text-decoration:line-through;color:var(--tinta-suave)}
+.emp-motivo{color:var(--mal)}
+.cli-btn.emp-anular{color:var(--mal)}
+@media (max-width:639px){
+  .emp-botones{width:100%}.emp-botones .btn{flex:1 1 0;padding-inline:10px;white-space:nowrap}
+  .emp-kpis{grid-template-columns:1fr 1fr}.emp-kpis .kpi:last-child{grid-column:1/-1;order:-1}
+  .emp-desp{flex-wrap:wrap}.emp-desp .fila__acc,.emp-pago__acc{flex:1 0 100%;justify-content:flex-end}
+}
+
+/* Registrar pago */
+.pg-placas{display:grid;max-height:236px;overflow-y:auto;margin-top:12px;border-radius:14px;box-shadow:inset 0 0 0 1px var(--borde)}
+.dlg__caja .pg-placa{display:flex;align-items:center;gap:12px;margin:0;padding:8px 12px;font-size:14px;font-weight:400;color:var(--tinta)}
+.pg-placa+.pg-placa{border-top:1px solid var(--sep)}
+.pg-placa .cap-chapa{height:32px;font-size:16px}
+.pg-placa span:not(.cap-chapa){color:var(--tinta-suave);font-size:13px}
+.pg-placa b{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}
+.pg-placa input{width:22px;height:22px;margin:0;flex:none;accent-color:var(--petroleo)}
+.pg-total{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:12px;font-size:14px;font-weight:600}
+.pg-total b{font:700 24px "Sora",sans-serif;font-variant-numeric:tabular-nums;color:var(--pet-t)}
+#pg-guardar:disabled{opacity:.5}
+
+/* Estado de cuenta y comprobante */
+#do-listo{margin:0 0 14px;font-weight:600}
+#do-listo[hidden]{display:none}
+.doc-previa{max-height:62vh;overflow-y:auto}
+.doc-previa svg+svg{border-top:6px solid var(--linea)}
+#dlg-doc .rem-acc__2 .btn{height:auto;min-height:56px;line-height:1.2;white-space:normal}
+@media (max-width:819px){#dlg-doc .rem-vista{order:-1}.doc-previa{max-height:46vh}}

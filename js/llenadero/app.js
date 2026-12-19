@@ -10,12 +10,11 @@
      (js/llenadero/medidor.js y reportes.js). */
 (() => {
   'use strict';
-  const Z = window.Zona, M = window.SCMeter, R = window.SCReports;
-  const LIB_XLSX = 'https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js';
-  const { $, $$, esc, soloNum, avisar, mostrar, ponerEstado, cargarScript } = Z;
+  const Z = window.Zona, M = window.SCMeter;
+  const { $, $$, esc, soloNum, avisar, mostrar, ponerEstado } = Z;
   const esEntero = (v) => /^\d+$/.test(String(v ?? ''));
   const plata = (n) => '$ ' + M.num(n);
-  const hora = (ts) => new Date(ts).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
+  const hora = (ts) => new Date(ts).toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: 'numeric', minute: '2-digit' });
   const nuevoId = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const sinGuion = (p) => String(p || '').replace(/-/g, '');
 
@@ -24,13 +23,10 @@
     turno: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     placas: '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h10"/>',
     reportes: '<path d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6"/>',
-    resumen: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
     lapiz: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/>',
     basura: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
     hoja: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
     impresora: '<path d="M7 8V3h10v5M7 17H4v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7h-3M7 14h10v7H7z"/>',
-    wa: '<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/>',
-    candado: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
     alerta: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
     mal: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16h.01"/>',
   };
@@ -45,7 +41,7 @@
   let S = null;              // estado en el formato de la app anterior (lo usan medidor.js y reportes.js)
   let vista = 'despacho';
   const ui = { modo: null, medio: localStorage.getItem('llen_medio') === 'Transferencia' ? 'Transferencia' : 'Efectivo',
-    editId: null, iniManual: false, valorOtro: false, empTocado: false, repModo: 'turno', repTipo: 'dia' };
+    editId: null, iniManual: false, valorOtro: false, empTocado: false };
   const clave = (n) => `llen_${n}_${yo?.id || ''}`;
 
   /* ---------- Avisos y preguntas ---------- */
@@ -71,15 +67,18 @@
   };
 
   /* ---------- Lectura (cuida el tráfico de Supabase) ----------
-     - Completa: el mes actual y el anterior (lo que usan Resumen, Clientes y Reportes) + el turno abierto.
+     - Completa: el mes actual y el anterior (lo que usan Turno, Clientes y Reportes) + el turno abierto.
        Se hace al entrar, al cerrar o abrir turno, al tocar "En línea" y cada 10 minutos.
      - Liviana (cada 20 s): solo el turno abierto, sus despachos y gastos, placas y configuración.
        Los turnos cerrados ya no cambian (RLS), así que no hace falta volver a bajarlos.
-     - Fechas más viejas (reportes, facturas de otro día): se traen cuando se piden (asegurarDesde). */
-  const traerTodo = async (tabla, orden, filtro = (q) => q) => {
+     - Un período, un día o un turno (Reportes, facturas): se leen frescos cuando se piden (leerPeriodo, leerDia, leerTurnos)
+       y quedan en memoria; a localStorage solo va la ventana. */
+  const traerTodo = async (tabla, orden, filtro = (q) => q, columnas = '*') => {
+    const conId = /^llen_(turnos|despachos|gastos|pagos_credito)$/.test(tabla); // desempate fijo: las páginas no repiten ni saltan filas
     let out = [];
     for (let desde = 0; ; desde += 1000) {
-      const { data, error } = await filtro(sb.from(tabla).select('*')).order(orden, { ascending: true }).range(desde, desde + 999);
+      const { data, error } = await (conId ? filtro(sb.from(tabla).select(columnas)).order(orden, { ascending: true }).order('id', { ascending: true })
+        : filtro(sb.from(tabla).select(columnas)).order(orden, { ascending: true })).range(desde, desde + 999);
       if (error) throw error;
       out = out.concat(data);
       if (data.length < 1000) return out;
@@ -110,7 +109,9 @@
         traerTodo('llen_gastos', 'creado_en', (q) => q.eq('turno_id', abierto.id).lt('fecha', desde))]);
       despachos.unshift(...d); gastos.unshift(...g);
     }
-    filas = { ...filas, turnos, despachos, gastos, desde };
+    // Lo más viejo que ya se pidió en esta sesión se conserva (los turnos, solo si estaban cerrados)
+    const viejos = (lista, nuevos) => { const ya = new Set(nuevos.map((x) => x.id)); return lista.filter((x) => x.fecha < desde && !ya.has(x.id)).concat(nuevos); };
+    filas = { ...filas, turnos: viejos(filas.turnos.filter((t) => t.cerrado_en), turnos), despachos: viejos(filas.despachos, despachos), gastos: viejos(filas.gastos, gastos), desde };
     ponerComunes(comunes);
     ultimaCompleta = Date.now();
   };
@@ -136,7 +137,8 @@
   const cargar = (completa = false) => cargando ? (completa ? cargando.then(() => cargar(true)) : cargando) : (cargando = (async () => {
     try {
       await (completa ? leerCompleta() : leerLiviana());
-      try { localStorage.setItem(clave('cache'), JSON.stringify(filas)); } catch {}
+      const ab = filas.turnos.find((t) => !t.cerrado_en)?.id, ventana = (l) => l.filter((x) => x.fecha >= filas.desde || x.turno_id === ab || x.id === ab);
+      try { localStorage.setItem(clave('cache'), JSON.stringify({ ...filas, turnos: ventana(filas.turnos), despachos: ventana(filas.despachos), gastos: ventana(filas.gastos) })); } catch {}
       return true;
     } catch (e) {
       if (!esRed(e)) console.warn('[Llenadero] No se pudieron leer los datos:', e);
@@ -160,23 +162,28 @@
       } catch { return false; } finally { pidiendo = null; }
     })());
   };
-  // Trae lo que falte desde "fecha" (reportes o facturas de días fuera de la ventana)
-  const asegurarDesde = async (fecha) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha || '') || !filas.desde || fecha >= filas.desde) return true;
-    if (!navigator.onLine) { avisar('Para ver fechas anteriores necesita conexión.', 'mal'); return false; }
-    const hasta = filas.desde, rango = (q) => q.gte('fecha', fecha).lt('fecha', hasta);
-    try {
-      const [t, d, g] = await Promise.all([traerTodo('llen_turnos', 'abierto_en', rango), traerTodo('llen_despachos', 'creado_en', rango), traerTodo('llen_gastos', 'creado_en', rango)]);
-      const sumar = (lista, nuevos) => { const ya = new Set(lista.map((x) => x.id)); return nuevos.filter((x) => !ya.has(x.id)).concat(lista); };
-      filas.turnos = sumar(filas.turnos, t); filas.despachos = sumar(filas.despachos, d); filas.gastos = sumar(filas.gastos, g);
-      filas.desde = fecha;
-      construir();
-      return true;
-    } catch (e) {
-      if (!esRed(e)) console.warn('[Llenadero] fechas anteriores:', e);
-      avisar('No se pudieron traer esas fechas. Intente de nuevo.', 'mal');
-      return false;
-    }
+  /* Lecturas frescas para reportes y facturas. Reemplazan en memoria lo que había de esas fechas o de esos turnos. */
+  let leidos = []; // períodos viejos ya leídos completos en esta sesión: [{ a, b }]
+  const tiene = (a, b) => !!filas.desde && (a >= filas.desde || leidos.some((r) => r.a <= a && r.b >= b));
+  const leerPeriodo = async (a, b) => {
+    const rango = (q) => q.gte('fecha', a).lte('fecha', b), fuera = (x) => x.fecha < a || x.fecha > b;
+    const [d, g] = await Promise.all([traerTodo('llen_despachos', 'creado_en', rango), traerTodo('llen_gastos', 'creado_en', rango)]);
+    filas.despachos = filas.despachos.filter(fuera).concat(d); filas.gastos = filas.gastos.filter(fuera).concat(g);
+    if (!tiene(a, b)) leidos.push({ a, b });
+    construir();
+  };
+  const leerTurnos = async (ids) => {
+    if (!ids.length) return;
+    const deEllos = (q) => q.in('turno_id', ids), otro = (x) => !ids.includes(x.turno_id);
+    const [t, d, g] = await Promise.all([traerTodo('llen_turnos', 'abierto_en', (q) => q.in('id', ids)), traerTodo('llen_despachos', 'creado_en', deEllos), traerTodo('llen_gastos', 'creado_en', deEllos)]);
+    filas.turnos = filas.turnos.filter((x) => !ids.includes(x.id)).concat(t);
+    filas.despachos = filas.despachos.filter(otro).concat(d); filas.gastos = filas.gastos.filter(otro).concat(g);
+    construir();
+  };
+  // Un día para reportar: sus ventas y, completos, los turnos que vendieron ese día (para cuadrar cada medidor)
+  const leerDia = async (f) => {
+    const [, t] = await Promise.all([leerPeriodo(f, f), traerTodo('llen_turnos', 'abierto_en', (q) => q.eq('fecha', f), 'id')]);
+    await leerTurnos([...new Set([...t.map((x) => x.id), ...filas.despachos.filter((x) => x.fecha === f).map((x) => x.turno_id)])]);
   };
 
   const mapDesp = (r) => ({
@@ -185,6 +192,7 @@
     ini: Number(r.ini), fin: Number(r.fin), m3: Number(r.m3), modo: r.modo,
     medio: r.modo === 'Crédito' ? 'N/A - Crédito abierto' : (r.medio || 'Efectivo'),
     valor: Number(r.valor) || 0, operador: r.operador || 'Sin registrar', editadoPor: r.editado_por || null,
+    pago: r.pago_credito_id ?? null, // crédito: null = pendiente por cobrar (supabase/55)
   });
   const mapGasto = (r) => ({ id: r.id, ts: Date.parse(r.creado_en), fecha: r.fecha, turnoId: r.turno_id, desc: r.concepto, valor: Number(r.valor) || 0, operador: r.operador });
   // Capacidad del tanque (medidas en cm, volúmenes en m³); null = sin registrar
@@ -192,7 +200,8 @@
     alto: Number(r.alto_cm), ancho: Number(r.ancho_cm), largo: Number(r.largo_cm),
     calc: Number(r.capacidad_calculada_m3), rec: Number(r.capacidad_recomendada_m3) };
   const mapPlaca = (r) => ({ placa: r.placa, empresa: r.empresa || 'Particular', color: r.color || '', vol: Number(r.vol) || 0,
-    modo: r.modo === 'contado' ? 'contado' : 'credito', sugerido: r.sugerido == null ? null : Number(r.sugerido), tarifaM3: Number(r.tarifa_m3) || 7000,
+    modo: r.modo === 'contado' ? 'contado' : 'credito', sugerido: r.sugerido == null ? null : Number(r.sugerido), tarifaM3: Number(r.tarifa_m3) || 8000, // ya no cobra: ver precios.js
+   
     cap: mapCap(r) });
   const normCliente = (t) => String(t ?? '').replace(/\s+/g, ' ').trim().toLowerCase(); // igual que nombre_norm en Supabase
   const mapContado = (r) => ({ id: r.id, norm: r.placa_normalizada, display: r.placa_display, nota: r.nota_corta || '', correo: r.correo || '', activo: r.activo !== false, cap: mapCap(r) });
@@ -205,11 +214,11 @@
     const turnos = filas.turnos.map((t) => ({ ...t }));
     const nombres = { ...(filas.config.nombres || {}) };
     for (const op of cola) {
-      if (op.t === 'desp') desp.set(op.d.id, { ...mapDesp(op.d), numero: desp.get(op.d.id)?.numero ?? null, pend: true });
+      if (op.t === 'desp') desp.set(op.d.id, { ...mapDesp(op.d), numero: desp.get(op.d.id)?.numero ?? null, pago: desp.get(op.d.id)?.pago ?? null, pend: true });
       else if (op.t === 'despBorrar') desp.delete(op.id);
       else if (op.t === 'gasto') gas.set(op.d.id, { ...mapGasto(op.d), pend: true });
       else if (op.t === 'gastoBorrar') gas.delete(op.id);
-      else if (op.t === 'placa') placas.set(op.d.placa, { ...mapPlaca(op.d), cap: placas.get(op.d.placa)?.cap ?? null, pend: true });
+      else if (op.t === 'placa') placas.set(op.d.placa, { ...mapPlaca(op.d), cap: placas.get(op.d.placa)?.cap ?? null, tarifaM3: op.d.tarifa_m3 ?? placas.get(op.d.placa)?.tarifaM3 ?? 8000, pend: true });
       else if (op.t === 'placaBorrar') placas.delete(op.placa);
       else if (op.t === 'turno') { const t = turnos.find((x) => x.id === op.id); if (t) Object.assign(t, op.cambios); }
       else if (op.t === 'nombre') nombres[op.placa] = op.nombre;
@@ -221,7 +230,7 @@
       disp: [...desp.values()].sort((a, b) => a.ts - b.ts),
       gastos: [...gas.values()].sort((a, b) => a.ts - b.ts),
       cierres: turnos.filter((x) => x.cerrado_en).map((x) => ({
-        id: 'C' + x.id, turnoId: x.id, fecha: x.fecha, cerradoEn: Date.parse(x.cerrado_en), ini: x.ini, last: x.fin,
+        id: 'C' + x.id, turnoId: x.id, fecha: x.fecha, abiertoEn: Date.parse(x.abierto_en), cerradoEn: Date.parse(x.cerrado_en), ini: x.ini, last: x.fin,
         hasEnd: x.fin != null, endReal: x.fin != null, operador: x.resumen?.operador || x.operador || 'Sin registrar', resumen: x.resumen || {},
       })).sort((a, b) => b.cerradoEn - a.cerradoEn),
       plates: [...placas.values()].sort((a, b) => a.placa.localeCompare(b.placa)),
@@ -280,7 +289,7 @@
           if (esRed(e)) break;
           console.warn('[Llenadero] Rechazado:', op, e);
           if (op.t === 'desp' || op.t === 'gasto') rechazados.push({ cuando: Date.now(), que: describir(op), d: op.d });
-          avisar(`No se pudo guardar ${describir(op)}. ${/cerrado/.test(e.message) || e.code === '42501' ? 'El turno ya estaba cerrado o no tiene permiso.' : 'Revise los datos.'}`, 'mal');
+          avisar(`No se pudo guardar ${describir(op)}. ${/DESPACHO_PAGADO/.test(e.message) ? 'Ya está incluido en un pago de la empresa: un gerente debe anular ese pago primero.' : /cerrado/.test(e.message) || e.code === '42501' ? 'El turno ya estaba cerrado o no tiene permiso.' : 'Revise los datos.'}`, 'mal');
           rechazo = true;
         }
         cola.shift(); guardarCola();
@@ -308,8 +317,7 @@
     construir();
     mostrar('app');
     armarInterfaz();
-    vista = esAdmin ? 'resumen' : 'despacho';
-    irA(vista);
+    irA('despacho'); // siempre se abre en Despacho, también el administrador
     window.MiTurno.mostrar($('#mi-turno'), sb, yo);
     if (await cargar(true)) construir();
     pintar(); estadoRed(); vaciar();
@@ -317,25 +325,28 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) vaciar(); });
   };
 
-  const TABS = () => [...(esAdmin ? [['resumen', 'Resumen']] : []), ['despacho', 'Despacho'], ['turno', 'Turno'], ['placas', 'Clientes'], ['reportes', 'Reportes']];
+  // Por importancia en el día: Despacho va primero y es la que abre
+  const TABS = () => [['despacho', 'Despacho'], ['turno', 'Turno'], ['placas', 'Clientes'], ['reportes', 'Reportes']];
   const armarInterfaz = () => {
     Z.cuenta(yo, yo.rol === 'admin' ? 'Administrador' : yo.rol === 'gerente' ? 'Gerente del llenadero' : 'Operador del llenadero');
     Z.pestanas(TABS(), ic);
     if (esAdmin) Z.barraAdmin(yo, 'llenadero');
     $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#pestanas-arriba').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
-    $('#red').addEventListener('click', () => { vaciar(); if (extra.listo) cargarClientes(true); cargar(true).then((ok) => { if (ok) { construir(); pintar(); avisar('Datos actualizados.'); } }); });
+    $('#red').addEventListener('click', () => { vaciar(); if (extra.listo) cargarClientes(true); if (vista === 'placas') LlenPlacas.alAbrir(); if (vista === 'reportes') LlenInformes.alAbrir(); cargar(true).then((ok) => { if (ok) { construir(); pintar(); avisar('Datos actualizados.'); } }); });
     Z.menuCuenta(); window.Firma?.iniciar(sb, yo);
-    eventosDespacho(); eventosTurno(); eventosPlacas(); eventosReportes(); eventosHistorico();
+    eventosDespacho(); eventosTurno(); eventosPlacas(); eventosReportes();
   };
 
-  const TITULOS = { resumen: 'Llenadero', despacho: 'Llenadero', turno: 'Turno de hoy', placas: 'Clientes', reportes: 'Reportes' };
+  const TITULOS = { despacho: 'Llenadero', turno: 'Turno de hoy', placas: 'Clientes', reportes: 'Reportes' };
   const irA = (v) => {
     vista = v;
     $$('.vista').forEach((s) => { s.hidden = s.dataset.vista !== v; });
     $$('[data-tab]').forEach((b) => b.toggleAttribute('aria-current', b.dataset.tab === v));
     $('#cab-titulo').textContent = TITULOS[v];
-    $('#medidor').hidden = v === 'resumen' || v === 'placas' || v === 'reportes';
+    $('#medidor').hidden = v === 'placas' || v === 'reportes';
+    if (v === 'placas') LlenPlacas.alAbrir();
+    if (v === 'reportes') LlenInformes.alAbrir();
     pintar();
     window.scrollTo(0, 0);
   };
@@ -346,18 +357,17 @@
     if (vista === 'despacho') pintarDespacho();
     else if (vista === 'turno') pintarTurno();
     else if (vista === 'placas') pintarPlacas();
-    else if (vista === 'reportes') pintarReportes();
-    else if (vista === 'resumen') pintarResumen();
+    else if (vista === 'reportes') LlenInformes.pintar();
   };
-  // Al actualizar solo, no borrar lo que el operador está escribiendo
+  // Al actualizar solo, no borrar lo que el operador está escribiendo. Reportes no toca sus filtros, así que siempre se refresca
   const pintarSinTocarFormulario = () => {
     const activo = document.activeElement;
-    if (activo && activo.matches('input, select') && activo.closest('.vista:not([hidden])') && vista !== 'despacho') return pintarMedidor();
+    if (activo && activo.matches('input, select') && activo.closest('.vista:not([hidden])') && vista !== 'despacho' && vista !== 'reportes') return pintarMedidor();
     pintar();
   };
 
   const pintarTitulo = () => {
-    const hoy = new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' });
+    const hoy = new Date().toLocaleDateString('es-CO', { timeZone: 'America/Bogota', weekday: 'long', day: 'numeric', month: 'long' });
     $('#titulo-sub').textContent = hoy.charAt(0).toUpperCase() + hoy.slice(1) +
       (S.turno ? ` · turno abierto${S.turno.operador ? ' por ' + S.turno.operador : ''} desde las ${hora(S.turno.abiertoEn)}` : ' · no hay turno abierto');
   };
@@ -411,12 +421,11 @@
      ========================================================= */
   const placaDe = (v) => S.plates.find((p) => p.placa === v) || null;
   const listaTurno = () => S.turno ? M.currentTurnDispatches(S, S.turno.id) : [];
-  // Precio por m³ acordado con una empresa; null = se cobra con la tarifa general
-  const normEmp = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-  const precioDe = (empresa) => { const k = normEmp(empresa); return (k && k !== 'particular' && Number(S.precios[k]?.precio)) || null; };
-  const valorCalculado = (m3, p) => { const x = p?.tarifaM3 || precioDe(p?.empresa); return x ? m3 * x : M.tarifa(m3); };
+  // Lo que se ve en pantalla y lo que se guarda salen de aquí (la regla está en precios.js)
+  const valorCalculado = (m3, p, modo) => LlenPrecios.valor(m3, { modo, empresa: p?.empresa, precios: S.precios });
+  const modoDe = (p) => (p?.modo === 'credito' ? ui.modo || 'Crédito' : 'Contado');
   const calc = () => {
-    const i = $('#ini').value, f = $('#fin').value, m = M.calcularM3(i, f), p = placaDe($('#placa').value), auto = m ? valorCalculado(m, p) : 0;
+    const i = $('#ini').value, f = $('#fin').value, m = M.calcularM3(i, f), p = placaDe($('#placa').value), auto = m ? valorCalculado(m, p, modoDe(p)) : 0;
     const manual = $('#valor').value;
     return { p, m, auto, val: ui.valorOtro && esEntero(manual) ? Number(manual) : auto, i, f };
   };
@@ -499,16 +508,16 @@
     });
     $('#medios').hidden = ui.modo !== 'Contado';
     $$('[data-medio]').forEach((b) => b.setAttribute('aria-pressed', String(ui.medio === b.dataset.medio)));
-    const tarifa = c.m ? Math.round(c.auto / c.m) : 0, pactado = precioDe(p?.empresa);
-    // Con precio de empresa, el empleado vende a ese precio
-    const puedeValor = esAdmin || !pactado || ui.valorOtro;
+    const tarifa = c.m ? Math.round(c.auto / c.m) : 0, aCredito = credito && modoDe(p) === 'Crédito', pactado = aCredito ? LlenPrecios.deEmpresa(S.precios, p.empresa) : null;
+    // A crédito, el empleado cobra siempre el precio de la empresa
+    const puedeValor = esAdmin || !aCredito || ui.valorOtro;
     $('#total').innerHTML = c.m > 0 && ui.modo ? `
       <div><small>${ui.valorOtro ? 'Valor escrito a mano' : `Valor (${c.m} m³ × ${plata(tarifa)})`}</small><b>${plata(c.val)}</b></div>
       <div style="text-align:right"><small>${ui.modo === 'Crédito' ? 'Va a crédito (por cobrar)' : 'Pagado ahora · ' + ui.medio}</small><br>
         ${puedeValor ? `<button type="button" class="enlace" data-valor-otro>${ui.valorOtro ? 'Usar el cálculo' : 'Otro valor'}</button>` : ''}</div>` : '';
     $('#valor-otro').hidden = !(ui.valorOtro && c.m > 0);
-    $('#valor-botones').innerHTML = p && normEmp(p.empresa) !== 'particular' && (pactado || esAdmin) && c.m > 0
-      ? `<span class="precio-emp">${pactado ? `Precio de ${esc(p.empresa)}: <b>${plata(pactado)}</b> por m³` : 'Se cobra con la tarifa general'}</span>${esAdmin ? `<button type="button" class="enlace" data-precio="${esc(p.empresa)}">Cambiar precio</button>` : ''}` : '';
+    $('#valor-botones').innerHTML = aCredito && c.m > 0
+      ? `<span class="precio-emp">${pactado ? `Precio de ${esc(p.empresa)}: <b>${plata(pactado)}</b> por m³` : `${esc(p.empresa)} sin precio propio: <b>${plata(LlenPrecios.SIN_PRECIO)}</b> por m³`}</span>${esAdmin ? `<button type="button" class="enlace" data-precio="${esc(p.empresa)}">Cambiar precio</button>` : ''}` : '';
 
     // Empresa: se llena sola con el nombre recordado o la empresa de la placa
     if (!ui.empTocado && document.activeElement !== $('#emp')) $('#emp').value = S.nombres[placa] || (p ? p.empresa : '');
@@ -569,7 +578,7 @@
     ui.editId = id; ui.iniManual = true; ui.m3 = null; ui.empTocado = true; ui.modo = d.modo;
     if (d.modo === 'Contado') ui.medio = d.medio === 'Transferencia' ? 'Transferencia' : 'Efectivo';
     $('#placa').value = d.placa; $('#ini').value = d.ini; $('#fin').value = d.fin; $('#emp').value = d.ec; $('#vale').value = d.vale || '';
-    const auto = valorCalculado(d.m3, placaDe(d.placa)); ui.valorOtro = d.valor !== auto; $('#valor').value = ui.valorOtro ? d.valor : '';
+    const auto = valorCalculado(d.m3, placaDe(d.placa), d.modo); ui.valorOtro = d.valor !== auto; $('#valor').value = ui.valorOtro ? d.valor : '';
     irA('despacho');
   };
   const borrarDespacho = async (id) => {
@@ -613,7 +622,10 @@
       pintarDespacho();
     });
     $('#paso3').addEventListener('click', (e) => {
-      const m = e.target.closest('[data-modo]'); if (m && !m.disabled) { ui.modo = m.dataset.modo; pintarDespacho(); return; }
+      const m = e.target.closest('[data-modo]'); if (m && !m.disabled) {
+        if (ui.modo !== m.dataset.modo) ui.valorOtro = false; // crédito y contado no cobran igual
+        ui.modo = m.dataset.modo; pintarDespacho(); return;
+      }
       const md = e.target.closest('[data-medio]'); if (md) { ui.medio = md.dataset.medio; pintarDespacho(); return; }
       if (e.target.closest('[data-valor-otro]')) {
         ui.valorOtro = !ui.valorOtro; if (ui.valorOtro) $('#valor').value = String(calc().auto || ''); pintarDespacho();
@@ -634,7 +646,7 @@
      2 · TURNO Y CIERRE
      ========================================================= */
   const kpi = (t, v, e, os = false) => `<div class="kpi${os ? ' kpi--os' : ''}"><small>${t}</small><b>${v}</b>${e ? `<em>${e}</em>` : ''}</div>`;
-  const badgePago = (d) => d.modo === 'Crédito' ? '<span class="badge badge--cr">Crédito</span>'
+  const badgePago = (d) => d.modo === 'Crédito' ? (d.pago != null ? '<span class="badge badge--ok">Crédito pagado</span>' : '<span class="badge badge--cr">Crédito</span>')
     : d.medio === 'Transferencia' ? '<span class="badge badge--tr">Transf.</span>' : '<span class="badge badge--co">Efectivo</span>';
   const botonRem = (d) => `<button type="button" class="rem-btn" data-rem="${esc(d.id)}" aria-label="Generar factura de ${esc(d.placa)}">${ic('impresora')}<span>Generar factura</span></button>`;
   const filaDespacho = (d, acciones) => `
@@ -653,6 +665,7 @@
   };
 
   const pintarTurno = () => {
+    LlenInformes.pintarTurno();
     if (!S.turno) {
       $('#turno-kpis').innerHTML = ''; $('#cuadre').innerHTML = ''; $('#gastos').innerHTML = ''; $('#t-despachos').innerHTML = '<p class="vacio">No hay turno abierto.</p>'; $('#t-credito').innerHTML = '';
       $('#cerrar-turno').disabled = true; return;
@@ -708,7 +721,7 @@
     const texto = `Se guarda el cierre (${M.num(st.reg)} m³, descuadre ${M.signed(st.desc)} m³) y empieza un turno nuevo` +
       (st.hasEnd ? ` con la lectura ${M.num(st.last)}.` : '.') + '\nDespués ya no se pueden cambiar sus despachos ni gastos.';
     if (!(await preguntar('¿Cerrar el turno?', texto, 'Cerrar turno'))) return;
-    const { disp, ...resumen } = st;
+    const { disp, byPend, ...resumen } = st, id = S.turno.id;
     resumen.operador = yo.nombre;
     resumen.gastosDetalle = S.gastos.filter((g) => g.turnoId === S.turno.id).map(({ desc, valor }) => ({ desc, valor }));
     ocupado(btn, true);
@@ -717,7 +730,7 @@
     if (error) { avisar(/cerrado/.test(error.message) ? 'Ese turno ya lo cerró otra persona.' : /lectura/.test(error.message) ? error.message : 'No se pudo cerrar el turno. Intente de nuevo.', 'mal'); }
     else avisar('Turno cerrado. Ya empezó el turno nuevo.', 'ok');
     await cargar(true); ui.ultimo = null; construir(); pintar();
-    if (!error && st.count && await preguntar('Turno cerrado', '¿Quiere hacer las facturas de las empresas?', 'Ver facturas')) { ui.facDia = null; irA('reportes'); }
+    if (!error) LlenInformes.abrirCerrado(id); // para enviar el WhatsApp o bajar el Excel del turno que acaba de cerrar
   };
 
   const eventosTurno = () => {
@@ -763,7 +776,7 @@
     $('#dp-t').textContent = p ? 'Editar vehículo' : 'Registrar vehículo';
     $('#fp-placa').value = p ? p.placa : M.normPlate(sugerida || ''); $('#fp-placa').readOnly = !!p;
     $('#fp-empresa').value = p ? (p.empresa === 'Particular' ? '' : p.empresa) : '';
-    $('#fp-color').value = p?.color || ''; $('#fp-vol').value = p?.vol || ''; $('#fp-tarifa').value = p?.tarifaM3 || 7000;
+    $('#fp-color').value = p?.color || ''; $('#fp-vol').value = p?.vol || '';
     fpModo = p ? p.modo : 'credito';
     $$('[data-fp-modo]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.fpModo === fpModo)));
     $('#fp-borrar').hidden = !(p && esAdmin);
@@ -773,6 +786,11 @@
     (p ? $('#fp-empresa') : $('#fp-placa')).focus();
   };
   const eventosPlacas = () => {
+    if (esAdmin) {
+      LlenPrecios.iniciar({ sb: () => sb, S: () => S, avisar, guardado: (clave, valor) => { filas.config[clave] = valor; construir(); pintar(); } });
+      $('#p-precios').dataset.jefe = '1';
+    } else $('#p-precios').remove();
+    if (esAdmin) window.LlenEmpresas.iniciar({ sb: () => sb, S: () => S, avisar, normCliente, mapDesp, botonRem, repintar: () => { if (vista === 'placas') pintarPlacas(); } });
     window.LlenPlacas.iniciar({
       sb: () => sb, S: () => S, jefe: () => esAdmin, avisar, preguntar, normCliente, cargarClientes, abrirVehiculo: (placa) => abrirPlaca(placa),
       visible: () => vista === 'placas',
@@ -786,7 +804,6 @@
     });
     $('#fp-placa').addEventListener('input', (e) => { e.target.value = M.normPlate(e.target.value); });
     $('#fp-vol').addEventListener('input', (e) => { e.target.value = soloNum(e.target.value); });
-    $('#fp-tarifa').addEventListener('input', (e) => { e.target.value = soloNum(e.target.value); });
     formPlaca.addEventListener('submit', (e) => {
       e.preventDefault();
       const placa = M.normPlate($('#fp-placa').value);
@@ -794,8 +811,8 @@
       if (!placaEditando && placaDe(placa)) return ponerEstado(formPlaca, 'Esa placa ya está registrada. Búsquela en la lista para editarla.');
       const vol = soloNum($('#fp-vol').value);
       if (vol && Number(vol) > 100) return ponerEstado(formPlaca, 'Los m³ habituales deben ser 100 o menos.');
-      const tarifa = soloNum($('#fp-tarifa').value);
-      encolar({ t: 'placa', d: { placa, empresa: $('#fp-empresa').value.trim() || 'Particular', color: $('#fp-color').value.trim(), vol: vol ? Number(vol) : null, modo: fpModo, tarifa_m3: tarifa ? Number(tarifa) : 7000 } });
+      encolar({ t: 'placa', d: { placa, empresa: $('#fp-empresa').value.trim() || 'Particular', color: $('#fp-color').value.trim(), vol: vol ? Number(vol) : null, modo: fpModo,
+        ...(placaEditando ? {} : { tarifa_m3: LlenPrecios.SIN_PRECIO }) } }); // al editar no se toca la tarifa vieja de la placa
       dlgPlaca.close();
       avisar(placaEditando ? 'Placa actualizada.' : `Placa ${placa} registrada.`, 'ok');
       if (vista === 'despacho') { $('#placa').value = placa; ui.empTocado = false; pintarDespacho(); }
@@ -810,216 +827,10 @@
   };
 
   /* =========================================================
-     4 · REPORTES
+     4 · REPORTES (la pestaña, y el Excel y WhatsApp del turno, están en informes.js)
      ========================================================= */
-  const estadoDeTurno = (t) => ({ ...S, turno: { id: t.turnoId || t.id, fecha: t.fecha, ini: t.ini, end: t.last ?? t.end ?? null } });
-  const descargarExcel = async (resuelto, btn) => {
-    if (btn) ocupado(btn, true);
-    try {
-      await cargarScript(LIB_XLSX, 'XLSX').catch(() => null); // si no carga, reportes.js descarga un CSV
-      const r = R.exportXlsx(resuelto, yo.nombre);
-      avisar(r.fallback ? `Sin conexión para Excel: se descargó ${r.filename}` : `Descargado: ${r.filename}`, 'ok');
-    } finally { if (btn) ocupado(btn, false); }
-  };
-  const enviarWhatsApp = async (texto) => {
-    try { await navigator.clipboard.writeText(texto); } catch {}
-    window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank', 'noopener');
-  };
-
-  const pintarReportes = () => {
-    const cont = $('#reportes');
-    let h = '<div class="rep">';
-    h += `<div class="seg seg--pet ancho" role="group" aria-label="Qué turno ver">
-      <button type="button" data-rep-modo="turno" aria-pressed="${ui.repModo === 'turno'}">Turno de hoy</button>
-      <button type="button" data-rep-modo="anteriores" aria-pressed="${ui.repModo === 'anteriores'}">Turnos anteriores</button></div>`;
-    const fd = ui.facDia || M.todayStr(), gs = LlenComprobantes.agrupar(S.disp, fd, normEmp);
-    h += `<div class="tarjeta ancho"><div class="fac-cab"><h2 style="font-size:17px">Facturas del día</h2><input type="date" id="fac-dia" class="campo" value="${fd}" max="${M.todayStr()}" aria-label="Día de las facturas"></div>
-      <div class="lista">${gs.length ? gs.map((g) => `<div class="fila"><div class="fila__d"><b>${esc(g.nombre)}</b><small>${g.lista.length} viaje${g.lista.length === 1 ? '' : 's'} · ${M.num(g.m3)} m³${g.credito ? ` · debe ${plata(g.credito)}` : ' · pagado'}</small></div><div class="fila__v"><b>${plata(g.total)}</b></div>
-        <div class="fila__acc"><button type="button" data-fac="${esc(g.clave)}" aria-label="Factura de ${esc(g.nombre)}">${ic('hoja')}</button></div></div>`).join('') : '<p class="vacio">No hay ventas ese día.</p>'}</div>
-      ${gs.length ? `<details class="rem-dia"${ui.remDia === false ? '' : ' open'}><summary>Ventas del día, una por una</summary><div class="lista">${gs.flatMap((g) => g.lista).sort((a, b) => b.ts - a.ts).map((d) => `<div class="fila"><span class="chapa">${esc(d.placa)}</span><div class="fila__d"><b>${esc(d.ec || d.emp)}</b><small>${hora(d.ts)} · ${M.num(d.m3)} m³</small></div><div class="fila__acc">${botonRem(d)}</div></div>`).join('')}</div></details>` : ''}</div>`;
-    if (ui.repModo === 'turno') {
-      if (!S.turno) h += '<p class="vacio ancho">No hay turno abierto.</p>';
-      else {
-        const res = R.resolve(S, { type: 'turno' }), st = res.stats;
-        h += `<div class="kpis ancho" style="grid-template-columns:1fr 1fr">${kpi('Agua despachada', `${M.num(st.reg)} m³`, `${st.count} despachos`)}${kpi('Efectivo en caja', plata(st.efn), 'después de gastos')}</div>`;
-        h += `<div style="display:flex;flex-direction:column;gap:10px">
-          <button type="button" class="accion" data-rep-wa="turno"><span class="accion__ic accion__ic--wa">${ic('wa')}</span><span class="accion__d"><b>Enviar resumen por WhatsApp</b><small>Se copia y se abre WhatsApp para elegir a quién</small></span><span class="accion__fl">›</span></button>
-          <button type="button" class="accion" data-rep-xlsx="turno"><span class="accion__ic">${ic('hoja')}</span><span class="accion__d"><b>Excel del turno</b><small>Despachos, pagos, gastos y cuadre</small></span><span class="accion__fl">›</span></button></div>`;
-        h += `<div><h2 class="t-sec" style="margin:0 2px 8px">Así se ve el resumen</h2><pre class="wa-prev">${esc(R.whatsapp(res))}</pre></div>`;
-      }
-    } else {
-      const cs = S.cierres.slice(0, esAdmin ? 60 : 30);
-      h += `<div class="tarjeta lista ancho">${cs.length ? cs.map((c) => {
-        const r = c.resumen || {};
-        return `<div class="fila"><div class="fila__d"><b>${esc(M.dateLabel(String(c.fecha)))}</b><small>${esc(c.operador)} · cerrado ${hora(c.cerradoEn)}${r.desc != null ? ' · descuadre ' + M.signed(r.desc) + ' m³' : ''}</small></div>
-          <div class="fila__v"><b>${r.reg != null ? M.num(r.reg) + ' m³' : ''}</b><small>${r.total != null ? plata(r.total) : ''}</small></div>
-          <div class="fila__acc"><button type="button" data-rep-wa-c="${esc(c.turnoId)}" aria-label="Resumen por WhatsApp">${ic('wa')}</button><button type="button" data-rep-xlsx-c="${esc(c.turnoId)}" aria-label="Descargar Excel">${ic('hoja')}</button></div></div>`;
-      }).join('') : '<p class="vacio">Todavía no hay turnos cerrados.</p>'}</div>`;
-    }
-    if (esAdmin) {
-      const hoy = M.todayStr();
-      const empresas = [...new Set([...S.plates.map((p) => p.empresa), ...S.disp.map((d) => d.emp)])].filter(Boolean).sort((a, b) => a.localeCompare(b));
-      h += `<div class="tarjeta"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-        <h2 style="font-size:17px;margin:0">Reportes en Excel</h2>
-        <button type="button" class="enlace" id="btn-historico">+ Carga histórica</button></div>
-        <div class="seg seg--tres" style="margin-top:12px" role="group" aria-label="Tipo de reporte">
-          ${[['dia', 'Diario'], ['mes', 'Mensual'], ['rango', 'Por rango']].map(([k, n]) => `<button type="button" data-rep-tipo="${k}" aria-pressed="${ui.repTipo === k}">${n}</button>`).join('')}</div>
-        <div class="filtros">
-          ${ui.repTipo === 'dia' ? `<div><label for="r-dia">Día</label><input type="date" id="r-dia" class="campo" value="${hoy}" max="${hoy}"></div>` : ''}
-          ${ui.repTipo === 'mes' ? `<div><label for="r-mes">Mes</label><input type="month" id="r-mes" class="campo" value="${hoy.slice(0, 7)}"></div>` : ''}
-          ${ui.repTipo === 'rango' ? `<div class="dos"><div><label for="r-desde">Desde</label><input type="date" id="r-desde" class="campo" value="${hoy.slice(0, 8)}01"></div><div><label for="r-hasta">Hasta</label><input type="date" id="r-hasta" class="campo" value="${hoy}"></div></div>
-            <div><label for="r-emp">Empresa (opcional)</label><select id="r-emp" class="campo"><option value="">Todas</option>${empresas.map((x) => `<option>${esc(x)}</option>`).join('')}</select></div>` : ''}
-          <button type="button" class="btn btn--pet btn--bloque" data-rep-admin>${ic('hoja')}<span>Descargar Excel</span></button>
-          <button type="button" class="btn btn--claro btn--bloque" data-rep-admin-wa>${ic('wa')}<span>Resumen por WhatsApp</span></button>
-        </div></div>`;
-      const t = S.tarifas;
-      const conEmp = new Map(); empresas.forEach((x) => { const k = normEmp(x); if (k && k !== 'particular' && !conEmp.has(k)) conEmp.set(k, x); });
-      h += `<div class="tarjeta"><h2 style="font-size:17px">Precio por empresa</h2><p style="margin:4px 0 8px;color:var(--tinta-suave);font-size:13.5px">Lo que paga cada empresa por m³. La que no tenga precio paga la tarifa general.</p>
-        <div class="lista">${[...conEmp.values()].map((x) => { const v = precioDe(x); return `<div class="fila"><div class="fila__d"><b>${esc(x)}</b></div><div class="fila__v">${v ? `<b>${plata(v)}</b><small>por m³</small>` : '<small>Tarifa general</small>'}</div><div class="fila__acc"><button type="button" data-precio="${esc(x)}" aria-label="Cambiar el precio de ${esc(x)}">${ic('lapiz')}</button></div></div>`; }).join('') || '<p class="vacio">Aún no hay empresas.</p>'}</div></div>`;
-      h += `<form class="tarjeta" id="form-tarifas" novalidate><h2 style="font-size:17px">Tarifas por m³</h2>
-        <p style="margin:4px 0 12px;color:var(--tinta-suave);font-size:13.5px">El valor de cada despacho se calcula con esto. Cambiarlas no modifica despachos ya guardados.</p>
-        <div class="dos"><div><label for="ta-menor">Menos de ${t.umbralM3} m³ (por m³)</label><input id="ta-menor" class="campo" inputmode="numeric" value="${t.tarifaMenor}"></div>
-          <div><label for="ta-mayor">Desde ${t.umbralM3} m³ (por m³)</label><input id="ta-mayor" class="campo" inputmode="numeric" value="${t.tarifaMayor}"></div></div>
-        <label for="ta-umbral" style="margin-top:10px">Cambia de tarifa a partir de (m³)</label><input id="ta-umbral" class="campo" inputmode="numeric" value="${t.umbralM3}">
-        <button type="submit" class="btn btn--rojo btn--bloque" style="margin-top:14px">Guardar tarifas</button></form>`;
-    } else {
-      h += `<div class="candado ancho">${ic('candado')}<span>Los reportes del mes, el crédito acumulado de las empresas y los turnos de otros operadores los ven solo el administrador y el gerente del llenadero.</span></div>`;
-    }
-    cont.innerHTML = h + '</div>';
-  };
-  /* ---------- Carga histórica de ventas de días pasados (admin y gerente) ---------- */
-  const diaAnterior = (f) => { const [y, m, d] = f.split('-').map(Number); const x = new Date(y, m - 1, d); x.setDate(x.getDate() - 1);
-    return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
-  const filaHistorico = () => `<tr>
-    <td><input type="time" class="campo" data-c="hora" value="12:00"></td>
-    <td><input class="campo chapa-campo" data-c="placa" maxlength="7" autocapitalize="characters" placeholder="Placa"></td>
-    <td><input class="campo" data-c="empresa" maxlength="80" placeholder="Particular"></td>
-    <td><input class="campo" inputmode="numeric" data-c="m3" placeholder="m³"></td>
-    <td><input class="campo" inputmode="numeric" data-c="valor" placeholder="Valor"></td>
-    <td><select class="campo" data-c="pago"><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option><option value="Crédito">Crédito</option></select></td>
-    <td><input class="campo" data-c="vale" maxlength="120" placeholder="Opcional"></td>
-    <td><button type="button" class="enlace enlace--rojo" data-quitar aria-label="Quitar fila">✕</button></td></tr>`;
-  const abrirHistorico = () => {
-    if (!esAdmin) return;
-    const d = $('#dlg-historico'), hoy = M.todayStr();
-    $('#ch-fecha').value = diaAnterior(hoy); $('#ch-fecha').max = diaAnterior(hoy);
-    $('#ch-filas').innerHTML = filaHistorico();
-    $('.estado', d).textContent = '';
-    d.showModal();
-  };
-  const eventosHistorico = () => {
-    const d = $('#dlg-historico');
-    d.addEventListener('click', (e) => {
-      if (e.target.closest('[data-cerrar]')) return d.close();
-      if (e.target.closest('#ch-agregar')) return $('#ch-filas').insertAdjacentHTML('beforeend', filaHistorico());
-      const q = e.target.closest('[data-quitar]');
-      if (q) { const tr = q.closest('tr'), cuerpo = $('#ch-filas'); if ($$('tr', cuerpo).length > 1) tr.remove(); }
-    });
-    $('#form-historico').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const est = $('.estado', d), btn = $('button[type=submit]', d), fecha = $('#ch-fecha').value, hoy = M.todayStr();
-      if (!fecha || fecha >= hoy) { est.textContent = 'Elija una fecha anterior a hoy.'; return; }
-      const filas = $$('tr', $('#ch-filas')).map((tr) => {
-        const g = (c) => $(`[data-c="${c}"]`, tr).value.trim();
-        return { hora: g('hora') || '12:00', placa: sinGuion(g('placa')).toUpperCase(), empresa: g('empresa') || 'Particular',
-          m3: Number(g('m3')) || 0, valor: Number(g('valor')) || 0, modo: g('pago') === 'Crédito' ? 'Crédito' : 'Contado',
-          medio: g('pago') === 'Transferencia' ? 'Transferencia' : 'Efectivo', vale: g('vale') };
-      }).filter((f) => f.placa && f.m3 > 0);
-      if (!filas.length) { est.textContent = 'Agregue al menos una fila con placa y m³.'; return; }
-      if (!navigator.onLine) { est.textContent = 'Para cargar ventas históricas necesita conexión.'; return; }
-      ocupado(btn, true); est.textContent = '';
-      try {
-        const { error } = await sb.rpc('llen_cargar_historico', { p_fecha: fecha, p_filas: filas });
-        if (error) throw error;
-        d.close();
-        avisar(`${filas.length} venta(s) histórica(s) guardada(s) en el ${fecha}.`, 'ok');
-        if (await cargar(true)) { construir(); pintar(); }
-      } catch (err) {
-        est.textContent = /permiso|denied|403/i.test(err.message || '') ? 'No tiene permiso para esto.' : 'No se pudo guardar. Revise los datos y su conexión.';
-      } finally { ocupado(btn, false); }
-    });
-  };
-  const filtroAdmin = () => ui.repTipo === 'dia' ? { type: 'dia', day: $('#r-dia')?.value }
-    : ui.repTipo === 'mes' ? { type: 'mes', month: $('#r-mes')?.value }
-    : { type: 'rango', from: $('#r-desde')?.value, to: $('#r-hasta')?.value, empresa: $('#r-emp')?.value || '' };
-  // Reportes del jefe: si piden fechas fuera de la ventana cargada, se traen primero
-  const inicioFiltro = (f) => f.type === 'dia' ? f.day : f.type === 'mes' ? (f.month ? f.month + '-01' : '') : f.from;
-  const reporteAdmin = async (wa, btn) => {
-    const f = filtroAdmin();
-    if (btn) ocupado(btn, true);
-    try { if (!(await asegurarDesde(inicioFiltro(f)))) return; }
-    finally { if (btn) ocupado(btn, false); }
-    return wa ? enviarWhatsApp(R.whatsapp(R.resolve(S, f))) : descargarExcel(R.resolve(S, f), btn);
-  };
-  const eventosReportes = () => {
-    const cont = $('#reportes');
-    cont.addEventListener('change', async (e) => { if (e.target.id === 'fac-dia') { ui.facDia = e.target.value || null; await asegurarDesde(ui.facDia); pintarReportes(); } });
-    cont.addEventListener('click', (e) => {
-      const b = (s) => e.target.closest(s);
-      if (b('[data-rep-modo]')) { ui.repModo = b('[data-rep-modo]').dataset.repModo; return pintarReportes(); }
-      if (b('[data-rep-tipo]')) { ui.repTipo = b('[data-rep-tipo]').dataset.repTipo; return pintarReportes(); }
-      if (b('[data-rep-wa]')) return enviarWhatsApp(R.whatsapp(R.resolve(S, { type: 'turno' })));
-      if (b('[data-rep-xlsx]')) return descargarExcel(R.resolve(S, { type: 'turno' }), b('[data-rep-xlsx]'));
-      const c = b('[data-rep-wa-c]') || b('[data-rep-xlsx-c]');
-      if (c) {
-        const id = c.dataset.repWaC || c.dataset.repXlsxC, cierre = S.cierres.find((x) => x.turnoId === id);
-        if (!cierre) return;
-        const res = R.resolve(estadoDeTurno(cierre), { type: 'turno' });
-        return c.dataset.repWaC ? enviarWhatsApp(R.whatsapp(res)) : descargarExcel(res, c);
-      }
-      if (b('#btn-historico')) return abrirHistorico();
-      if (b('[data-rep-admin]') || b('[data-rep-admin-wa]')) return reporteAdmin(!!b('[data-rep-admin-wa]'), b('[data-rep-admin]'));
-    });
-    cont.addEventListener('toggle', (e) => { if (e.target.matches('.rem-dia') && e.target.isConnected) ui.remDia = e.target.open; }, true);
-    cont.addEventListener('input', (e) => { if (e.target.id?.startsWith('ta-')) e.target.value = soloNum(e.target.value); });
-    cont.addEventListener('submit', async (e) => {
-      if (e.target.id !== 'form-tarifas') return;
-      e.preventDefault();
-      const menor = soloNum($('#ta-menor').value), mayor = soloNum($('#ta-mayor').value), umbral = soloNum($('#ta-umbral').value);
-      if (!menor || !mayor || !umbral || Number(umbral) < 1) return avisar('Complete las tres casillas con números.', 'mal');
-      if (!navigator.onLine) return avisar('Para cambiar las tarifas necesita conexión.', 'mal');
-      const btn = $('button[type=submit]', e.target); ocupado(btn, true);
-      const valor = { umbralM3: Number(umbral), tarifaMenor: Number(menor), tarifaMayor: Number(mayor) };
-      const { error } = await sb.from('llen_config').upsert({ clave: 'tarifas', valor, actualizado_en: new Date().toISOString() });
-      ocupado(btn, false);
-      if (error) return avisar('No se pudieron guardar las tarifas.', 'mal');
-      filas.config.tarifas = valor; construir(); pintar(); avisar('Tarifas guardadas.', 'ok');
-    });
-  };
-
-  /* ---------- Precio por m³ de una empresa ---------- */
-  let empPrecio = '';
-  const dlgPrecio = $('#dlg-precio'), formPrecio = $('#form-precio');
-  const notaPrecio = () => {
-    const v = Number(soloNum($('#pe-precio').value));
-    $('#pe-nota').textContent = v ? `Ejemplo: 18 m³ = ${plata(18 * v)}. No cambia las ventas ya guardadas.` : 'Vacío: paga la tarifa general.';
-  };
-  const abrirPrecio = (emp) => {
-    empPrecio = emp;
-    $('#pe-t').textContent = `Precio para ${emp}`;
-    $('#pe-precio').value = precioDe(emp) ? M.num(precioDe(emp)) : '';
-    ponerEstado(formPrecio, ''); notaPrecio(); dlgPrecio.showModal(); $('#pe-precio').select();
-  };
-  $('#pe-precio').addEventListener('input', (e) => { const v = soloNum(e.target.value).replace(/^0+/, '').slice(0, 7); e.target.value = v ? M.num(v) : ''; notaPrecio(); });
-  dlgPrecio.addEventListener('click', (e) => { if (e.target === dlgPrecio || e.target.closest('[data-cerrar]')) dlgPrecio.close(); });
-  formPrecio.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!navigator.onLine) return ponerEstado(formPrecio, 'Para cambiar el precio necesita conexión.');
-    const btn = $('button[type=submit]', formPrecio), v = Number(soloNum($('#pe-precio').value)) || null, emp = empPrecio;
-    if (btn.getAttribute('aria-busy')) return;
-    ocupado(btn, true);
-    try {
-      // Se lee antes de guardar, por si otro jefe acaba de cambiar el de otra empresa
-      const { data, error } = await sb.from('llen_config').select('valor').eq('clave', 'precios').maybeSingle();
-      if (error) throw error;
-      const valor = { ...(data?.valor || {}) };
-      if (v) valor[normEmp(emp)] = { nombre: emp, precio: v }; else delete valor[normEmp(emp)];
-      const r = await sb.from('llen_config').upsert({ clave: 'precios', valor, actualizado_en: new Date().toISOString() });
-      if (r.error) throw r.error;
-      filas.config.precios = valor; construir(); pintar(); dlgPrecio.close();
-      avisar(v ? `${emp} paga ${plata(v)} por m³.` : `${emp} paga la tarifa general.`, 'ok');
-    } catch (err) { console.warn('[Llenadero] precio:', err); ponerEstado(formPrecio, 'No se pudo guardar el precio. Intente de nuevo.'); }
-    finally { ocupado(btn, false); }
+  const eventosReportes = () => LlenInformes.iniciar({
+    sb: () => sb, S: () => S, jefe: () => esAdmin, yo: () => yo, avisar, ic, hora, badgePago, botonRem, traerTodo, tiene, leerPeriodo, leerDia, leerTurnos, irA, visible: () => vista === 'reportes',
   });
 
   /* ---------- Resumen del día de una empresa, en PDF ---------- */
@@ -1039,7 +850,7 @@
   };
   const porSubir = (l) => l.some((d) => d.pend) && (avisar('Espere a que se suba el despacho para que tenga número.', 'mal'), true);
   const compDia = (k) => {
-    const fd = ui.facDia || M.todayStr(), g = LlenComprobantes.agrupar(S.disp, fd, normEmp).find((x) => x.clave === k);
+    const fd = LlenInformes.diaFacturas(), g = LlenComprobantes.agrupar(S.disp, fd, M.normEmpresa).find((x) => x.clave === k);
     if (!g || porSubir(g.lista)) return;
     abrirComprobante(g.nombre, [['Día', M.dateLabel(fd)], ['Viajes', String(g.lista.length)], ['Cantidad', `${M.num(g.m3)} m³`], ['Total', plata(g.total)], ...(g.credito ? [['Por pagar', plata(g.credito)]] : [])],
       () => LlenComprobantes.dia(g), `Servisol Group: ventas del ${M.dateLabel(fd)} para ${g.nombre}, ${M.num(g.m3)} m³, ${plata(g.total)}.`);
@@ -1059,81 +870,19 @@
   dlgComp.addEventListener('click', (e) => { if (e.target === dlgComp || e.target.closest('[data-cerrar]')) dlgComp.close(); });
   dlgComp.addEventListener('close', () => { vezPdf++; pdf = null; });
   document.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-fac],[data-precio],[data-rem]'); if (!b) return;
+    const b = e.target.closest('[data-fac],[data-rem]'); if (!b) return;
     if (b.dataset.rem) LlenRemision.abrir(b.dataset.rem);
-    else if (b.dataset.fac) compDia(b.dataset.fac); else if (esAdmin) abrirPrecio(b.dataset.precio);
+    else compDia(b.dataset.fac);
   });
 
   // remision.js: el correo se busca por la empresa; en contado, primero el de la placa
   LlenRemision.iniciar({
-    despacho: (id) => S.disp.find((x) => x.id === id), cargarClientes,
+    despacho: (id) => S.disp.find((x) => x.id === id) || window.LlenEmpresas.despacho(id), cargarClientes,
     correoDe: ({ empresa, placa, modo }) => {
       const x = modo === 'Contado' && S.contado.find((c) => c.activo && c.norm === LlenCapacidad.normPlaca(placa)), n = normCliente(empresa);
       return (x && x.correo) || (n && S.clientes.find((c) => c.norm === n)?.correo) || '';
     },
   });
-
-  /* =========================================================
-     5 · RESUMEN (administrador)
-     ========================================================= */
-  const pintarResumen = () => {
-    const hoy = M.todayStr(), mes = hoy.slice(0, 7);
-    const dAnt = new Date(); dAnt.setDate(1); dAnt.setMonth(dAnt.getMonth() - 1);
-    const mesAnt = M.dateFromTs(dAnt.getTime()).slice(0, 7);
-    const sHoy = M.statsFor(S.disp.filter((d) => d.fecha === hoy), S.gastos.filter((g) => g.fecha === hoy));
-    const sMes = M.statsFor(S.disp.filter((d) => String(d.fecha).startsWith(mes)), []);
-    const m3Ant = S.disp.filter((d) => String(d.fecha).startsWith(mesAnt)).reduce((a, d) => a + d.m3, 0);
-    const nombreMesAnt = dAnt.toLocaleDateString('es-CO', { month: 'long' });
-    const cambio = m3Ant ? Math.round(((sMes.reg - m3Ant) / m3Ant) * 100) : null;
-    const empMes = Object.keys(sMes.by);
-
-    // Últimos 14 días
-    const dias = [];
-    for (let k = 13; k >= 0; k--) { const d = new Date(); d.setDate(d.getDate() - k); dias.push(M.dateFromTs(d.getTime())); }
-    const porDia = Object.fromEntries(dias.map((f) => [f, 0]));
-    S.disp.forEach((d) => { if (d.fecha in porDia) porDia[d.fecha] += d.m3; });
-    const max = Math.max(1, ...Object.values(porDia));
-
-    const hoyLista = S.disp.filter((d) => d.fecha === hoy).slice().reverse();
-    const st = S.turno ? M.stats(S, S.turno.id) : null;
-
-    $('#resumen').innerHTML = `
-      <div class="res-kpis">
-        ${kpi('Agua hoy', `${M.num(sHoy.reg)} m³`, `${sHoy.count} despacho${sHoy.count === 1 ? '' : 's'}`, true)}
-        ${kpi('Recaudo contado hoy', plata(sHoy.total), `Efectivo ${M.num(sHoy.ef)} · Transf. ${M.num(sHoy.tr)}`)}
-        ${kpi('A crédito hoy', plata(sHoy.crVal), `${Object.keys(sHoy.by).length} empresas`)}
-        ${kpi('Crédito del mes', plata(sMes.crVal), `${empMes.length} empresa${empMes.length === 1 ? '' : 's'}`)}
-        ${kpi('Agua este mes', `${M.num(sMes.reg)} m³`, cambio == null ? `${sMes.count} despachos` : `${cambio >= 0 ? '+' : ''}${cambio} % que ${nombreMesAnt}`)}
-      </div>
-      <div class="res-cols">
-        <div class="res-col">
-          <div class="panel"><h2>m³ por día <small>últimos 14 días</small></h2>
-            <div class="graf" role="img" aria-label="Metros cúbicos despachados por día en los últimos 14 días">
-              ${dias.map((f) => `<div class="${f === hoy ? 'hoy' : ''}"><i style="height:${Math.round((porDia[f] / max) * 100)}%">${porDia[f] ? `<span>${porDia[f]}</span>` : ''}</i><small>${f === hoy ? 'Hoy' : Number(f.slice(8))}</small></div>`).join('')}
-            </div></div>
-          <div class="panel"><h2>Despachos de hoy <small>${hoyLista.length}</small></h2>
-            ${hoyLista.length ? `<div class="tabla-env"><table class="tabla"><thead><tr><th>Hora</th><th>Placa</th><th>Empresa / conductor</th><th>Pago</th><th>Operador</th><th class="n">m³</th><th class="n">Valor</th><th></th></tr></thead><tbody>
-              ${hoyLista.map((d) => `<tr><td>${hora(d.ts)}</td><td><span class="chapa">${esc(d.placa)}</span></td><td>${esc(d.ec || d.emp)}</td><td>${badgePago(d)}</td><td>${esc(d.operador)}</td><td class="n">${d.m3}</td><td class="n">${plata(d.valor)}</td><td>${botonRem(d)}</td></tr>`).join('')}
-            </tbody></table></div>` : '<p class="vacio">Todavía no hay despachos hoy.</p>'}
-          </div>
-        </div>
-        <div class="res-col">
-          <div class="panel"><h2>Turno</h2>
-            ${S.turno ? `<div class="turno-estado"><i></i><div><b>Abierto${S.turno.operador ? ' · ' + esc(S.turno.operador) : ''}</b><br><small>Desde ${hora(S.turno.abiertoEn)} · medidor ${M.num(M.suggestInitial(S) ?? 0)} · descuadre ${M.signed(st.desc)} m³${st.hasEnd ? '' : ' (aprox.)'}</small></div></div>
-              <button type="button" class="btn btn--claro btn--bloque" style="margin-top:14px" data-tab="turno">Ver turno y cerrar</button>`
-              : '<p class="vacio" style="text-align:left">No hay turno abierto.</p><button type="button" class="btn btn--claro btn--bloque" data-tab="despacho">Abrir turno</button>'}
-          </div>
-          <div class="panel"><h2>Crédito por empresa <small>este mes</small></h2>
-            <div class="lista">${empMes.length ? empMes.map((emp) => ({ emp, val: Object.values(sMes.byVal[emp] || {}).reduce((a, b) => a + b, 0), n: Object.keys(sMes.by[emp]).length, c: S.disp.filter((d) => d.modo === 'Crédito' && d.emp === emp && String(d.fecha).startsWith(mes)).length }))
-              .sort((a, b) => b.val - a.val).map((x) => `<div class="fila"><div class="fila__d"><b>${esc(x.emp)}</b><small>${x.n} placa${x.n === 1 ? '' : 's'} · ${x.c} despacho${x.c === 1 ? '' : 's'}</small></div><div class="fila__v"><b style="color:var(--cr)">${plata(x.val)}</b></div></div>`).join('')
-              : '<p class="vacio">Sin despachos a crédito este mes.</p>'}</div>
-          </div>
-          <div class="panel"><h2>Reportes</h2>
-            <button type="button" class="btn btn--pet btn--bloque" data-tab="reportes">${ic('hoja')}<span>Excel y WhatsApp</span></button></div>
-        </div>
-      </div>`;
-  };
-  $('#resumen').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
 
   /* ---------- Arranque ---------- */
   Z.sesion({ etiqueta: 'Llenadero', app: 'llenadero', antesDeSalir: salir,

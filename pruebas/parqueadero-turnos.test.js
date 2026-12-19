@@ -29,7 +29,7 @@ test('puestos sin cubrir', () => {
 test('avisos: puesto repetido y salir a las 6 para entrar a las 6', () => {
   const dias = T.diasDe('2026-12'), n = (x) => x.toUpperCase();
   const m = T.avisos([t('a', '01', 'D'), t('b', '01', 'D'), t('c', '01', 'C1'), t('d', '01', 'C2'), t('c', '02', 'D'), t('e', '05', 'N'), t('e', '06', 'N'), t('e', '07', 'D', { falto: true })], dias, n);
-  assert.match(m.get('a|2026-12-01')[0], /D repetido: también B/);
+  assert.match(m.get('a|2026-12-01')[0], /Día repetido: también B/);
   assert.match(m.get('c|2026-12-02')[0], /Sin descanso/);
   assert.match(m.get('c|2026-12-01')[0], /Sin descanso/);
   assert.equal(m.size, 4); // ni C1 con C2, ni noche tras noche, ni la falta

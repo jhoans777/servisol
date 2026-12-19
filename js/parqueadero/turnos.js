@@ -9,15 +9,15 @@
 (() => {
   'use strict';
   const CODIGOS = {
-    D: { nombre: 'Día', corto: 'Día', inicia: '06:00', termina: '18:00', como: 'empleado' },
-    N: { nombre: 'Noche', corto: 'Noche', inicia: '18:00', termina: '06:00', como: 'empleado' },
-    C1: { nombre: 'Celador 1', corto: 'Celad. 1', inicia: '18:00', termina: '06:00', como: 'celador', puesto: 'parqueadero' },
-    C2: { nombre: 'Celador 2', corto: 'Celad. 2', inicia: '18:00', termina: '06:00', como: 'celador', puesto: 'bomba' },
-    L: { nombre: 'Descanso', corto: 'Desc.', tipo: 'libre' },
-    V: { nombre: 'Vacaciones', corto: 'Vacac.', tipo: 'vacaciones' },
-    P: { nombre: 'Permiso', corto: 'Permiso', tipo: 'permiso' },
-    F: { nombre: 'Falta / No vino', corto: 'Falta' },
-    I: { nombre: 'Incapacidad', corto: 'Incap.', tipo: 'incapacidad' },
+    D: { nombre: 'Día', inicia: '06:00', termina: '18:00', como: 'empleado' },
+    N: { nombre: 'Noche', inicia: '18:00', termina: '06:00', como: 'empleado' },
+    C1: { nombre: 'Celador parqueadero', inicia: '18:00', termina: '06:00', como: 'celador', puesto: 'parqueadero' },
+    C2: { nombre: 'Celador bomba', inicia: '18:00', termina: '06:00', como: 'celador', puesto: 'bomba' },
+    L: { nombre: 'Descanso', tipo: 'libre' },
+    V: { nombre: 'Vacaciones', tipo: 'vacaciones' },
+    P: { nombre: 'Permiso', tipo: 'permiso' },
+    F: { nombre: 'Falta / No vino' },
+    I: { nombre: 'Incapacidad', tipo: 'incapacidad' },
   };
   const PUESTOS = ['D', 'N', 'C1', 'C2']; // los 4 que deben quedar cubiertos cada día
   const DE_TIPO = { libre: 'L', vacaciones: 'V', permiso: 'P', incapacidad: 'I' };
@@ -79,7 +79,7 @@
     for (const a of l) {
       const c = codigo(a);
       const otros = PUESTOS.includes(c) ? l.filter((b) => b !== a && b.dia === a.dia && codigo(b) === c) : [];
-      if (otros.length) poner(clave(a.persona, a.dia), `${c} repetido: también ${otros.map((b) => nombre(b.persona)).join(' y ')}`);
+      if (otros.length) poner(clave(a.persona, a.dia), `${CODIGOS[c].nombre} repetido: también ${otros.map((b) => nombre(b.persona)).join(' y ')}`);
       const v = idx.get(clave(a.persona, masDias(a.dia, -1)));
       if (trabaja(v) && tramo(v)[1] - 1440 >= tramo(a)[0]) {
         poner(clave(a.persona, a.dia), 'Sin descanso: sale de turno y entra enseguida');

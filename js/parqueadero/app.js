@@ -76,6 +76,7 @@
     TURNO_DE_OTRO: 'El turno abierto es de otra persona.',
     TURNO_ABIERTO: 'Ya hay un turno abierto.',
     TURNO_CERRADO: 'Ese turno ya se cerró.',
+    SIN_HORARIO: 'Usted no tiene turno asignado en el horario. Pídale al gerente que se lo ponga en Horarios.',
     FALTA_HORA: 'Escriba el día y la hora en que entró.',
     HORA_FUTURA: 'Esa hora todavía no ha llegado.',
     FECHAS_AL_REVES: 'La salida debe ser después de la entrada.',
@@ -132,9 +133,15 @@
   };
   const sinInstalar = (e) => Z.sinInstalar(e) || e?.code === '42703'; // 42703: falta una columna nueva
   const textoBase = Z.errores(ERRORES, { etiqueta: 'Parqueadero', sinRed: 'No hay conexión: no se guardó. Intente de nuevo cuando vuelva la señal.',
-    instalar: 'Falta instalar el parqueadero en Supabase (archivos 08, 09, 10, 11, 13, 14, 15, 16, 19 a 27, 33, 38, 59 y 60).' });
+    instalar: 'Falta instalar el parqueadero en Supabase (archivos 08, 09, 10, 11, 13, 14, 15, 16, 19 a 27, 33, 38, 59, 60 y 61).' });
+  // El servidor dice cuándo es su próximo turno: "TURNO_TEMPRANO sigue=2026-12-19T18:00"
+  const textoTemprano = (d, h) => {
+    const t = Date.parse(`${d}T${h}:00-05:00`), dia = hoyStr(t) === hoyStr() ? 'hoy' : hoyStr(t) === hoyStr(Date.now() + 864e5) ? 'mañana' : 'el ' + fechaLarga(d).toLowerCase();
+    return `Ahora no tiene turno asignado. Su próximo turno es ${dia} a las ${doce(h)} y puede abrirlo desde las ${hora(t - 18e5)}`;
+  };
   // El servidor dice cuánto se debe todavía: "ABONO_MAYOR saldo=50000"
-  const textoError = (e) => { if (e?.code === '42703') return textoBase({ code: '42P01' }); const x = /ABONO_MAYOR saldo=(\d+)/.exec(e?.message || ''); return !x ? textoBase(e) : Number(x[1]) ? `El abono no puede ser mayor que el saldo: la empresa debe ${plata(x[1])}.` : 'Esa empresa no debe nada.'; };
+  const textoError = (e) => { if (e?.code === '42703') return textoBase({ code: '42P01' }); const h = /TURNO_TEMPRANO sigue=([\d-]+)T([\d:]+)/.exec(e?.message || ''); if (h) return textoTemprano(h[1], h[2]);
+    const x = /ABONO_MAYOR saldo=(\d+)/.exec(e?.message || ''); return !x ? textoBase(e) : Number(x[1]) ? `El abono no puede ser mayor que el saldo: la empresa debe ${plata(x[1])}.` : 'Esa empresa no debe nada.'; };
   const textoLectura = (e) => sinInstalar(e) ? textoError(e) : 'No se pudo cargar. Revise la conexión.';
   const rpc = (nombre, datos) => Z.rpc(sb, nombre, datos);
   const { dlg, abrir, pie } = Z.ventana(textoError);
@@ -284,6 +291,7 @@
     const c = porTipo(abiertas()), n = (x) => cargado ? num(x) : '–';
     $('#franja').innerHTML = [['Adentro', c.todos], ['Diarios', c.diario], ['Mensuales', c.mensual], ...(CREDITOS ? [['Crédito', c.credito]] : [])].map(([t, x]) => `<div><small>${t}</small><b>${n(x)}</b></div>`).join('');
     ({ placa: pintarPlaca, adentro: pintarAdentro, turno: pintarTurno, mensual: pintarMensuales, horario: pintarSemana, tarifas: llenarTarifas, creditos: pintarCreditos })[vista]();
+    recordarCierre();
   };
 
   /* =========================================================
@@ -785,6 +793,21 @@
     : `<span class="badge ${d < 0 ? 'badge--mal' : 'badge--co'}">${d < 0 ? 'Falta' : 'Sobra'} ${plata(Math.abs(d))}</span>`;
   const filaGasto = (g, quitar) => `<div class="fila"><div class="fila__d"><b>${esc(g.concepto)}</b><small>${hora(g.creado_en)} · ${esc(g.nombre)}</small></div><div class="fila__v"><b>${plata(g.valor)}</b></div>
     ${quitar ? `<div class="fila__acc"><button type="button" class="borrar" data-quitar-gasto="${esc(g.id)}" aria-label="Quitar el gasto ${esc(g.concepto)}">${ic('basura')}</button></div>` : ''}</div>`;
+  // Ya terminó la hora del turno y sigue abierto: franja en todas las pestañas y, a su dueño, una ventana una sola vez
+  const recordarCierre = () => {
+    const t = D.turno, caja = $('#cierre-aviso'), toca = cargado && puedeCaja() && !!t.hasta && Date.now() >= ms(t.hasta);
+    caja.hidden = !toca;
+    if (!toca) return;
+    const mio = esMiTurno(), txt = `${mio ? 'Su turno' : `El turno de ${esc(t.nombre)}`} terminó ${hoyStr(ms(t.hasta)) === hoyStr() ? 'a las ' + hora(t.hasta) : cuando(t.hasta).toLowerCase()} y sigue abierto.`;
+    const x = `<div><b>${mio ? 'No olvide cerrar su turno' : 'Falta cerrar un turno'}</b><p>${txt}</p></div><button type="button" class="btn btn--rojo" data-cerrar-turno>Cerrar turno</button>`;
+    if (caja.dataset.x !== x) { caja.innerHTML = x; caja.dataset.x = x; }
+    const marca = `${t.id}|${t.hasta}`;
+    // Si está escribiendo o con una ventana abierta no se interrumpe: sale en el siguiente repaso
+    if (!mio || dlg.open || document.hidden || document.activeElement?.matches('input,textarea,select') || localStorage.getItem('parq_cierre_avisado') === marca) return;
+    localStorage.setItem('parq_cierre_avisado', marca);
+    abrir(`<h2 id="dlg-t">No olvide cerrar su turno</h2><p>${txt} Cuente la caja y ciérrelo para que el siguiente pueda abrir el suyo.</p>
+      <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Más tarde</button><button type="button" class="btn btn--rojo" data-cerrar-turno>Cerrar turno</button></div>`, null, true);
+  };
   const ponerTurno = (t) => { D = { ...D, turno: t }; pintar(); cargar(); };
 
   let sub = 'turno'; // turno | dia | horario
@@ -952,12 +975,6 @@
   };
   const cajaAvisos = (l) => l.length ? `<div class="alerta">${l.map((x) => `<p>⚠️ ${esc(x)}</p>`).join('')}</div>` : '';
   const queDe = (a) => !a ? '' : a.tipo === 'turno' ? a.horario_id : a.tipo;
-  const entrada = (persona, dia, q, como) => {
-    if (!q) return null;
-    const h = semana.horarios.find((x) => x.id === q), v = agendado(persona, dia);
-    if (!TIPOS[q] && !h) return v || null; // turno ya quitado
-    return { persona, dia, como, tipo: TIPOS[q] ? q : 'turno', horario_id: h?.id || null, horario: h?.nombre || '', inicia: h?.inicia, termina: h?.termina, falto: false, nota: '' };
-  };
   /* Modo pincel: un toque pone el turno escogido. Se ve de una vez y se guarda detrás; si el servidor lo rechaza, la casilla
      vuelve a lo último guardado. Si ya tiene lo mismo no pasa nada: para dejarla vacía está Borrar. */
   const pintarCasilla = (id, dia) => {
@@ -970,7 +987,7 @@
       if (!p.activa) return no(`${p.nombre} ya no trabaja aquí: solo se puede borrar lo que tenía.`);
       if (!p[como]) como = p.empleado ? 'empleado' : 'celador';
       if (pincel === 'F') { // la falta se marca sobre el turno que le tocaba, igual que siempre
-        if (antes?.tipo !== 'turno') return no(`Primero ponga el turno que le tocaba a ${p.nombre} (D, N, C1 o C2) y después márquele la falta.`);
+        if (antes?.tipo !== 'turno') return no(`Primero ponga el turno que le tocaba a ${p.nombre} (Día, Noche o Celador) y después márquele la falta.`);
         if (dia > hoyStr()) return no('La falta solo se marca hoy o en días pasados.');
         ({ horario_id: q, como, puesto } = antes); falto = true; a = { ...antes, falto };
       } else if (c.tipo) { q = c.tipo; a = { persona: id, dia, como, tipo: q, horario_id: null, horario: '', falto, nota: '' }; }
@@ -996,29 +1013,10 @@
       rpc('parq_semana', { p_dia: l }).then((s) => { if ((escrita[l] || 0) === v) guardarSem(s); pintarSemana(); }).catch(() => {});
     }).finally(pintarSemana);
   };
-  /* Cubrimiento: los empleados, las 24 horas; los celadores, la noche de 6 p. m. a 6 a. m. (siempre debe haber uno).
-     Devuelve los ratos sin nadie, en minutos desde las 0 horas del día. */
-  const enMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
-  const PUESTO = { parqueadero: 'del parqueadero', bomba: 'de la bomba' };
-  const sinCubrir = (dia, como, agenda = [...semana.antes, ...semana.agenda], puesto = null) => {
-    const [desde, fin] = como === 'celador' ? [1080, 1800] : [0, 1440];
-    const t = [], vispera = masDias(dia, -1), hoy = hoyStr();
-    for (const a of agenda) {
-      if (a.tipo !== 'turno' || a.falto || a.como !== como) continue;
-      if (puesto && R.puestoDe(a) !== puesto) continue;
-      if (a.dia >= hoy && semana.personas.find((p) => p.id === a.persona)?.activa === false) continue;
-      const i = enMin(a.inicia), f = enMin(a.termina);
-      if (a.dia === dia) t.push([i, f > i ? f : f + 1440]);
-      else if (a.dia === vispera && f <= i) t.push([0, f]);
-    }
-    t.sort((x, y) => x[0] - y[0]);
-    const huecos = []; let hasta = desde;
-    for (const [i, f] of t) { if (i > hasta && hasta < fin) huecos.push([hasta, Math.min(i, fin)]); hasta = Math.max(hasta, f); }
-    if (hasta < fin) huecos.push([hasta, fin]);
-    return huecos;
-  };
-  const enHora = (m) => doce(`${Math.floor(m / 60) % 24}:${m % 60}`);
-  const textoHuecos = (hs) => hs.map(([i, f]) => f - i === 1440 ? 'todo el día' : `de ${enHora(i)} a ${enHora(f)}`).join(' y ');
+  // Cómo se ve cada código. Celadores: policía con P (parqueadero) y policía con surtidor (bomba, Servi 10)
+  const POL = { C1: 'P', C2: '⛽' }, pol = (c) => `<span class="pol" aria-hidden="true">👮<u class="${c}">${POL[c]}</u></span>`;
+  const enTexto = (c) => POL[c] ? `👮 ${POL[c]}` : c;
+  const letraDe = (c) => POL[c] ? pol(c) : c === 'I' ? 'Inc' : c;
   const irSemana = (d) => { const x = lunesDe(d); semDia = x === lunesDe(hoyStr()) ? null : x; };
   const moverSemana = (n) => { if (modoH === 'mes') mesH = C.masMeses(mesH + '-01', n).slice(0, 7); else irSemana(masDias(elLunes(), n * 7)); pintarSemana(); cargarSemana(true); };
   const verModo = (m) => {
@@ -1031,28 +1029,29 @@
   const escrito = new WeakMap();
   const poner = (el, html) => { if (escrito.get(el) !== html) { escrito.set(el, html); el.innerHTML = html; } };
   const LET = ['L', 'M', 'M', 'J', 'V', 'S', 'D'], letra = (d) => (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7;
-  const horasCortas = (t) => { const h = Number(t.slice(0, 2)); return `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`; };
   const textoHoras = (c) => `${doce(c.inicia)} a ${doce(c.termina)}`;
   const diceDe = (a) => {
     if (!a) return 'sin turno';
     if (a.tipo !== 'turno') return TIPOS[a.tipo];
-    const t = a.como === 'celador' ? `${T.CODIGOS[R.puestoDe(a) === 'bomba' ? 'C2' : 'C1'].nombre} (${PUESTO[R.puestoDe(a)]})` : a.horario;
+    const t = a.como === 'celador' ? T.CODIGOS[R.puestoDe(a) === 'bomba' ? 'C2' : 'C1'].nombre : a.horario;
     return `${t}, ${textoHoras(a)}${a.falto ? ', faltó' : ''}`;
   };
   const pintarPaleta = () => {
     const s = semana, el = $('#sem-pincel');
     if (!jefe || !s?.personas.length || !s.horarios.length) return poner(el, '');
     const faltaH = ['D', 'N', ...(s.personas.some((p) => p.celador) ? ['C1'] : [])].filter((c) => !T.horarioDe(s.horarios, c));
-    const b = (v, t, [n, h], dice) => `<button type="button" class="c-${v}" data-pincel="${v}" aria-pressed="${pincel === v}" aria-label="${esc(dice)}" title="${esc(dice)}"><b>${t}</b><span>${n}</span>${h ? `<small>${h}</small>` : ''}</button>`;
-    const botones = ['D', 'N', 'C1', 'C2', 'L', 'V', 'P', 'F'].map((c) => { const x = T.CODIGOS[c]; return b(c, c, [x.corto, x.inicia ? `${horasCortas(x.inicia)}–${horasCortas(x.termina)}` : '0 h'], `${c} · ${x.nombre}${x.inicia ? `, ${textoHoras(x)}, 12 horas` : ''}`); }).join('');
+    const b = (v, icono, n, dice) => `<button type="button" data-pincel="${v}" aria-pressed="${pincel === v}" aria-label="${esc(dice)}" title="${esc(dice)}">${icono}${n ? `<span>${n}</span>` : ''}</button>`;
+    const e = (x) => `<em aria-hidden="true">${x}</em>`, dice = (c) => { const x = T.CODIGOS[c]; return `${x.nombre}${x.inicia ? `, ${textoHoras(x)}` : ''}`; };
+    // Vacaciones y permisos van por su botón (por fechas) o en Detalle
+    const botones = b('D', e('☀️'), 'Día', dice('D')) + b('N', e('🌙'), 'Noche', dice('N')) + b('C1', pol('C1'), '', dice('C1')) + b('C2', pol('C2'), '', dice('C2')) + b('L', e('🛌'), 'Descanso', dice('L')) + b('F', e('❌'), 'Falta', dice('F'));
     const x = T.CODIGOS[pincel];
-    poner(el, `<div class="tarjeta pincel"><div class="pincel__l" role="group" aria-label="Qué poner">${botones}${b('borrar', '⌫', ['Borrar', 'vacía'], 'Borrar: deja la casilla vacía')}${b('detalle', '✎', ['Detalle', 'y nota'], 'Detalle: abre la casilla para poner nota u otro turno')}</div>
-      <p class="nota pincel__q" aria-live="polite">${x ? `Tocando para asignar: <b>${pincel} · ${esc(x.nombre)}${x.inicia ? ` (${doce(x.inicia)}–${doce(x.termina)})` : ''}</b>` : pincel === 'borrar' ? 'Tocando para <b>borrar</b> la casilla' : pincel === 'detalle' ? 'Toque una casilla para ver su <b>detalle</b>' : 'Escoja un turno y toque las casillas'}</p></div>
-      ${faltaH.length ? `<div class="alerta">Para usar ${faltaH.flatMap((c) => c === 'C1' ? ['C1', 'C2'] : c).join(', ')} falta crear ${faltaH.length > 1 ? 'los turnos' : 'el turno'} de 12 horas. <button type="button" class="enlace" data-crear-doce="${faltaH}">Crear ahora</button></div>` : ''}`);
+    poner(el, `<div class="tarjeta pincel"><div class="pincel__l" role="group" aria-label="Qué poner">${botones}${b('borrar', e('🧽'), 'Borrar', 'Borrar: deja la casilla vacía')}${b('detalle', e('✏️'), 'Detalle', 'Detalle: abre la casilla para poner nota u otro turno')}</div>
+      <p class="nota pincel__q" aria-live="polite">${x ? `Tocando para asignar: <b>${esc(x.nombre)}${x.inicia ? ` (${doce(x.inicia)}–${doce(x.termina)})` : ''}</b>` : pincel === 'borrar' ? 'Tocando para <b>borrar</b> la casilla' : pincel === 'detalle' ? 'Toque una casilla para ver su <b>detalle</b>' : 'Escoja un turno y toque las casillas'}</p></div>
+      ${faltaH.length ? `<div class="alerta">Para usar ${faltaH.map((c) => c === 'C1' ? 'los celadores' : T.CODIGOS[c].nombre).join(', ')} falta crear ${faltaH.length > 1 ? 'los turnos' : 'el turno'} de 12 horas. <button type="button" class="enlace" data-crear-doce="${faltaH}">Crear ahora</button></div>` : ''}`);
   };
 
   // Columnas del resumen del mes: [clave, título, explicación]
-  const COLS_R = [['D', 'D', 'Turnos de día'], ['N', 'N', 'Turnos de noche'], ['C', 'C', 'Turnos de celador, C1 y C2'], ['turnos', 'Turnos', 'Total de turnos trabajados'], ['horas', 'Horas', 'Total de horas'], ['L', 'L', 'Descansos'], ['nov', 'V·P·F', 'Vacaciones, permisos y faltas']];
+  const COLS_R = [['D', 'D', 'Turnos de día'], ['N', 'N', 'Turnos de noche'], ['C', '👮', 'Turnos de celador'], ['turnos', 'Turnos', 'Total de turnos trabajados'], ['horas', 'Horas', 'Total de horas'], ['L', 'L', 'Descansos'], ['nov', 'V·P·F', 'Vacaciones, permisos y faltas']];
   const esTotal = (i) => COLS_R[i][0] === 'turnos' || COLS_R[i][0] === 'horas';
   let cuadroH = { clave: '', vista: '', celdas: new Map() };
   const pintarSemana = () => {
@@ -1085,15 +1084,15 @@
         const k = T.clave(p.id, d), a = idx.get(k), c = T.codigo(a), w = av.get(k) || [];
         const dice = `${p.nombre}, ${fechaLarga(d)}: ${diceDe(a)}${a?.nota ? `. ${a.nota}` : ''}${w.length ? `. Aviso: ${w.join('. ')}` : ''}`;
         const ve = c === 'X' ? `<span class="cor">${esc(a.horario.slice(0, 3))}</span><span class="lar">${esc(esMes ? a.horario.slice(0, 3) : a.horario)}</span>`
-          : c ? `<b>${c === 'I' ? 'Inc' : c}</b>${esMes ? '' : `<span class="lar">${esc(c === 'F' ? 'Falta' : T.CODIGOS[c].nombre)}</span>`}` : '';
+          : POL[c] ? pol(c) : c ? `<span class="cor">${letraDe(c)}</span><span class="lar">${esMes ? letraDe(c) : esc(c === 'F' ? 'Falta' : T.CODIGOS[c].nombre)}</span>` : '';
         celdas.set(k, [`${c ? 'c-' + c : ''}${w.length ? ' av' : ''}${d === hoy ? ' hoy' : ''}`, jefe && (p.activa || a)
           ? `<button type="button" data-celda="${esc(k)}" aria-label="${esc(dice)}" title="${esc(dice)}">${ve}${w.length ? '<i aria-hidden="true">!</i>' : ''}</button>` : `<div title="${esc(dice)}">${ve}</div>`]);
       }
       if (jefe) res.get(p.id).forEach((v, i) => celdas.set(`${p.id}|r${i}`, [esTotal(i) ? 'rs rs--t' : 'rs', v]));
     }
     if (jefe) for (const d of dias) {
-      const f = T.faltan(s.agenda, d, cuenta), que = f.length ? 'Falta ' + f.map((c) => T.CODIGOS[c].nombre).join(', ') : 'Los 4 puestos están cubiertos';
-      celdas.set(`e|${d}`, [f.length ? 'falta' : 'bien', `<button type="button" data-dia="${d}|${f.length && f.every((c) => c[0] === 'C') ? 'celador' : 'empleado'}" aria-label="${esc(fechaLarga(d))}: ${que}" title="${que}">${f.length ? f.map((c) => `<span>${c}</span>`).join('') : 'OK'}</button>`]);
+      const f = T.faltan(s.agenda, d, cuenta), que = f.length ? 'Falta ' + f.map((c) => T.CODIGOS[c].nombre).join(', ') : 'Día completo: 1 de día, 1 de noche y 2 celadores';
+      celdas.set(`e|${d}`, [f.length ? 'falta' : 'bien', `<button type="button" data-dia="${d}" aria-label="${esc(fechaLarga(d))}: ${que}" title="${que}">${!f.length ? 'OK' : `<span class="cor">${4 - f.length}/4</span><span class="lar">${esMes ? `${4 - f.length}/4` : f.map((c) => POL[c] ? pol(c) : `<span>${T.CODIGOS[c].nombre}</span>`).join('')}</span>`}</button>`]);
     }
     const clave = JSON.stringify([jefe, modoH, dias[0], hoy, filas.map((p) => [p.id, p.nombre, p.activa, p.empleado, p.celador])]), caja = $('#sem-cuadro');
     if (cuadroH.clave === clave) {
@@ -1106,12 +1105,12 @@
       if (foco && document.activeElement?.dataset?.celda !== foco) $(`[data-celda="${foco}"]`, caja)?.focus({ preventScroll: true });
     } else {
       const td = (k) => `<td data-k="${esc(k)}" class="${celdas.get(k)[0]}">${celdas.get(k)[1]}</td>`;
-      const grupo = (t) => `<tr class="hs__g"><th colspan="${dias.length + 1}"><span>${t}</span></th>${jefe ? `<td class="rs" colspan="${COLS_R.length}"></td>` : ''}</tr>`;
-      const fila = (p) => `<tr${p.id === yo.id ? ' class="yo"' : ''}><th scope="row" title="${esc(p.nombre)}">${jefe && p.activa ? `<button type="button" data-persona="${esc(p.id)}" aria-label="Agendar varios días a ${esc(p.nombre)}">${esc(conEmoji(p))}</button>` : esc(conEmoji(p))}</th>${dias.map((d) => td(T.clave(p.id, d))).join('')}${jefe ? COLS_R.map((_, i) => td(`${p.id}|r${i}`)).join('') : ''}</tr>`;
-      const emp = filas.filter((p) => p.empleado), cel = filas.filter((p) => !p.empleado), dondeIba = cuadroH.vista === modoH + dias[0] ? $('.hs-rueda', caja)?.scrollLeft : null;
+      const doble = (p) => p.empleado && p.celador ? '<small>y celador</small>' : ''; // tiene los dos puestos: recibe D, N, C1 y C2
+      const fila = (p) => `<tr${p.id === yo.id ? ' class="yo"' : ''}><th scope="row" title="${esc(p.nombre)}">${jefe && p.activa ? `<button type="button" data-persona="${esc(p.id)}" aria-label="Agendar varios días a ${esc(p.nombre)}">${esc(conEmoji(p))}${doble(p)}</button>` : esc(conEmoji(p))}</th>${dias.map((d) => td(T.clave(p.id, d))).join('')}${jefe ? COLS_R.map((_, i) => td(`${p.id}|r${i}`)).join('') : ''}</tr>`;
+      const dondeIba = cuadroH.vista === modoH + dias[0] ? $('.hs-rueda', caja)?.scrollLeft : null;
       escrito.delete(caja);
       caja.innerHTML = !filas.length ? '<p class="vacio">No hay empleados ni celadores para agendar.</p>' : `<div class="tarjeta hs-caja"><div class="hs-rueda"><table class="hs hs--${modoH}${jefe ? ' hs--jefe' : ''}" style="--n:${dias.length}"><thead><tr><th class="hs__v"></th>${dias.map((d) => `<th scope="col" class="${d === hoy ? 'hoy' : ''}${letra(d) === 6 ? ' dom' : ''}">${LET[letra(d)]}<br>${Number(d.slice(8))}</th>`).join('')}${jefe ? COLS_R.map(([, t, n]) => `<th scope="col" class="rs" title="${n} en ${nombreMes(mes)}">${t}</th>`).join('') : ''}</tr></thead>
-        <tbody>${cel.length && emp.length ? grupo('Empleados') : ''}${emp.map(fila).join('')}${cel.length ? grupo('Celadores') + cel.map(fila).join('') : ''}</tbody>
+        <tbody>${filas.map(fila).join('')}</tbody>
         ${jefe ? `<tfoot><tr><th scope="row">Estado del día</th>${dias.map((d) => td(`e|${d}`)).join('')}${COLS_R.map(() => '<td class="rs"></td>').join('')}</tr></tfoot>` : ''}</table></div></div>`;
       const rueda = $('.hs-rueda', caja), h = rueda && $('thead .hoy', rueda);
       if (rueda) rueda.scrollLeft = dondeIba ?? (esMes && h ? Math.max(0, h.offsetLeft - 160) : 0); // en el mes, abre donde está hoy
@@ -1122,13 +1121,13 @@
     const lav = [...av].flatMap(([k, ts]) => { const [id, d] = k.split('|'); return ts.map((t) => [d, `${nom(id)}: ${t}`]); }).sort((x, y) => x[0].localeCompare(y[0]));
     const usados = new Set(s.agenda.filter((a) => dias.includes(a.dia)).map(T.codigo));
     const otros = usados.has('X') ? s.horarios.filter((h) => !['D', 'N', 'C1'].some((c) => T.horarioDe(s.horarios, c)?.id === h.id)) : [];
-    const leyenda = (jefe ? '' : ['D', 'N', 'C1', 'C2', 'L', 'V', 'P', 'F'].filter((c) => usados.has(c)).map((c) => `<span><i class="c-${c}">${c}</i>${T.CODIGOS[c].nombre}${T.CODIGOS[c].inicia ? ` · ${textoHoras(T.CODIGOS[c])}` : ''}</span>`).join(''))
+    const leyenda = (jefe ? '' : ['D', 'N', 'C1', 'C2', 'L', 'V', 'P', 'F'].filter((c) => usados.has(c)).map((c) => `<span><i class="c-${c}">${letraDe(c)}</i>${T.CODIGOS[c].nombre}${T.CODIGOS[c].inicia ? ` · ${textoHoras(T.CODIGOS[c])}` : ''}</span>`).join(''))
       + otros.map((h) => `<span><i class="c-X">${esc(h.nombre.slice(0, 3))}</i>${esc(h.nombre)} · ${textoHoras(h)}</span>`).join('');
     poner($('#sem-resumen'), (lav.length ? `<details class="alerta hor-av"${$('#sem-resumen .hor-av')?.open ? ' open' : ''}><summary>${plural(lav.length, 'aviso', 'avisos')} del horario</summary>${lav.slice(0, 30).map(([d, t]) => `<p>${esc(fechaLarga(d))} · ${esc(t)}</p>`).join('')}${lav.length > 30 ? `<p>Y ${lav.length - 30} más.</p>` : ''}</details>` : '')
       + (leyenda ? `<div class="ley">${leyenda}</div>` : '')
       + (jefe && !s.horarios.length ? '<div class="tarjeta"><div class="paso"><b>Primero, los turnos de las 24 horas</b></div><p class="nota nota--0">Para usar la paleta, cree los de 12 horas: Día y Noche. Después puede cambiarlos en Editar turnos.</p><div class="sem-acc sem-acc--2"><button type="button" class="btn btn--pet" data-preparar="2">2 turnos de 12 horas</button><button type="button" class="btn btn--claro" data-preparar="3">3 turnos de 8 horas</button></div></div>' : '')
       + (jefe && filas.length ? `<div class="res-movil"><h2 class="t-sec">Resumen de ${nombreMes(mes)}</h2><div class="tarjeta hs-caja"><table class="res"><thead><tr><th></th>${COLS_R.map(([, t, n]) => `<th scope="col" title="${n}">${t}</th>`).join('')}</tr></thead><tbody>${filas.map((p) => `<tr><th scope="row">${esc(conEmoji(p))}</th>${res.get(p.id).map((v, i) => `<td${esTotal(i) ? ' class="rs--t"' : ''}>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
-        <p class="nota nota--0">Las cuentas son de ${nombreMes(mes)}; cada turno suma completo en el día en que empieza. C1 es el celador del parqueadero y C2 el de la bomba (Servi 10).${usados.has('X') ? ' Los turnos de otra duración suman en Turnos y en Horas.' : ''}</p>` : '')
+        <p class="nota nota--0">Un día queda en OK con 1 empleado de día, 1 de noche y 2 celadores en la noche; toque el Estado del día para llenar los 4 puestos. Las cuentas son de ${nombreMes(mes)}; cada turno suma completo en el día en que empieza. 👮 P es el celador del parqueadero y 👮 ⛽ el de la bomba (Servi 10).${usados.has('X') ? ' Los turnos de otra duración suman en Turnos y en Horas.' : ''}</p>` : '')
       + (jefe && !s.personas.some((p) => p.celador) ? '<p class="nota nota--0">Para agendar celadores, créelos en <a href="usuarios.html">Usuarios</a> con el puesto Celador.</p>' : ''));
 
     // Jefe: quién está disponible hoy. Los demás: su semana, día por día
@@ -1136,7 +1135,7 @@
     poner($('#sem-hoy'), gente.length ? `<h2 class="t-sec">Disponibles hoy</h2><div class="disp">${gente.map((p) => {
       const a = idx.get(T.clave(p.id, hoy)), fuera = a && (a.tipo !== 'turno' || a.falto);
       return `<button type="button" class="${fuera ? 'fuera' : ''}" data-persona="${esc(p.id)}"><b>${esc(conEmoji(p))}</b><small>${esc(!a ? 'Disponible' : a.falto ? 'No vino' : a.tipo === 'turno' ? T.CODIGOS[T.codigo(a)]?.nombre || a.horario : TIPOS[a.tipo])}</small></button>`;
-    }).join('')}</div>` : mia.length ? `<h2 class="t-sec">Su horario</h2><div class="tarjeta lista">${mia.map(([d, a]) => { const c = T.codigo(a); return `<div class="fila"><div class="fila__d"><b>${fechaLarga(d)}</b><small>${a.tipo === 'turno' ? textoHoras(a) : 'No trabaja'}${a.nota ? ` · ${esc(a.nota)}` : ''}</small></div><div class="fila__v"><span class="cod c-${c}">${c === 'X' ? esc(a.horario) : c === 'I' ? 'Incapacidad' : `${c} · ${T.CODIGOS[c].nombre}`}</span></div></div>`; }).join('')}</div>` : '');
+    }).join('')}</div>` : mia.length ? `<h2 class="t-sec">Su horario</h2><div class="tarjeta lista">${mia.map(([d, a]) => { const c = T.codigo(a); return `<div class="fila"><div class="fila__d"><b>${fechaLarga(d)}</b><small>${a.tipo === 'turno' ? textoHoras(a) : 'No trabaja'}${a.nota ? ` · ${esc(a.nota)}` : ''}</small></div><div class="fila__v"><span class="cod c-${c}">${c === 'X' ? esc(a.horario) : c === 'I' ? 'Incapacidad' : `${POL[c] ? pol(c) + ' ' : ''}${T.CODIGOS[c].nombre}`}</span></div></div>`; }).join('')}</div>` : '');
     const ve = esMes ? [] : s.personas.filter((p) => jefe ? p.activa || s.horas.some((h) => h.persona === p.id) : p.id === yo.id);
     poner($('#sem-horas'), ve.length ? `<h2 class="t-sec">Horas trabajadas <small>esta semana · los empleados por turno abierto, los celadores por horario</small></h2><div class="tarjeta lista">${ve.map((p) => {
       const h = s.horas.find((x) => x.persona === p.id), no = s.agenda.filter((x) => x.persona === p.id && dias.includes(x.dia) && x.tipo !== 'turno' && x.tipo !== 'libre');
@@ -1146,6 +1145,7 @@
   };
 
   // Excel del mes que se ve: se arma aquí con lo ya cargado, sin guardar nada en el servidor
+  const enExcel = (c) => ({ C1: 'Cel P', C2: 'Cel B' })[c] || c;
   const excelHorario = async (b) => {
     if (b.disabled) return; b.disabled = true;
     try {
@@ -1157,11 +1157,11 @@
         .filter((p) => p.activa || dias.some((d) => idx.get(T.clave(p.id, d)))).sort((x, y) => (y.empleado - x.empleado) || x.nombre.localeCompare(y.nombre));
       const cuenta = (a) => a.dia < hoy || gente.find((p) => p.id === a.persona)?.activa !== false, n = (t, ancho = 8) => ({ t, tipo: 'num', ancho });
       const archivo = ParqExcel.libro([
-        { nombre: 'Horario', titulo: `Horario del parqueadero · ${nombreMes(mes)}`, columnas: [{ t: 'Nombre', ancho: 28 }, ...dias.map((d) => ({ t: `${LET[letra(d)]} ${Number(d.slice(8))}`, ancho: 6 })), n('D'), n('N'), n('C1+C2'), n('Total turnos', 13), n('Total horas', 12), n('Descansos', 11), n('Vacaciones', 11), n('Permisos', 10), n('Faltas'), n('Incapacidad', 12)],
-          filas: [...gente.map((p) => { const r = T.resumen(idx, p.id, dias); return [p.nombre, ...dias.map((d) => { const a = idx.get(T.clave(p.id, d)), c = T.codigo(a); return c === 'X' ? a.horario : c === 'I' ? 'Inc' : c; }), r.D, r.N, r.C, r.turnos, r.horas, r.L, r.V, r.P, r.F, r.I]; }),
-            ['Estado del día', ...dias.map((d) => { const f = T.faltan(semana.agenda, d, cuenta); return f.length ? 'Falta ' + f.join(' ') : 'OK'; })]] },
+        { nombre: 'Horario', titulo: `Horario del parqueadero · ${nombreMes(mes)}`, columnas: [{ t: 'Nombre', ancho: 28 }, ...dias.map((d) => ({ t: `${LET[letra(d)]} ${Number(d.slice(8))}`, ancho: 6 })), n('D'), n('N'), n('Celador'), n('Total turnos', 13), n('Total horas', 12), n('Descansos', 11), n('Vacaciones', 11), n('Permisos', 10), n('Faltas'), n('Incapacidad', 12)],
+          filas: [...gente.map((p) => { const r = T.resumen(idx, p.id, dias); return [p.nombre, ...dias.map((d) => { const a = idx.get(T.clave(p.id, d)), c = T.codigo(a); return c === 'X' ? a.horario : c === 'I' ? 'Inc' : enExcel(c); }), r.D, r.N, r.C, r.turnos, r.horas, r.L, r.V, r.P, r.F, r.I]; }),
+            ['Estado del día', ...dias.map((d) => { const f = T.faltan(semana.agenda, d, cuenta); return f.length ? 'Falta ' + f.map(enExcel).join(', ') : 'OK'; })]] },
         { nombre: 'Códigos', columnas: [{ t: 'Código', ancho: 12 }, { t: 'Qué es', ancho: 32 }, { t: 'Horario', ancho: 26 }, n('Horas')],
-          filas: [...['D', 'N', 'C1', 'C2', 'L', 'V', 'P', 'F'].map((c) => { const x = T.CODIGOS[c]; return [c, c === 'C1' ? 'Celador 1 (parqueadero)' : c === 'C2' ? 'Celador 2 (bomba, Servi 10)' : x.nombre, x.inicia ? textoHoras(x) : '', x.inicia ? 12 : 0]; }),
+          filas: [...['D', 'N', 'C1', 'C2', 'L', 'V', 'P', 'F'].map((c) => { const x = T.CODIGOS[c]; return [enExcel(c), c === 'C2' ? 'Celador de la bomba (Servi 10)' : x.nombre, x.inicia ? textoHoras(x) : '', x.inicia ? 12 : 0]; }),
             ...semana.horarios.filter((h) => !['D', 'N', 'C1'].some((c) => T.horarioDe(semana.horarios, c)?.id === h.id)).map((h) => [h.nombre, 'Otro turno', textoHoras(h), T.horas({ ...h, tipo: 'turno' })])] },
       ]);
       const url = URL.createObjectURL(new Blob([archivo], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
@@ -1193,7 +1193,7 @@
     const puesto0 = a?.como === 'celador' && a.tipo === 'turno' ? R.puestoDe(a) : otroParq ? 'bomba' : 'parqueadero';
     const { f } = abrir(`<h2 id="dlg-t">${esc(conEmoji(p))}</h2><p>${fechaLarga(d)}</p>
       ${p.empleado && p.celador ? `<div class="seg" role="group" aria-label="Trabaja como"><button type="button" data-como="empleado" aria-pressed="${a?.como !== 'celador'}">Empleado</button><button type="button" data-como="celador" aria-pressed="${a?.como === 'celador'}">👮 Celador</button></div>` : ''}
-      <div class="seg" role="group" aria-label="Puesto del celador" data-puestos hidden>${R.PUESTOS.map((x) => `<button type="button" data-puesto="${x}" aria-pressed="${x === puesto0}">${x === 'bomba' ? 'C2 · Bomba (Servi 10)' : 'C1 · Parqueadero'}</button>`).join('')}</div>
+      <div class="seg" role="group" aria-label="Puesto del celador" data-puestos hidden>${R.PUESTOS.map((x) => `<button type="button" data-puesto="${x}" aria-pressed="${x === puesto0}">${x === 'bomba' ? `${enTexto('C2')} Bomba` : `${enTexto('C1')} Parqueadero`}</button>`).join('')}</div>
       <div class="ops">${semana.horarios.map((h) => op(h.id, h.nombre, `${doce(h.inicia)} a ${doce(h.termina)}`)).join('')}${viejo ? op(a.horario_id, a.horario, 'Turno ya quitado') : ''}${op('libre', TIPOS.libre)}${a && TIPOS[a.tipo] && a.tipo !== 'libre' ? op(a.tipo, TIPOS[a.tipo]) : ''}</div>
       <div id="a-aviso" aria-live="polite"></div>
       ${a ? '<button type="button" class="enlace" data-quitar-dia>Quitar lo que tiene este día</button>' : ''}
@@ -1279,36 +1279,41 @@
     ver();
   };
 
-  /* Un día completo: quién está disponible y quién cubre cada hora */
-  const ventanaDia = (dia, como) => {
-    const gente = semana.personas.filter((p) => p.activa && (como === 'empleado' ? p.empleado : esCel(p) || agendado(p.id, dia)?.como === 'celador'));
-    if (!gente.length) return avisar(como === 'celador' ? 'No hay celadores. Créelos en Usuarios con el puesto Celador.' : 'No hay nadie activo para agendar ese día.', 'mal');
-    const op = (v, t, sel) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(t)}</option>`;
-    const fila = (p) => {
-      const a = agendado(p.id, dia), v = queDe(a), viejo = a?.tipo === 'turno' && !turnosDe(como).some((h) => h.id === v);
-      return `<div class="fila"><div class="fila__d"><b>${esc(conEmoji(p))}</b>${a?.nota ? `<small>${esc(a.nota)}</small>` : ''}</div><select class="campo" data-quien="${esc(p.id)}" aria-label="Turno de ${esc(p.nombre)}">${op('', 'Elija…', v)}${turnosDe(como).map((h) => op(h.id, h.nombre, v)).join('')}${viejo ? op(v, a.horario, v) : ''}${op('libre', TIPOS.libre, v)}${TIPOS[v] && v !== 'libre' ? op(v, TIPOS[v], v) : ''}</select></div>`;
+  /* Un día completo: 1 empleado de día, 1 de noche y 2 celadores en la noche. Un puesto por renglón, todos en la misma ventana.
+     Otros turnos, descansos y notas se ponen con la paleta o en Detalle. */
+  const ventanaDia = (dia) => {
+    const sinCrear = T.PUESTOS.filter((c) => !T.horarioDe(semana.horarios, c));
+    if (sinCrear.length) return avisar(`Primero cree los turnos de 12 horas (${sinCrear.map((c) => T.CODIGOS[c].nombre).join(', ')}) con el botón Crear ahora.`, 'mal');
+    const activa = (a) => semana.personas.find((p) => p.id === a.persona)?.activa !== false;
+    const en = (c) => semana.agenda.filter((a) => a.dia === dia && T.trabaja(a) && (dia < hoyStr() || activa(a)) && T.codigo(a) === c).map((a) => a.persona);
+    const nom = (id) => semana.personas.find((p) => p.id === id)?.nombre || 'Otra persona';
+    const tiene = (id, c) => { const a = agendado(id, dia), k = T.codigo(a); return !k || k === c ? '' : ` · ${k === 'F' ? 'No vino' : k === 'X' ? a.horario : k === 'I' ? 'Incapacidad' : T.CODIGOS[k].nombre}`; };
+    const fila = (c) => {
+      const x = T.CODIGOS[c], [ya = '', ...mas] = en(c), l = semana.personas.filter((p) => p.id === ya || (p.activa && p[x.como]));
+      return `<div class="fila"><div class="fila__d"><b>${POL[c] ? pol(c) + ' ' : ''}${esc(x.nombre)}</b><small>${textoHoras(x)}${mas.length ? ` · También: ${esc(mas.map(nom).join(', '))}` : ''}</small></div>
+        <select class="campo" data-cupo="${c}" data-antes="${esc(ya)}" aria-label="${esc(x.nombre)}"><option value="">Nadie</option>${l.map((p) => `<option value="${esc(p.id)}"${p.id === ya ? ' selected' : ''}>${esc(p.nombre + tiene(p.id, c))}</option>`).join('')}</select></div>`;
     };
-    const fuera = (p) => { const a = agendado(p.id, dia); return !!a && (a.tipo !== 'turno' || a.falto); };
-    const grupo = (t, l2) => l2.length ? `<h3 class="t-sec">${t}</h3><div class="lista">${l2.map(fila).join('')}</div>` : '';
-    const { f } = abrir(`<h2 id="dlg-t">${fechaLarga(dia)}</h2><div id="y-aviso" aria-live="polite"></div>${grupo('Disponibles', gente.filter((p) => !fuera(p)))}${grupo('No disponibles', gente.filter(fuera))}${pie('Guardar')}`, async () => {
-      const cambios = $$('[data-quien]', f).filter((x) => x.value !== x.dataset.antes);
-      try { for (const x of cambios) { await agendar(x.dataset.quien, dia, x.value, agendado(x.dataset.quien, dia)?.como || como); x.dataset.antes = x.value; } }
-      finally { await cola; pintarSemana(); }
+    const elegidos = () => $$('[data-cupo]', dlg);
+    const { f } = abrir(`<h2 id="dlg-t">${fechaLarga(dia)}</h2><div id="y-aviso" aria-live="polite"></div><div class="lista">${T.PUESTOS.map(fila).join('')}</div>${pie('Guardar')}`, async () => {
+      const sel = elegidos(), ids = sel.map((x) => x.value).filter(Boolean);
+      if (new Set(ids).size !== ids.length) throw new Error('DOS_TURNOS');
+      const cambios = sel.filter((x) => x.value !== x.dataset.antes);
+      const salen = cambios.map((x) => x.dataset.antes).filter((id) => id && !ids.includes(id));
+      try {
+        for (const id of salen) await agendar(id, dia, '', agendado(id, dia)?.como || 'empleado');
+        for (const x of cambios) if (x.value) { const c = T.CODIGOS[x.dataset.cupo]; await agendar(x.value, dia, T.horarioDe(semana.horarios, x.dataset.cupo).id, c.como, '', false, c.puesto || null); }
+      } finally { await cola; pintarSemana(); }
     });
-    $$('[data-quien]', f).forEach((x) => { x.dataset.antes = x.value; });
     const ver = () => {
-      const sel = $$('[data-quien]', f), ids = sel.map((x) => x.dataset.quien);
-      const hs = sinCubrir(dia, como, [...semana.antes, ...semana.agenda.filter((a) => a.dia !== dia || !ids.includes(a.persona)),
-        ...sel.map((x) => x.value === x.dataset.antes ? agendado(x.dataset.quien, dia) : entrada(x.dataset.quien, dia, x.value, como)).filter(Boolean)]);
-      const fin = [...semana.agenda.filter((a) => a.dia === dia && !ids.includes(a.persona)), ...sel.map((x) => entrada(x.dataset.quien, dia, x.value, como)).filter(Boolean)];
-      const av = [...new Set(sel.filter((x) => x.value && x.value !== x.dataset.antes).flatMap((x) => {
-        const p = gente.find((y) => y.id === x.dataset.quien), fuera = ausente(p.id, dia), h = semana.horarios.find((y) => y.id === x.value);
-        return h ? [...(fuera ? [`${p.nombre} está ${fuera} ese día.`] : []), ...avisosDe(p, dia, x.value, como, fin)] : [];
-      }))];
-      const nCel = como === 'celador' ? sel.filter((x) => x.value && !TIPOS[x.value]).length + semana.agenda.filter((a) => a.dia === dia && !ids.includes(a.persona) && a.como === 'celador' && a.tipo === 'turno' && !a.falto).length : 0;
-      $('#y-aviso').innerHTML = (hs.length ? `<div class="alerta">Sin cubrir: ${textoHuecos(hs)}</div>`
-        : como === 'celador' && nCel < 2 ? `<div class="alerta">Falta ${nCel ? 'el segundo celador' : 'celador'}: cada noche van 2, uno del parqueadero y uno de la bomba.</div>`
-        : `<div class="alerta alerta--ok">${como === 'celador' ? 'Están los 2 celadores de la noche.' : 'Las 24 horas están cubiertas.'}</div>`) + cajaAvisos(av);
+      const sel = elegidos(), ids = sel.map((x) => x.value).filter(Boolean), antes = sel.map((x) => x.dataset.antes);
+      // Cómo quedaría el día con lo escogido
+      const queda = [...semana.antes, ...semana.agenda].filter((a) => a.dia !== dia || (!ids.includes(a.persona) && !antes.includes(a.persona)));
+      for (const x of sel) if (x.value) { const c = T.CODIGOS[x.dataset.cupo]; queda.push({ persona: x.value, dia, como: c.como, puesto: c.puesto || null, tipo: 'turno', falto: false, inicia: c.inicia, termina: c.termina }); }
+      const faltan = T.faltan(queda, dia, (a) => a.dia < hoyStr() || activa(a));
+      const rep = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
+      const av = sel.filter((x) => x.value && x.value !== x.dataset.antes && ausente(x.value, dia)).map((x) => `${nom(x.value)} está ${ausente(x.value, dia)} ese día.`);
+      $('#y-aviso').innerHTML = (rep.length ? `<div class="alerta alerta--mal">${esc(rep.map(nom).join(' y '))}: está en dos puestos. Cada persona solo puede tener un turno por día.</div>`
+        : faltan.length ? `<div class="alerta"><b>${4 - faltan.length} de 4.</b> Falta: ${faltan.map((c) => T.CODIGOS[c].nombre).join(', ')}.</div>` : '<div class="alerta alerta--ok"><b>Día completo:</b> 1 de día, 1 de noche y 2 celadores.</div>') + cajaAvisos(av);
       $('button[type=submit]', f).textContent = av.length ? 'Guardar igual' : 'Guardar';
     };
     f.addEventListener('change', ver); ver();
@@ -1454,7 +1459,7 @@
         return pincel === null || pincel === 'detalle' ? ventanaCelda(id, d) : pintarCasilla(id, d); // en PC ya se pintó al oprimir: repetirla no cambia nada
       }
       if (x.dataset.persona) return ventanaRango(x.dataset.persona);
-      if (x.dataset.dia) return ventanaDia(...x.dataset.dia.split('|'));
+      if (x.dataset.dia) return ventanaDia(x.dataset.dia);
       if ('pincel' in x.dataset) { pincel = x.dataset.pincel; pintarPaleta(); $(`[data-pincel="${pincel}"]`)?.focus({ preventScroll: true }); return; }
       if ('rango' in x.dataset) return ventanaRango();
       if ('auto' in x.dataset) return ventanaAuto(x);
@@ -1554,7 +1559,10 @@
       if (x.disabled) return;
       ocupado(x, true);
       try { if ('abrirTurno' in x.dataset) await abrirTurno(); else await ventanaCierre(); }
-      catch (err) { avisar(textoError(err), 'mal'); }
+      catch (err) {
+        if (!/SIN_HORARIO|TURNO_TEMPRANO/.test(err?.message)) avisar(textoError(err), 'mal');
+        else abrir(`<h2 id="dlg-t">Todavía no puede abrir turno</h2><p>${esc(textoError(err))}</p><div class="dlg__acc dlg__acc--uno"><button type="button" class="btn btn--claro" data-cerrar>Entendido</button></div>`, null, true);
+      }
       finally { ocupado(x, false); }
     });
   };

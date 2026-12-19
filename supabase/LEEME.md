@@ -335,3 +335,17 @@ reglas y funciones: no borra pagos ni fotos). **Corra el 59 y el 60 seguidos y p
   **No se puede deshacer:** si después se borra el archivo de Drive, no hay otra copia.
 
 Se puede repetir. Si vuelve a correr el 20, el 23 o el 59, corra otra vez el 60. La última consulta debe mostrar `true` en las siete filas.
+
+### Nómina por turno y reporte quincenal de Horarios (62)
+En **SQL Editor**, pegue `62-nomina-por-turno.sql` y dele **Run** (después del 60; funciona con el 61 instalado o sin él). **Primero el 62 y apenas termine
+publique la página:** la página nueva lo necesita. No borra datos ni cambia pagos hechos, y no hay que volver a desplegar la función `usuarios`.
+- Modalidad nueva **Por turno** (Parqueadero y Celador) en Usuarios y en Nómina. El valor del turno empieza en $80.000 y se cambia por persona. A nadie se
+  le cambia la modalidad solo: hay que ponérsela.
+- Una persona puede tener dos turnos distintos el mismo día (por ejemplo D y C1): cuentan 2. Se pone en Horarios → Detalle.
+- En Parqueadero → Horarios, el jefe envía la **quincena a Nómina** (1 al 15 y 16 a fin de mes). D, N, C1 y C2 valen 1; L, V, P y F, 0. La noche
+  cuenta completa en el día en que empieza. Si el horario cambia después, se actualiza el reporte mientras no esté pagado.
+- En Nómina el pago es turnos × valor ± un ajuste con nota. Al marcar pagado queda fijo, y esos días de esa persona ya no se pueden cambiar en Horarios.
+- No hay recargos, dominicales, extras ni provisiones. Los préstamos de quien está Por turno no se descuentan solos: se pone el ajuste.
+
+Se puede repetir. Si vuelve a correr el 10, 13, 15, 27, 30, 38, 46, 47, 48, 49, 50 o 51, corra otra vez el 62.
+La última consulta debe mostrar `true` en las ocho filas.

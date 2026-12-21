@@ -885,20 +885,40 @@
   const exportarExcel = () => {
     const X = window.ParqExcel; if (!X) return avisar('No se pudo preparar el Excel.', 'mal');
     const { dias } = rangoQ(), lista = bomberosCuadro(dias);
-    const cod = (c) => !c ? '' : c.novedad || turnos.find((t) => t.id === c.turno_id)?.codigo || '';
+    // Cada casilla con el número del turno sobre su color, como en la pantalla; las novedades con el suyo
+    const BLANCO = '#ffffff';
+    const pinta = (c) => {
+      if (!c) return '';
+      if (c.novedad) { const n = NOVEDADES[c.novedad]; return n ? { v: c.novedad, fondo: n.c, letra: n.tx, negrita: true } : c.novedad; }
+      const t = turnos.find((x) => x.id === c.turno_id);
+      return t ? { v: t.codigo, fondo: t.color, letra: BLANCO, negrita: true } : '';
+    };
+    // Leyenda arriba del cuadro: turnos a la izquierda y novedades a la derecha (el texto largo se ve sobre las casillas vacías)
+    const usados = new Set(lista.flatMap((b) => dias.map((f) => celdas[llave(b.id, f)]?.turno_id)).filter(Boolean));
+    const leyT = turnos.filter((t) => t.activo || usados.has(t.id)), leyN = Object.entries(NOVEDADES);
+    const colN = Math.max(8, Math.min(dias.length - 2, 12)); // columna de las novedades
+    const arriba = [Object.assign([], { 0: { v: 'Turnos', negrita: true, centro: false }, [colN]: { v: 'Novedades', negrita: true, centro: false } })];
+    for (let i = 0; i < Math.max(leyT.length, leyN.length); i++) {
+      const f = [], t = leyT[i], n = leyN[i];
+      if (t) { f[0] = { v: `${t.codigo} · ${t.nombre || 'Turno'}`, fondo: t.color, letra: BLANCO, negrita: true }; f[1] = `${textoTramos(t.tramos)} (${String(Number(t.horas)).replace('.', ',')} h)`; }
+      if (n) { f[colN] = { v: n[0], fondo: n[1].c, letra: n[1].tx, negrita: true }; f[colN + 1] = n[1].t; }
+      arriba.push(f);
+    }
+    const ROJO = { fondo: '#fde8e8', letra: '#7a1016' }; // encabezado de domingos y festivos
     const cuadro = {
-      nombre: 'Cuadro', titulo: `EDS Servi 10 · ${$('#q-nombre').textContent} de ${q.anio}`,
-      columnas: [{ t: 'Bombero', ancho: 24 }, ...dias.map((f) => ({ t: `${DIAS[diaSem(f)]} ${+f.slice(8)}${festivo(f) ? ' F' : ''}`, ancho: 7 })),
+      nombre: 'Cuadro', titulo: `EDS Servi 10 · ${$('#q-nombre').textContent} de ${q.anio}`, arriba,
+      columnas: [{ t: 'Bombero', ancho: 24 }, ...dias.map((f) => ({ t: `${DIAS[diaSem(f)]} ${+f.slice(8)}${festivo(f) ? ' F' : ''}`, ancho: 7, ...(diaSem(f) === 0 || festivo(f) ? ROJO : {}) })),
         { t: 'Horas', tipo: 'num', ancho: 8 }, { t: 'Nocturnas', tipo: 'num', ancho: 10 }, { t: 'Dom/Festivo', tipo: 'num', ancho: 11 },
         { t: 'Descansos', tipo: 'num', ancho: 10 }, { t: 'Vacaciones', tipo: 'num', ancho: 10 }, { t: 'Incapacidad', tipo: 'num', ancho: 11 },
         { t: 'No remun.', tipo: 'num', ancho: 10 }, { t: 'Permisos', tipo: 'num', ancho: 9 }],
       filas: [
-        ...lista.map((b) => { const r = resumenBombero(b, dias); return [b.nombre, ...dias.map((f) => cod(celdas[llave(b.id, f)])), r.total, r.noc, r.domfest, r.DES, r.VAC, r.INC, r.NR, r.PER]; }),
+        ...lista.map((b) => { const r = resumenBombero(b, dias); return [b.nombre, ...dias.map((f) => pinta(celdas[llave(b.id, f)])), r.total, r.noc, r.domfest, r.DES, r.VAC, r.INC, r.NR, r.PER]; }),
       ],
     };
     const tabla = {
       nombre: 'Turnos', columnas: [{ t: 'Código', ancho: 8 }, { t: 'Nombre', ancho: 18 }, { t: 'Horario', ancho: 36 }, { t: 'Horas', tipo: 'num', ancho: 8 }],
-      filas: [...turnos.map((t) => [t.codigo, t.nombre, textoTramos(t.tramos), Number(t.horas)]), [], ...Object.entries(NOVEDADES).map(([k, n]) => [k, n.t])],
+      filas: [...turnos.map((t) => [{ v: t.codigo, fondo: t.color, letra: BLANCO, negrita: true }, t.nombre, textoTramos(t.tramos), Number(t.horas)]), [],
+        ...Object.entries(NOVEDADES).map(([k, n]) => [{ v: k, fondo: n.c, letra: n.tx, negrita: true }, n.t])],
     };
     const bytes = X.libro([cuadro, tabla]);
     const a = document.createElement('a');

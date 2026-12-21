@@ -441,3 +441,42 @@ html:not([data-tema="oscuro"]) .s10 .adm__tab:not([aria-current]):hover{backgrou
 #pa-nota{resize:vertical;min-height:68px}
 #pa-file{height:auto;padding:10px;max-width:100%}
 
+
+/* ---------- Inventario de lubricantes (js/servi10/inventario.js) ---------- */
+#inventario{display:flex;flex-direction:column;gap:12px}
+.inv-kpis{grid-template-columns:repeat(2,1fr)}
+@media (min-width:720px){.inv-kpis{grid-template-columns:repeat(4,1fr)}}
+.inv-kpi--mal b{color:var(--s10-rojo)}
+html[data-tema="oscuro"] .inv-kpi--mal b{color:var(--petroleo)}
+.inv-kpi--ojo b{color:#b45309}
+html[data-tema="oscuro"] .inv-kpi--ojo b{color:#f59e0b}
+.inv-barra{flex-wrap:wrap}
+.inv-filtros{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+@media (min-width:720px){.inv-filtros--4{grid-template-columns:repeat(4,1fr)}}
+.inv-filtros label{font-size:12px;color:var(--tinta-suave)}
+.inv-fila{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--sep)}
+.inv-fila:first-child{border-top:0;padding-top:0}
+.inv-fila__d{min-width:0}
+.inv-fila__d b{display:block;overflow-wrap:anywhere}
+.inv-fila__d small,.inv-fila__s small{display:block;font-size:12px;color:var(--tinta-suave)}
+.inv-fila__s{text-align:right}
+.inv-fila__s b{font-family:"Barlow Condensed",sans-serif;font-size:22px;font-variant-numeric:tabular-nums}
+.inv--agotado b,.inv--agotado small{color:var(--s10-rojo)}
+html[data-tema="oscuro"] .inv--agotado b,html[data-tema="oscuro"] .inv--agotado small{color:var(--petroleo)}
+.inv--bajo b,.inv--bajo small{color:#b45309}
+html[data-tema="oscuro"] .inv--bajo b,html[data-tema="oscuro"] .inv--bajo small{color:#f59e0b}
+.inv-acc{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+.inv-acc:empty{display:none}
+.inv-acc .btn:disabled{opacity:.45}
+.inv-tag{font-weight:600}
+.inv-tag--entrada{color:#15803d}
+.inv-tag--salida{color:var(--pet-t)}
+.inv-tag--ajuste{color:#b45309}
+html[data-tema="oscuro"] .inv-tag--entrada{color:#4ade80}
+html[data-tema="oscuro"] .inv-tag--ajuste{color:#f59e0b}
+.inv-mov--anulado .inv-fila__d b,.inv-mov--anulado .inv-fila__s b{text-decoration:line-through;color:var(--tinta-suave)}
+.inv-anulado{color:var(--s10-rojo)!important}
+.inv-nota{font-size:13px;color:var(--tinta-suave);margin:8px 0}
+.inv-dif{font-weight:600;font-size:14px;margin:8px 0 0;min-height:1em}
+.inv-dif--ok{color:#15803d}
+.inv-dif--mal{color:#b45309}

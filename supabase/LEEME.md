@@ -358,3 +358,11 @@ publique la página:** la página nueva lo necesita. No borra datos ni cambia pa
 
 Se puede repetir. Si vuelve a correr el 10, 13, 15, 27, 30, 38, 46, 47, 48, 49, 50 o 51, corra otra vez el 62.
 La última consulta debe mostrar `true` en las ocho filas.
+
+### Servi 10: inventario de la bodega de lubricantes (63)
+Archivo `63-servi10-inventario.sql`. Va después del 34. Se puede repetir sin borrar datos.
+- Pestaña **Inventario** en Servi 10: solo el administrador y el gerente con el puesto `servi10`.
+- Solo cantidades (sin precios). Productos con categoría, presentación y stock mínimo.
+- El stock **no se escribe**: es la suma de entradas, salidas y ajustes no anulados. «Contar» guarda un ajuste por la diferencia.
+- Los movimientos no se borran: se **anulan** con motivo. Todo queda en `s10_auditoria`.
+- Primero instale el 63 y después publique la página.

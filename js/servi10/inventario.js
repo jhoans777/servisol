@@ -12,6 +12,7 @@
      CÁLCULO (puro)
      ========================================================= */
   const TIPOS = { entrada: 'Entrada', salida: 'Salida', ajuste: 'Ajuste' };
+  const CATEGORIAS_PRODUCTO = ['Lubricantes', 'Bebidas'];   // las únicas que acepta web.s10_inv_productos
   // Lo que sale de la bodega se cuenta como vendido ('Pasa a isla/vitrina' queda solo por si hay registros viejos)
   const COMERCIALES = ['Venta', 'Pasa a isla/vitrina'];   // generan ingreso
   const PERDIDAS = ['Uso interno', 'Merma/dañado'];       // se pierden a costo
@@ -341,10 +342,10 @@
     const { f } = abrir(`<h2 id="dlg-t">${p ? esc(p.nombre) : 'Nuevo producto'}</h2>
       ${campo('ip-nombre', 'Nombre', x.nombre, 'maxlength="80"')}
       <div class="g2">
-        ${campo('ip-cat', 'Categoría <small>(opcional)</small>', x.categoria, 'maxlength="40" list="ip-cats" placeholder="Ej. Aceite motor"')}
+        <div><label for="ip-cat">Categoría</label><select id="ip-cat" class="campo" required>${CATEGORIAS_PRODUCTO.map((c) =>
+          `<option value="${c}"${c === (CATEGORIAS_PRODUCTO.includes(x.categoria) ? x.categoria : CATEGORIAS_PRODUCTO[0]) ? ' selected' : ''}>${c}</option>`).join('')}</select></div>
         ${campo('ip-pres', 'Presentación <small>(opcional)</small>', x.presentacion, 'maxlength="40" placeholder="Ej. Cuarto, galón"')}
       </div>
-      <datalist id="ip-cats">${categorias().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
       <div class="g2">
         ${plataCampo('ip-costo', 'Costo de compra (unidad)', x.costo_unitario)}
         ${plataCampo('ip-precio', 'Precio de venta (unidad)', x.precio_venta)}

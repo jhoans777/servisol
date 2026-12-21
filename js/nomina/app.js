@@ -852,6 +852,53 @@
     });
   };
 
+  /* ---------- Excel de la quincena ----------
+     Sale toda la quincena (sin los filtros de la pantalla). En Chrome y Edge de computador
+     la persona elige la carpeta y el nombre; si no se puede, queda en Descargas. */
+  const MODAL = { fijo: 'Fijo', diario: 'Por días', proyecto: 'Por días', por_turno: 'Por turno' };
+  const excelQ = async () => {
+    if (!datos) return avisar('Espere a que cargue la quincena.', 'mal');
+    const X = window.ParqExcel; if (!X) return avisar('No se pudo preparar el Excel.', 'mal');
+    const tot = { sub: 0, tr: 0, bono: 0, aj: 0, salud: 0, pen: 0, pres: 0, desc: 0, neto: 0 };
+    const filas = datos.filas.map((f) => {
+      const c = calc(f), x = N.falta(f, c), aj = Number(c.ajuste) || 0;
+      const detalle = f.tipo === 'por_turno' ? ((f.pagado || f.reporte) ? N.cuentaTurnos(c) : '')
+        : f.tipo === 'fijo' ? (f.es_minimo ? 'Salario mínimo' : 'Sueldo fijo') : `${N.nDias(c.dias)} × ${plata(c.valor_diario)}`;
+      const v = (n) => (x ? null : Number(n) || 0);
+      if (!x) { tot.sub += v(c.subtotal); tot.tr += v(c.transporte); tot.bono += v(c.bono); tot.aj += aj; tot.salud += v(c.salud); tot.pen += v(c.pension); tot.pres += v(c.prestamo); tot.desc += v(c.descuentos); tot.neto += v(c.neto); }
+      return [f.nombre, f.cedula || '', N.puesto(f), MODAL[f.tipo] || f.tipo, detalle, v(c.subtotal), v(c.transporte), v(c.bono), x ? null : aj,
+        v(c.salud), v(c.pension), v(c.prestamo), v(c.descuentos), v(c.neto), x || N.textoEstado(f, datos.pago, Z.hoyStr()),
+        f.medio_pago || '', f.numero_cuenta || '', f.pagado ? f.fecha_pago : '', f.pagado ? (f.metodo_pago || '') : '', f.tipo === 'por_turno' ? (c.nota || '') : (f.nota || '')];
+    });
+    filas.push(['TOTAL', '', '', '', plural(filas.length, 'persona', 'personas'), tot.sub, tot.tr, tot.bono, tot.aj, tot.salud, tot.pen, tot.pres, tot.desc, tot.neto]);
+    const p = (t, ancho = 13) => ({ t, tipo: 'plata', ancho });
+    const titulo = `Nómina · pago del ${N.diaPago(q)} de ${N.MESES[q.mes - 1]} de ${q.anio} · trabajo del ${N.periodo(q)}`;
+    const libro = X.libro([{ nombre: 'Quincena', titulo, filtro: true, columnas: [
+      { t: 'Nombre', ancho: 30 }, { t: 'Cédula', ancho: 13 }, { t: 'Puesto', ancho: 18 }, { t: 'Modalidad', ancho: 11 }, { t: 'Días o turnos', ancho: 30 },
+      p('Sueldo quincenal', 16), p('Transporte'), p('Bono'), p('Ajuste'), p('Salud'), p('Pensión'), p('Préstamo'), p('Total descuentos', 16), p('Neto a pagar', 15),
+      { t: 'Estado', ancho: 22 }, { t: 'Medio de pago', ancho: 14 }, { t: 'Número de cuenta', ancho: 18 }, { t: 'Fecha en que se pagó', tipo: 'fecha', ancho: 14 }, { t: 'Pagado con', ancho: 13 }, { t: 'Nota', ancho: 30 },
+    ], filas }]);
+    const nombre = `Nomina ${N.diaPago(q)} ${N.MESES[q.mes - 1]} ${q.anio}.xlsx`;
+    const blob = new Blob([libro], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    if (typeof window.showSaveFilePicker === 'function' && !MOVIL) {
+      try {
+        const h = await window.showSaveFilePicker({ id: 'nomina-excel', startIn: 'documents', suggestedName: nombre,
+          types: [{ description: 'Libro de Excel', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }] });
+        const w = await h.createWritable();
+        try { await w.write(blob); await w.close(); } catch (e) { await w.abort().catch(() => {}); throw e; }
+        return avisar(`Excel guardado: ${h.name}`, 'ok');
+      } catch (e) {
+        if (e?.name === 'AbortError') return; // cerró la ventana sin guardar
+        console.warn('[Nómina] excel', e);
+        avisar('No se pudo guardar ahí (¿está abierto ese Excel?). Quedó en Descargas.', 'mal');
+      }
+    }
+    const a = document.createElement('a'), u = URL.createObjectURL(blob);
+    a.href = u; a.download = nombre; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+    if (!(typeof window.showSaveFilePicker === 'function' && !MOVIL)) avisar('Excel descargado.', 'ok');
+  };
+
   const eventosQ = () => {
     pintarPeriodo();
     C.carpeta.iniciar().then(pintarCarpeta);
@@ -860,6 +907,7 @@
     $('#q-despues').addEventListener('click', () => irAQuincena(N.mover(q, 1)));
     $('#q-carpeta').addEventListener('click', tocarCarpeta);
     $('#q-prestamos').addEventListener('click', prestamosDlg);
+    $('#q-excel').addEventListener('click', excelQ);
     $('#q-buscar').addEventListener('input', pintarQ);
     $('#q-puesto').addEventListener('change', (ev) => { qPuesto = ev.target.value; pintarQ(); });
     $('#q-kpis').addEventListener('click', (ev) => {

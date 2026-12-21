@@ -58,3 +58,43 @@ test('segunda quincena hasta fin de mes y saldo encadenado', () => {
   assert.equal(a.inicial, 18); assert.equal(a.ajustes, -2); assert.equal(a.final, 16);
   assert.equal(Object.keys(a.diario).length, 16);
 });
+
+test('ganancia y margen por producto, sin dividir por 0', () => {
+  assert.equal(I.gananciaUnidad(30000, 22000), 8000);
+  assert.ok(Math.abs(I.margen(30000, 22000) - 26.6667) < 0.001);
+  assert.equal(I.margen(0, 22000), null);
+  assert.ok(I.margen(20000, 25000) < 0);
+  assert.equal(I.pct(5, 0), null);
+});
+
+test('valor de cada movimiento con su copia de costo y precio', () => {
+  assert.deepEqual(I.valorMov({ tipo: 'salida', motivo: 'Venta', cantidad: 2, costo_unitario: 100, precio_venta: 150 }), { total: 300, ganancia: 100 });
+  assert.deepEqual(I.valorMov({ tipo: 'salida', motivo: 'Merma/dañado', cantidad: 1, costo_unitario: 100, precio_venta: 150 }), { total: 100, ganancia: -100 });
+  assert.deepEqual(I.valorMov({ tipo: 'entrada', motivo: 'Compra', cantidad: 3, costo_unitario: 100, precio_venta: 0 }), { total: 300, ganancia: null });
+});
+
+test('resumen mensual separa ventas, isla, uso/merma y compras', () => {
+  const P = [{ id: 'x', nombre: 'X' }, { id: 'y', nombre: 'Y' }, { id: 'z', nombre: 'Z' }];
+  const M = [
+    { producto_id: 'x', fecha: '2027-01-02', tipo: 'entrada', motivo: 'Compra', cantidad: 10, costo_unitario: 100, precio_venta: 0 },
+    { producto_id: 'x', fecha: '2027-01-05', tipo: 'salida', motivo: 'Venta', cantidad: 3, costo_unitario: 100, precio_venta: 150 },
+    { producto_id: 'x', fecha: '2027-01-06', tipo: 'salida', motivo: 'Pasa a isla/vitrina', cantidad: 2, costo_unitario: 100, precio_venta: 160 },
+    { producto_id: 'x', fecha: '2027-01-07', tipo: 'salida', motivo: 'Uso interno', cantidad: 1, costo_unitario: 100, precio_venta: 150 },
+    { producto_id: 'x', fecha: '2027-01-08', tipo: 'salida', motivo: 'Venta', cantidad: 5, costo_unitario: 100, precio_venta: 150, anulado: true },
+    { producto_id: 'y', fecha: '2027-01-09', tipo: 'salida', motivo: 'Venta', cantidad: 4, costo_unitario: 50, precio_venta: 0 },  // precio 0
+    { producto_id: 'z', fecha: '2027-02-01', tipo: 'salida', motivo: 'Venta', cantidad: 1, costo_unitario: 10, precio_venta: 20 }, // otro mes
+  ];
+  const r = I.mes('2027-01');
+  assert.deepEqual(r, { desde: '2027-01-01', hasta: '2027-01-31' });
+  const { filas, total: t } = I.resumenMes(P, M, r.desde, r.hasta);
+  assert.equal(t.ingresosVenta, 450); assert.equal(t.ingresosIsla, 320); assert.equal(t.ingresos, 770);
+  assert.equal(t.costoVendido, 500 + 200);                 // x: 5 × 100, y: 4 × 50
+  assert.equal(t.gananciaBruta, 70);
+  assert.ok(Math.abs(t.margen - 70 / 770 * 100) < 1e-9);
+  assert.equal(t.perdida, 100); assert.equal(t.gananciaNeta, -30);
+  assert.equal(t.compras, 1000); assert.equal(t.udsCompras, 10);
+  assert.equal(filas.length, 2);
+  assert.equal(filas[0].producto.id, 'x');                // ordenado por ganancia
+  const y = filas[1];
+  assert.equal(y.ingresos, 0); assert.equal(y.margen, null); assert.equal(y.gananciaBruta, -200);
+});

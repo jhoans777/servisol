@@ -1,6 +1,8 @@
-/* Servisol Group · EDS Servi 10 · Inventario de la bodega de lubricantes (supabase/63-servi10-inventario.sql)
-   - Solo cantidades. El stock nunca se escribe: sale de sumar los movimientos no anulados.
+/* Servisol Group · EDS Servi 10 · Inventario de la bodega de lubricantes
+   (supabase/63-servi10-inventario.sql y 64-servi10-inventario-precios.sql)
+   - El stock nunca se escribe: sale de sumar los movimientos no anulados.
    - Los movimientos no se borran: se anulan con motivo.
+   - Cada movimiento trae copia del costo y del precio de ese momento: las ganancias viejas no cambian.
    - La parte de cálculo (arriba) no toca la página: se prueba con Node (pruebas/servi10-inventario.test.js).
    - La pantalla la arranca js/servi10/app.js con window.S10Inv.iniciar(...). */
 (function (raiz) {
@@ -10,46 +12,62 @@
      CÁLCULO (puro)
      ========================================================= */
   const TIPOS = { entrada: 'Entrada', salida: 'Salida', ajuste: 'Ajuste' };
-  const MOTIVOS = {
-    entrada: ['Compra', 'Devolución de isla/vitrina', 'Traslado desde otra bodega', 'Otro'],
-    salida: ['Pasa a isla/vitrina', 'Venta', 'Uso interno', 'Merma/dañado', 'Otro'],
-  };
+  // Lo que sale de la bodega se cuenta como vendido ('Pasa a isla/vitrina' queda solo por si hay registros viejos)
+  const COMERCIALES = ['Venta', 'Pasa a isla/vitrina'];   // generan ingreso
+  const PERDIDAS = ['Uso interno', 'Merma/dañado'];       // se pierden a costo
+  const MOTIVOS = { entrada: ['Compra'], salida: ['Venta', ...PERDIDAS] };
+  const n0 = (v) => Number(v) || 0;
+
   // Lo que suma o resta un movimiento al stock
-  const signo = (m) => (m.tipo === 'salida' ? -Math.abs(m.cantidad) : Number(m.cantidad));
+  const signo = (m) => (m.tipo === 'salida' ? -Math.abs(m.cantidad) : n0(m.cantidad));
   const vale = (m) => !m.anulado;
 
   // Stock de un producto con los movimientos no anulados; con `hasta` solo cuenta hasta ese día (incluido)
   const stock = (movs, productoId, hasta = null) => movs.reduce((s, m) =>
     (vale(m) && m.producto_id === productoId && (!hasta || m.fecha <= hasta) ? s + signo(m) : s), 0);
-  // Mapa id → stock de todos los productos
   const stocks = (movs) => {
     const r = new Map();
     for (const m of movs) if (vale(m)) r.set(m.producto_id, (r.get(m.producto_id) || 0) + signo(m));
     return r;
   };
   const estado = (cant, minimo = 0) => (cant <= 0 ? 'agotado' : minimo > 0 && cant <= minimo ? 'bajo' : 'ok');
-  const diferenciaConteo = (actual, contado) => Number(contado) - Number(actual);
+  const diferenciaConteo = (actual, contado) => n0(contado) - n0(actual);
+
+  // Ganancia por unidad y margen sobre la venta (null si no hay precio: no se divide por 0)
+  const gananciaUnidad = (precio, costo) => n0(precio) - n0(costo);
+  const pct = (parte, total) => (n0(total) > 0 ? (n0(parte) / n0(total)) * 100 : null);
+  const margen = (precio, costo) => pct(gananciaUnidad(precio, costo), precio);
+
+  // Valor de un movimiento con su copia de costo y precio:
+  // total = lo que mueve en plata; ganancia = solo en salidas (comerciales: venta - costo; pérdidas: - costo)
+  const valorMov = (m) => {
+    const c = Math.abs(n0(m.cantidad)), costo = n0(m.costo_unitario), precio = n0(m.precio_venta);
+    if (m.tipo === 'salida' && COMERCIALES.includes(m.motivo)) return { total: c * precio, ganancia: c * (precio - costo) };
+    if (m.tipo === 'salida' && PERDIDAS.includes(m.motivo)) return { total: c * costo, ganancia: -c * costo };
+    if (m.tipo === 'ajuste') return { total: n0(m.cantidad) * costo, ganancia: null };
+    return { total: c * costo, ganancia: null };
+  };
 
   // Días de un rango 'AAAA-MM-DD' (incluye los dos extremos)
   const dias = (desde, hasta) => {
     const out = []; const [a, m, d] = desde.split('-').map(Number);
     for (let t = Date.UTC(a, m - 1, d); ; t += 864e5) {
       const f = new Date(t).toISOString().slice(0, 10);
-      if (f > hasta) break; out.push(f);
-      if (out.length > 400) break; // por si acaso
+      if (f > hasta || out.length > 400) break; out.push(f);
     }
     return out;
   };
+  const finMes = (a, m) => new Date(Date.UTC(a, m, 0)).getUTCDate();
   // Quincena en la que cae una fecha: 1-15 o 16-fin de mes
   const quincena = (fecha) => {
     const [a, m, d] = fecha.split('-').map(Number), mm = String(m).padStart(2, '0');
-    if (d <= 15) return { desde: `${a}-${mm}-01`, hasta: `${a}-${mm}-15` };
-    const fin = new Date(Date.UTC(a, m, 0)).getUTCDate();
-    return { desde: `${a}-${mm}-16`, hasta: `${a}-${mm}-${fin}` };
+    return d <= 15 ? { desde: `${a}-${mm}-01`, hasta: `${a}-${mm}-15` } : { desde: `${a}-${mm}-16`, hasta: `${a}-${mm}-${finMes(a, m)}` };
   };
+  // Mes 'AAAA-MM' (o una fecha) → rango completo
+  const mes = (am) => { const [a, m] = am.split('-').map(Number), mm = String(m).padStart(2, '0'); return { desde: `${a}-${mm}-01`, hasta: `${a}-${mm}-${finMes(a, m)}` }; };
 
-  // Saldo de un rango por producto: inicial (antes de `desde`) + entradas - salidas ± ajustes = final,
-  // y el movimiento neto de cada día del rango (el primer día siempre está, aunque no haya movimientos).
+  // Saldo de un rango por producto: inicial + entradas - salidas ± ajustes = final,
+  // y el neto de cada día del rango (el primer día siempre está, aunque no haya movimientos).
   const resumenRango = (productos, movs, desde, hasta) => {
     const lista = dias(desde, hasta);
     return productos.map((p) => {
@@ -67,24 +85,56 @@
     });
   };
 
-  const calculo = { TIPOS, MOTIVOS, signo, stock, stocks, estado, diferenciaConteo, dias, quincena, resumenRango };
+  // Ganancias de un rango (normalmente un mes), por producto y en total, con la copia de cada movimiento.
+  // Compras = entradas a costo (aparte: no es el costo de lo vendido).
+  const vacioMes = () => ({ udsVenta: 0, udsIsla: 0, uds: 0, ingresosVenta: 0, ingresosIsla: 0, ingresos: 0, costoVendido: 0,
+    gananciaBruta: 0, margen: null, udsPerdida: 0, perdida: 0, gananciaNeta: 0, udsCompras: 0, compras: 0 });
+  const resumenMes = (productos, movs, desde, hasta) => {
+    const por = new Map(), total = vacioMes();
+    for (const m of movs) {
+      if (!vale(m) || m.fecha < desde || m.fecha > hasta) continue;
+      const c = Math.abs(n0(m.cantidad)), costo = n0(m.costo_unitario), precio = n0(m.precio_venta);
+      if (!por.has(m.producto_id)) por.set(m.producto_id, vacioMes());
+      for (const r of [por.get(m.producto_id), total]) {
+        if (m.tipo === 'entrada') { r.udsCompras += c; r.compras += c * costo; }
+        else if (m.tipo === 'salida' && COMERCIALES.includes(m.motivo)) {
+          const isla = m.motivo !== 'Venta';
+          r[isla ? 'udsIsla' : 'udsVenta'] += c; r[isla ? 'ingresosIsla' : 'ingresosVenta'] += c * precio;
+          r.uds += c; r.ingresos += c * precio; r.costoVendido += c * costo;
+        } else if (m.tipo === 'salida' && PERDIDAS.includes(m.motivo)) { r.udsPerdida += c; r.perdida += c * costo; }
+      }
+    }
+    const cerrar = (r) => { r.gananciaBruta = r.ingresos - r.costoVendido; r.margen = pct(r.gananciaBruta, r.ingresos); r.gananciaNeta = r.gananciaBruta - r.perdida; return r; };
+    cerrar(total);
+    const filas = productos.filter((p) => por.has(p.id)).map((p) => ({ producto: p, ...cerrar(por.get(p.id)) }))
+      .sort((a, b) => b.gananciaBruta - a.gananciaBruta || b.ingresos - a.ingresos);
+    return { filas, total };
+  };
+
+  const calculo = { TIPOS, MOTIVOS, COMERCIALES, PERDIDAS, signo, stock, stocks, estado, diferenciaConteo,
+    gananciaUnidad, margen, pct, valorMov, dias, quincena, mes, resumenRango, resumenMes };
   if (typeof module !== 'undefined' && module.exports) { module.exports = calculo; return; }
 
   /* =========================================================
      PANTALLA
      ========================================================= */
   const Z = raiz.Zona;
-  const { $, $$, esc, num, plural, sinTildes, avisar } = Z;
+  const { $, $$, esc, num, plata, soloNum, plural, sinTildes, avisar } = Z;
   const ESTADOS = [['todos', 'Todos'], ['agotados', 'Agotados'], ['bajo', 'Stock bajo'], ['con', 'Con stock'], ['inactivos', 'Inactivos']];
   const ETQ = { agotado: 'Agotado', bajo: 'Stock bajo', ok: 'Con stock' };
+  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
   let sb = null, rpc = null, abrir = null, pie = null, caja = null;
   let productos = [], movs = [], saldo = new Map(), sub = 'existencias', cargado = false, errorCarga = '';
-  const filtro = { q: '', cat: '', est: 'todos', desde: '', hasta: '', tipo: '', prod: '' };
+  const filtro = { q: '', cat: '', est: 'todos', desde: '', hasta: '', tipo: '', motivo: '', prod: '', mes: '' };
 
   const fechaTxt = (f) => { const [a, m, d] = f.split('-'); return `${Number(d)}/${m}/${a}`; };
+  const mesTxt = (am) => { const [a, m] = am.split('-').map(Number); return `${MESES[m - 1]} ${a}`; };
   const nombreDe = (id) => productos.find((p) => p.id === id)?.nombre || '—';
   const cant = (n) => (n < 0 ? '−' : '') + num(Math.abs(n));
+  const pesos = (n) => (n < 0 ? '−' : '') + plata(Math.abs(n));
+  const pctTxt = (v) => (v === null ? '—' : `${v.toLocaleString('es-CO', { maximumFractionDigits: 1 })} %`);
+  const neg = (v) => (v !== null && v < 0 ? ' inv-neg' : '');
   const categorias = () => [...new Set(productos.map((p) => p.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
 
   // Trae todo en páginas de 1.000 (el servidor no entrega más de eso de una vez)
@@ -103,7 +153,7 @@
       productos = p; movs = m; saldo = stocks(movs); cargado = true; errorCarga = '';
       return true;
     } catch (e) {
-      errorCarga = Z.sinInstalar(e) ? 'Falta instalar el inventario en Supabase (archivo 63).' : 'No se pudo cargar el inventario. Revise la conexión.';
+      errorCarga = Z.sinInstalar(e) ? 'Falta instalar el inventario en Supabase (archivos 63 y 64).' : 'No se pudo cargar el inventario. Revise la conexión.';
       return false;
     } finally { pintar(); }
   };
@@ -114,12 +164,15 @@
       <p class="estado" id="inv-falla" role="alert" hidden></p>
       <div class="kpis inv-kpis" id="inv-kpis"></div>
       <div class="barra inv-barra">
-        <div class="seg" role="group" aria-label="Qué ver">
+        <div class="seg seg--tres" role="group" aria-label="Qué ver">
           <button type="button" data-inv-sub="existencias" aria-pressed="true">Existencias</button>
           <button type="button" data-inv-sub="movimientos" aria-pressed="false">Movimientos</button>
+          <button type="button" data-inv-sub="mensual" aria-pressed="false">Mensual</button>
         </div>
+        <button type="button" class="btn btn--pet btn--chico" data-inv-elegir="entrada">Ingresar</button>
+        <button type="button" class="btn btn--rojo btn--chico" data-inv-elegir="salida">Vender</button>
+        <button type="button" class="btn btn--claro btn--chico" data-inv-nuevo>+ Producto</button>
         <button type="button" class="btn btn--claro btn--chico" data-inv-excel>Exportar Excel</button>
-        <button type="button" class="btn btn--rojo btn--chico" data-inv-nuevo>+ Producto</button>
       </div>
       <div data-inv-parte="existencias">
         <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
@@ -131,34 +184,37 @@
         <div class="tarjeta lista" id="inv-lista"></div>
       </div>
       <div data-inv-parte="movimientos" hidden>
-        <div class="inv-filtros inv-filtros--4">
+        <div class="inv-filtros inv-filtros--5">
           <div><label for="inv-desde">Desde</label><input id="inv-desde" type="date" class="campo"></div>
           <div><label for="inv-hasta">Hasta</label><input id="inv-hasta" type="date" class="campo"></div>
           <div><label for="inv-tipo">Tipo</label><select id="inv-tipo" class="campo"><option value="">Todos</option>${Object.entries(TIPOS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
+          <div><label for="inv-motivo">Motivo</label><select id="inv-motivo" class="campo"></select></div>
           <div><label for="inv-prod">Producto</label><select id="inv-prod" class="campo"></select></div>
         </div>
         <div class="tarjeta lista" id="inv-movs"></div>
+      </div>
+      <div data-inv-parte="mensual" hidden>
+        <div class="inv-filtros"><div><label for="inv-mes">Mes</label><input id="inv-mes" type="month" class="campo"></div></div>
+        <div class="kpis inv-kpis inv-kpis--mes" id="inv-mes-kpis"></div>
+        <div class="tarjeta inv-tabla-caja" id="inv-mes-tabla"></div>
       </div>`;
-    const q = quincena(Z.hoyStr()); filtro.desde = q.desde; filtro.hasta = Z.hoyStr();
-    $('#inv-desde').value = filtro.desde; $('#inv-hasta').value = filtro.hasta;
+    const hoy = Z.hoyStr();
+    filtro.desde = quincena(hoy).desde; filtro.hasta = hoy; filtro.mes = hoy.slice(0, 7);
+    $('#inv-desde').value = filtro.desde; $('#inv-hasta').value = filtro.hasta; $('#inv-mes').value = filtro.mes;
 
     caja.addEventListener('input', (e) => {
-      const t = e.target;
-      if (t.id === 'inv-q') filtro.q = t.value;
-      else if (t.id === 'inv-cat') filtro.cat = t.value;
-      else if (t.id === 'inv-est') filtro.est = t.value;
-      else if (t.id === 'inv-desde') filtro.desde = t.value;
-      else if (t.id === 'inv-hasta') filtro.hasta = t.value;
-      else if (t.id === 'inv-tipo') filtro.tipo = t.value;
-      else if (t.id === 'inv-prod') filtro.prod = t.value;
-      else return;
-      pintar();
+      const k = { 'inv-q': 'q', 'inv-cat': 'cat', 'inv-est': 'est', 'inv-desde': 'desde', 'inv-hasta': 'hasta',
+        'inv-tipo': 'tipo', 'inv-motivo': 'motivo', 'inv-prod': 'prod', 'inv-mes': 'mes' }[e.target.id];
+      if (!k) return;
+      filtro[k] = e.target.value; pintar();
     });
     caja.addEventListener('click', (e) => {
       const s = e.target.closest('[data-inv-sub]');
       if (s) { sub = s.dataset.invSub; return pintar(); }
       if (e.target.closest('[data-inv-nuevo]')) return fichaProducto(null);
       if (e.target.closest('[data-inv-excel]')) return ventanaExcel();
+      const el = e.target.closest('[data-inv-elegir]');
+      if (el) return elegir(el.dataset.invElegir);
       const a = e.target.closest('[data-inv-acc]');
       if (a) {
         const p = productos.find((x) => x.id === a.dataset.id); if (!p) return;
@@ -172,37 +228,42 @@
   };
 
   /* ---------- Pintar ---------- */
+  const kpi = (t, v, extra = '', cls = '') => `<div class="kpi${cls}"><small>${t}</small><b>${v}</b>${extra ? `<em>${extra}</em>` : ''}</div>`;
   const pintar = () => {
     if (!caja) return;
     const f = $('#inv-falla'); f.textContent = errorCarga; f.hidden = !errorCarga;
     $$('[data-inv-sub]', caja).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.invSub === sub)));
     $$('[data-inv-parte]', caja).forEach((p) => { p.hidden = p.dataset.invParte !== sub; });
 
-    // KPIs (sobre productos activos)
+    // KPIs (productos activos; valor con el costo y precio actuales)
     const act = productos.filter((p) => p.activo);
-    const est = act.map((p) => estado(saldo.get(p.id) || 0, p.stock_minimo));
-    const unidades = act.reduce((s, p) => s + Math.max(0, saldo.get(p.id) || 0), 0);
-    $('#inv-kpis').innerHTML = [
-      ['Productos activos', num(act.length)], ['Unidades en bodega', num(unidades)],
-      ['Agotados', String(est.filter((e) => e === 'agotado').length)], ['Stock bajo', String(est.filter((e) => e === 'bajo').length)],
-    ].map(([t, v], i) => `<div class="kpi${i === 2 && v !== '0' ? ' inv-kpi--mal' : i === 3 && v !== '0' ? ' inv-kpi--ojo' : ''}"><small>${t}</small><b>${v}</b></div>`).join('');
+    let uds = 0, vCosto = 0, vVenta = 0, agot = 0, bajo = 0;
+    for (const p of act) {
+      const s = saldo.get(p.id) || 0, e = estado(s, p.stock_minimo), u = Math.max(0, s);
+      uds += u; vCosto += u * n0(p.costo_unitario); vVenta += u * n0(p.precio_venta);
+      if (e === 'agotado') agot++; else if (e === 'bajo') bajo++;
+    }
+    $('#inv-kpis').innerHTML = kpi('Unidades en bodega', num(uds), plural(act.length, 'producto activo', 'productos activos'))
+      + kpi('Valor a costo', plata(vCosto)) + kpi('Valor a venta', plata(vVenta), vVenta ? `Ganaría ${pesos(vVenta - vCosto)}` : '')
+      + kpi('Agotados', String(agot), '', agot ? ' inv-kpi--mal' : '') + kpi('Stock bajo', String(bajo), '', bajo ? ' inv-kpi--ojo' : '');
 
     // Selects que dependen de los datos
-    const cats = categorias(), sc = $('#inv-cat');
-    sc.innerHTML = `<option value="">Todas las categorías</option>${cats.map((c) => `<option${c === filtro.cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}`;
+    const cats = categorias();
     if (filtro.cat && !cats.includes(filtro.cat)) filtro.cat = '';
+    $('#inv-cat').innerHTML = `<option value="">Todas las categorías</option>${cats.map((c) => `<option${c === filtro.cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}`;
     $('#inv-est').value = filtro.est;
     $('#inv-prod').innerHTML = `<option value="">Todos</option>${productos.map((p) => `<option value="${p.id}"${p.id === filtro.prod ? ' selected' : ''}>${esc(p.nombre)}</option>`).join('')}`;
+    const mots = [...new Set([...MOTIVOS.entrada, ...MOTIVOS.salida, 'Conteo físico', ...movs.map((m) => m.motivo)])];
+    $('#inv-motivo').innerHTML = `<option value="">Todos</option>${mots.map((m) => `<option${m === filtro.motivo ? ' selected' : ''}>${esc(m)}</option>`).join('')}`;
 
-    if (sub === 'existencias') pintarExistencias(); else pintarMovs();
+    if (sub === 'existencias') pintarExistencias(); else if (sub === 'movimientos') pintarMovs(); else pintarMes();
   };
 
   const pintarExistencias = () => {
     const q = sinTildes(filtro.q.trim().toLowerCase());
     const lista = productos.filter((p) => {
       const s = saldo.get(p.id) || 0, e = estado(s, p.stock_minimo);
-      if (filtro.est === 'inactivos') { if (p.activo) return false; }
-      else if (!p.activo) return false;
+      if (filtro.est === 'inactivos') { if (p.activo) return false; } else if (!p.activo) return false;
       if (filtro.est === 'agotados' && e !== 'agotado') return false;
       if (filtro.est === 'bajo' && e !== 'bajo') return false;
       if (filtro.est === 'con' && s <= 0) return false;
@@ -215,12 +276,16 @@
     el.innerHTML = lista.map((p) => {
       const s = saldo.get(p.id) || 0, e = estado(s, p.stock_minimo);
       const det = [p.categoria, p.presentacion].filter(Boolean).map(esc).join(' · ');
+      const mg = margen(p.precio_venta, p.costo_unitario), gu = gananciaUnidad(p.precio_venta, p.costo_unitario);
+      const precios = p.costo_unitario || p.precio_venta
+        ? `<small class="inv-precios">Compra ${plata(n0(p.costo_unitario))} · Venta ${plata(n0(p.precio_venta))} · <span class="${neg(gu).trim()}">Gana ${pesos(gu)}/u · ${pctTxt(mg)}</span></small>`
+        : '<small class="inv-precios">Sin costo ni precio (Editar)</small>';
       return `<div class="inv-fila">
-        <div class="inv-fila__d"><b>${esc(p.nombre)}</b>${det ? `<small>${det}</small>` : ''}${p.activo ? '' : '<small>Inactivo</small>'}</div>
+        <div class="inv-fila__d"><b>${esc(p.nombre)}</b>${det ? `<small>${det}</small>` : ''}${precios}${p.activo ? '' : '<small>Inactivo</small>'}</div>
         <div class="inv-fila__s inv--${e}"><b>${cant(s)}</b><small>${ETQ[e]}${p.stock_minimo ? ` · mín. ${num(p.stock_minimo)}` : ''}</small></div>
         <div class="inv-acc">
-          <button type="button" class="btn btn--claro btn--chico" data-inv-acc="entrada" data-id="${p.id}">+ Entrada</button>
-          <button type="button" class="btn btn--claro btn--chico" data-inv-acc="salida" data-id="${p.id}"${s > 0 ? '' : ' disabled'}>− Salida</button>
+          <button type="button" class="btn btn--claro btn--chico" data-inv-acc="entrada" data-id="${p.id}">+ Ingresar</button>
+          <button type="button" class="btn btn--claro btn--chico" data-inv-acc="salida" data-id="${p.id}"${s > 0 ? '' : ' disabled'}>Vender</button>
           <button type="button" class="btn btn--claro btn--chico" data-inv-acc="contar" data-id="${p.id}">Contar</button>
           <button type="button" class="btn btn--claro btn--chico" data-inv-acc="editar" data-id="${p.id}">Editar</button>
         </div>
@@ -230,74 +295,145 @@
 
   const pintarMovs = () => {
     const lista = movs.filter((m) => (!filtro.desde || m.fecha >= filtro.desde) && (!filtro.hasta || m.fecha <= filtro.hasta)
-      && (!filtro.tipo || m.tipo === filtro.tipo) && (!filtro.prod || m.producto_id === filtro.prod));
+      && (!filtro.tipo || m.tipo === filtro.tipo) && (!filtro.motivo || m.motivo === filtro.motivo) && (!filtro.prod || m.producto_id === filtro.prod));
     const el = $('#inv-movs');
     if (!lista.length) { el.innerHTML = '<p class="vacio">No hay movimientos con ese filtro.</p>'; return; }
-    el.innerHTML = lista.map((m) => `<div class="inv-fila inv-mov${m.anulado ? ' inv-mov--anulado' : ''}">
+    el.innerHTML = lista.map((m) => {
+      const v = valorMov(m);
+      return `<div class="inv-fila inv-mov${m.anulado ? ' inv-mov--anulado' : ''}">
         <div class="inv-fila__d"><b>${esc(nombreDe(m.producto_id))}</b>
           <small>${fechaTxt(m.fecha)} · <span class="inv-tag inv-tag--${m.tipo}">${TIPOS[m.tipo]}</span> · ${esc(m.motivo)}</small>
+          <small class="inv-precios">Costo ${plata(n0(m.costo_unitario))} · Venta ${plata(n0(m.precio_venta))} · Total ${pesos(v.total)}${v.ganancia === null ? '' : ` · <span class="${neg(v.ganancia).trim()}">Ganancia ${pesos(v.ganancia)}</span>`}</small>
           ${m.nota ? `<small>${esc(m.nota)}</small>` : ''}
           ${m.anulado ? `<small class="inv-anulado">Anulado: ${esc(m.motivo_anulacion || '')}</small>` : ''}</div>
         <div class="inv-fila__s"><b>${signo(m) > 0 ? '+' : ''}${cant(signo(m))}</b></div>
         <div class="inv-acc">${m.anulado ? '' : `<button type="button" class="btn btn--claro btn--chico" data-inv-anular="${m.id}">Anular</button>`}</div>
-      </div>`).join('') + `<p class="vacio">${plural(lista.length, 'movimiento', 'movimientos')}</p>`;
+      </div>`;
+    }).join('') + `<p class="vacio">${plural(lista.length, 'movimiento', 'movimientos')}</p>`;
+  };
+
+  const pintarMes = () => {
+    const am = filtro.mes || Z.hoyStr().slice(0, 7), r = mes(am), { filas, total: t } = resumenMes(productos, movs, r.desde, r.hasta);
+    $('#inv-mes-kpis').innerHTML =
+      kpi('Ventas', plata(t.ingresos), t.ingresosIsla ? `Venta ${plata(t.ingresosVenta)} · Isla/vitrina ${plata(t.ingresosIsla)}` : plural(t.uds, 'unidad vendida', 'unidades vendidas'))
+      + kpi('Costo de lo vendido', plata(t.costoVendido), plural(t.uds, 'unidad', 'unidades'))
+      + kpi('Ganancia bruta', pesos(t.gananciaBruta), '', neg(t.gananciaBruta))
+      + kpi('Margen', pctTxt(t.margen), 'sobre la venta', neg(t.margen))
+      + kpi('Uso interno / merma', plata(t.perdida), plural(t.udsPerdida, 'unidad', 'unidades'))
+      + kpi('Ganancia neta', pesos(t.gananciaNeta), 'bruta − uso/merma', neg(t.gananciaNeta))
+      + kpi('Compras del mes', plata(t.compras), plural(t.udsCompras, 'unidad', 'unidades'));
+    const el = $('#inv-mes-tabla');
+    if (!filas.length) { el.innerHTML = `<p class="vacio">Sin movimientos en ${mesTxt(am)}.</p>`; return; }
+    el.innerHTML = `<table class="inv-tabla"><thead><tr><th>Producto</th><th>Uds</th><th>Ingresos</th><th>Costo</th><th>Ganancia</th><th>Margen</th><th>Uso/merma</th><th>Neta</th><th>Compras</th></tr></thead><tbody>
+      ${filas.map((f) => `<tr><td>${esc(f.producto.nombre)}</td><td>${num(f.uds)}</td><td>${plata(f.ingresos)}</td><td>${plata(f.costoVendido)}</td>
+        <td class="${neg(f.gananciaBruta).trim()}">${pesos(f.gananciaBruta)}</td><td class="${neg(f.margen).trim()}">${pctTxt(f.margen)}</td>
+        <td>${plata(f.perdida)}</td><td class="${neg(f.gananciaNeta).trim()}">${pesos(f.gananciaNeta)}</td><td>${plata(f.compras)}</td></tr>`).join('')}
+      </tbody></table>`;
   };
 
   /* ---------- Ventanas ---------- */
   const campo = (id, t, v, extra = '') => `<div><label for="${id}">${t}</label><input id="${id}" class="campo" autocomplete="off" value="${esc(v ?? '')}" ${extra}></div>`;
+  const plataCampo = (id, t, v) => campo(id, t, v ? num(v) : '', 'inputmode="numeric" data-plata placeholder="$ 0"');
   const listo = async (txt) => { await cargar(); avisar(txt, 'ok'); };
 
   const fichaProducto = (p) => {
     const x = p || { activo: true, stock_minimo: 0 };
-    abrir(`<h2 id="dlg-t">${p ? esc(p.nombre) : 'Nuevo producto'}</h2>
+    const { f } = abrir(`<h2 id="dlg-t">${p ? esc(p.nombre) : 'Nuevo producto'}</h2>
       ${campo('ip-nombre', 'Nombre', x.nombre, 'maxlength="80"')}
       <div class="g2">
         ${campo('ip-cat', 'Categoría <small>(opcional)</small>', x.categoria, 'maxlength="40" list="ip-cats" placeholder="Ej. Aceite motor"')}
         ${campo('ip-pres', 'Presentación <small>(opcional)</small>', x.presentacion, 'maxlength="40" placeholder="Ej. Cuarto, galón"')}
       </div>
       <datalist id="ip-cats">${categorias().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
-      ${campo('ip-min', 'Stock mínimo <small>(avisa "Stock bajo" al llegar aquí; 0 = sin aviso)</small>', String(x.stock_minimo ?? 0), 'inputmode="numeric" maxlength="5" data-solo-num')}
+      <div class="g2">
+        ${plataCampo('ip-costo', 'Costo de compra (unidad)', x.costo_unitario)}
+        ${plataCampo('ip-precio', 'Precio de venta (unidad)', x.precio_venta)}
+      </div>
+      <p class="inv-dif" id="ip-gana" aria-live="polite"></p>
+      ${campo('ip-min', 'Stock mínimo <small>(avisa "Stock bajo"; 0 = sin aviso)</small>', String(x.stock_minimo ?? 0), 'inputmode="numeric" maxlength="5" data-solo-num')}
       <label for="ip-nota">Nota <small>(opcional)</small></label>
       <textarea id="ip-nota" class="campo" maxlength="300" rows="2">${esc(x.nota || '')}</textarea>
       ${p ? `<label class="marca"><input type="checkbox" id="ip-inactivo"${x.activo ? '' : ' checked'}><span>Ya no se maneja (inactivo)</span></label>` : ''}
-      ${p ? '' : '<p class="inv-nota">El stock arranca en 0. Use «+ Entrada» o «Contar» para cargar lo que hay en bodega.</p>'}
+      <p class="inv-nota">${p ? 'Cambiar el costo o el precio no cambia las ganancias ya registradas.' : 'El stock arranca en 0. Use «+ Entrada» o «Contar» para cargar lo que hay en bodega.'}</p>
       ${pie(p ? 'Guardar cambios' : 'Agregar')}`, async (g) => {
       const v = (id) => $(id, g).value.trim();
       await rpc('s10_inv_guardar_producto', { p: { id: p?.id ?? null, nombre: v('#ip-nombre'), categoria: v('#ip-cat'), presentacion: v('#ip-pres'),
-        stock_minimo: v('#ip-min') || '0', nota: v('#ip-nota'), activo: !($('#ip-inactivo', g)?.checked) } });
+        stock_minimo: v('#ip-min') || '0', costo_unitario: soloNum(v('#ip-costo')), precio_venta: soloNum(v('#ip-precio')),
+        nota: v('#ip-nota'), activo: !($('#ip-inactivo', g)?.checked) } });
       await listo(p ? 'Cambios guardados.' : 'Producto agregado.');
     });
+    const gana = () => {
+      const c = n0(soloNum($('#ip-costo', f).value)), pr = n0(soloNum($('#ip-precio', f).value)), el = $('#ip-gana', f);
+      if (!pr) { el.textContent = ''; el.className = 'inv-dif'; return; }
+      const g = gananciaUnidad(pr, c);
+      el.textContent = `Gana ${pesos(g)} por unidad · margen ${pctTxt(margen(pr, c))}`;
+      el.className = 'inv-dif' + (g < 0 ? ' inv-dif--mal' : ' inv-dif--ok');
+    };
+    $('#ip-costo', f).addEventListener('input', gana); $('#ip-precio', f).addEventListener('input', gana); gana();
   };
 
   const fichaMov = (p, tipo) => {
-    const s = saldo.get(p.id) || 0, hoy = Z.hoyStr();
-    abrir(`<h2 id="dlg-t">${tipo === 'entrada' ? 'Entrada' : 'Salida'} · ${esc(p.nombre)}</h2>
+    const s = saldo.get(p.id) || 0, hoy = Z.hoyStr(), entra = tipo === 'entrada';
+    const { f } = abrir(`<h2 id="dlg-t">${entra ? 'Ingresar' : 'Vender'} · ${esc(p.nombre)}</h2>
       <p class="inv-nota">En bodega: <b>${cant(s)}</b></p>
       <div class="g2">
         ${campo('im-cant', 'Cantidad', '', 'inputmode="numeric" maxlength="5" data-solo-num')}
         ${campo('im-fecha', 'Fecha', hoy, `type="date" max="${hoy}"`)}
       </div>
-      <label for="im-motivo">Motivo</label>
-      <select id="im-motivo" class="campo">${MOTIVOS[tipo].map((m) => `<option>${m}</option>`).join('')}</select>
-      <div data-otro hidden>${campo('im-otro', '¿Cuál?', '', 'maxlength="60"')}</div>
+      ${entra ? '' : `<label for="im-motivo">Sale por</label>
+      <select id="im-motivo" class="campo">${MOTIVOS.salida.map((m) => `<option>${m}</option>`).join('')}</select>`}
+      ${entra ? plataCampo('im-costo', 'Costo de compra (unidad)', p.costo_unitario) : `<div data-precio>${plataCampo('im-precio', 'Precio de venta (unidad)', p.precio_venta)}</div>`}
+      <p class="inv-dif" id="im-total" aria-live="polite"></p>
       <label for="im-nota">Nota <small>(opcional)</small></label>
       <input id="im-nota" class="campo" maxlength="300" autocomplete="off">
-      ${pie(tipo === 'entrada' ? 'Registrar entrada' : 'Registrar salida')}`, async (g) => {
-      const n = Number($('#im-cant', g).value || 0);
-      if (!n) throw new Error('CANTIDAD_NO_VALIDA');
-      if (tipo === 'salida' && n > s) throw new Error('STOCK_INSUFICIENTE');
-      const mot = $('#im-motivo', g).value === 'Otro' ? $('#im-otro', g).value.trim() : $('#im-motivo', g).value;
-      await rpc('s10_inv_registrar_mov', { p: { producto_id: p.id, tipo, cantidad: String(n), fecha: $('#im-fecha', g).value, motivo: mot, nota: $('#im-nota', g).value.trim() } });
-      await listo(tipo === 'entrada' ? 'Entrada registrada.' : 'Salida registrada.');
+      ${pie(entra ? 'Ingresar a bodega' : 'Registrar')}`, async (g) => {
+      const c = Number($('#im-cant', g).value || 0), mot = entra ? 'Compra' : $('#im-motivo', g).value;
+      if (!c) throw new Error('CANTIDAD_NO_VALIDA');
+      if (!entra && c > s) throw new Error('STOCK_INSUFICIENTE');
+      const d = { producto_id: p.id, tipo, cantidad: String(c), fecha: $('#im-fecha', g).value, motivo: mot, nota: $('#im-nota', g).value.trim() };
+      if (entra) d.costo_unitario = soloNum($('#im-costo', g).value) || '0';
+      else if (COMERCIALES.includes(mot)) d.precio_venta = soloNum($('#im-precio', g).value) || '0';
+      await rpc('s10_inv_registrar_mov', { p: d });
+      await listo(entra ? 'Ingreso registrado.' : mot === 'Venta' ? 'Venta registrada.' : 'Salida registrada.');
     }, true);
-    const dlg = $('#dlg');
-    $('#im-motivo', dlg).addEventListener('change', (e) => { $('[data-otro]', dlg).hidden = e.target.value !== 'Otro'; });
-    $('#im-cant', dlg).focus();
+    const total = () => {
+      const c = n0($('#im-cant', f).value), mot = entra ? 'Compra' : $('#im-motivo', f).value, el = $('#im-total', f);
+      if (!entra) $('[data-precio]', f).hidden = !COMERCIALES.includes(mot);
+      if (!c) { el.textContent = ''; return; }
+      const m = { tipo, motivo: mot, cantidad: c, costo_unitario: entra ? n0(soloNum($('#im-costo', f).value)) : n0(p.costo_unitario),
+        precio_venta: entra ? 0 : n0(soloNum($('#im-precio', f).value)) };
+      const v = valorMov(m);
+      el.textContent = `Total ${pesos(v.total)}${v.ganancia === null ? '' : ` · ${v.ganancia < 0 ? 'Pérdida' : 'Ganancia'} ${pesos(Math.abs(v.ganancia))}`}`;
+      el.className = 'inv-dif' + (v.ganancia !== null && v.ganancia < 0 ? ' inv-dif--mal' : '');
+    };
+    f.addEventListener('input', total); f.addEventListener('change', total); total();
+    $('#im-cant', f).focus();
+  };
+
+  // Ingresar / Vender desde arriba: primero se escoge el producto
+  const elegir = (tipo) => {
+    const entra = tipo === 'entrada';
+    const lista = productos.filter((p) => p.activo && (entra || (saldo.get(p.id) || 0) > 0));
+    const { f } = abrir(`<h2 id="dlg-t">${entra ? 'Ingresar a bodega' : 'Vender'}: ¿qué producto?</h2>
+      <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        <input id="ie-q" placeholder="Buscar producto" autocomplete="off" aria-label="Buscar producto"></div>
+      <div class="inv-elegir" id="ie-lista"></div>
+      ${lista.length ? '' : `<p class="vacio">${entra ? 'No hay productos activos. Cree uno con «+ Producto».' : 'No hay productos con unidades en bodega.'}</p>`}
+      <p class="estado" role="alert"></p>
+      <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cancelar</button></div>`, async () => false);
+    const pintarL = () => {
+      const q = sinTildes($('#ie-q', f).value.trim().toLowerCase());
+      $('#ie-lista', f).innerHTML = lista.filter((p) => !q || sinTildes(`${p.nombre} ${p.categoria}`.toLowerCase()).includes(q)).map((p) =>
+        `<button type="button" class="inv-elegir__op" data-ie="${p.id}"><span>${esc(p.nombre)}</span><small>${cant(saldo.get(p.id) || 0)} en bodega${!entra && p.precio_venta ? ` · ${plata(p.precio_venta)}` : ''}</small></button>`).join('');
+    };
+    $('#ie-q', f).addEventListener('input', pintarL);
+    $('#ie-lista', f).addEventListener('click', (e) => { const b = e.target.closest('[data-ie]'); if (b) fichaMov(productos.find((x) => x.id === b.dataset.ie), tipo); });
+    pintarL(); $('#ie-q', f).focus();
   };
 
   const fichaConteo = (p) => {
     const s = saldo.get(p.id) || 0, hoy = Z.hoyStr();
-    abrir(`<h2 id="dlg-t">Contar · ${esc(p.nombre)}</h2>
+    const { f } = abrir(`<h2 id="dlg-t">Contar · ${esc(p.nombre)}</h2>
       <p class="inv-nota">Según el sistema hay <b>${cant(s)}</b>. Escriba lo que contó en bodega: si no cuadra, se guarda un ajuste por la diferencia.</p>
       <div class="g2">
         ${campo('ic-cant', 'Contado', '', 'inputmode="numeric" maxlength="5" data-solo-num')}
@@ -312,22 +448,21 @@
       const dif = await rpc('s10_inv_conteo', { p_producto: p.id, p_contado: Number(v), p_fecha: $('#ic-fecha', g).value || null, p_nota: $('#ic-nota', g).value.trim() });
       await listo(dif ? `Conteo guardado: ajuste de ${dif > 0 ? '+' : ''}${cant(dif)}.` : 'Conteo cuadra: no hubo ajuste.');
     }, true);
-    const dlg = $('#dlg');
-    $('#ic-cant', dlg).addEventListener('input', (e) => {
-      const el = $('#ic-dif', dlg);
+    $('#ic-cant', f).addEventListener('input', (e) => {
+      const el = $('#ic-dif', f);
       if (e.target.value === '') { el.textContent = ''; el.className = 'inv-dif'; return; }
-      const d = diferenciaConteo(s, Number(e.target.value));
+      const d = diferenciaConteo(s, e.target.value);
       el.textContent = d ? `Diferencia: ${d > 0 ? '+' : ''}${cant(d)}` : 'Cuadra con el sistema.';
       el.className = 'inv-dif' + (d ? ' inv-dif--mal' : ' inv-dif--ok');
     });
-    $('#ic-cant', dlg).focus();
+    $('#ic-cant', f).focus();
   };
 
   const fichaAnular = (m) => {
     if (!m) return;
     abrir(`<h2 id="dlg-t">¿Anular este movimiento?</h2>
       <p>${TIPOS[m.tipo]} de <b>${cant(Math.abs(m.cantidad))}</b> · ${esc(nombreDe(m.producto_id))} · ${fechaTxt(m.fecha)}</p>
-      <p class="inv-nota">No se borra: queda en la lista como anulado y deja de contar en el stock.</p>
+      <p class="inv-nota">No se borra: queda en la lista como anulado y deja de contar en el stock y en las ganancias.</p>
       <label for="ia-motivo">Motivo</label><input id="ia-motivo" class="campo" maxlength="200" autocomplete="off">
       ${pie('Anular')}`, async (g) => {
       const t = $('#ia-motivo', g).value.trim();
@@ -337,11 +472,11 @@
     }, true);
   };
 
-  /* ---------- Excel ---------- */
+  /* ---------- Excel (3 hojas) ---------- */
   const ventanaExcel = () => {
     const q = quincena(Z.hoyStr());
     abrir(`<h2 id="dlg-t">Exportar inventario a Excel</h2>
-      <p class="inv-nota">Por defecto, la quincena actual. Hoja 1: saldo por producto con columnas por día. Hoja 2: movimientos.</p>
+      <p class="inv-nota">Por defecto, la quincena actual. Hoja 1: saldo por producto con columnas por día y valores. Hoja 2: ganancias del mes en que empieza el rango. Hoja 3: movimientos.</p>
       <div class="g2">
         ${campo('ix-desde', 'Desde', q.desde, 'type="date"')}
         ${campo('ix-hasta', 'Hasta', q.hasta, 'type="date"')}
@@ -353,10 +488,10 @@
       excel(d, h);
     }, true);
   };
+  const pctX = (v) => (v === null ? '' : Math.round(v));
   const excel = (desde, hasta) => {
     const X = raiz.ParqExcel; if (!X) return avisar('No se pudo preparar el Excel.', 'mal');
     const lista = dias(desde, hasta);
-    // Activos, y los inactivos que tengan stock o movimientos en el rango
     const enRango = new Set(movs.filter((m) => m.fecha >= desde && m.fecha <= hasta).map((m) => m.producto_id));
     const prods = productos.filter((p) => p.activo || enRango.has(p.id) || stock(movs, p.id, hasta) !== 0);
     const res = resumenRango(prods, movs, desde, hasta);
@@ -365,19 +500,36 @@
       columnas: [{ t: 'Producto', ancho: 30 }, { t: 'Categoría', ancho: 16 }, { t: 'Presentación', ancho: 14 },
         { t: 'Stock inicial', tipo: 'num', ancho: 12 }, { t: 'Entradas', tipo: 'num', ancho: 10 }, { t: 'Salidas', tipo: 'num', ancho: 10 },
         { t: 'Ajustes', tipo: 'num', ancho: 10 }, { t: 'Stock final', tipo: 'num', ancho: 11 },
-        ...lista.map((f) => ({ t: `${Number(f.slice(8))}/${f.slice(5, 7)}`, tipo: 'num', ancho: 7 }))],
-      filas: res.map((r) => [r.producto.nombre, r.producto.categoria, r.producto.presentacion, r.inicial, r.entradas, r.salidas, r.ajustes,
-        { v: r.final, negrita: true }, ...lista.map((f) => r.diario[f] || '')]),
+        ...lista.map((f) => ({ t: `${Number(f.slice(8))}/${f.slice(5, 7)}`, tipo: 'num', ancho: 7 })),
+        { t: 'Compra', tipo: 'plata', ancho: 12 }, { t: 'Venta', tipo: 'plata', ancho: 12 }, { t: 'Ganancia/u', tipo: 'plata', ancho: 12 },
+        { t: 'Margen %', tipo: 'num', ancho: 10 }, { t: 'Valor stock a costo', tipo: 'plata', ancho: 16 }, { t: 'Valor stock a venta', tipo: 'plata', ancho: 16 }],
+      filas: res.map((r) => {
+        const p = r.producto, c = n0(p.costo_unitario), v = n0(p.precio_venta), u = Math.max(0, r.final);
+        return [p.nombre, p.categoria, p.presentacion, r.inicial, r.entradas, r.salidas, r.ajustes, { v: r.final, negrita: true },
+          ...lista.map((f) => r.diario[f] || ''), c, v, gananciaUnidad(v, c), pctX(margen(v, c)), u * c, u * v];
+      }),
+    };
+    const am = desde.slice(0, 7), rm = mes(am), men = resumenMes(productos, movs, rm.desde, rm.hasta);
+    const filaMes = (nombre, r, negrita = false) => [negrita ? { v: nombre, negrita } : nombre, r.uds, r.ingresos, r.costoVendido, r.gananciaBruta,
+      pctX(r.margen), r.perdida, r.gananciaNeta, r.compras];
+    const mensual = {
+      nombre: 'Mensual', titulo: `Ganancias de ${mesTxt(am)}`, filtro: true,
+      columnas: [{ t: 'Producto', ancho: 30 }, { t: 'Uds salidas', tipo: 'num', ancho: 11 }, { t: 'Ingresos', tipo: 'plata', ancho: 14 },
+        { t: 'Costo vendido', tipo: 'plata', ancho: 14 }, { t: 'Ganancia bruta', tipo: 'plata', ancho: 14 }, { t: 'Margen %', tipo: 'num', ancho: 10 },
+        { t: 'Uso interno/merma', tipo: 'plata', ancho: 16 }, { t: 'Ganancia neta', tipo: 'plata', ancho: 14 }, { t: 'Compras', tipo: 'plata', ancho: 14 }],
+      filas: [...men.filas.map((f) => filaMes(f.producto.nombre, f)), [], filaMes('TOTAL', men.total, true)],
     };
     const detalle = {
       nombre: 'Movimientos', filtro: true,
-      columnas: [{ t: 'Fecha', tipo: 'fecha', ancho: 11 }, { t: 'Producto', ancho: 30 }, { t: 'Tipo', ancho: 10 }, { t: 'Cantidad', tipo: 'num', ancho: 10 },
-        { t: 'Motivo', ancho: 24 }, { t: 'Nota', ancho: 30 }, { t: 'Anulado', ancho: 9 }, { t: 'Motivo anulación', ancho: 30 }],
+      columnas: [{ t: 'Fecha', tipo: 'fecha', ancho: 11 }, { t: 'Producto', ancho: 30 }, { t: 'Tipo', ancho: 10 }, { t: 'Motivo', ancho: 20 },
+        { t: 'Cantidad', tipo: 'num', ancho: 10 }, { t: 'Costo', tipo: 'plata', ancho: 12 }, { t: 'Venta', tipo: 'plata', ancho: 12 },
+        { t: 'Total', tipo: 'plata', ancho: 14 }, { t: 'Ganancia', tipo: 'plata', ancho: 14 }, { t: 'Nota', ancho: 30 }, { t: 'Anulado', ancho: 9 }, { t: 'Motivo anulación', ancho: 30 }],
       filas: movs.filter((m) => m.fecha >= desde && m.fecha <= hasta).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.creado_en.localeCompare(b.creado_en))
-        .map((m) => [m.fecha, nombreDe(m.producto_id), TIPOS[m.tipo], signo(m), m.motivo, m.nota, m.anulado ? 'Sí' : '', m.motivo_anulacion || '']),
+        .map((m) => { const v = valorMov(m); return [m.fecha, nombreDe(m.producto_id), TIPOS[m.tipo], m.motivo, signo(m), n0(m.costo_unitario), n0(m.precio_venta),
+          v.total, v.ganancia ?? '', m.nota, m.anulado ? 'Sí' : '', m.motivo_anulacion || '']; }),
     };
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([X.libro([resumen, detalle])], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.href = URL.createObjectURL(new Blob([X.libro([resumen, mensual, detalle])], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     a.download = `servi10-inventario-${desde}-a-${hasta}.xlsx`;
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };

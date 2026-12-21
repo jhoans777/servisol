@@ -366,3 +366,11 @@ Archivo `63-servi10-inventario.sql`. Va después del 34. Se puede repetir sin bo
 - El stock **no se escribe**: es la suma de entradas, salidas y ajustes no anulados. «Contar» guarda un ajuste por la diferencia.
 - Los movimientos no se borran: se **anulan** con motivo. Todo queda en `s10_auditoria`.
 - Primero instale el 63 y después publique la página.
+
+### Servi 10: costo, precio y ganancias del inventario (64)
+Archivo `64-servi10-inventario-precios.sql`. Va después del 63. Se puede repetir sin borrar datos.
+- Cada producto tiene **costo de compra** y **precio de venta** por unidad (pesos enteros; pueden quedar en 0).
+- Cada movimiento guarda una copia del costo y del precio de ese momento: cambiar un precio no cambia las ganancias pasadas.
+- **Ingresar** = compra (se escribe el costo de esa compra). **Vender** = todo lo que sale de la bodega se cuenta como vendido, al precio que se escriba; también puede salir por Uso interno o Merma/dañado (pérdida a costo).
+- Pestaña Inventario → **Mensual**: ventas, costo de lo vendido, ganancia bruta, margen, uso interno/merma, ganancia neta y compras.
+- Primero instale el 64 y después publique la página.

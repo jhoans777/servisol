@@ -445,14 +445,14 @@ html:not([data-tema="oscuro"]) .s10 .adm__tab:not([aria-current]):hover{backgrou
 /* ---------- Inventario de lubricantes (js/servi10/inventario.js) ---------- */
 #inventario{display:flex;flex-direction:column;gap:12px}
 .inv-kpis{grid-template-columns:repeat(2,1fr)}
-@media (min-width:720px){.inv-kpis{grid-template-columns:repeat(4,1fr)}}
+@media (min-width:720px){.inv-kpis{grid-template-columns:repeat(5,1fr)}.inv-kpis--mes{grid-template-columns:repeat(4,1fr)}}
 .inv-kpi--mal b{color:var(--s10-rojo)}
 html[data-tema="oscuro"] .inv-kpi--mal b{color:var(--petroleo)}
 .inv-kpi--ojo b{color:#b45309}
 html[data-tema="oscuro"] .inv-kpi--ojo b{color:#f59e0b}
 .inv-barra{flex-wrap:wrap}
 .inv-filtros{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-@media (min-width:720px){.inv-filtros--4{grid-template-columns:repeat(4,1fr)}}
+@media (min-width:720px){.inv-filtros--5{grid-template-columns:repeat(5,1fr)}}
 .inv-filtros label{font-size:12px;color:var(--tinta-suave)}
 .inv-fila{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--sep)}
 .inv-fila:first-child{border-top:0;padding-top:0}
@@ -480,3 +480,17 @@ html[data-tema="oscuro"] .inv-tag--ajuste{color:#f59e0b}
 .inv-dif{font-weight:600;font-size:14px;margin:8px 0 0;min-height:1em}
 .inv-dif--ok{color:#15803d}
 .inv-dif--mal{color:#b45309}
+.inv-kpis .kpi em{overflow-wrap:anywhere}
+.inv-neg,.inv-kpis .kpi.inv-neg b{color:var(--s10-rojo)!important}
+html[data-tema="oscuro"] .inv-neg,html[data-tema="oscuro"] .inv-kpis .kpi.inv-neg b{color:var(--petroleo)!important}
+.inv-precios{font-variant-numeric:tabular-nums}
+.inv-tabla-caja{overflow-x:auto;padding:8px}
+.inv-tabla{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;min-width:720px}
+.inv-tabla th{text-align:right;font-weight:600;color:var(--tinta-suave);padding:8px;border-bottom:1px solid var(--linea);white-space:nowrap}
+.inv-tabla td{text-align:right;padding:8px;border-bottom:1px solid var(--sep);white-space:nowrap}
+.inv-tabla th:first-child,.inv-tabla td:first-child{text-align:left;white-space:normal}
+.inv-elegir{display:flex;flex-direction:column;max-height:50vh;overflow:auto;margin-top:8px}
+.inv-elegir__op{display:flex;justify-content:space-between;gap:10px;align-items:baseline;text-align:left;background:none;border:0;border-top:1px solid var(--sep);padding:12px 4px;color:var(--tinta);font-weight:600}
+.inv-elegir__op:first-child{border-top:0}
+.inv-elegir__op:hover{background:var(--tinte)}
+.inv-elegir__op small{font-weight:500;color:var(--tinta-suave);white-space:nowrap}

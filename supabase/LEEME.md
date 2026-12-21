@@ -336,6 +336,15 @@ reglas y funciones: no borra pagos ni fotos). **Corra el 59 y el 60 seguidos y p
 
 Se puede repetir. Si vuelve a correr el 20, el 23 o el 59, corra otra vez el 60. La última consulta debe mostrar `true` en las siete filas.
 
+### Parqueadero: abrir turno solo con horario (61)
+**Antes de instalarlo, deje puestos en Horarios los turnos de hoy y mañana:** sin turno asignado el empleado no puede abrir caja, registrar carros ni cobrar.
+En **SQL Editor**, pegue `61-parqueadero-turno-horario.sql` y dele **Run** (después del 60). No borra ni cambia datos.
+- El empleado abre desde media hora antes de su turno y hasta que termina. Cierra cuando sea necesario. Gerente y administrador no necesitan horario.
+- Sirven los turnos de empleado y el de celador del parqueadero (C1) si la persona también tiene el puesto Parqueadero; el de la bomba (C2), no.
+- Cuando termina la hora y el turno sigue abierto, la página recuerda cerrarlo (a quien lo abrió y al gerente). No lo cierra sola.
+
+Se puede repetir. Si vuelve a correr el 09, corra otra vez el 61. La última consulta debe mostrar `true` en las cuatro filas; la 4 dice quiénes tienen turno.
+
 ### Nómina por turno y reporte quincenal de Horarios (62)
 En **SQL Editor**, pegue `62-nomina-por-turno.sql` y dele **Run** (después del 60; funciona con el 61 instalado o sin él). **Primero el 62 y apenas termine
 publique la página:** la página nueva lo necesita. No borra datos ni cambia pagos hechos, y no hay que volver a desplegar la función `usuarios`.

@@ -806,8 +806,8 @@
   const pintarCarpeta = () => {
     const b = $('#q-carpeta'), e = C.carpeta.estado();
     b.hidden = !C.carpeta.disponible || MOVIL; b.dataset.e = e;
-    b.title = e === 'lista' ? `Vinculada: ${C.carpeta.nombre()}` : e === 'autorizar' ? 'Falta autorizarla en esta sesión: tóquela' : 'Elegir en qué carpeta se guardan los certificados';
-    $('span', b).textContent = e === 'autorizar' ? 'Autorizar carpeta' : 'Carpeta Comprobantes';
+    b.title = e === 'lista' ? `Vinculada: ${C.carpeta.nombre()}` : e === 'autorizar' ? 'Tóquela para escoger la carpeta o seguir con la de antes' : 'Elegir en qué carpeta se guardan los certificados';
+    $('span', b).textContent = 'Carpeta Comprobantes';
   };
   const elegirCarpeta = async () => {
     try { await C.carpeta.elegir(); avisar(`Carpeta vinculada: ${C.carpeta.nombre()}`, 'ok'); $('#dlg').close(); }
@@ -816,15 +816,16 @@
   };
   const tocarCarpeta = async () => {
     const e = C.carpeta.estado();
-    if (e === 'ninguna') return elegirCarpeta();
-    if (e === 'autorizar' && await C.carpeta.autorizar()) { pintarCarpeta(); return avisar('Carpeta autorizada.', 'ok'); }
+    if (e === 'ninguna') return elegirCarpeta(); // abre la ventana de Windows para que la persona la escoja
+    // Si ya había una, nunca se reusa sola: se pregunta
     const { f: g } = abrir(`<h2 id="dlg-t">Carpeta de certificados</h2>
-      <p>${e === 'lista' ? 'Vinculada' : 'Sin autorizar'}: <b>${esc(C.carpeta.nombre())}</b>\nLos certificados se guardan por mes: ${esc(C.carpeta.nombre())}/${N.carpetaMes(q)}/</p>
-      <div class="q-opc"><button type="button" class="btn btn--claro" data-x="otra">Elegir otra</button><button type="button" class="btn btn--claro" data-x="quitar">Desvincular</button></div>
+      <p>${e === 'lista' ? 'Vinculada' : 'Guardada de antes, sin autorizar'}: <b>${esc(C.carpeta.nombre())}</b>\nLos certificados se guardan por mes: ${esc(C.carpeta.nombre())}/${N.carpetaMes(q)}/</p>
+      <div class="q-opc"><button type="button" class="btn btn--rojo" data-x="otra">Escoger otra carpeta</button>${e === 'autorizar' ? `<button type="button" class="btn btn--claro" data-x="usar">Seguir usando ${esc(C.carpeta.nombre())}</button>` : ''}<button type="button" class="btn btn--claro" data-x="quitar">Desvincular</button></div>
       <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button></div>`, null, true);
     g.addEventListener('click', async (ev) => {
       const x = ev.target.closest('[data-x]')?.dataset.x;
       if (x === 'otra') elegirCarpeta();
+      if (x === 'usar') { const ok = await C.carpeta.autorizar(); pintarCarpeta(); $('#dlg').close(); avisar(ok ? 'Carpeta autorizada.' : 'No se dio el permiso. Escoja otra carpeta.', ok ? 'ok' : 'mal'); }
       if (x === 'quitar') { await C.carpeta.quitar(); pintarCarpeta(); $('#dlg').close(); avisar('Carpeta desvinculada. Sus archivos siguen ahí.'); }
     });
   };

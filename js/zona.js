@@ -173,7 +173,7 @@ window.Zona = (() => {
     adm.innerHTML = `
       <img class="adm__logo" src="img/logo-servisol-nav.png" alt="Servisol" width="1120" height="450">
       <div class="adm__tabs">
-        ${tab('index.html#inicio', 'inicio', 'Inicio')}
+        ${tab('index.html#inicio', 'inicio', admin ? 'Inicio' : 'Mis puestos')}
         ${admin ? tab('index.html', 'web', 'Página web') : ''}
         ${APPS.filter(([a]) => tiene(a)).map(([a, t]) => tab(a + '.html', a, t, a)).join('')}
         ${tab('usuarios.html', 'usuarios', 'Usuarios', 'usuarios')}

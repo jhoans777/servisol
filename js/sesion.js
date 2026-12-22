@@ -11,7 +11,6 @@
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js';
-  const APPS = { llenadero: 'Llenadero de agua', parqueadero: 'Parqueadero', remisiones: 'Remisiones' };
   const esCorreo = (t) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t);
   const avisar = (t) => (window.SERVISOL_AVISAR ? window.SERVISOL_AVISAR(t) : alert(t));
   const ocupado = (btn, si) => (si ? btn.setAttribute('aria-busy', 'true') : btn.removeAttribute('aria-busy'));
@@ -76,12 +75,9 @@
         <button class="ingreso__enlace" type="button" data-ir="recuperar">Enviar otro código</button>
       </form>
     </div>
-  </dialog>
+  </dialog>`);
 
-
-  <div class="barra-sesion" id="barra-sesion" hidden role="region" aria-label="Sesión iniciada"></div>`);
-
-  const dlg = $('#ingreso'), barra = $('#barra-sesion');
+  const dlg = $('#ingreso');
   const vista = (n) => $(`[data-vista="${n}"]`, dlg);
   const poner = (form, txt, ok = false) => { const e = $('.ingreso__estado', form); e.textContent = txt; e.classList.toggle('ok', ok); };
 
@@ -102,7 +98,7 @@
     inp.type = ver ? 'text' : 'password'; b.textContent = ver ? 'Ocultar' : 'Ver';
   });
 
-  /* ---------- Perfil y barra de sesión ---------- */
+  /* ---------- Perfil ---------- */
   let perfil = null;
   const leerPerfil = async (sb, id) => {
     const { data, error } = await sb.from('perfiles').select('id, nombre, rol, apps, activo').eq('id', id).maybeSingle();
@@ -110,7 +106,7 @@
     return data;
   };
 
-  /* ---------- Interfaz del administrador: barra superior + Inicio ---------- */
+  /* ---------- Interfaz del administrador: barra superior + Inicio (el tablero está en js/inicio.js) ---------- */
   const IC = {
     inicio: '<path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
     web: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>',
@@ -125,21 +121,18 @@
   };
   const ic = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
   const MODULOS = [
-    { id: 'llenadero', nombre: 'Llenadero', titulo: 'Llenadero de agua', txt: 'Despachos, placas, lecturas y cierres de turno.', listo: 'llenadero.html', dato: 'despachos hoy' },
-    { id: 'parqueadero', nombre: 'Parqueadero', titulo: 'Parqueadero', txt: 'Entradas, salidas y cobro de vehículos de carga.', listo: 'parqueadero.html', dato: 'carros adentro' },
-    { id: 'remisiones', nombre: 'Remisiones', titulo: 'Remisiones', txt: 'Salidas de los vehículos, kilometraje y remisiones de los clientes.', listo: 'remisiones.html', dato: 'remisiones hoy' },
-    { id: 'nomina', nombre: 'Nómina', titulo: 'Nómina de empleados', txt: 'Datos del personal, pagos y novedades.', listo: 'nomina.html', dato: 'empleados activos' },
-    { id: 'servi10', nombre: 'Servi 10', titulo: 'EDS Servi 10', txt: 'Bomberos, turnos y nómina de la estación de servicio.', listo: 'servi10.html', dato: 'bomberos activos' },
+    { id: 'llenadero', nombre: 'Llenadero', titulo: 'Llenadero de agua', txt: 'Despachos, placas, lecturas y cierres de turno.', listo: 'llenadero.html' },
+    { id: 'parqueadero', nombre: 'Parqueadero', titulo: 'Parqueadero', txt: 'Entradas, salidas y cobro de vehículos de carga.', listo: 'parqueadero.html' },
+    { id: 'remisiones', nombre: 'Remisiones', titulo: 'Remisiones', txt: 'Salidas de los vehículos, kilometraje y remisiones de los clientes.', listo: 'remisiones.html' },
+    { id: 'nomina', nombre: 'Nómina', titulo: 'Nómina de empleados', txt: 'Datos del personal, pagos y novedades.', listo: 'nomina.html' },
+    { id: 'servi10', nombre: 'Servi 10', titulo: 'EDS Servi 10', txt: 'Bomberos, turnos y nómina de la estación de servicio.', listo: 'servi10.html' },
   ];
-  let adm = null, hub = null;
+  let adm = null, hub = null, tablero = null, portal = null;
   const html = document.documentElement;
 
-  const esJefe = (p) => p && (p.rol === 'admin' || p.rol === 'gerente');
   const ROLES = { admin: 'Administrador', gerente: 'Gerente', empleado: 'Empleado' };
   const construirAdmin = () => {
     if (adm) return;
-    const ger = perfil.rol === 'gerente';
-    const mods = ger ? MODULOS.filter((m) => perfil.apps.includes(m.id)) : MODULOS;
     // Modo claro/oscuro: solo para la zona de trabajo (la página pública sigue clara)
     if (!window.SERVISOL_TEMA) { const s = document.createElement('script'); s.src = 'js/tema.js'; document.head.appendChild(s); }
     document.body.insertAdjacentHTML('afterbegin', `
@@ -147,13 +140,13 @@
       <img class="adm__logo" src="img/logo-servisol-nav.png" alt="Servisol" width="1120" height="450">
       <div class="adm__tabs">
         <button type="button" class="adm__tab" data-mod="inicio">${ic('inicio')}<span>Inicio</span></button>
-        ${ger ? '' : `<button type="button" class="adm__tab" data-mod="web">${ic('web')}<span>Página web</span></button>`}
-        ${mods.map((m) => `<button type="button" class="adm__tab" data-mod="${m.id}">${ic(m.id)}<span>${m.nombre}</span>${m.listo ? '' : '<small>Pronto</small>'}</button>`).join('')}
+        <button type="button" class="adm__tab" data-mod="web">${ic('web')}<span>Página web</span></button>
+        ${MODULOS.map((m) => `<button type="button" class="adm__tab" data-mod="${m.id}">${ic(m.id)}<span>${m.nombre}</span></button>`).join('')}
         <button type="button" class="adm__tab" data-mod="usuarios">${ic('usuarios')}<span>Usuarios</span></button>
       </div>
       <div class="adm__der">
-        ${ger ? '' : `<button type="button" class="adm__edit" data-editar aria-pressed="false">${ic('lapiz')}<span>Editar página</span></button>
-        <button type="button" class="adm__ver" data-cliente title="Ver la página como la ven los clientes">${ic('ojo')}<span>Ver como cliente</span></button>`}
+        <button type="button" class="adm__edit" data-editar aria-pressed="false">${ic('lapiz')}<span>Editar página</span></button>
+        <button type="button" class="adm__ver" data-cliente title="Ver la página como la ven los clientes">${ic('ojo')}<span>Ver como cliente</span></button>
         <button type="button" class="tema-btn" data-tema-btn aria-label="Cambiar modo claro u oscuro"><svg class="luna" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
         <div class="adm__cuenta">
           <button type="button" class="adm__av" data-menu aria-expanded="false" aria-haspopup="true" aria-label="Mi cuenta"></button>
@@ -167,34 +160,8 @@
     <section class="hub" id="hub" hidden aria-labelledby="hub-t">
       <div class="hub__in">
         <h1 id="hub-t"></h1>
-        <p class="hub__sub">${ger ? 'Sus puestos de trabajo y su equipo.' : 'Todo lo de Servisol en un solo lugar.'}</p>
-        <div class="hub__grid">
-          ${ger ? '' : `<button type="button" class="mod mod--grande" data-mod="editar">
-            <span class="mod__ic">${ic('web')}</span><b>Página web</b>
-            <span class="mod__txt">Edite textos, fotos, servicios, precios y contacto directamente sobre la página. Los clientes ven los cambios cuando usted los publica.</span>
-            <span class="mod__datos"><span><strong data-cuenta="servicios">–</strong><small>servicios</small></span><span><strong data-cuenta="lineas">–</strong><small>líneas de contacto</small></span></span>
-            <span class="mod__ir">Editar página →</span>
-          </button>`}
-          <button type="button" class="mod" data-mod="usuarios">
-            <span class="mod__ic">${ic('usuarios')}</span><b>Usuarios</b>
-            <span class="mod__txt">${ger ? 'Cree a los empleados de sus puestos, cambie claves y bloquee cuentas.' : 'Cree administradores, gerentes y empleados, cambie claves y bloquee cuentas.'}</span>
-            <span class="mod__datos mod__datos--claro"><span><strong data-cuenta="usuarios">–</strong><small>${ger ? 'personas a cargo' : 'cuentas'}</small></span></span>
-            <span class="mod__ir">Abrir →</span>
-          </button>
-          ${mods.map((m) => m.listo ? `
-          <a class="mod" href="${m.listo}">
-            <span class="mod__ic">${ic(m.id)}</span><b>${m.titulo}</b>
-            <span class="mod__txt">${m.txt}</span>
-            <span class="mod__datos mod__datos--claro"><span><strong data-cuenta="${m.id}">–</strong><small>${m.dato}</small></span></span>
-            <span class="mod__ir">Abrir →</span>
-          </a>` : `
-          <div class="mod mod--pronto">
-            <span class="mod__marca">Próximamente</span>
-            <span class="mod__ic">${ic(m.id)}</span><b>${m.titulo}</b>
-            <span class="mod__txt">${m.txt}</span>
-            <span class="mod__ir">En construcción</span>
-          </div>`).join('')}
-        </div>
+        <p class="hub__sub">Todo lo de Servisol en un solo lugar.</p>
+        <div id="tablero"></div>
       </div>
     </section>
     <button type="button" class="adm-volver" id="adm-volver" hidden>${ic('lapiz')}Volver al modo administrador</button>`);
@@ -208,14 +175,16 @@
       if (e.target.closest('[data-salir]')) return salir();
     });
     hub.addEventListener('click', (e) => { const t = e.target.closest('[data-mod]'); if (t) irModulo(t.dataset.mod); });
+    window.SERVISOL_TEMA?.pausar(false);
     $('#adm-volver').addEventListener('click', () => verComoCliente(false));
-    document.addEventListener('click', (e) => { if (!e.target.closest('.adm__cuenta')) menuCuenta(false); });
-    document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape' || !adm) return;
-      menuCuenta(false);
-      if (!hub.hidden && !document.querySelector('dialog[open]') && perfil?.rol === 'admin') irModulo('web');
-    });
   };
+  // Una sola vez: si se cierra sesión y entra otra persona, no se repiten
+  document.addEventListener('click', (e) => { if (adm && !e.target.closest('.adm__cuenta')) menuCuenta(false); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !adm) return;
+    menuCuenta(false);
+    if (!hub.hidden && !document.querySelector('dialog[open]') && !e.target.closest?.('input, select')) irModulo('web');
+  });
 
   const menuCuenta = (abrir) => {
     if (!adm) return;
@@ -224,33 +193,29 @@
     const si = abrir ?? m.hidden;
     m.hidden = !si; b.setAttribute('aria-expanded', String(si));
   };
-  const marcarTab = (id) => $$('.adm__tab', adm).forEach((b) => b.toggleAttribute('aria-current', b.dataset.mod === id));
+  const marcarTab = (id) => $$('.adm__tab', adm).forEach((b) => (b.dataset.mod === id ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   const mostrarInicio = (si) => {
-    if (perfil?.rol === 'gerente') si = true; // el gerente no edita la página: siempre en Inicio
+    if (!hub) return;
     hub.hidden = !si; html.toggleAttribute('data-hub', si);
     marcarTab(si ? 'inicio' : 'web');
-    if (si) { hub.scrollTop = 0; contarInicio(); $('#hub-t').focus?.(); }
+    if (si) { hub.scrollTop = 0; $('#hub-t').focus(); abrirTablero(); }
   };
-  const contarInicio = async () => {
-    const D = window.SERVISOL_PAGINA?.D;
-    if (D && $('[data-cuenta="servicios"]', hub)) { $('[data-cuenta="servicios"]', hub).textContent = D.servicios.length; $('[data-cuenta="lineas"]', hub).textContent = D.correos.length; }
+  // El tablero se carga aparte: el público, los gerentes y los empleados nunca lo descargan ni piden sus datos
+  let guion = null;
+  const cargarTablero = () => guion || (guion = new Promise((ok, mal) => {
+    const sc = document.createElement('script'); sc.src = 'js/inicio.js';
+    sc.onload = () => ok(window.SERVISOL_INICIO); sc.onerror = () => { guion = null; sc.remove(); mal(new Error('sin tablero')); };
+    document.head.appendChild(sc);
+  }));
+  const abrirTablero = async () => {
+    const mio = hub, caja = $('#tablero', hub);
+    if (!tablero) caja.innerHTML = '<p class="tab__nota">Cargando…</p>';
     try {
-      const sb = await obtenerCliente();
-      const { count } = await sb.from('perfiles').select('id', { count: 'exact', head: true });
-      if (typeof count === 'number') $('[data-cuenta="usuarios"]', hub).textContent = perfil?.rol === 'gerente' ? Math.max(0, count - 1) : count;
-      const d = new Date(), hoy = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      const r = await sb.from('llen_despachos').select('id', { count: 'exact', head: true }).eq('fecha', hoy);
-      const poner = (mod, n) => { const el = $(`[data-cuenta="${mod}"]`, hub); if (el && typeof n === 'number') el.textContent = n; };
-      poner('llenadero', r.count);
-      const q = await sb.from('parq_estadias').select('id', { count: 'exact', head: true }).eq('estado', 'abierta');
-      poner('parqueadero', q.error ? null : q.count);
-      const m = await sb.from('rem_remisiones').select('id', { count: 'exact', head: true }).eq('estado', 'vigente').gte('entregado_en', new Date(hoy + 'T00:00:00-05:00').toISOString());
-      poner('remisiones', m.error ? null : m.count);
-      const n = await sb.from('nom_empleados').select('id', { count: 'exact', head: true }).eq('activo', true);
-      poner('nomina', n.error ? null : n.count);
-      const s = await sb.from('s10_bomberos').select('id', { count: 'exact', head: true }).eq('activo', true);
-      poner('servi10', s.error ? null : s.count);
-    } catch {}
+      const T = await cargarTablero();
+      if (hub !== mio || hub.hidden) return; // cerró sesión o pasó a la página mientras cargaba
+      tablero ||= T.montar(caja, { sb: obtenerCliente, ic });
+      tablero.abrir();
+    } catch { if (hub === mio && !tablero) caja.innerHTML = '<p class="tab__nota">No se pudo cargar el tablero. Revise el internet y vuelva a tocar Inicio.</p>'; }
   };
   const irModulo = (id) => {
     menuCuenta(false);
@@ -259,8 +224,7 @@
     if (id === 'editar') { mostrarInicio(false); return alternarEdicion(true); }
     if (id === 'usuarios') { location.href = 'usuarios.html'; return; }
     const m = MODULOS.find((x) => x.id === id);
-    if (m?.listo) { location.href = m.listo; return; }
-    if (m) avisar(`${m.titulo}: en construcción. Pronto podrá usarlo desde aquí.`);
+    if (m) location.href = m.listo;
   };
 
   // "Editar página": el editor se carga solo cuando el administrador lo pide
@@ -293,48 +257,83 @@
     if (si) mostrarInicio(false);
     html.toggleAttribute('data-admin', !si);
     $('#adm-volver').hidden = !si;
+    window.SERVISOL_TEMA?.pausar(si); // como cliente, la barra del navegador vuelve al color de la página pública
+  };
+
+  /* ---------- Portal de gerentes y empleados: foto de fondo y un cuadro por puesto ----------
+     No pide datos del negocio: solo su perfil y, a los del parqueadero, su próximo turno. */
+  const puestosDe = (p) => {
+    const apps = p.apps || [];
+    // Nómina y Servi 10 son solo para gerentes: a un empleado esas páginas no lo dejan entrar
+    const l = MODULOS.filter((m) => apps.includes(m.id) && (p.rol === 'gerente' || !['nomina', 'servi10'].includes(m.id)));
+    return p.rol === 'gerente' ? [...l, { id: 'usuarios', titulo: 'Usuarios / Mi equipo', txt: 'Cree a los empleados de sus puestos, cambie claves y bloquee cuentas.', listo: 'usuarios.html' }] : l;
+  };
+  const construirPortal = () => {
+    const quien = perfil, puestos = puestosDe(quien);
+    document.body.insertAdjacentHTML('beforeend', `
+    <section class="portal" id="portal" hidden aria-labelledby="portal-t">
+      <header class="portal__enc">
+        <img src="img/logo-servisol-nav.png" alt="Servisol" width="1120" height="450">
+        <div><button type="button" class="portal__ver" data-ver-pagina>Ver la página</button>
+        <button type="button" class="portal__salir" data-salir>Cerrar sesión</button></div>
+      </header>
+      <div class="portal__in">
+        <h1 id="portal-t" tabindex="-1">Hola, ${esc(quien.nombre.trim().split(/\s+/)[0])}</h1>
+        <p class="portal__rol">${ROLES[quien.rol] || ''}</p>
+        ${puestos.length ? `<div class="portal__grid">${puestos.map((m) => `
+          <a class="cuadro" href="${m.listo}">
+            <span class="mod__ic">${ic(m.id)}</span>
+            <span class="cuadro__t">${m.titulo}</span>
+            <span class="cuadro__txt">${m.txt}</span>
+            ${m.id === 'parqueadero' ? '<span class="cuadro__turno" data-turno hidden></span>' : ''}
+            <span class="cuadro__ir">Entrar →</span>
+          </a>`).join('')}</div>` : '<p class="portal__vacio">Todavía no tiene un puesto con página. Hable con su jefe.</p>'}
+      </div>
+    </section>`);
+    portal = $('#portal');
+    portal.addEventListener('click', (e) => {
+      if (e.target.closest('[data-salir]')) return salir();
+      if (e.target.closest('[data-ver-pagina]')) { mostrarPortal(false); scrollTo(0, 0); }
+    });
+    const turno = $('[data-turno]', portal);
+    if (turno) obtenerCliente().then((sb) => { if (perfil === quien) return window.MiTurno.mostrar(turno, sb, quien); }).catch(() => {});
+  };
+  // Con el portal abierto, la página de atrás no recibe clics ni teclado
+  const mostrarPortal = (si) => {
+    if (portal) portal.hidden = !si;
+    html.toggleAttribute('data-portal', !!(si && portal));
+    $$('body > .saltar, body > header, body > main, body > footer').forEach((n) => { n.inert = !!(si && portal); });
+    if (si) $('#portal-t')?.focus();
   };
 
   const pintarSesion = () => {
     const btn = $('[data-ingresar]'), txt = btn && $('span', btn);
+    // Se empieza siempre de cero, por si antes había otra persona
+    tablero?.cerrar(); adm?.remove(); hub?.remove(); $('#adm-volver')?.remove(); portal?.remove();
+    adm = hub = tablero = portal = null;
+    ['data-sesion', 'data-admin', 'data-hub'].forEach((a) => html.removeAttribute(a));
+    mostrarPortal(false); window.SERVISOL_TEMA?.pausar(true);
     if (!perfil) {
-      barra.hidden = true; html.removeAttribute('data-sesion'); html.removeAttribute('data-admin'); html.removeAttribute('data-hub');
-      adm?.remove(); hub?.remove(); $('#adm-volver')?.remove(); adm = hub = null;
       if (txt) txt.textContent = 'Ingresar';
       btn?.setAttribute('aria-label', 'Ingresar');
       return;
     }
     html.dataset.sesion = perfil.rol;
-    if (esJefe(perfil)) {
-      // Administrador y gerente tienen su propia interfaz: barra superior fija e Inicio con los módulos
-      barra.hidden = true;
+    if (perfil.rol === 'admin') {
       construirAdmin();
       html.setAttribute('data-admin', '');
       $('[data-menu]', adm).textContent = (perfil.nombre.trim()[0] || 'A').toUpperCase();
       $('[data-nombre]', adm).textContent = perfil.nombre;
-      const h = new Date().getHours();
+      const h = Number(new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Bogota', hour: '2-digit' }).slice(0, 2));
       $('#hub-t').textContent = `${h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches'}, ${perfil.nombre.split(' ')[0]}`;
       $('#hub-t').tabIndex = -1;
-      marcarTab(perfil.rol === 'admin' ? 'web' : 'inicio');
-      if (perfil.rol === 'gerente') mostrarInicio(true);
+      marcarTab('web');
       return;
     }
-    if (txt) txt.textContent = perfil.nombre.split(' ')[0];
-    btn?.setAttribute('aria-label', `Sesión de ${perfil.nombre}`);
-    const LISTAS = { llenadero: 'llenadero.html', parqueadero: 'parqueadero.html', remisiones: 'remisiones.html' };
-    const apps = perfil.apps.filter((a) => APPS[a])
-      .map((a) => LISTAS[a] ? `<a class="barra-sesion__app" href="${LISTAS[a]}">${APPS[a]}<small>Abrir</small></a>`
-        : `<span class="barra-sesion__app" title="Disponible pronto">${APPS[a]}<small>Próximamente</small></span>`).join('');
-    barra.innerHTML = `
-      <span class="barra-sesion__rol">Personal</span>
-      <b>${esc(perfil.nombre)}</b>
-      <span class="barra-sesion__turno" hidden></span>
-      ${apps}
-      <button type="button" class="barra-sesion__salir" id="btn-salir">Cerrar sesión</button>`;
-    barra.hidden = false;
-    $('#btn-salir').addEventListener('click', salir);
-    const quien = perfil;
-    obtenerCliente().then((sb) => { if (perfil === quien) return window.MiTurno.mostrar($('.barra-sesion__turno', barra), sb, quien); }).catch(() => {});
+    // Gerentes y empleados: su portal. En la página pública, el botón de arriba los devuelve a él
+    if (txt) txt.textContent = 'Mis puestos';
+    btn?.setAttribute('aria-label', 'Volver a mis puestos');
+    construirPortal(); mostrarPortal(true);
   };
 
   const entrarCon = async (sb, user) => {
@@ -344,7 +343,7 @@
       return !p ? 'Su cuenta todavía no tiene acceso. Hable con el administrador.' : 'Su cuenta está bloqueada. Hable con el administrador.';
     }
     perfil = p; dlg.close(); pintarSesion();
-    if (esJefe(p)) mostrarInicio(true);
+    if (p.rol === 'admin') mostrarInicio(true);
     avisar(`Bienvenido, ${p.nombre.split(' ')[0]}.`);
     return '';
   };
@@ -437,7 +436,7 @@
   /* ---------- Botón "Ingresar" del encabezado ---------- */
   document.addEventListener('click', (e) => {
     if (!e.target.closest('[data-ingresar]')) return;
-    if (perfil) { barra.hidden = !barra.hidden; return; }
+    if (perfil) { mostrarPortal(true); return; }
     abrirIngreso();
   });
 
@@ -452,8 +451,8 @@
       const p = await leerPerfil(sb, data.session.user.id).catch(() => null);
       if (p && p.activo) {
         perfil = p; pintarSesion();
-        if (esJefe(p) && location.hash === '#inicio') mostrarInicio(true);
-        if (esJefe(p) && location.hash === '#usuarios') { location.replace('usuarios.html'); return; }
+        if (p.rol === 'admin' && location.hash === '#inicio') mostrarInicio(true);
+        if (p.rol !== 'empleado' && location.hash === '#usuarios') { location.replace('usuarios.html'); return; }
         if (/^#(inicio|usuarios)$/.test(location.hash)) history.replaceState(null, '', location.pathname);
       } else await sb.auth.signOut();
     }).catch(() => {});

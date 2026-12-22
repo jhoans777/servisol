@@ -1,0 +1,55 @@
+/* Inicio del administrador: fechas del filtro, estados y textos. Datos inventados. */
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const I = require('../js/inicio.js');
+const HOY = '2026-12-22';
+const datos = () => ({
+  desde: HOY, hasta: HOY, hoy: HOY, generado_en: '2026-12-22T15:00:00Z',
+  llenadero: { ok: true, despachos: 0, m3: 0, contado: 0, contado_m3: 0, credito: 0, credito_m3: 0, abonos: 0, deuda: 1250000, vendido_30: 0, turno: null, medidor: null, cierres_revisar: null },
+  parqueadero: { ok: false, error: '42P01' },
+  personal: { ok: true, en_turno: { llenadero: 1, parqueadero: 2, ruta: 0, servi10: 1, total: 4 }, nomina: 5, bomberos: 2, novedades: { vacaciones: 1, incapacidades: 0 } },
+  nomina: { ok: true, total: 900000, pagado: 0, sin_valor: 1, al_dia: 3, pendientes: 1, con_deuda: 1, quincenas_debidas: 2, proximo_pago: '2026-12-30', bomberos_total: null },
+  servi10: { ok: true, bomberos: 2, inv_disponible: true, productos: 3, agotados: ['Aceite <b>'], bajos: [{ nombre: 'Agua', stock: 2, minimo: 5 }], sin_conteo: ['Gaseosa'] },
+});
+
+test('el período: día, mes y rango', () => {
+  assert.deepEqual(I.rango({ modo: 'dia' }, HOY), { desde: HOY, hasta: HOY, texto: 'Hoy' });
+  assert.equal(I.rango({ modo: 'dia', dia: '2026-12-23' }, HOY).error, 'Escoja hoy o un día anterior.');
+  assert.deepEqual(I.rango({ modo: 'mes' }, HOY), { desde: '2026-12-01', hasta: HOY, texto: 'Diciembre 2026' }); // el mes en curso va hasta hoy
+  assert.equal(I.rango({ modo: 'mes', mes: '2024-02' }, HOY).hasta, '2024-02-29');
+  assert.equal(I.rango({ modo: 'rango', desde: '2026-11-30', hasta: '2026-12-02' }, HOY).texto, '30 nov 2026 a 2 dic 2026');
+  assert.match(I.rango({ modo: 'rango', desde: '2026-12-05', hasta: '2026-12-02' }, HOY).error, /antes/);
+  assert.ok(I.rango({ modo: 'rango', desde: '2026-02-31', hasta: HOY }, HOY).error);
+  assert.ok(I.rango({ modo: 'rango', desde: '', hasta: HOY }, HOY).error);
+});
+test('el día cambia a medianoche de Colombia, no de Londres', () => {
+  assert.equal(I.hoyCo(Date.parse('2026-12-23T04:59:00Z')), '2026-12-22');
+  assert.equal(I.hoyCo(Date.parse('2026-12-23T05:00:00Z')), '2026-12-23');
+});
+test('los meses pasan bien de un año a otro', () => assert.deepEqual(I.ultimosMeses('2027-01-10', 3), ['2027-01', '2026-12', '2026-11']));
+test('cargando, cero y sin datos se distinguen', () => {
+  assert.match(I.cuerpo('llenadero', null, 'Hoy'), /Cargando…/);
+  const l = I.cuerpo('llenadero', datos(), 'Hoy');
+  assert.match(l, /\$ 0/); assert.match(l, /Sin datos/); assert.match(l, /\$ 1\.250\.000/); assert.match(l, /Acumulado total/);
+  assert.match(I.cuerpo('parqueadero', datos(), 'Hoy'), /Sin datos/);
+});
+test('si falla la nómina, el personal se sigue viendo (y al revés)', () => {
+  const a = datos(); a.nomina = { ok: false };
+  assert.match(I.cuerpo('personal', a, 'Hoy'), /5 en nómina general · 2 bomberos/);
+  const b = datos(); b.personal = { ok: false };
+  assert.match(I.cuerpo('personal', b, 'Hoy'), /\$ 900\.000/);
+});
+test('inventario: falta pedir y pendiente conteo van separados, y enlaza al inventario', () => {
+  const h = I.cuerpo('servi10', datos(), 'Hoy');
+  assert.match(h, /href="servi10\.html#inventario"/);
+  assert.match(h, /Falta pedir \(1\):<\/b> Aceite &lt;b&gt;/); // el nombre nunca se mete como código
+  assert.match(h, /Pendiente conteo \(1\):<\/b> Gaseosa/);
+  const s = datos(); s.servi10 = { ok: true, bomberos: 2, inv_disponible: false };
+  assert.match(I.cuerpo('servi10', s, 'Hoy'), /Sin datos/);
+  assert.equal(I.nombres(['a', 'b', 'c'], 2), 'a, b y 1 más');
+});
+test('los errores se dicen en palabras', () => {
+  assert.match(I.errorTexto({ code: 'PGRST202' }), /66-inicio/);
+  assert.match(I.errorTexto({ message: 'SIN_PERMISO' }), /solo para administradores/);
+  assert.match(I.errorTexto(new Error('Failed to fetch')), /internet/);
+});

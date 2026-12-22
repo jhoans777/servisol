@@ -9,12 +9,13 @@
   const leer = () => { try { return localStorage.getItem(K); } catch { return null; } };
   const guardar = (v) => { try { v ? localStorage.setItem(K, v) : localStorage.removeItem(K); } catch {} };
   const oscuro = () => { const e = leer(); return e ? e === 'oscuro' : mq.matches; };
+  let pausado = false; // en la página pública la barra del navegador va siempre en su color claro
   const aplicar = () => {
     const o = oscuro();
     html.dataset.tema = o ? 'oscuro' : 'claro';
     document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
       m.dataset.claro ??= m.content;
-      m.content = o ? '#081a1e' : m.dataset.claro;
+      m.content = o && !pausado ? '#081a1e' : m.dataset.claro;
     });
     document.querySelectorAll('[data-tema-btn]').forEach((b) => {
       b.setAttribute('aria-label', o ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
@@ -28,6 +29,7 @@
     // HTML del botón para ponerlo en una barra; la clase extra ajusta el color al lugar
     boton: (clase = '') => `<button type="button" class="tema-btn ${clase}" data-tema-btn aria-label="Cambiar modo claro u oscuro">${LUNA}${SOL}</button>`,
     aplicar,
+    pausar: (si) => { pausado = !!si; aplicar(); },
   };
   document.addEventListener('click', (e) => {
     if (!e.target.closest('[data-tema-btn]')) return;

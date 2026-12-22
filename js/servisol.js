@@ -358,3 +358,22 @@
     irACotizar(escritorio.matches && actual >= 0 && servicios[actual]?.visible ? servicios[actual].nombre : '');
   }));
 })();
+
+/* ---------- Visitas a la página ----------
+   Suma 1 al contador del día (web.web_sumar_visita), una vez por pestaña. No se guarda nada del visitante: ni IP, ni cookies.
+   No se cuentan las pruebas en el computador ni el personal con sesión iniciada. Si falla, no pasa nada. */
+(() => {
+  try {
+    const K = 'servisol-visita', { url, clave } = window.SERVISOL_SUPA;
+    if (sessionStorage.getItem(K) || /^(localhost|127\.0\.0\.1|\[::1\]|)$/.test(location.hostname)) return;
+    if (Object.keys(localStorage).some((k) => k.startsWith('sb-') && k.endsWith('-auth-token'))) return;
+    const sumar = () => {
+      sessionStorage.setItem(K, '1');
+      fetch(`${url}/rest/v1/rpc/web_sumar_visita`, {
+        method: 'POST', body: '{}', keepalive: true,
+        headers: { apikey: clave, Authorization: `Bearer ${clave}`, 'Content-Type': 'application/json', 'Content-Profile': 'web' },
+      }).catch(() => {});
+    };
+    if (document.readyState === 'complete') sumar(); else addEventListener('load', sumar, { once: true });
+  } catch { /* navegador sin almacenamiento: no se cuenta */ }
+})();

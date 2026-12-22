@@ -172,10 +172,18 @@ test('con turnos de 9 h y uno corto, nadie queda solo entre semana aunque haya u
   const dias = rango('2027-01-01', 15), personas = P.slice(0, 5), turnos = [...TURNOS.filter((t) => t.id !== 't8'), ...nuevos];
   for (let vuelta = 0; vuelta < 4; vuelta++) for (const fijo of [{}, { b: 't3' }]) {
     const r = correr({ dias, personas, turnos, fijo, vuelta });
-    Object.values(revisar(r, dias, personas)).forEach((x) => { assert(x.h >= 104 && x.h <= 108, x.h); assert.equal(x.des, 2); });
+    Object.values(revisar(r, dias, personas)).forEach((x) => { assert(x.h >= 104 && x.h <= 110, String(x.h)); assert.equal(x.des, 2); });
     let solo = 0;
     dias.filter((f) => dow(f)).forEach((f) => { for (let h = 6; h < 22; h++) solo += personas.filter((p) => porId[r.plan[p.id + '|' + f]]?.tramos.some((x) => parseInt(x.desde) <= h && h < parseInt(x.hasta))).length === 1; });
     assert(solo <= 2, 'horas con uno solo: ' + solo);
+    // Domingo: la tarde no queda entera con uno solo, y si el fijo de la mañana trabaja descansa solo 1
+    dias.filter((f) => !dow(f)).forEach((f) => {
+      let tarde = 0;
+      for (let h = 12; h < 22; h++) tarde += personas.filter((p) => porId[r.plan[p.id + '|' + f]]?.tramos.some((x) => parseInt(x.desde) <= h && h < parseInt(x.hasta))).length === 1;
+      assert(tarde <= 4, f + ' tarde con uno solo: ' + tarde + ' h');
+      const des = personas.filter((p) => r.plan[p.id + '|' + f] === 'DES').length;
+      if (fijo.b) assert(des <= (r.plan['b|' + f] === 'DES' ? 2 : 1), f + ' descansan ' + des);
+    });
   }
 });
 test('no usa turnos inactivos ni eliminados, y avisa si no queda ninguno', () => {

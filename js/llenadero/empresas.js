@@ -227,7 +227,7 @@ window.LlenEmpresas = (() => {
     mensaje: ['Buen día,', '', r.anulado ? `El pago No. ${cifra(r.numero)} fue anulado. Motivo: ${r.anulado.motivo}` : 'Confirmamos que recibimos su pago:', '',
       `Comprobante: No. ${cifra(r.numero)}`, `Fecha de pago: ${D.fecha(r.fecha)}`, `Método: ${r.metodo}${r.referencia ? ` (ref. ${r.referencia})` : ''}`,
       `Concepto: ${D.concepto(r)}`, `${r.anulado ? 'Valor anulado' : 'VALOR PAGADO'}: ${plata(r.valor)}`,
-      r.anulado ? null : r.saldo > 0 ? `Saldo pendiente: ${plata(r.saldo)}` : `PAZ Y SALVO ($ 0) al ${r.registrado}`, '', 'Adjunto encontrará el comprobante en PDF.', '', 'Servisol Group'],
+      r.anulado || r.saldo > 0 ? null : `PAZ Y SALVO ($ 0) al ${r.registrado}`, '', 'Adjunto encontrará el comprobante en PDF.', '', 'Servisol Group'],
   } : {
     asunto: `Estado de cuenta - Servisol Group | ${r.empresa} (${D.fecha(r.fecha)})`,
     mensaje: ['Buen día,', '', 'Compartimos su estado de cuenta de suministro de agua:', '', `Empresa: ${r.empresa}`, `Fecha de corte: ${D.fecha(r.fecha)}`,

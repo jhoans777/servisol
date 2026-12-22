@@ -113,9 +113,10 @@ window.LlenCuenta = (() => {
       ...(r.nota ? [[['NOTA', r.nota, A, 2]]] : [])]);
     tablaDespachos(h, 'Remisiones cubiertas', r.despachos, r.despachos.some((d) => d.pagado !== d.valor) ? [['DEBÍA', 'debia'], ['PAGADO', 'pagado'], ['QUEDA', 'debe']] : undefined);
     recuadro(h, r.anulado ? 'VALOR ANULADO' : 'VALOR PAGADO', plata(r.valor), r.anulado ? ROJO : PET);
-    // El saldo es el del momento en que se registró: así el papel no cambia si se vuelve a imprimir después
-    if (!r.anulado) {
-      if (r.saldo > 0) recuadro(h, 'SALDO PENDIENTE', plata(r.saldo), ROJO); else recuadro(h, 'PAZ Y SALVO', '$ 0', PET);
+    // El comprobante no dice cuánto queda debiendo la empresa (pedido del 2026-12-22): eso va en el estado de cuenta.
+    // Si con este pago quedó en cero, sí lleva el paz y salvo, con la fecha en que se registró
+    if (!r.anulado && !(r.saldo > 0)) {
+      recuadro(h, 'PAZ Y SALVO', '$ 0', PET);
       k.texto(`Saldo de crédito de agua al ${r.registrado}, cuando se registró este pago.`, der, h.y, 7.5, false, SUAVE, 'right'); h.y += 5;
     }
     cabe(h, 30); h.y += 4;

@@ -225,8 +225,8 @@
       </div>
       <label for="f-nota">Nota <small>(opcional)</small></label>
       <textarea id="f-nota" class="campo" maxlength="300" rows="2">${esc(x.nota)}</textarea>
-      ${b ? `<label class="marca"><input type="checkbox" id="f-retirado"${x.activo ? '' : ' checked'}><span>Ya no trabaja en la estación (retirado)</span></label>
-      <div data-retiro${x.activo ? ' hidden' : ''}>${campo('f-retiro', 'Fecha de retiro', x.retiro, 'type="date"')}</div>` : ''}
+      ${b && !b.activo ? campo('f-retiro', 'Fecha de retiro', x.retiro, `type="date" max="${Z.hoyStr()}"`) : ''}
+      ${b ? (b.activo ? '<button type="button" class="btn btn--claro f-estado" data-retirar>Retirar empleado</button>' : '<button type="button" class="btn btn--claro f-estado" data-reactivar>Volver a activar</button>') : ''}
       ${pie(b ? 'Guardar cambios' : 'Agregar')}
       ${b ? '<button type="button" class="enlace enlace--rojo borrar" data-borrar>Borrar esta ficha (si se creó por error)</button>' : ''}`, async (g) => {
       const v = (id) => $(id, g).value.trim();
@@ -235,7 +235,7 @@
         fecha_ingreso: v('#f-ingreso'), salario: soloNum(v('#f-salario')), medio_pago: v('#f-medio'),
         numero_cuenta: v('#f-medio') === 'Efectivo' ? '' : v('#f-cuenta'), auxilio_transporte: $('#f-aux', g).checked,
         eps: v('#f-eps'), pension: v('#f-pension'), nota: v('#f-nota'),
-        activo: !($('#f-retirado', g)?.checked), retiro: $('#f-retiro', g) ? v('#f-retiro') : '',
+        activo: b ? b.activo : true, retiro: $('#f-retiro', g) ? v('#f-retiro') || b.retiro : '',
       } });
       await cargar();
       avisar(b ? 'Cambios guardados.' : 'Bombero agregado.', 'ok');
@@ -243,7 +243,8 @@
     });
     const medio = () => { $('[data-cuenta-caja]', f).hidden = $('#f-medio', f).value === 'Efectivo'; };
     $('#f-medio', f).addEventListener('change', medio); medio();
-    $('#f-retirado', f)?.addEventListener('change', (ev) => { $('[data-retiro]', f).hidden = !ev.target.checked; });
+    $('[data-retirar]', f)?.addEventListener('click', () => retirar(b));
+    $('[data-reactivar]', f)?.addEventListener('click', () => reactivar(b));
     $('[data-borrar]', f)?.addEventListener('click', () => abrir(`<h2 id="dlg-t">¿Borrar la ficha de ${esc(b.nombre)}?</h2>
       <p>Úselo solo si se creó por error. Si la persona se fue, mejor márquela como retirada.</p>
       <label for="x-motivo">Motivo</label><input id="x-motivo" class="campo" maxlength="200" autocomplete="off">${pie('Borrar')}`, async (g) => {

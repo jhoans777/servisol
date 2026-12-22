@@ -494,3 +494,4 @@ html[data-tema="oscuro"] .inv-neg,html[data-tema="oscuro"] .inv-kpis .kpi.inv-ne
 .inv-elegir__op:first-child{border-top:0}
 .inv-elegir__op:hover{background:var(--tinte)}
 .inv-elegir__op small{font-weight:500;color:var(--tinta-suave);white-space:nowrap}
+.f-estado{width:100%;margin-top:16px}

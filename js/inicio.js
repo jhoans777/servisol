@@ -96,8 +96,9 @@
         fila('Próximo pago', QNA, q.proximo_pago ? fecha(q.proximo_pago) : SIN),
         fila('Novedades', VIVO, nov ? num(nov.vacaciones + nov.incapacidades) : SIN, nov ? `${num(nov.vacaciones)} en vacaciones · ${plural(nov.incapacidades, 'incapacidad', 'incapacidades')}` : ''))}</div></div>`;
     },
-    servi10: (d) => {
-      const lista = filas(fila('Bomberos activos', VIVO, V(d.bomberos)));
+    servi10: (d, per, r) => {
+      const turno = r?.personal?.ok ? r.personal.en_turno?.servi10 : null;
+      const lista = filas(fila('Bomberos en turno ahora', VIVO, V(turno), 'según el cuadro de turnos'), fila('Bomberos activos', VIVO, V(d.bomberos)));
       if (!d.inv_disponible) return lista + `<p class="recuerda recuerda--gris"><span><b>Inventario</b> ${SIN}</span></p>`;
       const l = [];
       if (d.agotados.length) l.push(`<span class="r-mal"><b>Falta pedir (${d.agotados.length}):</b> ${nombres(d.agotados, 8)}</span>`);

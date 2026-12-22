@@ -71,11 +71,25 @@
     intento = Date.now();
     ctx.cargarClientes().then((ok) => { if (ok) alLlegar(); });
   };
+  // Placas a crédito sin medidas: los m³ que casi siempre cargan, según el historial (migración 67). Si falta, no pasa nada.
+  let usuales = null, intentoU = 0;
+  const usualDe = (placa) => (usuales && usuales.get(C.normPlaca(placa))) || null;
+  const pedirUsuales = (alLlegar) => {
+    if (usuales || Date.now() - intentoU < 60000 || !navigator.onLine) return;
+    intentoU = Date.now();
+    ctx.sb().rpc('llen_recomendados').then(({ data, error }) => {
+      if (error) return;
+      usuales = new Map((data || []).map((x) => [x.placa, x]));
+      if (usuales.size) alLlegar();
+    }, () => {});
+  };
+  const usualTexto = (u) => `según el historial: ${u.veces} de ${u.viajes} viajes`;
   const vacio = (titulo, texto) => `<div class="cap-vacio">${IC_TANQUE}<b>${titulo}</b><span>${texto}</span></div>`;
 
   // Piezas de una fila: en el computador son columnas; en el celular se apilan
   const celdaCorreo = (correo, tel = '') => `<td class="cli-correo">${!S().clientesListo ? '<span class="cli-no">…</span>' : correo ? `<span title="${esc(correo)}">${esc(correo)}</span>` : '<span class="cli-no">Sin correo</span>'}${tel ? `<span class="cli-tel">${esc(tel)}</span>` : ''}</td>`;
-  const celdaCap = (cap, falta = true) => {
+  const celdaCap = (cap, falta = true, u = null) => {
+    if (!cap && u) return `<td class="cli-cap"><span class="cli-cap__v" title="Recomendado ${usualTexto(u)}. Sin medidas del tanque"><b>${C.fmtM3(u.m3)}</b><span class="cap-badge cap-badge--aj">Según historial</span></span></td>`;
     if (!cap) return `<td class="cli-cap">${falta ? '<span class="cli-no">Sin calcular</span>' : ''}</td>`;
     const r = C.comparar(cap.calc, cap.rec);
     return `<td class="cli-cap"><span class="cli-cap__v" title="Calculado ${C.fmtM3(cap.calc)} · ${medidas(cap)}"><b>${C.fmtM3(cap.rec)}</b>${r.estado === 'ajustado' ? '<span class="cap-badge cap-badge--aj">Ajustado</span>' : r.estado === 'supera' ? '<span class="cap-badge cap-badge--sup">Supera el calculado</span>' : ''}</span></td>`;
@@ -86,7 +100,7 @@
   const filaCredito = (p, m3) => `<tr>
       <td class="cli-placa">${chapa(p.placa)}</td>
       <td class="cli-nom"><b>${esc(p.empresa)}</b>${m3 || p.pend ? `<small>${m3 ? `${m3} m³ este mes` : ''}${p.pend ? ' <span class="pendiente">por subir</span>' : ''}</small>` : ''}</td>
-      ${celdaCorreo(correoEmpresa(p.empresa), telefonoEmpresa(p.empresa))}${celdaCap(lista() ? p.cap : null, lista())}
+      ${celdaCorreo(correoEmpresa(p.empresa), telefonoEmpresa(p.empresa))}${celdaCap(lista() ? p.cap : null, lista(), usualDe(p.placa))}
       ${jefe() ? `<td class="cli-acc">${boton('editar-credito', p.placa, 'Editar', p.placa, IC_LAPIZ)}</td>` : ''}</tr>`;
   const filaSinPlaca = (c) => `<tr>
       <td class="cli-placa"><span class="cli-sinplaca">Sin placa</span></td><td class="cli-nom"><b>${esc(c.nombre)}</b></td>${celdaCorreo(c.correo, c.telefono)}${celdaCap(null, false)}
@@ -100,6 +114,7 @@
   const pintarVista = () => {
     if (!ctx) return;
     pedirClientes(() => { if (ctx.visible()) pintarVista(); });
+    pedirUsuales(() => { if (ctx.visible()) pintarVista(); });
     const s = S(), qt = $('#p-buscar').value.trim().toLowerCase(), q = C.normPlaca(qt);
     const credito = ui.cuenta === 'credito', cont = $('#placas');
     const tiene = (norm, ...textos) => !qt || (q && norm.includes(q)) || textos.some((t) => String(t || '').toLowerCase().includes(qt));
@@ -256,7 +271,9 @@
     };
     if (pCredito && pCredito.modo === 'credito') {
       if (pCredito.cap) return info(pCredito.cap, jefe() ? `<button type="button" class="enlace" data-cap-credito="${esc(pCredito.placa)}">Editar capacidad</button>` : '');
-      return jefe() ? `<button type="button" class="enlace cap-reg" data-cap-credito="${esc(pCredito.placa)}">+ Registrar capacidad del tanque</button>` : '';
+      pedirUsuales(() => $('#placa').dispatchEvent(new Event('clientes-listos')));
+      const u = usualDe(pCredito.placa), reg = jefe() ? `<button type="button" class="enlace cap-reg" data-cap-credito="${esc(pCredito.placa)}">+ Registrar capacidad del tanque</button>` : '';
+      return (u ? `<div class="cap-info">${IC_TANQUE}<div class="cap-info__d"><b>Recomendado: ${C.fmtM3(u.m3)} (${C.fmtLitros(u.m3)})</b><small>${usualTexto(u)[0].toUpperCase()}${usualTexto(u).slice(1)}</small></div></div>` : '') + reg;
     }
     if (creditoDe(norm)) return '';
     const x = contadoDe(norm);
@@ -275,7 +292,7 @@
         ${jefe() ? `<button type="button" class="enlace" data-cap-credito="${esc(p.placa)}">${p.cap ? 'Editar capacidad' : '+ Registrar capacidad'}</button>` : ''}</div>
       ${p.cap ? `<div class="cap-ed__v"><b>${C.fmtM3(p.cap.rec)}</b><small>Recomendado · ${C.fmtLitros(p.cap.rec)}</small></div>
         <div class="cap-ed__s">Calculado ${C.fmtM3(p.cap.calc)} · ${medidas(p.cap)}</div>${badge(p.cap)}`
-      : '<div class="cap-ed__s">Sin registrar</div>'}</div>`;
+      : `<div class="cap-ed__s">${usualDe(p.placa) ? `Recomendado ${C.fmtM3(usualDe(p.placa).m3)}, ${usualTexto(usualDe(p.placa))}` : 'Sin registrar'}</div>`}</div>`;
   };
   const bloqueEditor = (placa) => { editorPlaca = placa || null; pintarBloqueEditor(); };
 

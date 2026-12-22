@@ -374,3 +374,23 @@ Archivo `64-servi10-inventario-precios.sql`. Va después del 63. Se puede repeti
 - **Ingresar** = compra (se escribe el costo de esa compra). **Vender** = todo lo que sale de la bodega se cuenta como vendido, al precio que se escriba; también puede salir por Uso interno o Merma/dañado (pérdida a costo).
 - Pestaña Inventario → **Mensual**: ventas, costo de lo vendido, ganancia bruta, margen, uso interno/merma, ganancia neta y compras.
 - Primero instale el 64 y después publique la página.
+
+### Consignaciones a caja fuerte y tirilla de cierre: Parqueadero y Llenadero (65)
+Archivo `65-cierres-consignaciones.sql`. Va después del 61 y del 55. Se puede repetir sin borrar datos. **Primero el 65 y después publique la página.**
+- **Consignar**: durante el turno se puede pasar efectivo a la caja fuerte las veces que haga falta. Cada consignación tiene su **número consecutivo** y una tirilla para graparla con la plata.
+- Efectivo neto = efectivo cobrado − gastos. **Pendiente en mano** = efectivo neto − lo consignado. No se puede consignar más de lo que hay en mano.
+- Al **cerrar** se cuenta solo lo que queda en mano. Si se consignó todo, el pendiente es $ 0 y se cuenta $ 0 ("Cuadra exacto · Todo consignado").
+- Sale la **tirilla de cierre** con efectivo, transferencias, tarjeta o crédito, gastos, las consignaciones y la diferencia. Se puede reimprimir como copia.
+- Las consignaciones **no se borran**: el gerente las anula con motivo, mientras el turno siga abierto.
+- Llenadero: los abonos de empresas a crédito no entran a la caja del turno. Consignar y cerrar necesitan señal.
+- Mientras llegan las impresoras térmicas, se imprime con el navegador en papel de 58 mm.
+La última consulta debe mostrar `true` en las cuatro filas.
+
+### Turnos que se cierran solos y m³ recomendados según el historial (67)
+Archivo `67-cierre-automatico-recomendados.sql`. Va después del 65 y del 66. Se puede repetir sin borrar datos. El servidor revisa cada 5 minutos, aunque nadie tenga la página abierta.
+- **Llenadero**: desde las 12 de la noche se cierra el turno con ventas del día anterior, **solo si ya consignaron todo el efectivo** y no se ha despachado en los últimos 10 minutos. Si consignan más tarde, se cierra después de consignar.
+- La lectura final se calcula con lo despachado, así queda **sin descuadre**. El turno nuevo empieza con la lectura verdadera del medidor. Si había diferencia, queda escrita en el cierre y el administrador la ve en Inicio.
+- **Parqueadero**: se cierra 1 hora después de terminar el turno de Horarios de quien lo abrió, **solo si ya consignó todo**. Un turno abierto sin horario asignado no se cierra solo.
+- **Recomendado**: a las placas a crédito sin medidas se les muestra lo que casi siempre cargan (3 viajes o más, y al menos 6 de cada 10 iguales). Si se registran las medidas del tanque, mandan las medidas.
+- Para detener el cierre automático: `select cron.unschedule('servisol-cierre-turnos');`
+La última consulta debe mostrar `true` en las cuatro filas.

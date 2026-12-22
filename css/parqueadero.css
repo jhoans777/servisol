@@ -462,3 +462,8 @@ input[type=date].campo,input[type=time].campo{min-width:0;padding:0 10px;-webkit
 .cierre-aviso>div{flex:1 1 200px}
 .cierre-aviso p{margin:2px 0 0;font-size:14px}
 .hs th small{display:block;font-size:11px;font-weight:500;color:var(--tinta-suave)}
+
+/* Consignaciones y cierre (65) */
+.flot-dos{display:flex;gap:8px}.flot-dos .btn{flex:1;width:auto;justify-content:center}
+.kpi--dest{box-shadow:0 0 0 2px var(--petroleo,#0b5c66) inset}
+.consig-anul{text-decoration:line-through;opacity:.6}

@@ -73,8 +73,11 @@ window.LlenInformes = (() => {
   /* ---------- Ventana de un resumen: ver, enviar por WhatsApp y descargar ---------- */
   const dRes = $('#dlg-resumen');
   let abierto = null;
-  const abrirResumen = (res, titulo) => {
+  const abrirResumen = (res, titulo, f) => {
     abierto = res;
+    // Turno cerrado con caja (65): su tirilla de cierre se puede volver a imprimir, como copia
+    const idCierre = f?.type === 'turno' && f.id && ctx.tieneCierre?.(f.id) ? f.id : '';
+    $('#rs-cierre').hidden = !idCierre; $('#rs-cierre').dataset.id = idCierre;
     $('#rs-t').textContent = titulo; $('#rs-sub').textContent = res.label; $('#rs-pre').textContent = R.whatsapp(res);
     $('#rs-facturas').hidden = res.filter.type !== 'turno' || !res.disp.length;
     if (!dRes.open) dRes.showModal();
@@ -83,7 +86,7 @@ window.LlenInformes = (() => {
   const verResumen = async (f, titulo, b) => {
     if (b?.getAttribute('aria-busy')) return;
     if (b) ocupado(b, true);
-    try { const res = await armar(f); if (res) { abrirResumen(res, titulo); if (res.aviso) ctx.avisar(res.aviso, 'mal'); } } finally { if (b) ocupado(b, false); }
+    try { const res = await armar(f); if (res) { abrirResumen(res, titulo, f); if (res.aviso) ctx.avisar(res.aviso, 'mal'); } } finally { if (b) ocupado(b, false); }
   };
   const enviarWa = (texto) => {
     navigator.clipboard?.writeText(texto).catch(() => {});
@@ -365,6 +368,7 @@ window.LlenInformes = (() => {
     // Ventana del resumen
     $('#rs-wa').addEventListener('click', () => { if (abierto) enviarWa($('#rs-pre').textContent); });
     $('#rs-xlsx').addEventListener('click', (e) => { const r = abierto; if (r) bajar(e.currentTarget, async () => r); });
+    $('#rs-cierre').addEventListener('click', (e) => { const id = e.currentTarget.dataset.id; if (id) ctx.imprimirCierre(id, true); });
     $('#rs-facturas').addEventListener('click', () => { const r = abierto; dRes.close(); verFacturas(r.disp[r.disp.length - 1].fecha); });
     dRes.addEventListener('click', (e) => { if (e.target === dRes || e.target.closest('[data-cerrar]')) dRes.close(); });
     // Facturas y turnos anteriores

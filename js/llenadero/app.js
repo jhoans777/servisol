@@ -668,9 +668,11 @@
     LlenInformes.pintarTurno();
     if (!S.turno) {
       $('#turno-kpis').innerHTML = ''; $('#cuadre').innerHTML = ''; $('#gastos').innerHTML = ''; $('#t-despachos').innerHTML = '<p class="vacio">No hay turno abierto.</p>'; $('#t-credito').innerHTML = '';
-      $('#cerrar-turno').disabled = true; return;
+      $('#cerrar-turno').disabled = true; $('#t-caja').hidden = true; return;
     }
     $('#cerrar-turno').disabled = false;
+    pintarCaja();
+    if (vista === 'turno' && !cajaCargando && (caja?.turno !== S.turno.id || Date.now() - cajaEn > 20000)) cargarCaja();
     const st = M.stats(S, S.turno.id), nEmp = Object.keys(st.by).length;
     $('#turno-kpis').innerHTML =
       kpi('Agua despachada', `${M.num(st.reg)} m³`, `${st.count} despacho${st.count === 1 ? '' : 's'}`, true) +
@@ -701,6 +703,122 @@
     }).join('') : '<p class="vacio">Sin despachos a crédito en este turno.</p>';
   };
 
+  /* ---------- Caja del turno: consignaciones a caja fuerte y tirilla de cierre (65) ----------
+     Se lee del servidor (llen_cuentas). Consignar y cerrar siempre necesitan conexión y subir antes la cola. */
+  const TT = window.TiqueteTermico;
+  const { abrir, pie } = Z.ventana((e) => textoCaja(e));
+  const ERR_CAJA = {
+    CONSIGNACION_REPETIDA: 'Esa consignación ya había quedado guardada con otro valor. Cierre y revise la lista antes de hacer otra.',
+    NADA_PENDIENTE: 'No hay efectivo en mano para consignar.',
+    VALOR_NO_VALIDO: 'Escriba un valor válido.',
+    VALOR_CAMBIO: 'La caja cambió mientras tanto. Ya se actualizó: revise y vuelva a cerrar.',
+    FALTA_CONTADO: 'Escriba cuánto efectivo tiene en mano.',
+    FALTA_MOTIVO: 'Escriba el motivo.',
+    SIN_TURNO: 'No hay turno abierto.',
+    TURNO_CERRADO: 'Ese turno ya se cerró.',
+    SIN_PERMISO: 'No tiene permiso para hacer esto.',
+    NO_EXISTE: 'Esa consignación ya no existe.',
+  };
+  const textoBaseCaja = Z.errores(ERR_CAJA, { etiqueta: 'Llenadero', instalar: 'Falta instalar en Supabase el archivo 65 (consignaciones y cierre).',
+    sinRed: 'No hay conexión: no se guardó. Intente de nuevo cuando vuelva la señal.' });
+  const textoCaja = (e) => { const k = /CONSIGNACION_MAYOR pendiente=(-?\d+)/.exec(e?.message || ''); return k ? `No puede consignar más de lo que tiene en mano: ${plata(k[1])}.` : textoBaseCaja(e); };
+  const menos = (n) => (n < 0 ? '− ' : '') + plata(Math.abs(n));
+  const linea = (a, b) => `<div class="cuenta-l"><span>${a}</span><b>${b}</b></div>`;
+  const numero = (n) => String(n ?? '').padStart(6, '0');
+  let caja = null, cajaEn = 0, cajaCargando = false;
+  const leerCaja = async (id) => Z.rpc(sb, 'llen_cuentas', { p_turno: id }, 15000);
+  const cargarCaja = async () => {
+    if (!S?.turno || !navigator.onLine) return;
+    cajaCargando = true;
+    const id = S.turno.id;
+    try { caja = await leerCaja(id); } catch (e) { caja = { turno: id, error: e }; }
+    finally { cajaEn = Date.now(); cajaCargando = false; }
+    if (vista === 'turno') pintarCaja();
+  };
+  const ponerCaja = (c) => { caja = c; cajaEn = Date.now(); pintarCaja(); };
+  const filaConsig = (k) => `<div class="fila"><div class="fila__d"><b${k.anulado ? ' class="tachado"' : ''}>N.° ${numero(k.numero)}</b><small>${hora(k.creado_en)} · ${esc(k.nombre)}${k.nota ? ' · ' + esc(k.nota) : ''}</small>${k.anulado ? `<small>Anulada: ${esc(k.motivo)}</small>` : ''}</div>
+    <div class="fila__v"><b${k.anulado ? ' class="tachado"' : ''}>${plata(k.valor)}</b></div>
+    <div class="fila__acc"><button type="button" class="enlace" data-reimp-consig="${esc(k.id)}">Reimprimir</button>${esAdmin && !k.anulado ? `<button type="button" class="enlace" data-anular-consig="${esc(k.id)}">Anular</button>` : ''}</div></div>`;
+  const pintarCaja = () => {
+    const box = $('#t-caja'), c = caja?.turno === S?.turno?.id ? caja : null;
+    if (c?.error && Z.sinInstalar(c.error)) { box.hidden = true; return; } // sin el 65 instalado: como antes
+    box.hidden = !S?.turno;
+    if (box.hidden) return;
+    const nota = $('#caja-nota'), b = $('#t-consignar');
+    if (!c || c.error) {
+      $('#caja-kpis').innerHTML = ''; $('#consigs').innerHTML = '';
+      nota.hidden = false; nota.textContent = !c ? (navigator.onLine ? 'Cargando la caja…' : 'Sin conexión: la caja se ve cuando vuelva la señal.') : 'No se pudo cargar la caja. Revise la conexión.';
+      b.disabled = !navigator.onLine; return;
+    }
+    const n = c.consignaciones.filter((k) => !k.anulado).length;
+    $('#caja-kpis').innerHTML = kpi('Pendiente en mano', menos(c.pendiente), 'Lo que debe contar al cerrar', true) + kpi('Efectivo neto', menos(c.debe), 'Efectivo menos gastos')
+      + kpi('Consignado', plata(c.consignado), `${n} tirilla${n === 1 ? '' : 's'}`);
+    nota.hidden = !cola.length; nota.textContent = cola.length ? `Hay ${cola.length} cambio(s) por subir: la caja se actualiza cuando suban.` : '';
+    $('#consigs').innerHTML = c.consignaciones.map(filaConsig).join('');
+    b.disabled = c.pendiente <= 0 && !cola.length;
+  };
+  const tirillaConsig = (k, c, copia) => TT.consignacion({ sede: 'Llenadero', numero: k.numero, turno: S.turno?.operador || '', fecha: k.creado_en, entrega: k.nombre || k.creado_por_nombre,
+    valor: k.valor, efectivoNeto: c.debe, nota: k.nota, anulado: k.anulado, motivo: k.motivo || k.motivo_anulacion, copia,
+    consignadoAntes: c.consignaciones.filter((x) => !x.anulado && x.numero < k.numero).reduce((s, x) => s + Number(x.valor), 0) });
+  const verTirilla = (titulo, lista, arriba = '') => abrir(`<h2 id="dlg-t">${titulo}</h2>${arriba}${TT.html(lista)}
+    <p class="estado" role="alert"></p><div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Listo</button><button type="submit" class="btn btn--pet">Imprimir</button></div>`,
+  () => { TT.imprimir(lista); return false; }, true);
+  // Antes de consignar o cerrar: con señal y sin cambios por subir
+  const listoParaCaja = async (que) => {
+    if (!navigator.onLine) { avisar(`Para ${que} necesita conexión.`, 'mal'); return false; }
+    if (cola.length) { await vaciar(); if (cola.length) { avisar('Todavía hay cambios por subir. Espere la señal e intente de nuevo.', 'mal'); return false; } }
+    return true;
+  };
+  const consignar = async () => {
+    if (!S.turno || !(await listoParaCaja('consignar'))) return;
+    let c;
+    try { c = await leerCaja(S.turno.id); ponerCaja(c); } catch (e) { return avisar(textoCaja(e), 'mal'); }
+    if (c.pendiente <= 0) return avisar(ERR_CAJA.NADA_PENDIENTE, 'mal');
+    let id = null;
+    const { f } = abrir(`<h2 id="dlg-t">Consignar a caja fuerte</h2>
+      ${linea('Efectivo neto', menos(c.debe))}${linea('Ya consignado', plata(c.consignado))}
+      <div class="resultado"><div><small>Pendiente en mano</small><b>${menos(c.pendiente)}</b></div></div>
+      <label for="k-valor">¿Cuánto consigna?</label><input id="k-valor" class="campo campo--num" inputmode="numeric" autocomplete="off">
+      <button type="button" class="enlace" data-todo>Consignar todo (${plata(c.pendiente)})</button>
+      <label for="k-nota">Nota (opcional)</label><input id="k-nota" class="campo" autocomplete="off" maxlength="200" placeholder="Ej.: billetes de 50 mil">
+      ${pie('Consignar')}`, async () => {
+      const v = soloNum($('#k-valor').value), valor = Number(v || 0);
+      if (!valor) throw new Error('VALOR_NO_VALIDO');
+      if (valor > c.pendiente) throw new Error(`CONSIGNACION_MAYOR pendiente=${c.pendiente}`);
+      id = id || nuevoId('K');
+      const r = await Z.rpc(sb, 'llen_consignar', { p_id: id, p_valor: valor, p_nota: $('#k-nota').value.trim() }, 20000);
+      ponerCaja(r.cuentas);
+      const k = { ...r.consignacion, nombre: r.consignacion.creado_por_nombre };
+      verTirilla('Consignación guardada', tirillaConsig(k, r.cuentas, false), '<p>Imprima la tirilla y grápela con la plata en la caja fuerte.</p>');
+      return false;
+    });
+    const inp = $('#k-valor', f);
+    inp.addEventListener('input', () => { const v = soloNum(inp.value).slice(0, 9); inp.value = v ? M.num(v) : ''; id = null; });
+    $('[data-todo]', f).addEventListener('click', () => { inp.value = M.num(c.pendiente); id = null; });
+  };
+  const accionConsig = (x) => {
+    const k = caja?.consignaciones?.find((y) => y.id === (x.dataset.reimpConsig || x.dataset.anularConsig)); if (!k) return;
+    if ('reimpConsig' in x.dataset) return TT.imprimir(tirillaConsig(k, caja, true));
+    abrir(`<h2 id="dlg-t">¿Anular la consignación N.° ${numero(k.numero)}?</h2><p>${plata(k.valor)} · ${esc(k.nombre)}. No se borra: queda anulada con el motivo y la plata vuelve a quedar pendiente en mano.</p>
+      <label for="c-motivo">Motivo</label><input id="c-motivo" class="campo" autocomplete="off" maxlength="200">${pie('Anular')}`, async (f) => {
+      const m = $('#c-motivo', f).value.trim(); if (m.length < 3) throw new Error('FALTA_MOTIVO');
+      ponerCaja(await Z.rpc(sb, 'llen_anular_consignacion', { p_id: k.id, p_motivo: m }, 20000)); avisar('Consignación anulada.', 'ok');
+    }, true);
+  };
+  // Tirilla de cierre de un turno ya cerrado (lo guardado en su resumen)
+  const datosCierre = (c) => {
+    const r = c.resumen || {}, k = r.caja;
+    return k && { sede: 'Llenadero', turno: c.operador, abrio: c.operador, abiertoEn: c.abiertoEn, cerro: k.cerradoPor || r.operador, cerradoEn: c.cerradoEn,
+      lecturas: { ini: c.ini, fin: c.last, m3: r.reg, descuadre: c.hasEnd ? r.desc : null },
+      efectivo: k.efectivo, transferencias: k.transferencias, credito: k.credito, gastos: k.gastos, consignaciones: r.consignaciones || [],
+      pendiente: k.pendiente, contado: k.contado, motivo: k.motivo };
+  };
+  const imprimirCierre = (id, copia) => {
+    const c = S.cierres.find((x) => x.turnoId === id), d = c && datosCierre(c);
+    if (!d) return avisar('Ese turno se cerró antes de la caja con consignaciones: no tiene tirilla de cierre.', 'mal');
+    TT.imprimir(TT.cierre({ ...d, copia }));
+  };
+
   const guardarLectura = (campo, el) => {
     if (!S.turno) return;
     const v = soloNum(el.value), val = v === '' ? null : Number(v);
@@ -712,25 +830,71 @@
 
   const cerrarTurno = async () => {
     if (!S.turno) return;
-    const btn = $('#cerrar-turno');
-    if (!navigator.onLine) return avisar('Para cerrar el turno necesita conexión.', 'mal');
-    if (cola.length) { await vaciar(); if (cola.length) return avisar('Todavía hay cambios por subir. Espere la señal e intente de nuevo.', 'mal'); }
+    if (!(await listoParaCaja('cerrar el turno'))) return;
     const st = M.stats(S, S.turno.id);
     const necesitaFin = st.count > 0 || st.ti != null;
     if (necesitaFin && !st.hasEnd) { avisar('Falta la lectura final REAL del medidor.', 'mal'); $('#t-fin').focus(); return; }
+    let c = null;
+    try { c = await leerCaja(S.turno.id); ponerCaja(c); }
+    catch (e) { if (!Z.sinInstalar(e)) return avisar(textoCaja(e), 'mal'); } // sin el 65: se cierra como antes, sin caja
     const texto = `Se guarda el cierre (${M.num(st.reg)} m³, descuadre ${M.signed(st.desc)} m³) y empieza un turno nuevo` +
-      (st.hasEnd ? ` con la lectura ${M.num(st.last)}.` : '.') + '\nDespués ya no se pueden cambiar sus despachos ni gastos.';
-    if (!(await preguntar('¿Cerrar el turno?', texto, 'Cerrar turno'))) return;
-    const { disp, byPend, ...resumen } = st, id = S.turno.id;
+      (st.hasEnd ? ` con la lectura ${M.num(st.last)}.` : '.') + ' Después ya no se pueden cambiar sus despachos ni gastos.';
+    if (!c) { if (await preguntar('¿Cerrar el turno?', texto, 'Cerrar turno')) await enviarCierre(st, null); return; }
+    const todo = c.pendiente === 0 && c.consignado > 0;
+    const { f } = abrir(`<h2 id="dlg-t">Cerrar turno</h2>
+      ${linea('Agua despachada', `${M.num(st.reg)} m³`)}${linea('Descuadre del medidor', `${M.signed(st.desc)} m³`)}
+      ${linea('Efectivo', plata(c.efectivo))}${linea('Transferencias', plata(c.transferencias))}${linea('A crédito', plata(c.credito))}${linea('Gastos', menos(-c.gastos))}
+      ${linea('Efectivo neto', menos(c.debe))}${linea('Ya consignado', plata(c.consignado))}
+      <div class="resultado"><div><small>Pendiente en mano</small><b>${menos(c.pendiente)}</b></div></div>
+      <label for="k-contado">¿Cuánto efectivo tiene en mano?</label><input id="k-contado" class="campo campo--num" inputmode="numeric" autocomplete="off" value="${c.pendiente === 0 ? '0' : ''}">
+      <div id="k-dif" aria-live="polite"></div>
+      <div id="k-caja-motivo" hidden><label for="k-motivo">Motivo</label><input id="k-motivo" class="campo" autocomplete="off" maxlength="200" placeholder="¿Por qué no cuadra?"></div>
+      <p class="nota">${esc(texto)}</p>
+      ${pie('Cerrar turno')}`, async () => {
+      const v = soloNum($('#k-contado').value), contado = v === '' ? null : Number(v), motivo = $('#k-motivo').value.trim();
+      if (contado == null) throw new Error('FALTA_CONTADO');
+      if (contado !== c.pendiente && motivo.length < 3) throw new Error('FALTA_MOTIVO');
+      await enviarCierre(st, { c, contado, motivo });
+      return false;
+    });
+    const ver = () => {
+      const inp = $('#k-contado'), v = soloNum(inp.value).slice(0, 9); inp.value = v ? M.num(v) : '';
+      const x = v === '' ? null : Number(v) - c.pendiente;
+      $('#k-caja-motivo').hidden = !x;
+      $('#k-dif').innerHTML = x == null ? '' : x === 0 ? `<div class="cuadre cuadre--ok"><div><b>${todo ? 'Cuadra exacto · Todo consignado' : 'Cuadra exacto'}</b></div></div>`
+        : `<div class="cuadre cuadre--${x < 0 ? 'mal' : 'amb'}">${ic('alerta')}<div><b>${x < 0 ? 'Faltan' : 'Sobran'} ${plata(Math.abs(x))}</b><p>Escriba por qué antes de cerrar.</p></div></div>`;
+    };
+    $('#k-contado', f).addEventListener('input', ver); ver();
+  };
+  // Cierra en el servidor. caja: { c, contado, motivo } o null (sin el 65 instalado)
+  const enviarCierre = async (st, k) => {
+    const btn = $('#cerrar-turno'), id = S.turno.id, abiertoEn = S.turno.abiertoEn, operador = S.turno.operador, ini = S.turno.ini;
+    const { disp, byPend, ...resumen } = st;
     resumen.operador = yo.nombre;
-    resumen.gastosDetalle = S.gastos.filter((g) => g.turnoId === S.turno.id).map(({ desc, valor }) => ({ desc, valor }));
+    resumen.gastosDetalle = S.gastos.filter((g) => g.turnoId === id).map(({ desc, valor }) => ({ desc, valor }));
+    const datos = { p_turno: id, p_fin: st.hasEnd ? st.last : null, p_resumen: resumen, p_nuevo: nuevoId('T'), p_operador: yo.nombre };
+    if (k) Object.assign(datos, { p_esperado: k.c.pendiente, p_contado: k.contado, p_motivo_caja: k.motivo });
     ocupado(btn, true);
-    const { error } = await sb.rpc('llen_cerrar_turno', { p_turno: S.turno.id, p_fin: st.hasEnd ? st.last : null, p_resumen: resumen, p_nuevo: nuevoId('T'), p_operador: yo.nombre });
+    const { error } = await sb.rpc('llen_cerrar_turno', datos);
     ocupado(btn, false);
-    if (error) { avisar(/cerrado/.test(error.message) ? 'Ese turno ya lo cerró otra persona.' : /lectura/.test(error.message) ? error.message : 'No se pudo cerrar el turno. Intente de nuevo.', 'mal'); }
-    else avisar('Turno cerrado. Ya empezó el turno nuevo.', 'ok');
+    if (error) {
+      if (k && /VALOR_CAMBIO/.test(error.message)) { $('#dlg').close(); avisar(ERR_CAJA.VALOR_CAMBIO, 'mal'); cerrarTurno(); return; } // se vuelve a abrir con la caja nueva
+      if (k && /FALTA_|network|fetch/i.test(error.message)) throw error; // la ventana sigue abierta con lo escrito
+      if ($('#dlg').open) $('#dlg').close();
+      avisar(/cerrado/.test(error.message) ? 'Ese turno ya lo cerró otra persona.' : /lectura/.test(error.message) ? error.message : 'No se pudo cerrar el turno. Intente de nuevo.', 'mal');
+      await cargar(true); ui.ultimo = null; construir(); pintar();
+      return;
+    }
+    avisar('Turno cerrado. Ya empezó el turno nuevo.', 'ok');
+    caja = null;
     await cargar(true); ui.ultimo = null; construir(); pintar();
-    if (!error) LlenInformes.abrirCerrado(id); // para enviar el WhatsApp o bajar el Excel del turno que acaba de cerrar
+    if (!k) { LlenInformes.abrirCerrado(id); return; } // para enviar el WhatsApp o bajar el Excel del turno que acaba de cerrar
+    const lista = TT.cierre({ sede: 'Llenadero', turno: operador, abrio: operador, abiertoEn, cerro: yo.nombre, cerradoEn: Date.now(),
+      lecturas: { ini, fin: st.hasEnd ? st.last : null, m3: st.reg, descuadre: st.hasEnd ? st.desc : null },
+      efectivo: k.c.efectivo, transferencias: k.c.transferencias, credito: k.c.credito, gastos: k.c.gastos, consignaciones: k.c.consignaciones,
+      pendiente: k.c.pendiente, contado: k.contado, motivo: k.motivo });
+    verTirilla('Turno cerrado', lista, '<p>Imprima la tirilla del cierre. Al tocar Listo sigue el resumen para WhatsApp y Excel.</p>');
+    $('#dlg').addEventListener('close', () => LlenInformes.abrirCerrado(id), { once: true });
   };
 
   const eventosTurno = () => {
@@ -761,6 +925,8 @@
       const bo = e.target.closest('[data-borrar]'); if (bo) borrarDespacho(bo.dataset.borrar);
     });
     $('#cerrar-turno').addEventListener('click', cerrarTurno);
+    $('#t-consignar').addEventListener('click', consignar);
+    $('#consigs').addEventListener('click', (e) => { const x = e.target.closest('[data-reimp-consig],[data-anular-consig]'); if (x) accionConsig(x); });
   };
 
   /* =========================================================
@@ -838,6 +1004,7 @@
      ========================================================= */
   const eventosReportes = () => LlenInformes.iniciar({
     sb: () => sb, S: () => S, jefe: () => esAdmin, yo: () => yo, avisar, ic, hora, badgePago, botonRem, traerTodo, tiene, leerPeriodo, leerDia, leerTurnos, irA, visible: () => vista === 'reportes',
+    tieneCierre: (id) => !!S?.cierres.find((c) => c.turnoId === id)?.resumen?.caja, imprimirCierre: (id, copia) => imprimirCierre(id, copia),
   });
 
   /* ---------- Resumen del día de una empresa, en PDF ---------- */

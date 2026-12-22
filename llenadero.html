@@ -168,6 +168,16 @@
           <div class="lista" id="gastos"></div>
         </div>
 
+        <div id="t-caja" hidden>
+          <h2 class="t-sec">Caja del turno <small>consignaciones a caja fuerte</small></h2>
+          <div class="tarjeta">
+            <div class="kpis" id="caja-kpis"></div>
+            <p class="vacio" id="caja-nota" hidden></p>
+            <div class="lista" id="consigs"></div>
+            <button type="button" class="btn btn--claro btn--bloque" id="t-consignar">Consignar a caja fuerte</button>
+          </div>
+        </div>
+
         <h2 class="t-sec">Despachos del turno</h2>
         <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
           <input id="t-buscar" placeholder="Buscar placa, empresa o vale" autocomplete="off" aria-label="Buscar despacho"></div>
@@ -458,6 +468,7 @@
       <button type="button" class="btn btn--claro" id="rs-xlsx"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Excel</span></button>
       <button type="button" class="btn btn--pet" id="rs-wa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/></svg><span>WhatsApp</span></button>
     </div>
+    <button type="button" class="enlace" id="rs-cierre" hidden>Imprimir cierre (copia)</button>
     <button type="button" class="enlace" id="rs-facturas" hidden>Ver las facturas de ese día</button>
   </div>
 </dialog>
@@ -640,6 +651,9 @@
 </dialog>
 
 <!-- Ventana: confirmar -->
+<!-- Ventana de formularios (Zona.ventana): consignar, anular y cerrar turno -->
+<dialog class="dlg" id="dlg" aria-labelledby="dlg-t"></dialog>
+
 <dialog class="dlg dlg--chico" id="dlg-preg">
   <form class="dlg__caja" method="dialog">
     <h2 id="pr-t"></h2>
@@ -676,6 +690,7 @@
 <script src="js/llenadero/nuevo-cliente.js"></script>
 <script src="js/llenadero/carpeta.js"></script>
 <script src="js/llenadero/informes.js"></script>
+<script src="js/tiquete-termico.js"></script>
 <script src="js/llenadero/app.js"></script>
 </body>
 </html>

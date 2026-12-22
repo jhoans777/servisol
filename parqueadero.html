@@ -194,7 +194,11 @@
           <div class="vista__g" id="sem-hoy"></div>
           <div class="vista__g" id="sem-horas"></div>
         </div>
-        <div class="flot" id="turno-cerrar" hidden><button type="button" class="btn btn--pet btn--bloque btn--alto" data-cerrar-turno>Cerrar turno</button></div>
+        <div class="vista__g" id="turno-consig" hidden>
+          <h2 class="t-sec">Consignaciones a caja fuerte <small>cada una con su tirilla</small></h2>
+          <div class="tarjeta lista" id="consigs"></div>
+        </div>
+        <div class="flot" id="turno-cerrar" hidden><div class="flot-dos"><button type="button" class="btn btn--claro btn--alto" data-consignar>Consignar</button><button type="button" class="btn btn--pet btn--alto" data-cerrar-turno>Cerrar turno</button></div></div>
       </section>
 
       <!-- 4 · MENSUALES -->
@@ -259,6 +263,7 @@
 <script src="js/parqueadero/respaldo.js"></script>
 <script src="js/empresa.js"></script>
 <script src="js/parqueadero/recibo.js"></script>
+<script src="js/tiquete-termico.js"></script>
 <script src="js/parqueadero/app.js"></script>
 </body>
 </html>

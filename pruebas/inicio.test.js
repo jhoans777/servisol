@@ -53,3 +53,9 @@ test('los errores se dicen en palabras', () => {
   assert.match(I.errorTexto({ message: 'SIN_PERMISO' }), /solo para administradores/);
   assert.match(I.errorTexto(new Error('Failed to fetch')), /internet/);
 });
+
+test('Servi 10 dice cuántos bomberos hay en turno ahora', () => {
+  assert.match(I.cuerpo('servi10', datos(), 'Hoy'), /Bomberos en turno ahora[\s\S]*?>1</);
+  const s = datos(); s.personal = { ok: false };
+  assert.match(I.cuerpo('servi10', s, 'Hoy'), /Bomberos en turno ahora[\s\S]*?Sin datos/);
+});

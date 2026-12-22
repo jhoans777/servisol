@@ -117,3 +117,10 @@
   .inf-kpis{grid-template-columns:repeat(3,1fr)}
   .inf--dos{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
 }
+
+/* Caja del turno: consignaciones y cierre (65) */
+#t-caja .kpis{margin-bottom:10px}#t-caja .btn{margin-top:10px}
+.cuenta-l{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--sep);font-size:14px}
+.cuenta-l b{font:600 14px "Sora",sans-serif;font-variant-numeric:tabular-nums;text-align:right}
+.tachado{text-decoration:line-through;color:var(--tinta-suave)}
+#dlg .cuadre>div{flex:1}#dlg .nota{font-size:13px;color:var(--tinta-suave)}

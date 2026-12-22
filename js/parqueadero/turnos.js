@@ -2,6 +2,7 @@
    Cada código es lo mismo que ya guarda parq_agenda (no hay columnas nuevas):
      D  empleado, 6 a. m. a 6 p. m.        N  empleado, 6 p. m. a 6 a. m.
      C1 celador con puesto "parqueadero"   C2 celador con puesto "bomba" (el que lee Servi 10)
+     C3 y C4: los mismos dos celadores, de 6 a. m. a 6 p. m. (sábados, domingos y festivos)
      L  libre · V vacaciones · P permiso · I incapacidad (solo lo ya guardado)
      F  el turno que tenía, marcado "falto" (Nómina no lo cuenta)
      X  cualquier otro turno (los viejos de otra duración)
@@ -14,13 +15,15 @@
     N: { nombre: 'Noche', inicia: '18:00', termina: '06:00', como: 'empleado' },
     C1: { nombre: 'Celador parqueadero', inicia: '18:00', termina: '06:00', como: 'celador', puesto: 'parqueadero' },
     C2: { nombre: 'Celador bomba', inicia: '18:00', termina: '06:00', como: 'celador', puesto: 'bomba' },
+    C3: { nombre: 'Celador parqueadero de día', inicia: '06:00', termina: '18:00', como: 'celador', puesto: 'parqueadero' },
+    C4: { nombre: 'Celador bomba de día', inicia: '06:00', termina: '18:00', como: 'celador', puesto: 'bomba' },
     L: { nombre: 'Descanso', tipo: 'libre' },
     V: { nombre: 'Vacaciones', tipo: 'vacaciones' },
     P: { nombre: 'Permiso', tipo: 'permiso' },
     F: { nombre: 'Falta / No vino' },
     I: { nombre: 'Incapacidad', tipo: 'incapacidad' },
   };
-  const PUESTOS = ['D', 'N', 'C1', 'C2']; // los 4 que deben quedar cubiertos cada día
+  const PUESTOS = ['D', 'N', 'C1', 'C2'], DE_DIA = ['C3', 'C4']; // los 4 que deben quedar cubiertos cada día y los 2 más de sábados, domingos y festivos
   const DE_TIPO = { libre: 'L', vacaciones: 'V', permiso: 'P', incapacidad: 'I' };
   const enMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
   const tramo = (a) => { const i = enMin(a.inicia), f = enMin(a.termina); return [i, f > i ? f : f + 1440]; };
@@ -30,12 +33,28 @@
   // Los lunes de las semanas que hacen falta para esos días, con la víspera (para ver de dónde sale quien entra el primer día)
   const semanasDe = (dias) => [...new Set([masDias(dias[0], -1), ...dias].map(lunesDe))];
 
+  // Festivos de Colombia: los mismos del cuadro de Servi 10 (Ley 51 de 1983: varios pasan al lunes)
+  const letra = (d) => (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7, guardados = {};
+  const festivos = (anio) => {
+    if (guardados[anio]) return guardados[anio];
+    const a = anio % 19, b = Math.floor(anio / 100), c = anio % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3),
+      h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const f2 = (x, y) => `${anio}-${String(x).padStart(2, '0')}-${String(y).padStart(2, '0')}`, mas = masDias, lunes = (s) => mas(s, (7 - letra(s)) % 7);
+    const pascua = f2(Math.floor((h + l - 7 * m + 114) / 31), ((h + l - 7 * m + 114) % 31) + 1);
+    return (guardados[anio] = new Set([f2(1, 1), f2(5, 1), f2(7, 20), f2(8, 7), f2(12, 8), f2(12, 25), mas(pascua, -3), mas(pascua, -2), mas(pascua, 43), mas(pascua, 64), mas(pascua, 71),
+      ...[[1, 6], [3, 19], [6, 29], [8, 15], [10, 12], [11, 1], [11, 11]].map(([x, y]) => lunes(f2(x, y)))]));
+  };
+  const festivo = (d) => festivos(Number(d.slice(0, 4))).has(d);
+  // Días con dos celadores también de día. La regla empezó el 23 de diciembre de 2026: lo de antes no se marca como incompleto
+  const especial = (d) => d >= '2026-12-23' && (letra(d) >= 5 || festivo(d));
+  const puestosDe = (d) => (especial(d) ? [...PUESTOS, ...DE_DIA] : PUESTOS);
+
   const codigo = (a) => {
     if (!a) return '';
     if (a.tipo !== 'turno') return DE_TIPO[a.tipo] || '';
     if (a.falto) return 'F';
-    if (a.como === 'celador') return a.puesto === 'bomba' ? 'C2' : 'C1';
     const es = (c) => a.inicia === CODIGOS[c].inicia && a.termina === CODIGOS[c].termina;
+    if (a.como === 'celador') return es('D') ? (a.puesto === 'bomba' ? 'C4' : 'C3') : a.puesto === 'bomba' ? 'C2' : 'C1';
     return es('D') ? 'D' : es('N') ? 'N' : 'X';
   };
   const trabaja = (a) => a?.tipo === 'turno' && !a.falto;
@@ -73,13 +92,14 @@
     const cerca = [-1, 0, 1].map((n) => [masDias(dia, n), n * 1440]);
     const t = agenda.filter((a) => trabaja(a) && cerca.some(([d]) => d === a.dia) && cuenta(a))
       .map((a) => { const s = cerca.find(([d]) => d === a.dia)[1]; return { a, r: tramo(a).map((x) => x + s) }; }).sort((x, y) => x.r[0] - y.r[0]);
-    return PUESTOS.filter((c) => {
+    return puestosDe(dia).filter((c) => {
       const x = CODIGOS[c], [ini, fin] = tramo(x); let hasta = ini;
       for (const { a, r } of t) if (a.como === x.como && (!x.puesto || (a.puesto || 'parqueadero') === x.puesto) && r[0] <= hasta) hasta = Math.max(hasta, r[1]);
       return hasta < fin;
     });
   };
 
+  const MUCHAS = 'Más de 3 noches seguidas';
   const MISMA_HORA = 'Los dos turnos de ese día son a la misma hora';
   // Avisos que no impiden guardar: Map persona|día → [textos]
   const avisos = (agenda, dias, nombre, cuenta = () => true) => {
@@ -87,11 +107,13 @@
     const l = agenda.filter((a) => trabaja(a) && dias.includes(a.dia) && cuenta(a));
     for (const a of l) {
       const c = codigo(a);
-      const otros = PUESTOS.includes(c) ? l.filter((b) => b !== a && b.dia === a.dia && codigo(b) === c) : [];
+      const otros = [...PUESTOS, ...DE_DIA].includes(c) ? l.filter((b) => b !== a && b.dia === a.dia && codigo(b) === c) : [];
       if (otros.length) poner(clave(a.persona, a.dia), `${CODIGOS[c].nombre} repetido: también ${otros.map((b) => nombre(b.persona)).join(' y ')}`);
       const k = clave(a.persona, a.dia), par = todos(idx.get(k)).filter(trabaja).map(tramo);
       if (par.length === 2 && !m.get(k)?.includes(MISMA_HORA) && par[0][0] < par[1][1] && par[1][0] < par[0][1]) poner(k, MISMA_HORA);
       const v = todos(idx.get(clave(a.persona, masDias(a.dia, -1)))).find((x) => trabaja(x) && tramo(x)[1] - 1440 >= tramo(a)[0]);
+      const noche = (d) => todos(idx.get(clave(a.persona, d))).some((x) => trabaja(x) && tramo(x)[1] > 1440);
+      if (tramo(a)[1] > 1440 && [1, 2, 3].every((n) => noche(masDias(a.dia, -n))) && !m.get(k)?.includes(MUCHAS)) poner(k, MUCHAS);
       if (v) {
         poner(clave(a.persona, a.dia), 'Sin descanso: sale de turno y entra enseguida');
         if (dias.includes(v.dia)) poner(clave(v.persona, v.dia), 'Sin descanso: al salir entra otra vez a turno');
@@ -100,6 +122,6 @@
     return m;
   };
 
-  const api = { CODIGOS, PUESTOS, codigo, trabaja, horas, clave, indice, todos, tramo, horarioDe, resumen, faltan, avisos, masDias, lunesDe, diasDe, semanasDe };
+  const api = { CODIGOS, PUESTOS, DE_DIA, puestosDe, especial, festivo, codigo, trabaja, horas, clave, indice, todos, tramo, horarioDe, resumen, faltan, avisos, masDias, lunesDe, diasDe, semanasDe };
   if (typeof module !== 'undefined') module.exports = api; else window.ParqTurnos = api;
 })();

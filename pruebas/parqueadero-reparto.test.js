@@ -38,9 +38,11 @@ test('respeta la noche del domingo anterior', () => {
   const p = R.proponer({ ...base, agenda: [turno('a', '2026-12-13', N)], personas: [e('a')] });
   assert.equal(p.find((x) => x.dia === dias[0] && x.horario === D).persona, null);
 });
-test('2 días libres; lo que no alcanza queda sin nadie', () => {
-  const p = R.proponer({ ...base, libres: 2, personas: [e('a'), e('b')] }); revisar(p, 2);
-  assert.equal(p.filter((x) => x.como === 'empleado' && !x.persona).length, 4);
+test('cubrir va primero que los descansos; nunca 24 horas ni 4 noches', () => {
+  const p = R.proponer({ ...base, libres: 2, personas: [e('a'), e('b')] }); revisar(p, 0);
+  assert.equal(p.filter((x) => x.como === 'empleado' && !x.persona).length, 1); // con 2 personas, una de las 14
+  const n = R.proponer({ ...base, personas: [c('x'), c('y')] });
+  for (const i of ['x', 'y']) { const l = n.filter((x) => x.persona === i).map((x) => dias.indexOf(x.dia)); assert(!l.some((d) => [1, 2, 3].every((k) => l.includes(d + k)))); }
 });
 test('no propone turnos que ya empezaron', () => {
   const p = R.proponer({ ...base, ahora: R.rango(D, dias[3])[0] + 60, personas: [e('a'), e('b')] });
@@ -154,4 +156,38 @@ test('quincena: el último descanso cuenta con la quincena anterior', () => {
 test('lo cerrado no se toca', () => {
   const p = R.proponer({ ...base, dias: QUI('2027-01', 1), personas: [e('a'), e('b'), e('c')], cerrado: (id, d) => id === 'a' && d < '2027-01-06' });
   assert(!p.some((x) => x.persona === 'a' && x.dia < '2027-01-06'));
+});
+
+/* ---------- Reglas del 22 de diciembre: cubrir todo, 3 noches, celadores de día y descansos del fijo ---------- */
+const T = require('../js/parqueadero/turnos.js');
+const conFijo = (cuantos, descansos = [6, 7]) => [{ persona: 'pedro', horario_id: 'D', como: 'empleado', puesto: null, descansos, cuantos, desde: '2026-01-01' }];
+const quin = (personas, fijos, agenda = []) => R.proponer({ ...base, libres: 2, dias: QUI('2027-01', 1), personas, fijos, agenda, especial: T.especial });
+const limpio = (p) => {
+  for (const id of new Set(p.map((x) => x.persona).filter(Boolean))) {
+    const m = p.filter((x) => x.persona === id), n = new Set(m.filter((x) => x.noche).map((x) => x.dia));
+    for (const a of m) for (const b of m) if (a !== b) assert(!R.cruza([a.r[0] - 720, a.r[1] + 720], b.r));
+    for (const d of n) assert(![1, 2, 3].every((k) => n.has(mas(d, k))), id);
+  }
+};
+test('sábados, domingos y festivos: seis turnos; con 7 personas todo cubierto', () => {
+  const p = quin([e('pedro'), ...ids6.map(dos)], conFijo(0)); limpio(p);
+  assert.equal(p.length, 72); assert(p.every((x) => x.persona));
+  assert.deepEqual(p.filter((x) => x.dia === '2027-01-11' && x.horario === D).map((x) => x.puesto || x.como).sort(), ['bomba', 'empleado', 'parqueadero']); // festivo
+  assert.equal(p.filter((x) => x.dia === '2027-01-05').length, 4);
+});
+test('con 5 personas: el mínimo posible sin cubrir, y son celadores de día', () => {
+  const p = quin([e('pedro'), ...ids6.slice(0, 4).map(dos)], conFijo(0)), h = p.filter((x) => !x.persona); limpio(p);
+  assert.equal(h.length, 11); assert(h.every((x) => x.como === 'celador' && x.horario === D)); // 11: calculado aparte, probando todas las combinaciones
+});
+test('las noches de la quincena anterior cuentan para las 3 seguidas', () => {
+  const antes = ['2026-12-29', '2026-12-30', '2026-12-31'].map((d) => turno('a', d, N));
+  const p = quin([dos('a'), dos('b'), dos('c'), dos('d'), dos('f')], [], antes);
+  assert(!p.some((x) => x.persona === 'a' && x.dia === '2027-01-01'));
+});
+test('descansos del fijo: los que se piden, en los días que puede y repartidos', () => {
+  const l = (f, mes, q) => QUI(mes, q).filter((d) => R.fijoDescansa(f, d));
+  assert.deepEqual(l({ descansos: [6, 7], cuantos: 2 }, '2027-01', 1), ['2027-01-03', '2027-01-10']); assert.equal(l({ descansos: [6, 7], cuantos: 0 }, '2027-01', 1).length, 0);
+  assert.equal(l({ descansos: [7], cuantos: 4 }, '2027-01', 1).length, 2); assert.equal(l({ descansos: [6, 7], cuantos: null }, '2027-01', 1).length, 4); assert.equal(l({ descansos: [6, 7] }, '2027-01', 1).length, 4);
+  for (const n of [1, 2, 3, 4]) assert.equal(l({ descansos: [1, 2, 3, 4, 5, 6, 7], cuantos: n }, '2027-02', 2).length, n);
+  const p = quin([e('pedro'), ...ids6.map(dos)], conFijo(2)); assert.equal(p.filter((x) => x.persona === 'pedro').length, 13);
 });

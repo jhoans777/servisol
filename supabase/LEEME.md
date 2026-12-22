@@ -477,3 +477,9 @@ Archivo `74-parqueadero-quincena.sql`. Va después del 73. Se puede repetir; no 
 - En **Horarios → Quincena** se arma del 1 al 15 o del 16 a fin de mes. La asignación automática guarda todo de una vez.
 - Instálelo antes de publicar la página: sin él, la asignación automática no guarda.
 La última consulta debe mostrar `true` en las dos filas.
+
+### Parqueadero: descansos del turno fijo (75)
+Archivo `75-parqueadero-descansos-fijo.sql`. Va después del 74. Se puede repetir; los turnos fijos que ya existen siguen igual.
+- En **Horarios → Turno fijo** se dice cuántos días descansa en la quincena y qué días puede descansar.
+- Instálelo antes de publicar la página. La página anterior sigue funcionando con él.
+La última consulta debe mostrar `true` en las tres filas.

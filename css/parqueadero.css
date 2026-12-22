@@ -84,17 +84,19 @@ input[type=date].campo,input[type=time].campo{min-width:0;padding:0 10px;-webkit
 .hor-grilla{display:flex;flex-direction:column;gap:12px}
 /* Colores de cada código: suaves, los mismos en la grilla y la leyenda */
 .c-D{--c:rgba(244,185,47,.3);--ct:var(--tinta)}.c-N{--c:rgba(72,118,196,.34);--ct:var(--tinta)}.c-C1{--c:rgba(70,140,220,.2);--ct:var(--tinta)}.c-C2{--c:rgba(225,85,85,.2);--ct:var(--tinta)}
+.c-C3{--c:linear-gradient(135deg,rgba(244,185,47,.42) 38%,rgba(70,140,220,.24) 38%);--ct:var(--tinta)}.c-C4{--c:linear-gradient(135deg,rgba(244,185,47,.42) 38%,rgba(225,85,85,.24) 38%);--ct:var(--tinta)}
 .c-L{--c:transparent;--ct:var(--tinta-suave)}.c-V{--c:rgba(46,160,100,.3);--ct:var(--tinta)}.c-P{--c:rgba(60,150,210,.24);--ct:var(--tinta)}.c-F{--c:#c5161d;--ct:#fff}.c-I{--c:rgba(170,110,60,.34);--ct:var(--tinta)}.c-X{--c:rgba(20,150,155,.26);--ct:var(--tinta)}
 /* Policía con su marca: P del parqueadero o surtidor de la bomba */
 .pol{position:relative;display:inline-block;font-size:17px;line-height:1.2;padding-right:8px;white-space:nowrap}
 .pol u{position:absolute;right:0;bottom:-1px;min-width:12px;height:12px;border-radius:4px;background:#1769c2;color:#fff;font:800 9px/12px "Inter",sans-serif;text-align:center;text-decoration:none}
 .pol u.C2{background:none;font-size:11px;right:-2px}
+.pol b{position:absolute;left:-5px;top:-4px;font-size:.55em;line-height:1}
 /* Paleta: queda a la vista mientras se recorre la grilla */
 #sem-pincel{position:sticky;top:calc(var(--adm) + var(--cab-alto, 64px) + 6px);z-index:30}
 @media (max-height:480px){#sem-pincel{position:static}}
 #sem-pincel .alerta{margin-top:8px}
 .pincel{padding:6px;box-shadow:0 0 0 1px var(--borde),0 8px 18px -12px rgba(11,40,45,.45)}
-.pincel__l{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.pincel__l{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
 .pincel__l button{display:flex;align-items:center;justify-content:center;gap:4px;height:36px;padding:0 4px;border:0;border-radius:9px;background:var(--fondo);color:var(--tinta);font:600 12px "Inter",sans-serif;white-space:nowrap;touch-action:manipulation;-webkit-user-select:none;user-select:none}
 .pincel__l em{font-style:normal;font-size:13px}
 @media (max-width:479px){.pincel__l button{flex-direction:column;height:42px;font-size:10.5px;line-height:1.1;gap:2px;padding:0 1px}.pincel__l em{font-size:13px;line-height:1.1}}
@@ -151,8 +153,8 @@ input[type=date].campo,input[type=time].campo{min-width:0;padding:0 10px;-webkit
   .hs--semana .cor{display:none}.hs--semana .lar{display:block;font-size:11px}
   .hs th:first-child{width:150px}.hs th[scope=row]{font-size:12.5px}
   .hs{min-width:calc(150px + var(--n)*var(--w))}.hs--mes{--w:24px}
-  .hs--jefe{min-width:calc(130px + var(--n)*var(--w) + 262px)}.hs--mes th:first-child{width:130px}
-  .hs .rs{display:table-cell;width:26px}.hs thead .rs:nth-last-child(4),.hs thead .rs:nth-last-child(3){width:44px}.hs thead .rs:last-child{width:52px}
+  .hs--jefe{min-width:calc(130px + var(--n)*var(--w) + 216px)}.hs--mes th:first-child{width:130px}
+  .hs .rs{display:table-cell;width:26px}.hs thead .rs:nth-last-child(3){width:44px}.hs thead .rs:last-child{width:52px}
   .hs td.rs{background:none;font-size:12.5px;font-variant-numeric:tabular-nums}
   .hs td.rs--t{background:var(--fondo);color:var(--tinta);font-weight:700}
   .res-movil{display:none}

@@ -403,3 +403,8 @@ Archivo `68-llenadero-pagar-viajes.sql`. Va después del 67. Se puede repetir; n
 - **Abonos:** si pagan una parte, se escribe cuánto entregaron. Cubre primero los viajes más viejos; lo que falte del último queda pendiente. Lo abonado queda en `llen_despachos.abonado` y la deuda es `valor − abonado` en todas las pantallas y reportes.
 - Al anular un pago se devuelve solo lo que ese pago cubrió; los demás abonos quedan. Un viaje con abono no se corrige ni se borra sin anular antes el pago.
 - Si vuelve a correr el 55, 56, 58, 66 o 67, corra otra vez el 68. La última consulta debe mostrar `true` en las cuatro filas.
+
+### Servi 10: borrar turnos aunque estén en un cuadro (69)
+Archivo `69-servi10-borrar-turnos.sql`. Va después del 39. Se puede repetir; no borra datos del cuadro ni de la nómina.
+- Un turno que nunca se usó se borra. Si ya está en algún cuadro, desaparece de la app y su código queda libre, pero los días que lo tienen lo conservan.
+La última consulta debe mostrar `true` en las dos columnas.

@@ -65,7 +65,7 @@
     AUS_FECHAS: 'Revise las fechas de la novedad y del contrato.',
     AUS_CRUCE: 'Ya existe otra ausencia en esas fechas. Edítela desde el historial.',
     AUS_ARCHIVO: 'Seleccione un PDF, JPG o PNG válido de hasta 2 MB.',
-    TURNO_EN_USO: 'Ese turno ya está en algún cuadro: no se puede borrar. Quítele la marca "Se usa en el cuadro".',
+    TURNO_EN_USO: 'Ese turno ya está en algún cuadro y falta instalar el archivo 69 en Supabase para poder borrarlo.',
     ULTIMOS_VALORES: 'No se pueden borrar los únicos valores que hay.',
     PRODUCTO_REPETIDO: 'Ya hay un producto con ese nombre.',
     CANTIDAD_NO_VALIDA: 'Revise la cantidad: solo números enteros.',
@@ -120,7 +120,9 @@
       ]);
       const err = b.error || t.error || v.error; if (err) throw err;
       bomberos = b.data; turnos = t.data; valores = v.data; cargado = true;
-      turnos.forEach((x) => { const k = window.S10Asignar.colorHora(x.tramos); x.color = k.c; x.tx = k.tx; }); // color según la hora fallo('');
+      // El color sale de la hora
+      turnos.forEach((x) => { const k = window.S10Asignar.colorHora(x.tramos); x.color = k.c; x.tx = k.tx; });
+      fallo('');
       return true;
     } catch (e) {
       fallo(Z.sinInstalar(e) ? textoError(e) : 'No se pudo cargar la información. Revise la conexión.');
@@ -264,14 +266,16 @@
   /* =========================================================
      TURNOS
      ========================================================= */
+  // Los eliminados solo se conservan para poder leer los cuadros viejos que los usaron
+  const sinEliminar = () => turnos.filter((t) => !t.eliminado);
   const pintarTurnos = () => {
     $('#turnos').innerHTML = !cargado ? '<p class="vacio">Cargando…</p>'
-      : turnos.map((t) => {
+      : sinEliminar().map((t) => {
         const noc = nocturnasTurno(t);
         return `<button type="button" class="turno${t.activo ? '' : ' turno--off'}" data-turno="${esc(t.id)}" style="--c:${esc(t.color)};--tx:${esc(t.tx)}">
           <span class="turno__cod">${esc(t.codigo)}</span>
           <span class="turno__d"><b>${esc(t.nombre || 'Turno ' + t.codigo)}</b><span>${esc(textoTramos(t.tramos))}</span>
-            <small>${numH(t.horas)} h</small>${window.S10Asignar.firma(t.tramos) === '12:00-22:00' ? '<small>Contingencia</small>' : ''}${noc ? `<small class="noc">${numH(noc)} h nocturnas</small>` : ''}${t.activo ? '' : '<small>Sin usar</small>'}</span>
+            <small>${numH(t.horas)} h</small>${noc ? `<small class="noc">${numH(noc)} h nocturnas</small>` : ''}${t.activo ? '' : '<small>Sin usar</small>'}</span>
         </button>`;
       }).join('') || '<p class="vacio">Aún no hay turnos. Toque "Agregar turno".</p>';
   };
@@ -282,7 +286,7 @@
       ${i ? '<button type="button" data-quitar-tramo aria-label="Quitar este tramo">×</button>' : '<span></span>'}
     </div>`;
   const fichaTurno = (t) => {
-    const x = t || { codigo: String((turnos.reduce((m, y) => Math.max(m, Number(y.codigo) || 0), 0)) + 1), nombre: '', tramos: [{ desde: '06:00', hasta: '14:00' }], activo: true };
+    const x = t || { codigo: String((sinEliminar().reduce((m, y) => Math.max(m, Number(y.codigo) || 0), 0)) + 1), nombre: '', tramos: [{ desde: '06:00', hasta: '14:00' }], activo: true };
     const { f } = abrir(`<h2 id="dlg-t">${t ? 'Turno ' + esc(t.codigo) : 'Nuevo turno'}</h2>
       <div class="g2">
         ${campo('t-cod', 'Código <small>(lo que sale en el cuadro)</small>', x.codigo, 'maxlength="4" autocapitalize="characters"')}
@@ -321,9 +325,10 @@
     });
     horas();
     $('[data-borrar]', f)?.addEventListener('click', () => abrir(`<h2 id="dlg-t">¿Borrar el turno ${esc(t.codigo)}?</h2>
-      <p>Si ya no se usa pero quiere conservarlo, mejor quítele la marca "Se usa en el cuadro".</p>${pie('Borrar')}`, async () => {
+      <p>Desaparece de la lista y la asignación automática ya no lo usa. Los días que ya lo tienen puesto lo conservan hasta que vuelva a asignar esa quincena o los cambie a mano.</p>${pie('Borrar')}`, async () => {
       await rpc('s10_eliminar_turno', { p_id: t.id });
-      await cargar(); avisar('Turno borrado.', 'ok');
+      if (pincelSel === t.id) pincelSel = null;
+      await cargar(); avisar('Turno borrado. Para quitarlo del cuadro, use "Asignación automática".', 'ok');
     }, true));
     if (!t) $('#t-cod', f).select();
   };
@@ -580,7 +585,7 @@
   const pintarPincel = () => {
     const act = turnos.filter((t) => t.activo);
     const boton = (val, cod, titulo, st) => `<button type="button" role="radio" aria-checked="${pincelSel === val}" data-pincel="${esc(val)}" style="${st}" title="${esc(titulo)}"><b>${esc(cod)}</b><small>${esc(titulo)}</small></button>`;
-    $('#pincel').innerHTML = act.map((t) => boton(t.id, t.codigo, (window.S10Asignar.firma(t.tramos) === '12:00-22:00' ? 'Contingencia · ' : '') + textoTramos(t.tramos), `--c:${t.color};--tx:${t.tx}`)).join('')
+    $('#pincel').innerHTML = act.map((t) => boton(t.id, t.codigo, textoTramos(t.tramos), `--c:${t.color};--tx:${t.tx}`)).join('')
       + Object.entries(NOVEDADES).map(([k, n]) => boton(k, k, n.t, `--c:${n.c};--tx:${n.tx}`)).join('')
       + boton('', '⌫', 'Borrar', '--c:var(--sup);--tx:var(--tinta)');
     const s = pincelSel === null ? null : pincelSel === '' ? 'Borrar' : NOVEDADES[pincelSel]?.t || ('Turno ' + (turnos.find((t) => t.id === pincelSel)?.codigo || ''));
@@ -632,18 +637,18 @@
     const res = new Map(act.map((b) => [b.id, resumenBombero(b, dias)]));
     const vacias = act.reduce((t, b) => t + res.get(b.id).vacias, 0);
     if (vacias) av.push(`Faltan <b>${plural(vacias, 'casilla', 'casillas')}</b> por llenar.`);
-    // Cobertura por franja: de 4 a 6 a. m. basta 1; de 6 a. m. a 10 p. m., mínimo 2 (domingos, 1)
+    // Cobertura por franja: basta 1 bombero; se avisa si no hay nadie o si pasan de 3
     const franjas = [], excesos = [];
     dias.forEach((f) => {
       if (!lista.some((b) => celdas[llave(b.id, f)])) return;
       const segs = lista.flatMap((b) => segmentos(b, f).map((x) => [x.a, x.z]));
-      A.cobertura(segs, diaSem(f) === 0).forEach((x) => {
+      A.cobertura(segs).forEach((x) => {
         if (x.hay > 3) return excesos.push(`<b>${diaTxt(f)}</b> de ${hhmm(x.a)} a ${hhmm(x.z)} · ${x.hay} bomberos`);
-        franjas.push(`<b>${diaTxt(f)}</b>: ${x.hay ? `solo 1 bombero entre ${hhmm(x.a)} y ${hhmm(x.z)}` : `sin cobertura de ${hhmm(x.a)} a ${hhmm(x.z)}`}`);
+        franjas.push(`<b>${diaTxt(f)}</b>: sin nadie de ${hhmm(x.a)} a ${hhmm(x.z)}`);
       });
     });
     if (excesos.length) av.push(`<strong class="s10-exceso">Exceso de capacidad · máximo 3 puestos</strong><ul class="s10-exceso">${excesos.map((x) => `<li>${x}</li>`).join('')}</ul>`);
-    if (franjas.length) av.push(`Cobertura (de 4 a. m. a 6 a. m. basta 1 bombero; de 6 a. m. a 10 p. m., mínimo 2; los domingos basta 1):<ul>${franjas.map((x) => `<li>${x}</li>`).join('')}</ul>`);
+    if (franjas.length) av.push(`Horas sin ningún bombero:<ul>${franjas.map((x) => `<li>${x}</li>`).join('')}</ul>`);
     // Descanso de menos de 8 horas entre un turno y el del día siguiente
     const cortos = [];
     act.forEach((b) => dias.forEach((f) => {
@@ -851,8 +856,7 @@
     if (cerrada()) return avisar('Esta quincena ya está cerrada en la nómina: no se puede cambiar.', 'mal');
     const { dias } = rangoQ(), lista = bomberos.filter((b) => b.activo);
     if (!lista.length) return avisar('Primero agregue los bomberos en la pestaña "Bomberos".', 'mal');
-    const { faltan } = A.reconocer(turnos);
-    if (faltan.length) return avisar(`Para la asignación automática falta en "Turnos" el horario de ${faltan.join(', ')}.`, 'mal');
+    if (!A.usables(turnos).length) return avisar('Agregue al menos un turno en la pestaña "Turnos".', 'mal');
     const enContrato = (b, f) => (!b.fecha_ingreso || f >= b.fecha_ingreso) && (!b.retiro || f <= b.retiro);
     // moverDes: los descansos ya pintados se vuelven a repartir junto con los turnos
     let moverDes = false;
@@ -871,24 +875,14 @@
         domingosAntes: (id) => domingosDescansados(dias[0], (f) => celdas[llave(id, f)]),
         domingo: (f) => diaSem(f) === 0, domFest: esDomFest,
       });
-      if (r.fecha) return avisar(`No se modificó el cuadro. ${diaTxt(r.fecha)} · ${r.error === 'CAPACIDAD' ? 'Hay más de seis disponibles para tres puestos.' : 'No hay reparto compatible con los descansos y el turno de 9 h.'}`, 'mal');
-      if (r.error) {
-        const motivo = {
-          DESCANSOS: 'Hay descansos superpuestos. Distribúyalos en fechas distintas para mantener cinco personas trabajando.',
-          FALTA_T8: 'Active el turno de contingencia de 12 m. a 10 p. m. en Turnos. Si falta, instale el archivo 39 de Supabase.',
-          PERSONAL: 'Hay días con menos de cuatro bomberos disponibles.',
-          HORAS: 'No se pudo respetar el límite de 110 horas.',
-          SIN_REPARTO: 'No se encontró una distribución compatible con los descansos y el límite de horas.'
-        };
-        return avisar('No se modificó el cuadro. ' + (motivo[r.error] || 'Revise los turnos disponibles.'), 'mal');
-      }
+      if (r.error) return avisar('No se modificó el cuadro. Agregue al menos un turno en la pestaña "Turnos".', 'mal');
       let n = 0;
       lista.forEach((b) => dias.forEach((f) => { if (libre(b, f) && r.plan[llave(b.id, f)] && poner(b.id, f, r.plan[llave(b.id, f)])) n++; }));
       pintarCuadro();
       await guardarPendientes();
       const sin = r.sinDes.map((x) => `${nombreCorto(porId.get(x.id))} (le ${x.faltan === 1 ? 'falta 1 descanso' : 'faltan ' + x.faltan + ' descansos'})`);
-      const sin7 = r.sinT7.map((id) => nombreCorto(porId.get(id)));
-      const malo = [sin.length ? `no hubo días con gente suficiente para los descansos de: ${sin.join(', ')}` : '', sin7.length ? `no se pudo poner el turno de 9 h (5 a. m. a 2 p. m.) a: ${sin7.join(', ')}` : ''].filter(Boolean);
+      const menos = r.cortos.map((x) => `${nombreCorto(porId.get(x.id))} (${numH(x.horas)} de ${x.meta} h)`);
+      const malo = [sin.length ? `no hubo días con gente suficiente para los descansos de: ${sin.join(', ')}` : '', menos.length ? `con estos turnos no completan sus horas: ${menos.join(', ')}` : ''].filter(Boolean);
       avisar(malo.length ? `Cuadro asignado, pero ${malo.join('; ')}.` : n ? `Cuadro asignado: ${plural(n, 'casilla', 'casillas')}. Revise los avisos.` : 'El cuadro ya estaba así: no hubo cambios.', malo.length ? 'mal' : 'ok');
     };
     const trabajo = lista.reduce((t, b) => t + dias.filter((f) => celdas[llave(b.id, f)]?.turno_id).length, 0);
@@ -936,7 +930,7 @@
     };
     const tabla = {
       nombre: 'Turnos', columnas: [{ t: 'Código', ancho: 8 }, { t: 'Nombre', ancho: 18 }, { t: 'Horario', ancho: 36 }, { t: 'Horas', tipo: 'num', ancho: 8 }],
-      filas: [...turnos.map((t) => [{ v: t.codigo, fondo: t.color, letra: t.tx, negrita: true }, t.nombre, textoTramos(t.tramos), Number(t.horas)]), [],
+      filas: [...leyT.map((t) => [{ v: t.codigo, fondo: t.color, letra: t.tx, negrita: true }, t.nombre, textoTramos(t.tramos), Number(t.horas)]), [],
         ...Object.entries(NOVEDADES).map(([k, n]) => [{ v: k, fondo: n.c, letra: n.tx, negrita: true }, n.t])],
     };
     const bytes = X.libro([cuadro, tabla]);
@@ -1272,11 +1266,11 @@
         domingosAntes:id=>domingosDescansados(desde,f=>get(id,f)),
         esDescanso:(id,f)=>get(id,f)?.novedad==='DES',desYa:id=>dias.filter(f=>get(id,f)?.novedad==='DES').length,
         racha:id=>{let n=0;while(n<7 && get(id,sumarDias(ant,-n))?.turno_id)n++;return n;}});
-      let msg={FALTA_T8:'Falta activar T8',PERSONAL:'Personal insuficiente',DESCANSOS:'Descansos superpuestos'}[r.error]||'No se encontró un reparto viable';
+      let msg='No hay turnos activos';
       let alerta=!!r.error;
       if (!r.error) {
-        let max=0,t8=0;
-        alerta=!!(r.sinDes.length||r.sinT7.length);
+        let max=0;
+        alerta=!!(r.sinDes.length||r.cortos.length);
         for (const b of personas) {
           let horas=0,racha=0;
           while(racha<7&&get(b.id,sumarDias(ant,-racha))?.turno_id) racha++;
@@ -1286,15 +1280,14 @@
             const c=get(b.id,f);
             racha=c?.turno_id?racha+1:0;
             if (racha>A.MAX_RACHA) alerta=true;
-            if (A.firma(c?.tramos)==='12:00-22:00') t8++;
             horas+=(c?.tramos||[]).reduce((s,t)=>s+durTramo(t)/60,0);
           }
           max=Math.max(max,horas);
         }
         if (max>A.MAX_HORAS) alerta=true;
-        const huecos=dias.some(f=>A.cobertura(personas.flatMap(b=>(get(b.id,f)?.tramos||[]).map(t=>[aMin(t.desde),aMin(t.hasta)])),diaSem(f)===0).length);
+        const huecos=dias.some(f=>A.cobertura(personas.flatMap(b=>(get(b.id,f)?.tramos||[]).map(t=>[aMin(t.desde),aMin(t.hasta)]))).length);
         if (huecos) alerta=true;
-        msg=`${huecos?'Cobertura insuficiente o excesiva':alerta?'Revisar descansos u horas':'Cobertura viable'} · máx. ${numH(max)} h · ${t8} T8`;
+        msg=`${huecos?'Hay horas sin nadie o con más de 3':alerta?'Revisar descansos u horas':'Cobertura viable'} · máx. ${numH(max)} h`;
       }
       riesgo ||= alerta;
       informes.push(`<p class="${alerta?'alerta alerta--mal':'pa-ok'}">${fechaCorta(desde)} – ${fechaCorta(hasta)} · ${msg}</p>`);

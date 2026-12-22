@@ -1,5 +1,6 @@
 /* Servisol Group · Llenadero: pestaña Reportes, y en Turno el Excel, el WhatsApp y el último turno cerrado.
    - Mes y reportes (solo administrador y gerente): cifras y gráfico de 15 días, 1 mes o 1 año, y Excel mensual, diario y por rango.
+   - Pagos recientes (solo administrador y gerente): pagos-recientes.js.
    - Turnos y facturas (todos): ventas por fecha, turnos anteriores y carga histórica (solo administrador y gerente).
      El operador solo recibe de Supabase el turno abierto y los que él abrió o cerró.
    - Los campos (fechas, empresa, buscador) están fijos en llenadero.html: la actualización de cada 20 s solo cambia los resultados.
@@ -7,7 +8,7 @@
      de período o de empresa; la deuda, al abrir. Nunca en la lectura de cada 20 s. El operador nunca las pide. */
 window.LlenInformes = (() => {
   'use strict';
-  const M = window.SCMeter, R = window.SCReports, Carpeta = window.LlenCarpeta;
+  const M = window.SCMeter, R = window.SCReports, Carpeta = window.LlenCarpeta, Pagos = window.LlenPagosRecientes;
   const { $, $$, esc, soloNum, plural, cargarScript, sinTildes } = window.Zona;
   const LIB_XLSX = 'https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js';
   const plata = (n) => (n < 0 ? '− ' : '') + '$ ' + M.num(Math.abs(n));
@@ -16,7 +17,7 @@ window.LlenInformes = (() => {
   const COLS_TURNO = 'id,fecha,ini,fin,abierto_en,cerrado_en,operador,reg:resumen->reg,total:resumen->total,desc:resumen->desc,cerro:resumen->>operador';
 
   let ctx = null; // lo pasa app.js: { sb, S, jefe, yo, avisar, ic, hora, badgePago, botonRem, traerTodo, tiene, leerPeriodo, leerDia, leerTurnos, irA, visible }
-  let parte = 'turnos';                       // 'mes' | 'turnos'
+  let parte = 'turnos';                       // 'mes' | 'turnos' | 'pagos'
   let modo = 'mes', mes = '', anio = '', fin15 = ''; // '15d' | 'mes' | 'anio', y en qué período está cada uno
   let medida = 'm3', orden12 = { col: 'periodo', baja: false };
   let est = null, vezEst = 0, deuda = null;   // est: { datos, cargando, error, viejo }
@@ -345,14 +346,16 @@ window.LlenInformes = (() => {
   /* ---------- Pestaña Reportes ---------- */
   const pintar = () => {
     if (parte === 'mes') return pintarMes();
+    if (parte === 'pagos') return Pagos.pintar();
     pintarFacturas(); pintarCierres();
   };
   const irParte = (p) => {
     parte = ctx.jefe() ? p : 'turnos';
     $$('[data-rep-parte]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.repParte === parte)));
     if ($('#rep-mes')) $('#rep-mes').hidden = parte !== 'mes';
+    if ($('#rep-pagos')) $('#rep-pagos').hidden = parte !== 'pagos';
     $('#rep-turnos').hidden = parte !== 'turnos';
-    if (parte === 'mes') { pintarCarpeta(); abrirMes(); } else { cargarFacturas(); cargarCierres(); pintarCierres(); }
+    if (parte === 'mes') { pintarCarpeta(); abrirMes(); } else if (parte === 'pagos') Pagos.abrir(); else { cargarFacturas(); cargarCierres(); pintarCierres(); }
   };
   const alAbrir = () => irParte(parte);
   const verFacturas = (dia) => { $('#rf-dia').value = dia; parte = 'turnos'; ctx.irA('reportes'); };
@@ -384,8 +387,8 @@ window.LlenInformes = (() => {
     });
 
     // El operador no tiene ni los botones: se quitan de la página
-    if (!ctx.jefe()) { ['#rep-partes', '#rep-mes', '#ch-abrir'].forEach((s) => $(s).remove()); dHis.remove(); return; }
-    parte = 'mes';
+    if (!ctx.jefe()) { ['#rep-partes', '#rep-mes', '#rep-pagos', '#ch-abrir'].forEach((s) => $(s).remove()); dHis.remove(); return; }
+    parte = 'mes'; Pagos.iniciar(ctx);
     $('#rep-partes').hidden = false; $('#ch-abrir').hidden = false;
     $('#rd-dia').value = $('#rr-hasta').value = hoy; $('#rr-desde').value = mes + '-01';
     $('#rep-partes').addEventListener('click', (e) => { const b = e.target.closest('[data-rep-parte]'); if (b) irParte(b.dataset.repParte); });

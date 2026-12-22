@@ -227,9 +227,10 @@
 
       <!-- 4 · REPORTES (informes.js llena solo los resultados: los filtros no se vuelven a pintar) -->
       <section class="vista" data-vista="reportes" aria-label="Reportes" hidden>
-        <div class="seg seg--pet" id="rep-partes" role="group" aria-label="Qué ver" hidden>
+        <div class="seg seg--pet seg--tres" id="rep-partes" role="group" aria-label="Qué ver" hidden>
           <button type="button" data-rep-parte="mes" aria-pressed="true">Mes y reportes</button>
           <button type="button" data-rep-parte="turnos" aria-pressed="false">Turnos y facturas</button>
+          <button type="button" data-rep-parte="pagos" aria-pressed="false">Pagos recientes</button>
         </div>
 
         <!-- Solo administrador y gerente: informes.js lo quita de la página para el operador -->
@@ -268,6 +269,16 @@
               <button type="button" class="enlace" id="rd-elegir"><span>Elegir carpeta de Excel</span></button>
               <button type="button" class="enlace" id="rd-quitar" hidden>Usar Descargas</button>
             </div>
+          </div>
+        </div>
+
+        <!-- Solo administrador y gerente (pagos-recientes.js) -->
+        <div class="inf" id="rep-pagos" hidden>
+          <div class="tarjeta">
+            <h2>Pagos recientes</h2>
+            <p class="inf-nota">Lo que han pagado las empresas a crédito en los últimos 90 días. Los más viejos están en la cuenta de cada empresa.</p>
+            <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="rp-buscar" placeholder="Buscar empresa, placa o No." autocomplete="off" aria-label="Buscar pago"></div>
+            <div id="rep-pagos-cuerpo"></div>
           </div>
         </div>
 
@@ -712,6 +723,7 @@
 <script src="js/llenadero/empresas.js"></script>
 <script src="js/llenadero/nuevo-cliente.js"></script>
 <script src="js/llenadero/carpeta.js"></script>
+<script src="js/llenadero/pagos-recientes.js"></script>
 <script src="js/llenadero/informes.js"></script>
 <script src="js/tiquete-termico.js"></script>
 <script src="js/llenadero/app.js"></script>

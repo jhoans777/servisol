@@ -124,3 +124,8 @@
 .cuenta-l b{font:600 14px "Sora",sans-serif;font-variant-numeric:tabular-nums;text-align:right}
 .tachado{text-decoration:line-through;color:var(--tinta-suave)}
 #dlg .cuadre>div{flex:1}#dlg .nota{font-size:13px;color:var(--tinta-suave)}
+
+/* Pagos recientes */
+#rep-pagos .fila__d b{white-space:normal;overflow:visible}
+.rp-kpis{grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0}
+@media (max-width:480px){#rep-partes button{font-size:13px;line-height:1.2;padding:0 4px}.rp-kpis{grid-template-columns:1fr 1fr}.rp-kpis .kpi:last-child{grid-column:1/-1}.rp-kpis .kpi{padding-inline:12px}.rp-kpis .kpi b{font-size:16px}}

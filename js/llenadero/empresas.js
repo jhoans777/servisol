@@ -252,7 +252,8 @@ window.LlenEmpresas = (() => {
     ocupado(b, true);
     try {
       const { data, error: e } = await ctx.sb().from('llen_pagos_credito').select('*').eq('id', id).single(); if (e) throw e;
-      abrirDoc(datosPago(data));
+      await asegurar().catch(() => {}); // desde Reportes la lista puede no estar: de ahí sale el correo de la empresa
+      abrirDoc(datosPago({ ...data, correo: lista?.find((x) => x.empresa_norm === data.empresa_norm)?.correo }));
     } catch (e) { ctx.avisar(mensaje(e), 'mal'); } finally { ocupado(b, false); }
   };
   const imprimir = async () => {
@@ -334,5 +335,5 @@ window.LlenEmpresas = (() => {
   // Para "Nuevo cliente": trae los nombres si aún no están, sin mover lo que se ve en pantalla
   const asegurar = async () => { if (!lista) { const r = await rpc(ctx.sb(), 'llen_resumen_empresas', {}, 20000); lista ||= r || []; } };
   const verTodas = () => { filtro = 'todas'; verLista(); }; // una empresa recién creada no tiene deuda: no saldría en "Con deuda"
-  return { iniciar, pintar, refrescar, verLista, verTodas, asegurar, enDetalle: () => !!abierta, despacho, nombres: () => (lista || []).map((e) => e.empresa) };
+  return { iniciar, comprobante, pintar, refrescar, verLista, verTodas, asegurar, enDetalle: () => !!abierta, despacho, nombres: () => (lista || []).map((e) => e.empresa) };
 })();

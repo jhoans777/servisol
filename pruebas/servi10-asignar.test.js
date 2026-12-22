@@ -19,8 +19,8 @@ const rango = (a, n) => Array.from({ length: n }, (_, i) => sumar(a, i));
 const dow = (f) => new Date(f + 'T00:00:00Z').getUTCDay();
 const P = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id }));
 
-const correr = ({ dias, fijas = {}, ayer = {}, racha = {}, festivos = [], vuelta = 0, personas = P, domingosAntes = () => [], turnos = TURNOS }) => A.asignar({
-  dias, personas, turnos, noc: (t) => NOC[t.id], vuelta, domingosAntes,
+const correr = ({ dias, fijas = {}, ayer = {}, racha = {}, festivos = [], vuelta = 0, personas = P, domingosAntes = () => [], turnos = TURNOS, fijo = {} }) => A.asignar({
+  dias, personas, turnos, fijo: (id) => fijo[id] || null, noc: (t) => NOC[t.id], vuelta, domingosAntes,
   libre: (id, f) => !fijas[id + '|' + f],
   desYa: (id) => dias.filter((f) => fijas[id + '|' + f] === 'DES').length,
   ayer: (id) => ayer[id] || null, racha: (id) => racha[id] || 0,
@@ -153,6 +153,18 @@ test('trabaja con los turnos que haya: quitando o agregando, nunca se niega', ()
     Object.values(revisar(r, dias, personas)).forEach((x) => assert(x.h >= 104 && x.h <= 110, `${nombre} ${cuantos}: ${x.h} h`));
     if (cuantos === 5 && ids.has('t1') && ids.has('t2')) dias.forEach((f) => assert.deepEqual(huecosDia(r, f, personas), [], `${nombre} ${f}`));
   }
+});
+test('turno fijo: siempre el suyo, con sus descansos, y los demás se acomodan', () => {
+  const dias = rango('2027-01-01', 15), personas = P.slice(0, 5), turnos = TURNOS.filter((t) => t.id !== 't8');
+  const r = correr({ dias, personas, turnos, fijo: { b: 't3' } });
+  const v = dias.map((f) => r.plan['b|' + f]);
+  assert.equal(v.filter((x) => x === 'DES').length, 2);
+  assert(v.every((x) => x === 'DES' || x === 't3'), v.join());
+  dias.forEach((f) => assert.deepEqual(huecosDia(r, f, personas), [], f));
+  Object.values(revisar(r, dias, personas)).forEach((x) => { assert(x.h >= 104 && x.h <= 106, x.h); assert.equal(x.des, 2); });
+  // Si el turno fijo ya no se usa, esa persona vuelve a rotar
+  const s = correr({ dias, personas, turnos, fijo: { b: 't8' } });
+  assert(new Set(dias.map((f) => s.plan['b|' + f])).size > 2);
 });
 test('no usa turnos inactivos ni eliminados, y avisa si no queda ninguno', () => {
   const dias = rango('2027-01-01', 15), turnos = TURNOS.map((t) => (t.id === 't8' ? { ...t, eliminado: true } : t.id === 't5' ? { ...t, activo: false } : t));

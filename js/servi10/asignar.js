@@ -8,6 +8,7 @@
    - En una quincena de 16 días, el último trabajan todos, salvo que sea domingo.
    - No se tocan VAC, INC, NR, PER ni DES ya pintados.
    - Entre un turno y el siguiente pasan al menos 8 h.
+   - Quien tiene turno fijo trabaja siempre en ese (sus descansos sí rotan); los demás se acomodan alrededor.
    - Nunca dejar una hora sin nadie ni con más de 3 (son tres puestos), si los turnos lo permiten. Lo ideal son 2;
      puede quedar 1 y no es un error.
    - Cada bombero completa sus horas (105 por 13 jornadas) sin pasar de 110. Las jornadas de más de 8 h y los
@@ -46,6 +47,7 @@
      desYa(id): descansos ya pintados en la quincena
      ayer(id): tramos del turno del día antes de la quincena (o null)
      racha(id): días seguidos trabajados justo antes de la quincena
+     fijo(id): id del turno fijo de esa persona, o null si rota (si ese turno ya no está activo, rota)
      domingosAntes(id): domingos anteriores (fechas) en que descansó, para rotarlos
      domingo(f), domFest(f): booleanos
      turnos: lista de turnos { id, tramos, activo, eliminado }; noc(turno): horas nocturnas
@@ -135,7 +137,8 @@
     const cortoAyer = gente.map((p) => { const a = d.ayer(p.id); return T.map((b) => (a && descansoEntre(a, b.tramos) < DESCANSO_MIN ? COSTO.corto : 0)); });
     const dom = d.dias.map((f) => d.domingo(f));
     const jornadas = gente.map((p) => d.dias.filter((f) => trabajaDia(p.id, f)).length);
-    const A = gente.map((p) => d.dias.map((f) => (trabajaDia(p.id, f) ? Math.floor(azar(S)) : LIBRE)));
+    const fijo = gente.map((p) => { const id = d.fijo?.(p.id); return id ? T.findIndex((t) => t.id === id) : -1; });
+    const A = gente.map((p, i) => d.dias.map((f) => (!trabajaDia(p.id, f) ? LIBRE : fijo[i] >= 0 ? fijo[i] : Math.floor(azar(S)))));
     const cuenta = d.dias.map((_, j) => { const c = new Int8Array(R); A.forEach((fila) => { if (fila[j] >= 0) cubre[fila[j]].forEach((v, r) => { c[r] += v; }); }); return c; });
     const costoDia = (j, sale, entra) => { // sale y entra: turnos que se cambian (o LIBRE)
       const c = cuenta[j]; let t = 0;
@@ -166,14 +169,14 @@
     // Prueba un cambio y lo deja si conviene (temp = 0: solo si mejora)
     const vale = (dif, temp) => dif < -1e-9 || (temp > 0 && azar(1) < Math.exp(-dif / temp));
     const cambiar = (i, j, x, temp) => {
-      const y = A[i][j]; if (y < 0 || y === x) return false;
+      const y = A[i][j]; if (y < 0 || y === x || fijo[i] >= 0) return false;
       const cd = costoDia(j, y, x); A[i][j] = x; const cp = costoPersona(i);
       if (!vale(cd - deDia[j] + cp - deP[i], temp)) { A[i][j] = y; return false; }
       const c = cuenta[j]; for (let r = 0; r < R; r++) c[r] += cubre[x][r] - cubre[y][r];
       deDia[j] = cd; deP[i] = cp; return true;
     };
     const intercambiar = (i, o, j, temp) => {
-      const x = A[i][j], y = A[o][j]; if (x < 0 || y < 0 || x === y) return false;
+      const x = A[i][j], y = A[o][j]; if (x < 0 || y < 0 || x === y || fijo[i] >= 0 || fijo[o] >= 0) return false;
       A[i][j] = y; A[o][j] = x; const ci = costoPersona(i), co = costoPersona(o);
       if (!vale(ci - deP[i] + co - deP[o], temp)) { A[i][j] = x; A[o][j] = y; return false; }
       deP[i] = ci; deP[o] = co; return true;

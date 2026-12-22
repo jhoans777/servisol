@@ -65,6 +65,7 @@
     AUS_FECHAS: 'Revise las fechas de la novedad y del contrato.',
     AUS_CRUCE: 'Ya existe otra ausencia en esas fechas. Edítela desde el historial.',
     AUS_ARCHIVO: 'Seleccione un PDF, JPG o PNG válido de hasta 2 MB.',
+    FALTA_70: 'Falta instalar el turno fijo en Supabase (archivo 70).',
     TURNO_EN_USO: 'Ese turno ya está en algún cuadro y falta instalar el archivo 69 en Supabase para poder borrarlo.',
     ULTIMOS_VALORES: 'No se pueden borrar los únicos valores que hay.',
     PRODUCTO_REPETIDO: 'Ya hay un producto con ese nombre.',
@@ -188,7 +189,7 @@
   };
   const filaBombero = (b) => {
     const f = faltas(b);
-    const sub = [b.cedula ? 'C.C. ' + b.cedula : 'Sin cédula', b.cargo !== 'Bombero' ? b.cargo : '', b.medio_pago].filter(Boolean).join(' · ');
+    const sub = [b.cedula ? 'C.C. ' + b.cedula : 'Sin cédula', b.cargo !== 'Bombero' ? b.cargo : '', b.medio_pago, b.activo && turnoFijoDe(b) ? 'Fijo en turno ' + turnoFijoDe(b).codigo : ''].filter(Boolean).join(' · ');
     return `<button type="button" class="fila fila--btn${b.activo ? '' : ' retirado'}" data-bombero="${esc(b.id)}">
       <span class="av-b" aria-hidden="true">${esc((b.nombre.trim()[0] || '?').toUpperCase())}</span>
       <span class="fila__d"><b>${esc(b.nombre)}</b><small>${esc(sub)}</small>${estadoPersona(b)}
@@ -228,6 +229,7 @@
       <label for="f-nota">Nota <small>(opcional)</small></label>
       <textarea id="f-nota" class="campo" maxlength="300" rows="2">${esc(x.nota)}</textarea>
       ${b && !b.activo ? campo('f-retiro', 'Fecha de retiro', x.retiro, `type="date" max="${Z.hoyStr()}"`) : ''}
+      ${b?.activo ? `<button type="button" class="btn btn--claro f-estado" data-fijo>${turnoFijoDe(b) ? 'Turno fijo: ' + esc(turnoFijoDe(b).codigo) + ' · cambiar' : 'Poner turno fijo'}</button>` : ''}
       ${b ? (b.activo ? '<button type="button" class="btn btn--claro f-estado" data-retirar>Retirar empleado</button>' : '<button type="button" class="btn btn--claro f-estado" data-reactivar>Volver a activar</button>') : ''}
       ${pie(b ? 'Guardar cambios' : 'Agregar')}
       ${b ? '<button type="button" class="enlace enlace--rojo borrar" data-borrar>Borrar esta ficha (si se creó por error)</button>' : ''}`, async (g) => {
@@ -246,6 +248,7 @@
     const medio = () => { $('[data-cuenta-caja]', f).hidden = $('#f-medio', f).value === 'Efectivo'; };
     $('#f-medio', f).addEventListener('change', medio); medio();
     $('[data-retirar]', f)?.addEventListener('click', () => retirar(b));
+    $('[data-fijo]', f)?.addEventListener('click', () => ponerFijo(b));
     $('[data-reactivar]', f)?.addEventListener('click', () => reactivar(b));
     $('[data-borrar]', f)?.addEventListener('click', () => abrir(`<h2 id="dlg-t">¿Borrar la ficha de ${esc(b.nombre)}?</h2>
       <p>Úselo solo si se creó por error. Si la persona se fue, mejor márquela como retirada.</p>
@@ -612,7 +615,7 @@
     }).join('');
     const filas = lista.map((b) => {
       const r = resumenBombero(b, dias);
-      return `<tr><th class="nom" scope="row"><span>${esc(b.nombre)}</span>${b.activo ? '' : '<small>retirado</small>'}</th>
+      return `<tr><th class="nom" scope="row"><span>${esc(b.nombre)}</span>${b.activo ? (turnoFijoDe(b) ? `<small>fijo ${esc(turnoFijoDe(b).codigo)}</small>` : '') : '<small>retirado</small>'}</th>
         ${dias.map((f) => { const c = celdas[llave(b.id, f)], x = textoCelda(c); return `<td class="cel${esDomFest(f) ? ' dom' : ''}${pendientes.has(llave(b.id, f)) ? ' pend' : ''}" data-b="${b.id}" data-f="${f}"><span style="${x.st}">${esc(x.txt)}</span></td>`; }).join('')}
         <td class="tot"><b>${numH(r.total)}</b></td><td class="tot">${numH(r.noc)}</td><td class="tot">${numH(r.domfest)}</td><td class="tot">${r.DES}</td></tr>`;
     }).join('');
@@ -868,6 +871,7 @@
       const r = A.asignar({
         dias, personas: lista, turnos, noc: nocturnasTurno, vuelta: q.anio * 24 + (q.mes - 1) * 2 + q.n - 1,
         libre: (id, f) => libre(porId.get(id), f),
+        fijo: (id) => porId.get(id).turno_fijo,
         esDescanso: desFijo,
         desYa: (id) => dias.filter((f) => desFijo(id, f)).length,
         ayer: (id) => celdas[llave(id, ant)]?.tramos || null,
@@ -892,6 +896,7 @@
     abrir(`<h2 id="dlg-t">¿Asignar el cuadro automáticamente?</h2>
       <p>Ya hay ${plural(trabajo, 'turno de trabajo pintado', 'turnos de trabajo pintados')} en esta quincena: se van a reemplazar por la asignación automática.</p>
       <p>Se respetan las casillas con <b>VAC</b>, <b>INC</b>, <b>NR</b> y <b>PER</b>.</p>
+      ${lista.some(turnoFijoDe) ? `<p>Con turno fijo: <b>${lista.filter(turnoFijoDe).map((b) => `${esc(nombreCorto(b))} (${esc(turnoFijoDe(b).codigo)})`).join(', ')}</b>.</p>` : ''}
       ${descansos ? `<label class="marca"><input type="checkbox" id="mover-des" checked><span>Repartir también los descansos (DES), dando preferencia a los domingos. Quite la marca si pintó descansos a mano que no se deben mover.</span></label>` : ''}${dia16}${pie('Asignar')}`, (g) => { moverDes = !!$('#mover-des', g)?.checked; return hacer(); }, true);
   };
 
@@ -1174,6 +1179,24 @@
     avisar(`${b.nombre} volvió a los activos.`, 'ok');
   }, true);
 
+  /* Turno fijo: la asignación automática siempre le pone ese. Si el turno se borró o no se usa, vuelve a rotar */
+  const turnoFijoDe = (b) => (b.turno_fijo && window.S10Asignar.usables(turnos).find((t) => t.id === b.turno_fijo)) || null;
+  const ponerFijo = (b) => {
+    const act = turnoFijoDe(b);
+    abrir(`<h2 id="dlg-t">Turno fijo de ${esc(b.nombre)}</h2>
+      <p>La asignación automática le pondrá siempre este turno y acomodará a los demás. Los descansos sí se le siguen rotando.</p>
+      <label for="tf-turno">Turno</label>
+      <select id="tf-turno" class="campo"><option value="">Sin turno fijo (rota con los demás)</option>
+        ${window.S10Asignar.usables(turnos).map((t) => `<option value="${esc(t.id)}"${t.id === act?.id ? ' selected' : ''}>${esc(t.codigo)} · ${esc(textoTramos(t.tramos))}</option>`).join('')}</select>
+      ${pie('Guardar')}`, async (g) => {
+      const id = $('#tf-turno', g).value || null;
+      try { await rpc('s10_turno_fijo', { p_bombero: b.id, p_turno: id }); }
+      catch (e) { if (Z.sinInstalar(e)) throw new Error('FALTA_70'); throw e; }
+      await cargar();
+      avisar(`${nombreCorto(b)} ${id ? 'queda en el turno ' + turnos.find((t) => t.id === id)?.codigo : 'vuelve a rotar'}. Para que se vea en el cuadro, toque "Asignación automática".`, 'ok');
+    });
+  };
+
   const verPersonal = b => {
     if (!b) return;
     if (!vacCargado) return fichaBombero(b);
@@ -1181,6 +1204,7 @@
     const acciones=ajustes.filter(x=>x.bombero_id===b.id);
     const {f}=abrir(`<h2 id="dlg-t">${esc(b.nombre)}</h2>
       <div class="pa-tools">${estadoPersona(b)} <button type="button" class="enlace" data-perfil>Editar ficha</button></div>
+      ${b.activo ? `<button type="button" class="btn btn--claro f-estado" data-fijo>${turnoFijoDe(b) ? 'Turno fijo: ' + esc(turnoFijoDe(b).codigo) + ' · cambiar' : 'Poner turno fijo'}</button>` : ''}
       <h3 class="sec">Registrar novedad</h3>
       <div class="pa-actions">${Object.entries(tiposPersonal).map(([k,n])=>`<button type="button" data-tipo="${k}" style="--marca:${NOVEDADES[k].c}">${n}</button>`).join('')}</div>
       <h3 class="sec">Vacaciones · días hábiles</h3>
@@ -1203,6 +1227,7 @@
       if (!t) return;
       if ('perfil' in t) fichaBombero(b);
       if ('retirar' in t) retirar(b);
+      if ('fijo' in t) ponerFijo(b);
       if ('reactivar' in t) reactivar(b);
       if ('ajuste' in t) ajustarVac(b.id);
       if ('exportar' in t) excelPersonal(b);
@@ -1263,6 +1288,7 @@
       };
       const r=A.asignar({dias,personas,turnos,noc:nocturnasTurno,vuelta:x.anio*24+(x.mes-1)*2+x.n-1,
         libre,domingo:f=>diaSem(f)===0,domFest:esDomFest,ayer:id=>get(id,ant)?.tramos,
+        fijo:id=>personas.find(b=>b.id===id)?.turno_fijo,
         domingosAntes:id=>domingosDescansados(desde,f=>get(id,f)),
         esDescanso:(id,f)=>get(id,f)?.novedad==='DES',desYa:id=>dias.filter(f=>get(id,f)?.novedad==='DES').length,
         racha:id=>{let n=0;while(n<7 && get(id,sumarDias(ant,-n))?.turno_id)n++;return n;}});

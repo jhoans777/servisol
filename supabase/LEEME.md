@@ -408,3 +408,8 @@ Archivo `68-llenadero-pagar-viajes.sql`. Va después del 67. Se puede repetir; n
 Archivo `69-servi10-borrar-turnos.sql`. Va después del 39. Se puede repetir; no borra datos del cuadro ni de la nómina.
 - Un turno que nunca se usó se borra. Si ya está en algún cuadro, desaparece de la app y su código queda libre, pero los días que lo tienen lo conservan.
 La última consulta debe mostrar `true` en las dos columnas.
+
+### Servi 10: turno fijo de un empleado (70)
+Archivo `70-servi10-turno-fijo.sql`. Va después del 69. Se puede repetir; no cambia el cuadro.
+- En Personal, al tocar un nombre → **Poner turno fijo**. La asignación automática le pone siempre ese turno. Si el turno se borra, vuelve a rotar.
+La última consulta debe mostrar `true` en las dos columnas.

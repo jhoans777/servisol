@@ -387,7 +387,7 @@ Archivo `65-cierres-consignaciones.sql`. Va después del 61 y del 55. Se puede r
 La última consulta debe mostrar `true` en las cuatro filas.
 
 ### Turnos que se cierran solos y m³ recomendados según el historial (67)
-Archivo `67-cierre-automatico-recomendados.sql`. Va después del 65 y del 66. Se puede repetir sin borrar datos. El servidor revisa cada 5 minutos, aunque nadie tenga la página abierta.
+Archivo `67-cierre-automatico-recomendados.sql`. Va después del 65 y del 66. Funciona con el 61 instalado o sin él. Se puede repetir sin borrar datos. El servidor revisa cada 5 minutos, aunque nadie tenga la página abierta.
 - **Llenadero**: desde las 12 de la noche se cierra el turno con ventas del día anterior, **solo si ya consignaron todo el efectivo** y no se ha despachado en los últimos 10 minutos. Si consignan más tarde, se cierra después de consignar.
 - La lectura final se calcula con lo despachado, así queda **sin descuadre**. El turno nuevo empieza con la lectura verdadera del medidor. Si había diferencia, queda escrita en el cierre y el administrador la ve en Inicio.
 - **Parqueadero**: se cierra 1 hora después de terminar el turno de Horarios de quien lo abrió, **solo si ya consignó todo**. Un turno abierto sin horario asignado no se cierra solo.

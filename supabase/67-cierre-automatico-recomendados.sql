@@ -115,6 +115,22 @@ begin
 end;
 $$;
 
+-- ---------- El turno de Horarios que cubre ese momento: copia exacta de la del 61, para que funcione con el 61 instalado o sin él ----------
+create or replace function web.parq_turno_agendado(p_persona uuid, p_momento timestamptz, out ini timestamptz, out fin timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select x.ini, x.fin from (
+    select (a.dia + a.inicia) at time zone 'America/Bogota' as ini,
+      (a.dia + a.termina + case when a.termina <= a.inicia then interval '1 day' else interval '0' end) at time zone 'America/Bogota' as fin
+    from web.parq_agenda a
+    where a.persona = p_persona and a.tipo = 'turno' and not a.falto
+      and (a.como = 'empleado' or coalesce(a.puesto, 'parqueadero') = 'parqueadero')
+      and a.dia between (p_momento at time zone 'America/Bogota')::date - 1 and (p_momento at time zone 'America/Bogota')::date + 1
+  ) x
+  where p_momento >= x.ini - interval '30 minutes' and p_momento < x.fin
+  order by x.ini desc limit 1;
+$$;
+revoke all on function web.parq_turno_agendado(uuid, timestamptz) from public, anon, authenticated;
+
 -- ---------- Parqueadero: 1 hora después de terminar el turno de Horarios ----------
 create or replace function web.parq_autocierre(p_ahora timestamptz default now()) returns uuid
 language plpgsql security definer set search_path = '' as $$

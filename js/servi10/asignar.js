@@ -23,11 +23,11 @@
   // el 8.º, el 9.º…). Ajustado simulando 2027 y 2028 completos con 5 y 6 bomberos.
   const PESO = { domingo: 400, seguidos: 800, cola: 25, racha: [20, 60, 1500, 4000] };
   /* Cuánto pesa cada cosa al repartir los turnos (por hora, salvo donde se dice):
-     vacia: nadie en la estación · exceso: más de 3 · solo / soloDom: uno solo entre semana / en domingo ·
+     vacia: nadie en la estación · exceso: más de 3 · solo / soloDom / soloDomTarde: uno solo entre semana / domingo en la mañana / después de mediodía ·
      madruga: segunda persona antes de las 6 · corto: menos de 8 h entre turnos (cada vez) · falta / sobra: horas
      por debajo / por encima de la meta · pasa: por encima de 110 · larga: horas de más de 8, al cuadrado ·
      partido / partidoDom: cada turno partido · noche: horas nocturnas, al cuadrado · repite: mismo turno, al cuadrado */
-  const COSTO = { vacia: 400, exceso: 300, solo: 25, soloDom: 6, madruga: 6, corto: 5000, falta: 60, sobra: 10, pasa: 200, larga: 30, partido: 30, partidoDom: 5, noche: 0.3, repite: 0.4 };
+  const COSTO = { vacia: 400, exceso: 300, solo: 60, soloDom: 6, soloDomTarde: 9, madruga: 6, corto: 5000, falta: 60, sobra: 10, pasa: 200, larga: 20, partido: 30, partidoDom: 5, noche: 0.3, repite: 0.4 };
   // Horario de la estación y bomberos mínimos por franja (minutos desde las 0 h)
   const ABRE = 240, DOS_DESDE = 360, CIERRA = 1320;
 
@@ -145,7 +145,7 @@
       for (let r = 0; r < R; r++) {
         const n = c[r] - (sale >= 0 ? cubre[sale][r] : 0) + (entra >= 0 ? cubre[entra][r] : 0), temprano = r * PASO + ABRE < DOS_DESDE;
         if (!n) t += COSTO.vacia; else if (n > 3) t += COSTO.exceso * (n - 3);
-        else if (temprano) t += COSTO.madruga * (n - 1); else if (n === 1) t += dom[j] ? COSTO.soloDom : COSTO.solo;
+        else if (temprano) t += COSTO.madruga * (n - 1); else if (n === 1) t += !dom[j] ? COSTO.solo : r * PASO + ABRE < 720 ? COSTO.soloDom : COSTO.soloDomTarde;
       }
       return t * PASO / 60;
     };

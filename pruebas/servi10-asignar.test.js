@@ -166,6 +166,18 @@ test('turno fijo: siempre el suyo, con sus descansos, y los demás se acomodan',
   const s = correr({ dias, personas, turnos, fijo: { b: 't8' } });
   assert(new Set(dias.map((f) => s.plan['b|' + f])).size > 2);
 });
+test('con turnos de 9 h y uno corto, nadie queda solo entre semana aunque haya una persona fija', () => {
+  const nuevos = [['n1', '13:00', '22:00'], ['n2', '04:00', '13:00'], ['n3', '16:00', '22:00']].map(([id, a, b]) => ({ id, tramos: tr([a, b]) }));
+  nuevos.forEach((t, i) => { porId[t.id] = t; NOC[t.id] = [3, 2, 3][i]; });
+  const dias = rango('2027-01-01', 15), personas = P.slice(0, 5), turnos = [...TURNOS.filter((t) => t.id !== 't8'), ...nuevos];
+  for (let vuelta = 0; vuelta < 4; vuelta++) for (const fijo of [{}, { b: 't3' }]) {
+    const r = correr({ dias, personas, turnos, fijo, vuelta });
+    Object.values(revisar(r, dias, personas)).forEach((x) => { assert(x.h >= 104 && x.h <= 108, x.h); assert.equal(x.des, 2); });
+    let solo = 0;
+    dias.filter((f) => dow(f)).forEach((f) => { for (let h = 6; h < 22; h++) solo += personas.filter((p) => porId[r.plan[p.id + '|' + f]]?.tramos.some((x) => parseInt(x.desde) <= h && h < parseInt(x.hasta))).length === 1; });
+    assert(solo <= 2, 'horas con uno solo: ' + solo);
+  }
+});
 test('no usa turnos inactivos ni eliminados, y avisa si no queda ninguno', () => {
   const dias = rango('2027-01-01', 15), turnos = TURNOS.map((t) => (t.id === 't8' ? { ...t, eliminado: true } : t.id === 't5' ? { ...t, activo: false } : t));
   const v = Object.values(correr({ dias, turnos }).plan);

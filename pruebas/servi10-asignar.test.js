@@ -247,12 +247,30 @@ test('si la racha no se puede evitar, deja la más corta en vez de no asignar', 
   const dias = rango('2026-12-01', 15), r = correr({ dias, racha: { a: 6 } });
   assert(!r.error); assert(maxRacha(r, dias, 'a', {}, 6) <= 8);
 });
-test('color según la hora: temprano cálido, tarde azul y cada vez más oscuro', () => {
-  const k = (id) => A.colorHora(porId[id].tramos), rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
-  ['t1', 't6', 't7', 't3'].forEach((id) => { const [r, , b] = rgb(k(id).c); assert(r > b + 100, id); });
-  const luz = ['t5', 't8', 't2'].map((id) => { const [r, g, b] = rgb(k(id).c); assert(b > r, id); return r + g + b; });
-  assert(luz[0] > luz[1] && luz[1] > luz[2]);
-  assert.equal(new Set(TURNOS.map((t) => k(t.id).c)).size, TURNOS.length);
-  const lin = (c) => rgb(c).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
-  TURNOS.forEach((t) => { const { c, tx } = k(t.id), [a, b] = [lin(c), lin(tx)].sort((x, y) => y - x); assert((a + 0.05) / (b + 0.05) >= 4.5, t.id + ' legible'); });
+const NOVEDADES = ['#e7e5e4', '#16a34a', '#be185d', '#525252', '#7e22ce']; // DES, VAC, INC, NR y PER en app.js
+test('colores: temprano cálidos, tarde fríos, legibles y bien distintos entre sí y de las novedades', () => {
+  const todos = [...TURNOS, ...[['x9', '13:00', '22:00'], ['x10', '04:00', '13:00'], ['x11', '16:00', '22:00']].map(([id, a, b]) => ({ id, tramos: tr([a, b]) }))];
+  const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const lin = (c) => rgb(c).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  const luz = (c) => lin(c).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const lab = (c) => {
+    const [r, g, b] = lin(c), f = (v) => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116);
+    const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), y = f(luz(c)), z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+    return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+  };
+  const dist = (a, b) => Math.hypot(...lab(a).map((v, i) => v - lab(b)[i]));
+  for (const ls of [todos, TURNOS, todos.filter((t) => t.id !== 't8')]) {
+    const k = A.colores(ls);
+    ls.forEach((t) => {
+      const [r, , b] = rgb(k[t.id].c), temprano = parseInt(t.tramos[0].desde) < 12;
+      assert(temprano ? r > b : b > r, t.id);
+      const [x, y] = [luz(k[t.id].c), luz(k[t.id].tx)].sort((p, q) => q - p);
+      assert((x + 0.05) / (y + 0.05) >= 4.5, t.id + ' legible');
+      ls.forEach((o) => { if (o.id > t.id) assert(dist(k[t.id].c, k[o.id].c) >= 28, `${t.id} y ${o.id}: ${dist(k[t.id].c, k[o.id].c).toFixed(0)}`); });
+      NOVEDADES.forEach((n) => assert(dist(k[t.id].c, n) >= 20, `${t.id} y ${n}: ${dist(k[t.id].c, n).toFixed(0)}`));
+    });
+  }
+  // Con más turnos que colores siguen siendo todos distintos
+  const muchos = Array.from({ length: 12 }, (_, i) => ({ id: 'm' + i, tramos: tr([`04:${10 + i}`, '12:00']) }));
+  assert.equal(new Set(Object.values(A.colores(muchos)).map((x) => x.c)).size, 12);
 });

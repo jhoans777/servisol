@@ -122,7 +122,11 @@
       const err = b.error || t.error || v.error; if (err) throw err;
       bomberos = b.data; turnos = t.data; valores = v.data; cargado = true;
       // El color sale de la hora
-      turnos.forEach((x) => { const k = window.S10Asignar.colorHora(x.tramos); x.color = k.c; x.tx = k.tx; });
+      // Los turnos borrados (cuadros viejos) se colorean aparte para no gastar colores de los que se usan
+      [turnos.filter((x) => !x.eliminado), turnos.filter((x) => x.eliminado)].forEach((ls) => {
+        const k = window.S10Asignar.colores(ls);
+        ls.forEach((x) => { x.color = k[x.id].c; x.tx = k[x.id].tx; });
+      });
       fallo('');
       return true;
     } catch (e) {
@@ -289,6 +293,7 @@
       ${i ? '<button type="button" data-quitar-tramo aria-label="Quitar este tramo">×</button>' : '<span></span>'}
     </div>`;
   const fichaTurno = (t) => {
+    const colorDe = (tramos) => window.S10Asignar.colores([...sinEliminar().filter((y) => y.id !== t?.id), { id: 'este', tramos }]).este.c;
     const x = t || { codigo: String((sinEliminar().reduce((m, y) => Math.max(m, Number(y.codigo) || 0), 0)) + 1), nombre: '', tramos: [{ desde: '06:00', hasta: '14:00' }], activo: true };
     const { f } = abrir(`<h2 id="dlg-t">${t ? 'Turno ' + esc(t.codigo) : 'Nuevo turno'}</h2>
       <div class="g2">
@@ -299,7 +304,7 @@
       <div class="tramos" id="t-tramos">${x.tramos.map(filaTramo).join('')}</div>
       <button type="button" class="enlace" data-otro-tramo>+ Agregar otro tramo (turno partido)</button>
       <p class="horas-turno" id="t-horas"></p>
-      <p class="ayuda color-turno"><i id="t-color"></i>El color sale solo de la hora: amarillos y naranjas temprano, azul en la tarde y más oscuro entre más tarde.</p>
+      <p class="ayuda color-turno"><i id="t-color"></i>El color sale solo de la hora: rojos, naranjas y amarillos temprano, azules en la tarde y oscuro en la noche. Al agregar o borrar turnos se reparten de nuevo para que no se parezcan.</p>
       ${t ? `<label class="marca"><input type="checkbox" id="t-activo"${x.activo ? ' checked' : ''}><span>Se usa en el cuadro</span></label>` : ''}
       ${pie(t ? 'Guardar cambios' : 'Agregar turno')}
       ${t ? '<button type="button" class="enlace enlace--rojo borrar" data-borrar>Borrar este turno</button>' : ''}`, async (g) => {
@@ -307,7 +312,7 @@
       if (!tramos.length || tramos.some((y) => !y.desde || !y.hasta)) throw new Error('TRAMOS_NO_VALIDOS');
       await rpc('s10_guardar_turno', { p: {
         id: t?.id ?? null, codigo: $('#t-cod', g).value.trim(), nombre: $('#t-nombre', g).value.trim(), tramos,
-        color: window.S10Asignar.colorHora(tramos).c, activo: $('#t-activo', g) ? $('#t-activo', g).checked : true,
+        color: colorDe(tramos), activo: $('#t-activo', g) ? $('#t-activo', g).checked : true,
       } });
       await cargar();
       avisar(t ? 'Turno guardado.' : 'Turno agregado.', 'ok');
@@ -318,7 +323,7 @@
       const h = horasTramos(tr), v = vigentes();
       const noc = v ? tr.reduce((s, y) => s + minNocturnos(y, v.nocturno_desde, v.nocturno_hasta), 0) / 60 : 0;
       $('#t-horas', f).innerHTML = tr.length ? `${numH(h)} horas${noc ? `<small>${numH(noc)} de ellas nocturnas</small>` : ''}` : '';
-      $('#t-color', f).style.background = window.S10Asignar.colorHora(tr).c;
+      $('#t-color', f).style.background = colorDe(tr);
       $('[data-otro-tramo]', f).hidden = $$('[data-tramo]', f).length >= 2;
     };
     f.addEventListener('input', (ev) => { if (ev.target.closest('[data-tramo]')) horas(); });

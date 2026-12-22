@@ -224,21 +224,31 @@
     return out;
   };
 
-  /* Color de un turno según su hora, como un día: amanecer naranja, mañana amarilla, tarde azul y cada vez
-     más oscuro hacia la noche. Si dos entran a la misma hora, el que sale más tarde va más adelante.
-     Devuelve { c: fondo, tx: letra que se lee sobre ese fondo }. */
-  const CIELO = [[0, '#0b1535'], [3, '#0b1535'], [4, '#f2701d'], [5, '#fb9a2c'], [6, '#ffd633'], [11.5, '#fff0b0'], [12, '#7cc4f8'], [13.5, '#2456b0'], [18, '#142d6b'], [22, '#0b1535'], [48, '#0b1535']];
+  /* Color de cada turno, como un día: rojo del amanecer, naranja, amarillo, y después de mediodía celeste, azul y
+     noche. Se reparten entre los turnos que haya, por orden de hora, para que dos vecinos no se parezcan: por eso
+     el color de un turno puede cambiar al agregar o borrar otro. */
+  const DIA = ['#a11d1d', '#f4511e', '#ffb59a', '#ffa000', '#ffe600', '#b4d335', '#fff4c7'];
+  const NOCHE = ['#8fe0f7', '#0a7d8c', '#2457e6', '#1b1f5e'];
+  const NOCHE_5 = ['#8fe0f7', '#0a7d8c', '#2457e6', '#a9b4ff', '#1b1f5e']; // el lila solo si hacen falta 5 o más
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  const colorHora = (tramos) => {
-    if (!tramos?.length) return { c: '#6b7280', tx: '#ffffff' };
-    const a = inicio(tramos) / 60, x = a + Math.max(0, fin(tramos) / 60 - a - 8) * 0.6;
-    const i = Math.max(1, CIELO.findIndex(([h]) => h >= x)), [h0, c0] = CIELO[i - 1], [h1, c1] = CIELO[i];
-    const p = (x - h0) / (h1 - h0), z = rgb(c1), m = rgb(c0).map((v, j) => Math.round(v + (z[j] - v) * p));
-    const lin = m.map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
-    const luz = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
-    return { c: '#' + m.map((v) => v.toString(16).padStart(2, '0')).join(''), tx: luz > 0.18 ? '#1c1917' : '#ffffff' };
+  const conLetra = (c) => {
+    const lin = rgb(c).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
+    return { c, tx: 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2] > 0.18 ? '#1c1917' : '#ffffff' };
+  };
+  const mezcla = (a, b, p) => '#' + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * p).toString(16).padStart(2, '0')).join('');
+  // Recibe los turnos [{ id, tramos }] y devuelve { id: { c: fondo, tx: letra que se lee encima } }
+  const colores = (turnos) => {
+    const out = {}, hora = (t) => { const a = inicio(t.tramos) / 60; return a + Math.max(0, fin(t.tramos) / 60 - a - 8) * 0.6; };
+    const con = turnos.filter((t) => t.tramos?.length).map((t) => ({ id: t.id, a: inicio(t.tramos), h: hora(t) })).sort((x, y) => x.h - y.h || (String(x.id) < String(y.id) ? -1 : 1));
+    [[DIA, con.filter((t) => t.a >= 180 && t.a < 720)], [NOCHE, con.filter((t) => t.a < 180 || t.a >= 720).sort((x, y) => (x.a < 180) - (y.a < 180))]].forEach(([base, ls]) => ls.forEach((t, i) => {
+      const gama = base === NOCHE && ls.length > 4 ? NOCHE_5 : base, u = gama.length - 1, p = ls.length > 1 ? i * u / (ls.length - 1) : Math.floor(u / 2);
+      // Si hay más turnos que colores, se usan tonos intermedios
+      out[t.id] = conLetra(ls.length <= gama.length ? gama[Math.round(p)] : mezcla(gama[Math.floor(p)], gama[Math.ceil(p)], p % 1));
+    }));
+    turnos.forEach((t) => { out[t.id] ||= { c: '#6b7280', tx: '#ffffff' }; });
+    return out;
   };
 
-  const api = { colorHora, MAX_HORAS, MAX_RACHA, asignar, cobertura, descansoEntre, usables, DESCANSO_MIN, DES_META, DIAS_META };
+  const api = { colores, MAX_HORAS, MAX_RACHA, asignar, cobertura, descansoEntre, usables, DESCANSO_MIN, DES_META, DIAS_META };
   if (typeof module !== 'undefined') module.exports = api; else window.S10Asignar = api;
 })();

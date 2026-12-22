@@ -2,6 +2,7 @@
    Viene de la app anterior (llenadero/js/reports.js, v2.7.0). Aquí solo se arman los archivos y los textos:
    los datos, los filtros y los botones están en informes.js.
    - Crédito pagado = el despacho ya quedó en un pago de la empresa (pago_credito_id, supabase/55).
+     Si solo abonaron una parte sigue Pendiente, con lo abonado en Crédito Pagado ($) y el resto en Pendiente ($).
    - El recaudo de crédito (res.pagos) solo llega para administrador y gerente; si no llega, no se menciona. */
 (function (global) {
   'use strict';
@@ -220,7 +221,7 @@
     const v = Number(d.valor) || 0, e = estadoPago(d), sin = M.sinMedidor(d);
     return [d.numero == null ? 'Pendiente' : Number(d.numero), d.fecha, M.nowTime(d.ts), d.placa, String(d.emp || 'Particular').replace(/\s+/g, ' ').trim(), conductorOf(d), d.vale || '', Number(d.m3) || 0,
       d.modo === 'Crédito' ? 'Crédito' : d.medio === 'Transferencia' ? 'Transferencia' : 'Efectivo', e,
-      e === 'Contado' ? v : 0, e === 'Crédito Pagado' ? v : 0, e === 'Crédito Pendiente' ? v : 0,
+      e === 'Contado' ? v : 0, M.pagado(d), e === 'Contado' ? 0 : v - M.pagado(d),
       sin ? 'Sin medidor' : Number(d.ini), sin ? 'Sin medidor' : Number(d.fin), d.operador || 'Sin registrar'];
   }
 
@@ -393,7 +394,7 @@
       [total, emp.suma, pl.suma].forEach(function (x) {
         x[e === 'Contado' ? 1 : 0] += m3;
         x[2] += m3;
-        x[e === 'Contado' ? 3 : e === 'Crédito Pagado' ? 4 : 5] += v;
+        if (e === 'Contado') x[3] += v; else { x[4] += M.pagado(d); x[5] += v - M.pagado(d); }
       });
     });
     const gris = function (a, b, nums, f) {

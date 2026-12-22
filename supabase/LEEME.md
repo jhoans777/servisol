@@ -394,3 +394,12 @@ Archivo `67-cierre-automatico-recomendados.sql`. Va después del 65 y del 66. Fu
 - **Recomendado**: a las placas a crédito sin medidas se les muestra lo que casi siempre cargan (3 viajes o más, y al menos 6 de cada 10 iguales). Si se registran las medidas del tanque, mandan las medidas.
 - Para detener el cierre automático: `select cron.unschedule('servisol-cierre-turnos');`
 La última consulta debe mostrar `true` en las cuatro filas.
+
+### Llenadero: pagar solo los viajes escogidos (68)
+Archivo `68-llenadero-pagar-viajes.sql`. Va después del 67. Se puede repetir; no cambia los pagos ya hechos. **Primero el 68 y después publique la página.**
+- En Clientes → Empresas → **Registrar pago** se escoge qué se paga: por fechas (Hoy, Ayer, Esta semana o las que quiera), por placas o todo. De ahí se puede quitar cualquier viaje.
+- Antes de guardar dice cuánto paga y cuánto queda debiendo. El comprobante y el historial muestran los viajes y sus fechas.
+- El valor lo suma el servidor. Si un viaje cambió o ya lo pagaron, avisa y no guarda nada.
+- **Abonos:** si pagan una parte, se escribe cuánto entregaron. Cubre primero los viajes más viejos; lo que falte del último queda pendiente. Lo abonado queda en `llen_despachos.abonado` y la deuda es `valor − abonado` en todas las pantallas y reportes.
+- Al anular un pago se devuelve solo lo que ese pago cubrió; los demás abonos quedan. Un viaje con abono no se corrige ni se borra sin anular antes el pago.
+- Si vuelve a correr el 55, 56, 58, 66 o 67, corra otra vez el 68. La última consulta debe mostrar `true` en las cuatro filas.

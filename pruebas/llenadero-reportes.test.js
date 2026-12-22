@@ -83,3 +83,9 @@ test('mejor mes: por m³ o por ventas, y ninguno si no hubo ventas', () => {
   assert.equal(R.mejorPeriodo(s, 'valor').periodo, '2026-01-01');
   assert.equal(R.mejorPeriodo([{ m3: 0, contado: 0, credito_pagado: 0, credito_pendiente: 0 }], 'm3'), null);
 });
+
+test('crédito con abono: lo abonado cuenta como pagado y el resto como pendiente', () => {
+  const s = M.statsFor([desp({ m3: 10, modo: 'Crédito', valor: 80000, abonado: 30000 }), desp({ m3: 5, modo: 'Crédito', valor: 40000, pago: 'P', abonado: 40000 }), desp({ m3: 5, valor: 40000 })], []);
+  assert.deepEqual([s.crVal, s.crPag, s.cartera], [120000, 70000, 50000]);
+  assert.deepEqual(s.byPend, { Concretec: { 'ABC-123': 50000 } });
+});

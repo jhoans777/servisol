@@ -102,8 +102,8 @@
       const g = gs.get(k) || { clave: k, nombre: part ? `Particular ${d.placa}` : d.emp, fecha, lista: [], m3: 0, total: 0, credito: 0, creditoPagado: 0, pagado: 0 };
       g.lista.push(d); g.m3 += d.m3; g.total += d.valor;
       // credito: lo que falta por cobrar. pagado: contado + crédito que la empresa ya pagó
-      if (d.modo === 'Crédito' && d.pago == null) g.credito += d.valor;
-      else { g.pagado += d.valor; if (d.modo === 'Crédito') g.creditoPagado += d.valor; }
+      if (d.modo === 'Crédito') { const p = window.SCMeter.pagado(d); g.credito += d.valor - p; g.pagado += p; g.creditoPagado += p; }
+      else g.pagado += d.valor;
       gs.set(k, g);
     }
     return [...gs.values()].sort((a, b) => (a.clave[0] === b.clave[0] ? a.nombre.localeCompare(b.nombre) : a.clave[0] === 'e' ? -1 : 1));

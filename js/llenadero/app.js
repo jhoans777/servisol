@@ -193,6 +193,7 @@
     medio: r.modo === 'Crédito' ? 'N/A - Crédito abierto' : (r.medio || 'Efectivo'),
     valor: Number(r.valor) || 0, operador: r.operador || 'Sin registrar', editadoPor: r.editado_por || null,
     pago: r.pago_credito_id ?? null, // crédito: null = pendiente por cobrar (supabase/55)
+    abonado: Number(r.abonado) || 0, // crédito: lo que ya pagaron de este viaje (supabase/68)
   });
   const mapGasto = (r) => ({ id: r.id, ts: Date.parse(r.creado_en), fecha: r.fecha, turnoId: r.turno_id, desc: r.concepto, valor: Number(r.valor) || 0, operador: r.operador });
   // Capacidad del tanque (medidas en cm, volúmenes en m³); null = sin registrar
@@ -214,7 +215,7 @@
     const turnos = filas.turnos.map((t) => ({ ...t }));
     const nombres = { ...(filas.config.nombres || {}) };
     for (const op of cola) {
-      if (op.t === 'desp') desp.set(op.d.id, { ...mapDesp(op.d), numero: desp.get(op.d.id)?.numero ?? null, pago: desp.get(op.d.id)?.pago ?? null, pend: true });
+      if (op.t === 'desp') desp.set(op.d.id, { ...mapDesp(op.d), numero: desp.get(op.d.id)?.numero ?? null, pago: desp.get(op.d.id)?.pago ?? null, abonado: desp.get(op.d.id)?.abonado ?? 0, pend: true });
       else if (op.t === 'despBorrar') desp.delete(op.id);
       else if (op.t === 'gasto') gas.set(op.d.id, { ...mapGasto(op.d), pend: true });
       else if (op.t === 'gastoBorrar') gas.delete(op.id);
@@ -646,7 +647,7 @@
      2 · TURNO Y CIERRE
      ========================================================= */
   const kpi = (t, v, e, os = false) => `<div class="kpi${os ? ' kpi--os' : ''}"><small>${t}</small><b>${v}</b>${e ? `<em>${e}</em>` : ''}</div>`;
-  const badgePago = (d) => d.modo === 'Crédito' ? (d.pago != null ? '<span class="badge badge--ok">Crédito pagado</span>' : '<span class="badge badge--cr">Crédito</span>')
+  const badgePago = (d) => d.modo === 'Crédito' ? (d.pago != null ? '<span class="badge badge--ok">Crédito pagado</span>' : `<span class="badge badge--cr">${d.abonado > 0 ? 'Crédito con abono' : 'Crédito'}</span>`)
     : d.medio === 'Transferencia' ? '<span class="badge badge--tr">Transf.</span>' : '<span class="badge badge--co">Efectivo</span>';
   const botonRem = (d) => `<button type="button" class="rem-btn" data-rem="${esc(d.id)}" aria-label="Generar factura de ${esc(d.placa)}">${ic('impresora')}<span>Generar factura</span></button>`;
   const filaDespacho = (d, acciones) => `

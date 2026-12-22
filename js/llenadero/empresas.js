@@ -6,16 +6,17 @@
    - La lista se pinta dentro de placas.js; los dos papeles se dibujan en cuenta.js. */
 window.LlenEmpresas = (() => {
   'use strict';
-  const { $, $$, esc, plata, num, plural, hoyStr, ocupado, rpc, errores } = window.Zona, Cap = window.LlenCapacidad, D = window.LlenCuenta;
+  const { $, $$, esc, plata, num, plural, hoyStr, ocupado, rpc, errores } = window.Zona, Cap = window.LlenCapacidad, D = window.LlenCuenta, V = window.LlenPagoViajes;
   const cifra = (n) => String(n).padStart(4, '0');
   const chapa = (p) => `<span class="cap-chapa">${esc(Cap.placaDisplay(p))}</span>`;
   const sinPermiso = 'Solo el administrador o el gerente del llenadero pueden ver la deuda y registrar pagos.';
   const mensaje = errores({
     SIN_PERMISO: sinPermiso, SIN_DEUDA: 'Ya no hay nada pendiente por pagar: revise el historial de pagos.',
-    VALOR_CAMBIO: 'La deuda cambió mientras tanto. Revise el nuevo total y guarde otra vez.',
-    FALTA_PLACA: 'Marque al menos una placa.', FECHA_NO_VALIDA: 'La fecha de pago no puede ser un día futuro.', FALTA_METODO: 'Elija el método de pago.',
+    VALOR_NO_VALIDO: 'Lo que pagaron no puede ser más de lo que deben los viajes marcados.',
+    VALOR_CAMBIO: 'Los viajes cambiaron mientras tanto. Revise el nuevo total y guarde otra vez.',
+    FALTA_VIAJE: 'Marque al menos un viaje.', FECHA_NO_VALIDA: 'La fecha de pago no puede ser un día futuro.', FALTA_METODO: 'Elija el método de pago.',
     FALTA_MOTIVO: 'Escriba el motivo de la anulación.', YA_ANULADO: 'Ese pago ya estaba anulado.', NO_EXISTE: 'Ese pago ya no existe.',
-  }, { etiqueta: 'Llenadero', instalar: 'Falta ejecutar supabase/55-llenadero-empresas-pagos.sql en Supabase y recargar.',
+  }, { etiqueta: 'Llenadero', instalar: 'Falta ejecutar en Supabase el archivo 68-llenadero-pagar-viajes.sql y recargar.',
     sinRed: 'No se pudo conectar. Revise la señal e intente de nuevo.' });
 
   let ctx = null;             // lo pasa app.js: { sb, S, avisar, normCliente, mapDesp, botonRem, repintar }
@@ -55,7 +56,7 @@ window.LlenEmpresas = (() => {
       <td data-t="Contacto">${celContacto(e)}</td><td class="n" data-t="Placas">${num(e.cantidad_placas)}</td>
       <td class="n" data-t="Total crédito">${plata(e.total_credito)}</td><td class="n" data-t="Pagado">${plata(e.total_pagado)}</td>
       <td class="n" data-t="Saldo pendiente">${saldo(e.saldo_pendiente)}</td>
-      <td class="emp-ver"><button type="button" class="cli-btn" data-emp-ver="${esc(e.empresa_norm)}" aria-label="Ver o pagar ${esc(e.empresa)}">Ver / Pagar</button></td></tr>`;
+      <td class="emp-ver">${n(e.saldo_pendiente) > 0 ? `<button type="button" class="cli-btn emp-pagar" data-emp-pagar-de="${esc(e.empresa_norm)}" aria-label="Registrar pago de ${esc(e.empresa)}">Registrar pago</button>` : ''}<button type="button" class="cli-btn" data-emp-ver="${esc(e.empresa_norm)}" aria-label="Ver la cuenta de ${esc(e.empresa)}">Ver cuenta</button></td></tr>`;
   const htmlLista = (qt, q) => {
     if (!lista) return '';
     const grupos = { deuda: lista.filter((e) => n(e.saldo_pendiente) > 0), aldia: lista.filter((e) => !(n(e.saldo_pendiente) > 0)), todas: lista };
@@ -73,11 +74,11 @@ window.LlenEmpresas = (() => {
   const filaPlaca = (p) => `<div class="fila">${chapa(p.placa)}<div class="fila__d"><b>${plural(p.viajes, 'viaje', 'viajes')} · ${num(p.m3)} m³</b><small>${p.capacidad == null ? 'Sin capacidad registrada' : `Capacidad ${Cap.fmtM3(Number(p.capacidad))}`}</small></div>
       <div class="fila__v">${n(p.pendiente) > 0 ? `<b class="emp-debe">${plata(p.pendiente)}</b><small>${plural(p.viajes_pendientes, 'viaje', 'viajes')} por pagar</small>` : '<span class="badge badge--ok">Al día</span>'}</div></div>`;
   const filaDespacho = (d) => `<div class="fila emp-desp">${chapa(d.placa)}<div class="fila__d"><b>${D.fecha(d.fecha)}</b><small>No. ${cifra(d.numero)} · ${num(d.m3)} m³${d.vale ? ' · ' + esc(d.vale) : ''}</small></div>
-      <div class="fila__v"><b>${plata(d.valor)}</b></div><div class="fila__acc">${ctx.botonRem(d)}</div></div>`;
+      <div class="fila__v"><b>${plata(V.debe(d))}</b>${n(d.abonado) > 0 ? `<small>de ${plata(d.valor)} · abonó ${plata(d.abonado)}</small>` : ''}</div><div class="fila__acc">${ctx.botonRem(d)}</div></div>`;
   const filaPago = (p) => {
     const anulado = p.estado === 'anulado';
     return `<div class="fila emp-pago${anulado ? ' emp-pago--anulado' : ''}"><div class="fila__d"><b>No. ${cifra(p.numero)} · ${D.fecha(p.fecha_pago)} <span class="badge ${anulado ? 'badge--mal' : 'badge--ok'}">${anulado ? 'Anulado' : 'Activo'}</span></b>
-        <small>${p.tipo === 'todo' ? 'Todo' : 'Placas: ' + p.placas.map((x) => esc(Cap.placaDisplay(x))).join(', ')} · ${esc(p.metodo)}${p.referencia ? ' · Ref. ' + esc(p.referencia) : ''}</small>
+        <small>${p.tipo === 'abono' ? '<b>Abono</b> · ' : ''}${p.viajes ? `${plural(p.viajes, 'viaje', 'viajes')} ${V.dias(p.desde, p.hasta)} · ` : ''}${p.tipo === 'todo' ? 'Todo lo pendiente' : 'Placas: ' + p.placas.map((x) => esc(Cap.placaDisplay(x))).join(', ')} · ${esc(p.metodo)}${p.referencia ? ' · Ref. ' + esc(p.referencia) : ''}</small>
         ${p.nota ? `<small>${esc(p.nota)}</small>` : ''}${p.registro ? `<small>Registró ${esc(p.registro)}</small>` : ''}${anulado ? `<small class="emp-motivo">Anulado${p.anulo ? ' por ' + esc(p.anulo) : ''}: ${esc(p.motivo_anulacion)}</small>` : ''}</div>
       <div class="fila__v"><b>${plata(p.valor_total)}</b></div>
       <div class="emp-pago__acc"><button type="button" class="cli-btn" data-emp-comp="${p.id}" aria-label="Comprobante No. ${cifra(p.numero)}">Comprobante</button>${anulado ? '' : `<button type="button" class="cli-btn emp-anular" data-emp-anular="${p.id}" aria-label="Anular el pago No. ${cifra(p.numero)}">Anular</button>`}</div></div>`;
@@ -111,39 +112,73 @@ window.LlenEmpresas = (() => {
   /* ---------- Registrar pago ---------- */
   const dlgPago = $('#dlg-pago'), fPago = $('#form-pago'), dlgAn = $('#dlg-anular'), fAn = $('#form-anular');
   const decir = (f, t) => { $('.estado', f).textContent = t; };
-  let tipo = 'todo', marcadas = new Set(), anulando = null;
+  // Se escoge un grupo (por fechas, por placas o todo) y de ahí se quita el viaje que no paguen
+  let tipo = 'fechas', dia = 'ayer', desde = '', hasta = '', marcadas = new Set(), quitados = new Set(), parte = false, anulando = null;
   const conDeuda = () => det.placas.filter((p) => n(p.pendiente) > 0);
-  const pintarPago = () => {
-    const ps = conDeuda(), todo = tipo === 'todo', suma = todo ? n(det.saldo_pendiente) : ps.filter((p) => marcadas.has(p.placa)).reduce((a, p) => a + n(p.pendiente), 0);
-    const cuantas = todo ? ps.length : ps.filter((p) => marcadas.has(p.placa)).length;
-    $$('[data-pg-tipo]', fPago).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pgTipo === tipo)));
-    const foco = document.activeElement?.dataset?.pgPlaca;
-    $('#pg-placas').innerHTML = ps.map((p) => {
-      const dentro = `${chapa(p.placa)}<span>${plural(p.viajes_pendientes, 'viaje', 'viajes')}</span><b>${plata(p.pendiente)}</b>`;
-      return todo ? `<div class="pg-placa">${dentro}</div>` : `<label class="pg-placa"><input type="checkbox" data-pg-placa="${esc(p.placa)}"${marcadas.has(p.placa) ? ' checked' : ''}>${dentro}</label>`;
-    }).join('');
-    if (foco) $(`[data-pg-placa="${foco}"]`, fPago)?.focus();
-    $('#pg-cuantos').textContent = `Total · ${plural(cuantas, 'placa', 'placas')}`; $('#pg-total').textContent = plata(suma);
-    $('#pg-guardar').disabled = !(suma > 0);
+  const enGrupo = () => V.grupo(det.despachos, { tipo, desde, hasta, placas: marcadas }, Cap.normPlaca);
+  const escogidos = () => enGrupo().filter((d) => !quitados.has(d.id));
+  const nombreDia = (f) => { const [hoy] = V.rango('hoy', hoyStr()), [ayer] = V.rango('ayer', hoyStr()); return `${f === hoy ? 'Hoy, ' : f === ayer ? 'Ayer, ' : ''}${D.fecha(f)}`; };
+  const entregaron = () => Number($('#pg-monto').value.replace(/\D/g, '')) || 0;
+  // Total, frase del resultado y botón: se actualiza al marcar, sin repintar la lista. Devuelve lo que deben los viajes marcados
+  const totalPago = () => {
+    const l = escogidos(), g = enGrupo().length, suma = V.suma(l), monto = parte ? entregaron() : suma, mal = parte && monto > suma, queda = n(det.saldo_pendiente) - monto;
+    $('#pg-cuantos').textContent = `Total · ${plural(l.length, 'viaje', 'viajes')}`; $('#pg-total').textContent = plata(suma);
+    $$('[data-pg-cuanto]', fPago).forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.pgCuanto === 'parte') === parte)));
+    $('#pg-parte').hidden = !parte; $('#pg-monto').toggleAttribute('aria-invalid', mal);
+    const saldoQueda = queda > 0 ? `Queda debiendo <b>${plata(queda)}</b>.` : '<b>Queda al día.</b>', caja = $('#pg-queda');
+    caja.classList.toggle('pg-queda--mal', mal);
+    if (!l.length) caja.textContent = 'Marque al menos un viaje.';
+    else if (mal) caja.innerHTML = `Los viajes marcados suman <b>${plata(suma)}</b>. Si pagaron más, marque más viajes.`;
+    else if (!parte || monto === suma) caja.innerHTML = `Paga <b>${plata(suma)}</b> de ${plural(l.length, 'viaje', 'viajes')} ${V.diasDe(l)}. ${saldoQueda}`;
+    else if (!monto) caja.textContent = 'Escriba cuánto pagaron.';
+    else {
+      const r = V.repartir(l, monto), de = r.parte && `${esc(Cap.placaDisplay(r.parte.viaje.placa))} (No. ${cifra(r.parte.viaje.numero)})`;
+      caja.innerHTML = `Abona <b>${plata(monto)}</b>: ${[r.completos && `${plural(r.completos, 'viaje completo', 'viajes completos')}`, r.parte && `${plata(r.parte.paga)} al viaje de ${de}, que queda debiendo ${plata(r.parte.debe)}`].filter(Boolean).join(' y ')}. ${saldoQueda}`;
+    }
+    const t = $('#pg-todos'); t.hidden = g < 2; t.textContent = l.length === g ? 'Quitar todos' : 'Marcar todos';
+    caja.innerHTML = caja.innerHTML.replace(/\$ (?=\d)/g, '$$&nbsp;'); // que el $ no quede solo al final del renglón
+    $('#pg-guardar').disabled = !(monto > 0) || mal || !l.length;
     return suma;
+  };
+  const pintarPago = () => {
+    const l = enGrupo(), lista = $('#pg-placas'), arriba = lista.scrollTop;
+    $$('[data-pg-tipo]', fPago).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pgTipo === tipo)));
+    $$('[data-pg-dia]', fPago).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pgDia === dia)));
+    $('#pg-dias').hidden = tipo !== 'fechas'; $('#pg-rango').hidden = tipo !== 'fechas' || dia !== 'otras'; $('#pg-cuales').hidden = tipo !== 'placas';
+    $('#pg-cuales').innerHTML = tipo !== 'placas' ? '' : conDeuda().map((p) => `<button type="button" class="chip" data-pg-placa="${esc(p.placa)}" aria-pressed="${marcadas.has(p.placa)}">${esc(Cap.placaDisplay(p.placa))}<small>${plural(p.viajes_pendientes, 'viaje', 'viajes')}</small></button>`).join('');
+    let ultimo = '';
+    lista.innerHTML = l.map((d) => {
+      const titulo = d.fecha === ultimo ? '' : `<div class="pg-dia">${nombreDia(d.fecha)}</div>`; ultimo = d.fecha;
+      return `${titulo}<label class="pg-placa"><input type="checkbox" data-pg-viaje="${esc(d.id)}"${quitados.has(d.id) ? '' : ' checked'}>${chapa(d.placa)}<span>${num(d.m3)} m³ <i>No. ${cifra(d.numero)}</i></span><b>${plata(V.debe(d))}${n(d.abonado) > 0 ? `<small>de ${plata(d.valor)}</small>` : ''}</b></label>`;
+    }).join('') || `<p class="vacio">${tipo === 'placas' ? 'Toque las placas que van a pagar.' : dia === 'otras' && !(desde && hasta) ? 'Escoja desde qué día hasta qué día.'
+      : `${{ hoy: 'Hoy', ayer: 'Ayer', semana: 'Esta semana', otras: 'En esas fechas' }[dia]} no hay viajes por pagar. Escoja otras fechas.`}</p>`;
+    lista.scrollTop = arriba;
+    return totalPago();
+  };
+  const ponerDia = (cual) => {
+    dia = cual; quitados.clear();
+    if (cual !== 'otras') [desde, hasta] = V.rango(cual, hoyStr());
+    $('#pg-desde').value = desde; $('#pg-hasta').value = hasta;
   };
   const abrirPago = () => {
     if (!det || !(n(det.saldo_pendiente) > 0)) return;
-    fPago.reset(); tipo = 'todo'; marcadas = new Set(); decir(fPago, '');
-    $('#pg-t').textContent = `Pago de ${det.empresa}`;
-    $('#pg-fecha').max = $('#pg-fecha').value = hoyStr();
-    pintarPago(); dlgPago.showModal(); $('[data-pg-tipo=todo]').focus();
+    fPago.reset(); tipo = 'fechas'; marcadas = new Set(); parte = false; ponerDia('ayer'); decir(fPago, '');
+    $('#pg-t').textContent = `Pago de ${det.empresa}`; $('#pg-debe').textContent = `Debe en total ${plata(det.saldo_pendiente)}`;
+    ['#pg-fecha', '#pg-desde', '#pg-hasta'].forEach((x) => { $(x).max = hoyStr(); }); $('#pg-fecha').value = hoyStr();
+    pintarPago(); dlgPago.showModal(); dlgPago.scrollTop = 0; $('[data-pg-tipo=fechas]').focus({ preventScroll: true });
   };
+  // Desde la lista de empresas: abre la empresa y de una vez la ventana de pago
+  const pagarDe = async (norm) => { abierta = norm; det = null; todos = false; window.scrollTo(0, 0); if (await cargarDetalle() && abierta === norm && det) abrirPago(); };
   const guardarPago = async (e) => {
     e.preventDefault();
     const b = $('#pg-guardar'); if (b.disabled || b.getAttribute('aria-busy')) return;
     const f = $('#pg-fecha').value;
-    if (!f || f > hoyStr()) { decir(fPago, 'Elija la fecha de pago: hoy o un día anterior.'); return $('#pg-fecha').focus(); }
-    const esperado = pintarPago(), cual = abierta;
+    if (!f || f > hoyStr()) { decir(fPago, 'Elija qué día pagaron: hoy o un día anterior.'); return $('#pg-fecha').focus(); }
+    const ids = escogidos().map((d) => d.id), esperado = totalPago(), cual = abierta;
     ocupado(b, true); decir(fPago, '');
     try {
-      const g = await rpc(ctx.sb(), 'llen_registrar_pago_credito', { p_empresa_norm: cual, p_tipo: tipo, p_placas: tipo === 'placas' ? [...marcadas] : null, p_fecha_pago: f,
-        p_metodo: $('#pg-metodo').value, p_referencia: $('#pg-ref').value, p_nota: $('#pg-nota').value, p_esperado: esperado }, 25000);
+      const g = await rpc(ctx.sb(), 'llen_pagar_viajes', { p_empresa_norm: cual, p_ids: ids, p_fecha_pago: f,
+        p_metodo: $('#pg-metodo').value, p_referencia: $('#pg-ref').value, p_nota: $('#pg-nota').value, p_esperado: esperado, p_valor: parte ? entregaron() : null }, 25000);
       dlgPago.close(); lista = null;
       abrirDoc(datosPago(g), `Pago No. ${cifra(g.numero)} guardado por ${plata(g.valor_total)}.`);
       if (abierta === cual) cargarDetalle();
@@ -153,7 +188,7 @@ window.LlenEmpresas = (() => {
       const ok = abierta === cual && await cargarDetalle();
       if (ok && dlgPago.open) { const hay = new Set(conDeuda().map((p) => p.placa)); marcadas.forEach((p) => { if (!hay.has(p)) marcadas.delete(p); }); pintarPago(); }
       decir(fPago, red ? 'No llegó la confirmación del servidor. Cierre y revise el historial de pagos antes de guardar otra vez.' : t);
-    } finally { ocupado(b, false); if (det) $('#pg-guardar').disabled = !(pintarPago() > 0); }
+    } finally { ocupado(b, false); if (det && dlgPago.open) totalPago(); }
   };
 
   /* ---------- Anular ---------- */
@@ -182,16 +217,16 @@ window.LlenEmpresas = (() => {
   const fechaArchivo = (f) => f.split('-').reverse().join('-');
   const datosEstado = () => ({ tipo: 'estado', empresa: det.empresa, correo: correo(det), fecha: hoyStr(), saldo: n(det.saldo_pendiente),
     placas: det.placas.filter((p) => p.viajes_pendientes > 0).map((p) => ({ placa: Cap.placaDisplay(p.placa), viajes: p.viajes_pendientes, m3: n(p.m3_pendientes), valor: n(p.pendiente) })),
-    despachos: det.despachos.map((d) => ({ ...d, placa: Cap.placaDisplay(d.placa), valor: n(d.valor) })) });
+    despachos: det.despachos.map((d) => ({ ...d, placa: Cap.placaDisplay(d.placa), valor: n(d.valor), abonado: n(d.abonado), debe: V.debe(d) })) });
   const datosPago = (g) => ({ tipo: 'pago', numero: g.numero, empresa: g.empresa, correo: correo(g), fecha: g.fecha_pago, metodo: g.metodo, referencia: g.referencia || '', nota: g.nota || '',
-    todo: g.tipo === 'todo', placas: g.placas.map(Cap.placaDisplay), valor: n(g.valor_total), saldo: n(g.saldo_despues), registrado: D.fecha(hoyStr(g.registrado_en)),
-    despachos: g.detalle.map((d) => ({ ...d, placa: Cap.placaDisplay(d.placa), valor: n(d.valor) })), anulado: g.estado === 'anulado' ? { motivo: g.motivo_anulacion } : null });
+    todo: g.tipo === 'todo', abono: g.tipo === 'abono', dias: V.diasDe(g.detalle || []), placas: g.placas.map(Cap.placaDisplay), valor: n(g.valor_total), saldo: n(g.saldo_despues), registrado: D.fecha(hoyStr(g.registrado_en)),
+    despachos: g.detalle.map((d) => ({ ...d, placa: Cap.placaDisplay(d.placa), valor: n(d.valor), pagado: n(d.pagado ?? d.valor), debe: n(d.debe), debia: n(d.pagado ?? d.valor) + n(d.debe) })), anulado: g.estado === 'anulado' ? { motivo: g.motivo_anulacion } : null });
   const nombreDoc = (r) => `${R.nombreArchivo(r.empresa)}-${r.tipo === 'pago' ? `Pago-${cifra(r.numero)}` : 'EstadoDeCuenta'}-${fechaArchivo(r.fecha)}`;
   const textos = (r) => (r.tipo === 'pago' ? {
     asunto: `Comprobante de pago No. ${cifra(r.numero)}${r.anulado ? ' (ANULADO)' : ''} - Servisol Group | ${r.empresa}`,
     mensaje: ['Buen día,', '', r.anulado ? `El pago No. ${cifra(r.numero)} fue anulado. Motivo: ${r.anulado.motivo}` : 'Confirmamos que recibimos su pago:', '',
       `Comprobante: No. ${cifra(r.numero)}`, `Fecha de pago: ${D.fecha(r.fecha)}`, `Método: ${r.metodo}${r.referencia ? ` (ref. ${r.referencia})` : ''}`,
-      `Concepto: ${r.todo ? 'Pago total' : `Placas ${r.placas.join(', ')}`}`, `${r.anulado ? 'Valor anulado' : 'VALOR PAGADO'}: ${plata(r.valor)}`,
+      `Concepto: ${D.concepto(r)}`, `${r.anulado ? 'Valor anulado' : 'VALOR PAGADO'}: ${plata(r.valor)}`,
       r.anulado ? null : r.saldo > 0 ? `Saldo pendiente: ${plata(r.saldo)}` : `PAZ Y SALVO ($ 0) al ${r.registrado}`, '', 'Adjunto encontrará el comprobante en PDF.', '', 'Servisol Group'],
   } : {
     asunto: `Estado de cuenta - Servisol Group | ${r.empresa} (${D.fecha(r.fecha)})`,
@@ -262,13 +297,32 @@ window.LlenEmpresas = (() => {
       if (d.empCorreo != null) return window.LlenPlacas.editarContacto(d.empCorreo);
       if (d.empTodos != null) { todos = true; return ctx.repintar(); }
       if (d.empPagar != null) return abrirPago();
+      if (d.empPagarDe != null) return pagarDe(d.empPagarDe);
       if (d.empEstado != null) return abrirDoc(datosEstado());
       if (d.empComp != null) return comprobante(Number(d.empComp), b);
       if (d.empAnular != null) return abrirAnular(Number(d.empAnular));
     });
     [dlgPago, dlgAn, dlgDoc].forEach((d) => d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-cerrar]')) d.close(); }));
-    fPago.addEventListener('click', (e) => { const b = e.target.closest('[data-pg-tipo]'); if (b) { tipo = b.dataset.pgTipo; decir(fPago, ''); pintarPago(); } });
-    fPago.addEventListener('change', (e) => { const p = e.target.dataset.pgPlaca; if (!p) return; if (e.target.checked) marcadas.add(p); else marcadas.delete(p); pintarPago(); });
+    fPago.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      const { pgTipo, pgDia, pgPlaca, pgCuanto } = b.dataset;
+      if (pgCuanto) { parte = pgCuanto === 'parte'; decir(fPago, ''); totalPago(); if (parte) $('#pg-monto').focus(); return; }
+      if (pgTipo) { tipo = pgTipo; quitados.clear(); } else if (pgDia) ponerDia(pgDia);
+      else if (pgPlaca) { if (!marcadas.delete(pgPlaca)) marcadas.add(pgPlaca); }
+      else if (b.id === 'pg-todos') { const g = enGrupo(), quitar = escogidos().length === g.length; quitados = new Set(quitar ? g.map((d) => d.id) : []); }
+      else return;
+      decir(fPago, ''); pintarPago();
+      if (pgPlaca) $(`[data-pg-placa="${pgPlaca}"]`, fPago)?.focus();
+    });
+    fPago.addEventListener('input', (e) => {
+      if (e.target.id !== 'pg-monto') return;
+      const v = entregaron(); e.target.value = v ? num(v) : ''; decir(fPago, ''); totalPago();
+    });
+    fPago.addEventListener('change', (e) => {
+      const v = e.target.dataset.pgViaje;
+      if (v) { if (e.target.checked) quitados.delete(v); else quitados.add(v); return totalPago(); }
+      if (e.target.id === 'pg-desde' || e.target.id === 'pg-hasta') { desde = $('#pg-desde').value; hasta = $('#pg-hasta').value; if (desde && hasta && desde > hasta) [desde, hasta] = [hasta, desde]; quitados.clear(); pintarPago(); }
+    });
     fPago.addEventListener('submit', guardarPago); fAn.addEventListener('submit', guardarAnular);
     fDoc.addEventListener('submit', (e) => e.preventDefault());
     fDoc.addEventListener('input', (e) => { e.target.removeAttribute('aria-invalid'); enviado.hidden = true; decir(fDoc, ''); if (e.target.name === 'firmar') pintarDoc(); });

@@ -553,15 +553,37 @@
 <dialog class="dlg" id="dlg-pago" aria-labelledby="pg-t">
   <form class="dlg__caja" id="form-pago" novalidate>
     <div class="rem-cab"><h2 id="pg-t">Registrar pago</h2><button type="button" class="rem-x" data-cerrar aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
-    <div class="seg seg--pet" role="group" aria-label="Qué se paga">
-      <button type="button" data-pg-tipo="todo" aria-pressed="true">Pagar todo</button>
-      <button type="button" data-pg-tipo="placas" aria-pressed="false">Pagar por placas</button>
+    <p class="pg-debe" id="pg-debe"></p>
+    <h3 class="pg-paso">¿Qué va a pagar?</h3>
+    <div class="seg seg--pet seg--tres" role="group" aria-label="Qué va a pagar">
+      <button type="button" data-pg-tipo="fechas" aria-pressed="true">Por fechas</button>
+      <button type="button" data-pg-tipo="placas" aria-pressed="false">Por placas</button>
+      <button type="button" data-pg-tipo="todo" aria-pressed="false">Todo</button>
     </div>
+    <div class="chips" id="pg-dias" role="group" aria-label="De qué días">
+      <button type="button" class="chip" data-pg-dia="hoy" aria-pressed="false">Hoy</button>
+      <button type="button" class="chip" data-pg-dia="ayer" aria-pressed="true">Ayer</button>
+      <button type="button" class="chip" data-pg-dia="semana" aria-pressed="false">Esta semana</button>
+      <button type="button" class="chip" data-pg-dia="otras" aria-pressed="false">Escoger fechas</button>
+    </div>
+    <div class="dos dos--txt" id="pg-rango" hidden>
+      <div><label for="pg-desde">Desde</label><input type="date" id="pg-desde" class="campo"></div>
+      <div><label for="pg-hasta">Hasta</label><input type="date" id="pg-hasta" class="campo"></div>
+    </div>
+    <div class="chips" id="pg-cuales" role="group" aria-label="De qué placas" hidden></div>
     <div class="pg-placas" id="pg-placas"></div>
-    <div class="pg-total" aria-live="polite"><span id="pg-cuantos"></span><b id="pg-total"></b></div>
+    <button type="button" class="enlace" id="pg-todos">Quitar todos</button>
+    <div class="pg-total"><span id="pg-cuantos"></span><b id="pg-total"></b></div>
+    <h3 class="pg-paso">¿Cuánto pagaron?</h3>
+    <div class="seg seg--pet" role="group" aria-label="Cuánto pagaron">
+      <button type="button" data-pg-cuanto="total" aria-pressed="true">El total</button>
+      <button type="button" data-pg-cuanto="parte" aria-pressed="false">Otro valor</button>
+    </div>
+    <div id="pg-parte" hidden><label for="pg-monto">Valor que pagaron ($)</label><input id="pg-monto" class="campo campo--num" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="Ej. 200.000"></div>
+    <p class="pg-queda" id="pg-queda" aria-live="polite"></p>
     <div class="dos dos--txt">
-      <div><label for="pg-fecha">Fecha de pago</label><input type="date" id="pg-fecha" class="campo" required></div>
-      <div><label for="pg-metodo">Método</label><select id="pg-metodo" class="campo"><option>Transferencia</option><option>Consignación</option><option>Efectivo</option><option>Nequi</option></select></div>
+      <div><label for="pg-fecha">¿Qué día pagaron?</label><input type="date" id="pg-fecha" class="campo" required></div>
+      <div><label for="pg-metodo">¿Cómo pagaron?</label><select id="pg-metodo" class="campo"><option>Transferencia</option><option>Consignación</option><option>Efectivo</option><option>Nequi</option></select></div>
     </div>
     <label for="pg-ref">Referencia / comprobante <small>(opcional)</small></label>
     <input id="pg-ref" class="campo" autocomplete="off" maxlength="80">
@@ -686,6 +708,7 @@
 <script src="js/llenadero/empresa-campo.js"></script>
 <script src="js/llenadero/placas.js"></script>
 <script src="js/llenadero/cuenta.js"></script>
+<script src="js/llenadero/pago-viajes.js"></script>
 <script src="js/llenadero/empresas.js"></script>
 <script src="js/llenadero/nuevo-cliente.js"></script>
 <script src="js/llenadero/carpeta.js"></script>

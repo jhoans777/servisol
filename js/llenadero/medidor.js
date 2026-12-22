@@ -21,6 +21,12 @@
   /* La carga histórica entra sin lecturas (0 y 0): suma agua y plata, pero no es parte del medidor */
   function sinMedidor(d) { return !Number(d.ini) && !Number(d.fin); }
 
+  /* Lo que la empresa ya pagó de un despacho a crédito: completo, o la parte que abonó (supabase/68) */
+  function pagado(d) {
+    const valor = Number(d.valor) || 0;
+    return d.modo !== 'Crédito' ? 0 : d.pago != null ? valor : Math.min(Number(d.abonado) || 0, valor);
+  }
+
   function dateLabel(fecha) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(fecha || ''))) return String(fecha || '');
     const p = fecha.split('-');
@@ -122,13 +128,13 @@
       if (d.modo === 'Crédito') {
         cr += m3;
         crVal += valor;
-        if (d.pago != null) crPag += valor;
+        crPag += pagado(d);
         be[emp].cr += m3;
         be[emp].crVal += valor;
         if (!by[emp]) { by[emp] = {}; byVal[emp] = {}; byPend[emp] = {}; }
         by[emp][d.placa] = (by[emp][d.placa] || 0) + m3;
         byVal[emp][d.placa] = (byVal[emp][d.placa] || 0) + valor;
-        byPend[emp][d.placa] = (byPend[emp][d.placa] || 0) + (d.pago != null ? 0 : valor);
+        byPend[emp][d.placa] = (byPend[emp][d.placa] || 0) + (valor - pagado(d));
       } else {
         co += m3;
         coVal += valor;
@@ -262,6 +268,7 @@
     sinMedidor: sinMedidor,
     statsFor: statsFor,
     cuadre: cuadre,
+    pagado: pagado,
     stats: stats,
     explainText: explainText,
     newTurno: newTurno

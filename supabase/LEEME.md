@@ -471,3 +471,9 @@ Archivo `73-parqueadero-turno-fijo.sql`. Va después del 62; no depende del 71 n
 - Un cambio hecho a mano en un día se queda así. Si se borra una semana, los turnos fijos se vuelven a poner.
 - Necesita `pg_cron` encendido (el 67 ya lo usa).
 La última consulta debe mostrar `true` en las cuatro filas.
+
+### Parqueadero: horario por quincena (74)
+Archivo `74-parqueadero-quincena.sql`. Va después del 73. Se puede repetir; no cambia lo que ya está en el horario.
+- En **Horarios → Quincena** se arma del 1 al 15 o del 16 a fin de mes. La asignación automática guarda todo de una vez.
+- Instálelo antes de publicar la página: sin él, la asignación automática no guarda.
+La última consulta debe mostrar `true` en las dos filas.

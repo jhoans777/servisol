@@ -109,3 +109,49 @@ test('quien trabajó de más la semana pasada, esta semana hace menos', () => {
   const agenda = [0, 1, 2, 3, 4].map((i) => turno('a', mas(dias[i], -7), D)).concat([0, 2, 4].flatMap((i) => [turno('b', mas(dias[i], -7), N), turno('c', mas(dias[i + 1], -7), N), turno('d', mas(dias[i], -7), D)]));
   const k = cuenta(R.proponer({ ...base, agenda, personas: [e('a'), e('b'), e('c'), e('d')] })); assert(k.a <= 3 && k.a <= Math.min(k.b, k.c, k.d), JSON.stringify(k));
 });
+
+/* ---------- Quincena: todos rotan menos el fijo ---------- */
+const QUI = (mes, q) => { const n = new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5), 0)).getUTCDate(); return [...Array(n)].map((_, i) => `${mes}-${String(i + 1).padStart(2, '0')}`).filter((d) => (+d.slice(8) <= 15) === (q === 1)); };
+const dos = (id) => ({ ...e(id), celador: true }), ids6 = ['a', 'b', 'c', 'd', 'f', 'g'];
+const equipo = [e('pedro'), ...ids6.map(dos)], fijoP = (descansos) => [{ persona: 'pedro', horario_id: 'D', como: 'empleado', puesto: null, descansos, desde: '2027-01-01' }];
+const quincenas = (lista, personas, fijos) => {
+  const ag = [], r = [];
+  for (const [mes, q] of lista) {
+    const ds = QUI(mes, q), cerca = ag.filter((a) => a.dia >= mas(ds[0], -35)), p = R.proponer({ ...base, libres: 2, dias: ds, agenda: cerca, personas, fijos });
+    assert(p.every((x) => x.persona), 'todo cubierto');
+    p.forEach((x) => ag.push({ ...turno(x.persona, x.dia, x.horario, x.como), puesto: x.puesto }));
+    r.push({ ds, p, des: R.descansos({ dias: ds, personas, agenda: cerca, plan: p, hoy: ds[0], libres: 2, fijos, todos: true }) });
+  }
+  return { ag, r };
+};
+test('quincena: todo cubierto, mismas horas, y el fijo solo en lo suyo', () => {
+  const { ag, r } = quincenas([['2027-01', 1], ['2027-01', 2], ['2027-02', 1], ['2027-02', 2]], equipo, fijoP([6, 7]));
+  for (const { ds, p, des } of r) {
+    const k = cuenta(p); assert(dif(Object.fromEntries(ids6.map((i) => [i, k[i]])), ids6) <= 2, JSON.stringify(k)); // hasta 2: una quincena compensa la otra
+    assert(p.filter((x) => x.persona === 'pedro').every((x) => x.horario === D && x.como === 'empleado' && ![0, 6].includes(new Date(x.dia + 'T12:00:00Z').getUTCDay())));
+    for (const q of equipo) { const libre = des.filter((x) => x.persona === q.id).length; assert(libre >= 2, q.id); assert.equal(libre + (k[q.id] || 0), ds.length); }
+  }
+  for (const m of ['2027-01', '2027-02']) { const h = {}; ag.filter((a) => a.dia.startsWith(m)).forEach((a) => { h[a.persona] = (h[a.persona] || 0) + 1; }); assert(dif(h, ids6) <= 1, JSON.stringify(h)); }
+});
+test('quincena: rotan entre día, noche, celador del parqueadero y de la bomba', () => {
+  const { ag } = quincenas([['2027-01', 1], ['2027-01', 2]], equipo, fijoP([7]));
+  for (const [n, f] of [['noche', (a) => a.como === 'empleado' && a.horario_id === 'N'], ['P', (a) => a.puesto === 'parqueadero'], ['B', (a) => a.puesto === 'bomba']]) {
+    const k = {}; ag.filter(f).forEach((a) => { k[a.persona] = (k[a.persona] || 0) + 1; }); assert(dif(k, ids6) <= 2, n + JSON.stringify(k));
+  }
+});
+test('quincena con poca gente: nadie pasa de 6 turnos por semana ni de 6 días seguidos', () => {
+  const p = R.proponer({ ...base, libres: 2, dias: QUI('2027-01', 2), personas: [e('a'), e('b'), c('x'), c('y')] });
+  for (const id of ['a', 'b', 'x', 'y']) {
+    const l = new Set(p.filter((x) => x.persona === id).map((x) => x.dia)); assert(l.size <= 14);
+    for (const d of QUI('2027-01', 2)) assert([0, 1, 2, 3, 4, 5, 6].some((i) => !l.has(mas(d, i))));
+  }
+});
+test('quincena: el último descanso cuenta con la quincena anterior', () => {
+  const agenda = [11, 12, 13, 14, 15].map((d) => turno('a', `2027-01-${d}`, D)); // de lunes a viernes
+  const p = R.proponer({ ...base, libres: 2, dias: QUI('2027-01', 2), agenda, personas: [e('a'), e('b'), e('c')] });
+  assert(p.filter((x) => x.persona === 'a' && x.dia <= '2027-01-17').length <= 1);
+});
+test('lo cerrado no se toca', () => {
+  const p = R.proponer({ ...base, dias: QUI('2027-01', 1), personas: [e('a'), e('b'), e('c')], cerrado: (id, d) => id === 'a' && d < '2027-01-06' });
+  assert(!p.some((x) => x.persona === 'a' && x.dia < '2027-01-06'));
+});

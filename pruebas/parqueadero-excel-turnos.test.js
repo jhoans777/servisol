@@ -7,15 +7,21 @@ const datos = { mes: '2027-01', titulo: 'Turnos de prueba', horarios: [{ id: 'D'
   agenda: [t('a', '2027-01-01'), t('a', '2027-01-03'), { persona: 'a', dia: '2027-01-04', tipo: 'libre' }, t('a', '2027-01-20'), t('b', '2027-01-02', NOCHE), t('b', '2027-01-05'), t('b', '2027-01-05', { ...NOCHE, orden: 2 }), t('b', '2027-01-06', { falto: true })] };
 const col = (h, x) => h.columnas.findIndex((c) => c.t === x);
 test('las horas de cada quincena suman las del mes', () => {
-  const [q1, q2, mes, cod] = E.hojas(datos), h = (x, i) => x.filas[i][col(x, 'Horas')].v;
-  assert.deepEqual([h(q1, 0), h(q2, 0), h(mes, 0)], [24, 12, 36]); assert.deepEqual([h(q1, 1), h(q2, 1), h(mes, 1)], [36, 0, 36]);
-  assert.equal(q1.columnas.length - q2.columnas.length, -1); assert.equal(q2.nombre, '16 al 31'); assert(cod.filas.some((f) => f[0].v === 'Tarde' && f[3] === 8));
+  const [q1, q2, , res, mes] = E.hojas(datos), h = (x, i) => x.filas[i][col(x, 'Horas')].v;
+  assert.deepEqual([h(q1, 0), h(q2, 0), h(mes, 0), h(res, 0)], [24, 12, 36, 36]); assert.deepEqual([h(q1, 1), h(q2, 1), h(mes, 1), h(res, 1)], [36, 0, 36, 36]);
+  assert.equal(q2.nombre, '16 al 31'); assert.equal(q2.columnas.filter((x) => /^(Lun|Mar|Mié|Jue|Vie|Sáb|Dom) /.test(x.t)).length, 16);
 });
-test('casillas con color, fijo, doble turno, falta y domingos', () => {
-  const [q1] = E.hojas(datos), [a, b, pie] = q1.filas;
-  assert.equal(a[0], 'Ana (fijo: Día)'); assert.equal(a[1].v, 'D'); assert.match(a[1].fondo, /^#/); assert.equal(a[4].v, 'L'); assert.equal(b[5].v, 'D + N'); assert.equal(b[6].v, 'F');
-  assert.equal(a[col(q1, 'Dom/Festivo')], 2); // 1 de enero y domingo 3
-  assert.equal(pie[1].v, 'Faltan 3'); assert.equal(q1.columnas[1].t, 'Vie 1 F'); assert(q1.columnas[3].fondo);
+test('casillas con palabras y color, fijo, doble turno, falta y domingos', () => {
+  const [q1, q2, , res] = E.hojas(datos), [a, b, pie] = q1.filas;
+  assert.equal(a[0].v, 'Ana (fijo)'); assert.equal(res.filas[0][0].v, 'Ana (fijo: Día)'); assert.equal(a[1].v, 'Día'); assert.match(a[1].fondo, /^#/); assert.equal(a[4].v, 'Descansa'); assert.equal(b[5].v, 'Día + Noche'); assert.equal(b[6].v, 'No vino');
+  assert.equal(res.filas[0][col(res, 'Domingos y festivos')].v, 2); // 1 de enero y domingo 3
+  assert.equal(pie[1].v, 'Faltan 3'); assert.equal(q1.columnas[1].t, 'Vie 1'); assert(q1.columnas[1].fondo === q1.columnas[3].fondo && q1.columnas[1].fondo !== q1.columnas[2].fondo);
+  assert(col(q1, 'Faltas') > 0); assert.equal(col(q2, 'Faltas'), -1); assert.equal(col(q1, 'Vacaciones'), -1); // sin columnas en cero
+});
+test('por quincena: horario, día por día y resumen, solo con sus días', () => {
+  const l = E.hojas({ ...datos, qui: 1 }); assert.deepEqual(l.map((h) => h.nombre), ['Horario', 'Día por día', 'Resumen']);
+  const [, dia, res] = l; assert.equal(dia.filas.length, 15); assert.equal(dia.filas[0][0].v, 'Viernes 1'); assert.equal(dia.filas[0][1].v, 'Ana'); assert.equal(dia.filas[0][2].v, 'FALTA');
+  assert.equal(dia.filas[3][col(dia, 'Descansan')].v, 'Ana'); assert.match(dia.filas[5][col(dia, 'No están')].v, /^Beto \(falt/); assert.equal(res.filas[0][col(res, 'Horas')].v, 24);
 });
 test('festivos de Colombia', () => {
   for (const d of ['2027-01-11', '2027-03-25', '2027-03-26', '2026-12-25', '2026-11-16']) assert(E.festivo(d), d);

@@ -176,7 +176,7 @@
         </div>
         <div class="vista__g" id="turno-horario" hidden>
           <div class="hor-modo" id="sem-modo" hidden>
-            <div class="seg" role="group" aria-label="Ver por"><button type="button" data-modo="semana" aria-pressed="true">Semana</button><button type="button" data-modo="mes" aria-pressed="false">Mes</button></div>
+            <div class="seg seg--tres" role="group" aria-label="Ver por"><button type="button" data-modo="semana" aria-pressed="true">Semana</button><button type="button" data-modo="quincena" aria-pressed="false">Quincena</button><button type="button" data-modo="mes" aria-pressed="false">Mes</button></div>
             <input type="month" id="sem-mes" class="campo" aria-label="Ir al mes">
             <button type="button" class="btn btn--claro" data-excel-horario>Excel de turnos</button>
           </div>
@@ -184,12 +184,12 @@
           <div class="hor-grilla"><div id="sem-pincel"></div><div id="sem-cuadro"></div></div>
           <div class="vista__g" id="sem-resumen"></div>
           <div class="sem-acc" id="sem-acc" hidden>
-            <button type="button" class="btn btn--pet" data-auto data-solo-semana>✨ Asignación automática</button>
+            <button type="button" class="btn btn--pet" data-auto data-no-mes>✨ Asignación automática</button>
             <button type="button" class="btn btn--pet" data-rango>🏖️ Vacaciones o permisos</button>
             <button type="button" class="btn btn--pet" data-turno-fijo>📌 Turno fijo</button>
             <button type="button" class="btn btn--claro" data-copiar-semana data-solo-semana>Copiar semana anterior</button>
             <button type="button" class="btn btn--claro" data-editar-horarios>Editar turnos</button>
-            <button type="button" class="btn btn--claro" data-borrar-semana data-solo-semana>🗑️ Borrar horario</button>
+            <button type="button" class="btn btn--claro" data-borrar-semana data-no-mes>🗑️ Borrar horario</button>
           </div>
           <details class="tarjeta rep" id="sem-quincena" hidden><summary>Reporte quincenal para Nómina</summary><div id="rep-cuerpo"></div></details>
           <div class="vista__g" id="sem-hoy"></div>

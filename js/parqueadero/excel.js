@@ -3,7 +3,9 @@
    'num' muestra enteros (7,5 se ve 8); 'decimal' muestra lo que haya (7,5).
    Fechas: 'AAAA-MM-DD' (fecha) o milisegundos ya pasados a la hora de Colombia (fechahora).
    Colores (opcional): una casilla puede ser { v: valor, fondo: '#rrggbb', letra: '#rrggbb', negrita: true, centro: true };
-   una columna puede traer fondo y letra para su encabezado; 'arriba' son filas que van entre el título y la tabla. */
+   una columna puede traer fondo y letra para su encabezado; 'arriba' son filas que van entre el título y la tabla.
+   Presentación (opcional): 'encoge' achica el texto de la casilla para que quepa y 'ajusta' lo parte en renglones; en la hoja,
+   'alto' es la altura de los renglones, 'fijaNombre' deja quieta la primera columna e 'imprime' la pone acostada y a lo ancho de una página. */
 (function (raiz) {
   'use strict';
   const xml = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -28,10 +30,10 @@
     const estilo = (o, tipo, cab) => {
       const fondo = valido(o.fondo) ? hexA(o.fondo) : '', letra = valido(o.letra) ? hexA(o.letra) : '';
       const negrita = !!(o.negrita || cab), centro = !!(o.centro ?? (cab || fondo));
-      const fmt = cab ? 0 : FORMATO[tipo] ?? 0, k = [fondo, letra, negrita, centro, fmt].join('|');
+      const fmt = cab ? 0 : FORMATO[tipo] ?? 0, aj = (o.encoge ? ' shrinkToFit="1"' : '') + (o.ajusta ? ' wrapText="1"' : ''), k = [fondo, letra, negrita, centro, fmt].join('|') + aj;
       if (!mapa.has(k)) {
         const fill = fondo ? pedir(fills, 3, fondo) : 0, font = letra || negrita ? pedir(fonts, 3, `${letra}|${negrita}`) : 0;
-        xfs.push(`<xf numFmtId="${fmt}" fontId="${font}" fillId="${fill}" borderId="${fondo ? 1 : 0}" xfId="0"${fmt ? ' applyNumberFormat="1"' : ''}${font ? ' applyFont="1"' : ''}${fill ? ' applyFill="1"' : ''}${fondo ? ' applyBorder="1"' : ''}${centro ? ' applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' : '/>'}`);
+        xfs.push(`<xf numFmtId="${fmt}" fontId="${font}" fillId="${fill}" borderId="${fondo ? 1 : 0}" xfId="0"${fmt ? ' applyNumberFormat="1"' : ''}${font ? ' applyFont="1"' : ''}${fill ? ' applyFill="1"' : ''}${fondo ? ' applyBorder="1"' : ''}${centro || aj ? ` applyAlignment="1"><alignment${centro ? ' horizontal="center"' : ''} vertical="center"${aj}/></xf>` : '/>'}`);
         mapa.set(k, 7 + xfs.length - 1);
       }
       return mapa.get(k);
@@ -46,7 +48,7 @@
 
   const casilla = (v, tipo, ref, C) => {
     const o = v && typeof v === 'object' ? v : null, x = o ? o.v : v;
-    const s = o && (o.fondo || o.letra || o.negrita || o.centro) ? C.estilo(o, tipo) : null;
+    const s = o && (o.fondo || o.letra || o.negrita || o.centro || o.encoge || o.ajusta) ? C.estilo(o, tipo) : null;
     if (x === null || x === undefined || x === '') return s === null ? '' : `<c r="${ref}" s="${s}"/>`;
     if (tipo !== 'texto' && !Number.isNaN(tipo.startsWith('fecha') ? serial(x, tipo) : Number(x)))
       return `<c r="${ref}" s="${s ?? ESTILO[tipo]}"><v>${tipo.startsWith('fecha') ? serial(x, tipo) : Number(x)}</v></c>`;
@@ -54,23 +56,23 @@
   };
 
   const hoja = (h, C) => {
-    const { columnas, filas, filtro, titulo } = h, out = [], arranca = inicio(h);
+    const { columnas, filas, filtro, titulo } = h, out = [], arranca = inicio(h), alto = h.alto ? ` ht="${h.alto}" customHeight="1"` : '', px = h.fijaNombre ? 1 : 0;
     if (titulo) out.push(`<row r="1"><c r="A1" t="inlineStr" s="${ESTILO.titulo}"><is><t xml:space="preserve">${xml(titulo)}</t></is></c></row>`);
     (h.arriba || []).forEach((f, n) => {
       const r = (titulo ? 3 : 1) + n;
       out.push(`<row r="${r}">${f.map((v, i) => casilla(v, 'texto', `${col(i)}${r}`, C)).join('')}</row>`);
     });
-    out.push(`<row r="${arranca}">${columnas.map((c, i) => `<c r="${col(i)}${arranca}" t="inlineStr" s="${c.fondo || c.letra ? C.estilo(c, 'texto', true) : ESTILO.cab}"><is><t xml:space="preserve">${xml(c.t)}</t></is></c>`).join('')}</row>`);
+    out.push(`<row r="${arranca}"${alto}>${columnas.map((c, i) => `<c r="${col(i)}${arranca}" t="inlineStr" s="${c.fondo || c.letra ? C.estilo(c, 'texto', true) : ESTILO.cab}"><is><t xml:space="preserve">${xml(c.t)}</t></is></c>`).join('')}</row>`);
     filas.forEach((f, n) => {
       const r = arranca + 1 + n;
-      out.push(`<row r="${r}">${f.map((v, i) => casilla(v, columnas[i]?.tipo || 'texto', `${col(i)}${r}`, C)).join('')}</row>`);
+      out.push(`<row r="${r}"${alto}>${f.map((v, i) => casilla(v, columnas[i]?.tipo || 'texto', `${col(i)}${r}`, C)).join('')}</row>`);
     });
     const ult = arranca + filas.length;
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<sheetViews><sheetView workbookViewId="0"><pane ySplit="${arranca}" topLeftCell="A${arranca + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+${h.imprime ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>\n' : ''}<sheetViews><sheetView${h.imprime ? ' showGridLines="0"' : ''} workbookViewId="0"><pane ${px ? 'xSplit="1" ' : ''}ySplit="${arranca}" topLeftCell="${px ? 'B' : 'A'}${arranca + 1}" activePane="${px ? 'bottomRight' : 'bottomLeft'}" state="frozen"/></sheetView></sheetViews>
 <cols>${columnas.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.ancho || (c.tipo === 'fechahora' ? 17 : 14)}" customWidth="1"/>`).join('')}</cols>
-<sheetData>${out.join('')}</sheetData>${filtro && filas.length ? `<autoFilter ref="A${arranca}:${col(columnas.length - 1)}${ult}"/>` : ''}</worksheet>`;
+<sheetData>${out.join('')}</sheetData>${filtro && filas.length ? `<autoFilter ref="A${arranca}:${col(columnas.length - 1)}${ult}"/>` : ''}${h.imprime ? '<pageMargins left="0.3" right="0.3" top="0.4" bottom="0.4" header="0.2" footer="0.2"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>' : ''}</worksheet>`;
   };
 
   const ESTILOS = (x) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

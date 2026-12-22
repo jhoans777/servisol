@@ -129,7 +129,7 @@ input[type=date].campo,input[type=time].campo{min-width:0;padding:0 10px;-webkit
 .hs td.falta,.hs td.bien{height:auto;vertical-align:middle;background:var(--ok-f);color:var(--ok)}
 .hs td.falta{background:var(--mal-f);color:var(--mal)}
 .hs tfoot td button{height:auto;padding:3px 0}
-.hs tfoot .pol,.hs--mes .pol{font-size:13px;padding-right:6px}.hs tfoot .pol u,.hs--mes .pol u{min-width:9px;height:9px;border-radius:3px;font-size:7px;line-height:9px}.hs tfoot .pol u.C2,.hs--mes .pol u.C2{font-size:8px}
+.hs tfoot .pol,.hs:is(.hs--mes,.hs--quincena) .pol{font-size:13px;padding-right:6px}.hs tfoot .pol u,.hs:is(.hs--mes,.hs--quincena) .pol u{min-width:9px;height:9px;border-radius:3px;font-size:7px;line-height:9px}.hs tfoot .pol u.C2,.hs:is(.hs--mes,.hs--quincena) .pol u.C2{font-size:8px}
 .hs tfoot td button{font-size:10.5px}
 .res-movil{display:flex;flex-direction:column;gap:12px}
 .res{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
@@ -144,7 +144,7 @@ input[type=date].campo,input[type=time].campo{min-width:0;padding:0 10px;-webkit
 .cod{padding:5px 9px;font-size:12.5px;white-space:nowrap}
 .ley i{min-width:26px;padding:3px 4px;margin-right:6px;font-size:11px}
 @media (min-width:1024px){
-  .hor-modo{grid-template-columns:240px 190px auto;justify-content:start}
+  .hor-modo{grid-template-columns:300px 190px auto;justify-content:start}
   .hor-modo .seg{grid-column:auto}
   .pincel{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;width:fit-content}.pincel__l{display:flex}.pincel__l button{height:32px;padding:0 10px}.pincel__q{margin:0 6px 0 0}
   .hs--semana tfoot .lar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 6px;font-size:10.5px}
@@ -483,3 +483,8 @@ input[type=date].campo,input[type=time].campo{min-width:0;padding:0 10px;-webkit
 .dlg__caja:has(#ct-msj) .dlg__acc{display:grid;grid-template-columns:minmax(0,1fr) auto}
 .dlg__caja:has(#ct-msj) .dlg__acc .btn{width:auto;padding-left:16px;padding-right:16px;white-space:nowrap}
 #u-suma .fila__v small{display:block;font-size:12px;color:var(--tinta-suave)}
+/* Asignación automática: cómo queda la quincena de un vistazo */
+.dlg:has(.u-cuadro){width:min(860px,calc(100vw - 24px))}
+.u-cuadro .hs{min-width:calc(92px + var(--n)*30px)}.u-cuadro .hs th:first-child{width:90px}.u-cuadro .hs td{height:28px}
+.u-uno{margin-top:12px}.u-uno[hidden]{display:none}.u-uno summary{cursor:pointer;font-weight:600;min-height:32px;line-height:32px}
+.u-cuadro{margin-bottom:12px}

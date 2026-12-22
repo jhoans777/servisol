@@ -107,7 +107,7 @@ html[data-tema="oscuro"] .s10 .seg button[aria-pressed="true"],html[data-tema="o
   transition:transform 160ms var(--ease-out),box-shadow 200ms ease}
 .turno:active{transform:scale(.985)}
 @media (hover:hover){.turno:hover{box-shadow:0 0 0 2px var(--s10-rojo)}}
-.turno__cod{width:68px;flex:none;display:grid;place-items:center;color:#fff;font:800 40px/1 "Barlow Condensed",sans-serif;background:var(--c,var(--s10-rojo))}
+.turno__cod{width:68px;flex:none;display:grid;place-items:center;color:var(--tx,#fff);font:800 40px/1 "Barlow Condensed",sans-serif;background:var(--c,var(--s10-rojo))}
 .turno__d{flex:1;min-width:0;padding:12px 14px}
 .turno__d b{display:block;font:700 18px "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.02em}
 .turno__d span{display:block;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -115,7 +115,9 @@ html[data-tema="oscuro"] .s10 .seg button[aria-pressed="true"],html[data-tema="o
 .turno__d small.noc{color:#fff;background:var(--s10-negro);margin-left:4px}
 html[data-tema="oscuro"] .turno__d small.noc{background:#000;box-shadow:inset 0 0 0 1px #3a3a3a}
 .turno--off{opacity:.5}
-.turno--off .turno__cod{background:#8a8a8a}
+.turno--off .turno__cod{background:#8a8a8a;color:#fff}
+.color-turno{display:flex;align-items:center;gap:10px;margin-top:12px}
+.color-turno i{flex:none;width:34px;height:34px;border-radius:10px;box-shadow:0 0 0 1px var(--borde)}
 
 /* Ficha de turno */
 .tramos{display:flex;flex-direction:column;gap:8px;margin-top:6px}
@@ -124,12 +126,6 @@ html[data-tema="oscuro"] .turno__d small.noc{background:#000;box-shadow:inset 0 
 .tramo button{width:40px;height:40px;border-radius:10px;border:0;background:var(--fondo);color:var(--s10-rojo);font-size:20px;font-weight:700}
 .horas-turno{margin-top:12px;font:700 20px "Barlow Condensed",sans-serif;text-transform:uppercase}
 .horas-turno small{font:500 13px "Inter",sans-serif;text-transform:none;color:var(--tinta-suave);margin-left:6px}
-.colores{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
-.colores label{margin:0;position:relative}
-.colores input{position:absolute;opacity:0;inset:0}
-.colores i{display:block;width:34px;height:34px;border-radius:10px;background:var(--c);box-shadow:0 0 0 1px var(--borde);cursor:pointer}
-.colores input:checked+i{box-shadow:0 0 0 3px var(--sup),0 0 0 5px var(--tinta)}
-.colores input:focus-visible+i{outline:3px solid var(--s10-rojo);outline-offset:3px}
 
 /* ---------- Valores de nómina ---------- */
 .vigentes h2{font-size:22px;display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:12px}

@@ -19,8 +19,8 @@ const rango = (a, n) => Array.from({ length: n }, (_, i) => sumar(a, i));
 const dow = (f) => new Date(f + 'T00:00:00Z').getUTCDay();
 const P = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id }));
 
-const correr = ({ dias, fijas = {}, ayer = {}, racha = {}, festivos = [], vuelta = 0, personas = P }) => A.asignar({
-  dias, personas, turnos: TURNOS, noc: (t) => NOC[t.id], vuelta,
+const correr = ({ dias, fijas = {}, ayer = {}, racha = {}, festivos = [], vuelta = 0, personas = P, domingosAntes = () => [] }) => A.asignar({
+  dias, personas, turnos: TURNOS, noc: (t) => NOC[t.id], vuelta, domingosAntes,
   libre: (id, f) => !fijas[id + '|' + f],
   desYa: (id) => dias.filter((f) => fijas[id + '|' + f] === 'DES').length,
   ayer: (id) => ayer[id] || null, racha: (id) => racha[id] || 0,
@@ -47,7 +47,7 @@ const revisar = (r, dias, personas = P, fijas = {}) => {
 const huecosDia = (r, f, personas = P) => {
   const segs = [];
   personas.forEach((p) => { const t = porId[r.plan[p.id + '|' + f]]; if (t) t.tramos.forEach((x) => { const a = Number(x.desde.slice(0, 2)) * 60, z = Number(x.hasta.slice(0, 2)) * 60; segs.push([a, z]); }); });
-  return A.cobertura(segs);
+  return A.cobertura(segs, dow(f) === 0);
 };
 
 test('quincena de 15 días, 6 bomberos: 105 h y 2 descansos cada uno, cobertura completa', () => {
@@ -56,14 +56,15 @@ test('quincena de 15 días, 6 bomberos: 105 h y 2 descansos cada uno, cobertura 
   Object.values(res).forEach((x) => { assert.equal(x.h, 105); assert.equal(x.des, 2); assert.equal(x.t7, 1); });
   dias.forEach((f) => {
     const act = P.filter((p) => porId[r.plan[p.id + '|' + f]]).length;
-    assert(act >= 5, f);
+    assert.equal(act >= (dow(f) === 0 ? 4 : 5), true, f);
     assert.deepEqual(huecosDia(r, f), [], f);
     assert.equal(P.filter((p) => r.plan[p.id + '|' + f] === 't1').length, 1, 'un solo turno 1');
   });
-  // Con 13 jornadas y rachas de hasta seis, los DES caen en los días 2–7 y 9–14.
-  const desDomFest = ['2026-12-06', '2026-12-08', '2026-12-13'].reduce((t, f) => t + P.filter((p) => r.plan[p.id + '|' + f] === 'DES').length, 0);
-  assert(desDomFest === 2, 'descansos en domingo o festivo: ' + desDomFest);
-  P.forEach((p) => assert(maxRacha(r, dias, p.id) <= 6, p.id));
+  // Los dos domingos descansan dos, y no son los mismos
+  const [d1, d2] = ['2026-12-06', '2026-12-13'].map((f) => P.filter((p) => r.plan[p.id + '|' + f] === 'DES').map((p) => p.id));
+  assert.equal(d1.length, 2); assert.equal(d2.length, 2);
+  assert(!d1.some((id) => d2.includes(id)), 'se rotan');
+  P.forEach((p) => assert(maxRacha(r, dias, p.id) <= 7, p.id));
   const nocs = Object.values(res).map((x) => x.noc);
   assert(Math.max(...nocs) - Math.min(...nocs) <= 3, 'nocturnas parejas: ' + nocs);
 });
@@ -104,7 +105,7 @@ test('con alguien en vacaciones toda la quincena, los demás igual tienen sus 2 
   const r = correr({ dias, fijas });
   const res = revisar(r, dias, P, fijas);
   ['a', 'b', 'c', 'd', 'e'].forEach((id) => assert.equal(res[id].des, 2, id));
-  dias.forEach((f) => assert(P.filter((p) => porId[r.plan[p.id + '|' + f]]).length >= 4, f));
+  dias.forEach((f) => assert(P.filter((p) => porId[r.plan[p.id + '|' + f]]).length >= (dow(f) === 0 ? 3 : 4), f));
 });
 
 test('cobertura: avisa franjas exactas', () => {
@@ -121,19 +122,18 @@ const maxRacha = (r, dias, id, fijas = {}, previa = 0) => {
   dias.forEach((f) => { const v = fijas[id + '|' + f] || r.plan[id + '|' + f]; if (porId[v]) run++; else { max = Math.max(max, run); run = 0; } });
   return Math.max(max, run);
 };
-test('enero 2027 (4 domingos y festivos): nadie trabaja 7 días seguidos', () => {
+test('enero 2027 (4 domingos y festivos): 105 h, 2 descansos y nadie más de 7 días seguidos', () => {
   const dias = rango('2027-01-01', 15), r = correr({ dias, festivos: ['2027-01-01', '2027-01-11'], vuelta: 2027 * 24 });
   const res = revisar(r, dias);
   Object.values(res).forEach((x) => { assert.equal(x.h, 105); assert.equal(x.des, 2); assert.equal(x.t7, 1); });
-  P.forEach((p) => assert(maxRacha(r, dias, p.id) <= 6, p.id + ' ' + maxRacha(r, dias, p.id)));
+  P.forEach((p) => assert(maxRacha(r, dias, p.id) <= 7, p.id + ' ' + maxRacha(r, dias, p.id)));
   dias.forEach((f) => assert.deepEqual(huecosDia(r, f), [], f));
 });
 test('quien viene de muchos días seguidos descansa pronto', () => {
   const dias = rango('2027-01-16', 16), racha = { a: 6, b: 5, c: 4, d: 3, e: 2, f: 1 };
   const r = correr({ dias, racha });
-  // El día 16 extra no permite limitar la racha final con solo dos descansos.
-  P.forEach(({id}, i) => assert.equal(r.plan[id + '|' + dias[i]], 'DES'));
-  assert.equal(r.plan['a|2027-01-16'], 'DES');
+  // Entre más cansado llega, antes descansa: nadie pasa de 8 días seguidos antes de su primer descanso
+  P.forEach(({ id }) => { const i = dias.findIndex((f) => r.plan[id + '|' + f] === 'DES'); assert(i >= 0 && racha[id] + i <= 8, id + ' ' + (racha[id] + i)); });
 });
 
 test('turno 7: uno por bombero, en días distintos, en lugar de un turno 3 y nunca después de un turno 2', () => {
@@ -157,44 +157,76 @@ test('sin el turno 7 creado, avisa', () => {
 });
 
 // Validar la cobertura efectiva en cada hora, además de los avisos del módulo.
-test('15 días con seis o cinco disponibles, todos los inicios de semana y novedades', () => {
-  for (let i = 0; i < 7; i++) for (const nov of ['', 'VAC', 'PER', 'INC', 'NR']) {
+for (const nov of ['', 'VAC', 'PER', 'INC', 'NR']) test('15 días con ' + (nov ? 'cinco disponibles, ' + nov : 'seis disponibles') + ', todos los inicios de semana', () => {
+  for (let i = 0; i < 7; i++) {
     const dias = rango(sumar('2026-12-01', i), 15);
     const fijas = nov ? Object.fromEntries(dias.map(f => ['f|' + f, nov])) : {};
     const r = correr({ dias, fijas, vuelta: i, ayer: { a: porId.t8.tramos, b: porId.t2.tramos } });
     assert(!r.error, r.error);
     assert.deepEqual(r.sinDes, [], 'Sin descansos pendientes: ' + nov);
-    assert.deepEqual(r.sinT7, [], 'Sin turnos largos pendientes: ' + nov);
-    const res = revisar(r, dias, P, fijas);
-    const activos = P.slice(0, nov ? 5 : 6);
+    const res = revisar(r, dias, P, fijas), activos = P.slice(0, nov ? 5 : 6);
+    let ochos = 0;
     for (const {id} of activos) {
-      const fila = dias.map(f => r.plan[id + '|' + f]);
-      assert.equal(res[id].h, nov ? 109 : 105);
+      const fila = dias.map(f => r.plan[id + '|' + f]), o = fila.filter(v => v === 't8').length;
+      ochos += o;
       assert.equal(res[id].des, 2);
-      assert.equal(res[id].t7, 1);
-      assert.equal(fila.filter(v => v === 't8').length, nov ? 2 : 0);
-      assert(maxRacha(r, dias, id) <= 6);
+      assert(res[id].h >= 104 && res[id].h <= 108, id + ' ' + res[id].h);
+      assert(o <= (nov ? 2 : 0), 'turnos 8 por persona: ' + o);
+      assert(!(o && res[id].t7), 'nadie junta turno 8 y turno 7');
+      assert(maxRacha(r, dias, id) <= 8, id + ' ' + maxRacha(r, dias, id));
       if (id === 'a' || id === 'b') assert(!['t1','t6','t7'].includes(fila[0]));
     }
-    let cuatro = 0;
+    assert(ochos <= 8, 'antes eran 10 turnos 8: ' + ochos);
     for (const f of dias) {
       if (nov) assert.equal(r.plan['f|' + f], undefined);
-      const ts = activos.map(p => porId[r.plan[p.id + '|' + f]]).filter(Boolean);
-      assert.equal(ts.filter(t => t.id === 't8').length, Number(ts.length === 4));
-      if (ts.length === 4) cuatro++;
+      const ts = activos.map(p => porId[r.plan[p.id + '|' + f]]).filter(Boolean), dom = dow(f) === 0;
+      assert.equal(ts.filter(t => t.id === 't8').length, Number(ts.length === 4 && !dom), f);
       assert.deepEqual(huecosDia(r,f), []);
       for (let h = 4; h < 22; h++) {
         const n = ts.filter(t => t.tramos.some(x => parseInt(x.desde) <= h && h < parseInt(x.hasta))).length;
-        assert(n >= (h < 6 ? 1 : 2) && n <= 3);
+        assert(n >= (h < 6 || dom ? 1 : 2) && n <= 3);
       }
     }
-    assert.equal(cuatro, nov ? 10 : 0);
   }
+});
+// Un trimestre seguido, cada quincena con lo que dejó la anterior
+for (const cuantos of [5, 6]) test(`domingos rotados quincena tras quincena con ${cuantos} bomberos`, () => {
+  const personas = P.slice(0, cuantos), todo = {}, hechos = Object.fromEntries(personas.map((p) => [p.id, 0]));
+  const des = (id, f) => todo[id + '|' + f] === 'DES';
+  let vuelta = 2027 * 24, domingos = 0, conDescanso = 0;
+  [['2027-01-01', 15], ['2027-01-16', 16], ['2027-02-01', 15], ['2027-02-16', 13], ['2027-03-01', 15], ['2027-03-16', 16]].forEach(([a, n]) => {
+    const dias = rango(a, n), ant = sumar(a, -1), racha = {}, ayer = {};
+    personas.forEach(({ id }) => {
+      racha[id] = 0; for (let f = ant; racha[id] < 7 && todo[id + '|' + f] && !des(id, f); f = sumar(f, -1)) racha[id]++;
+      ayer[id] = porId[todo[id + '|' + ant]]?.tramos;
+    });
+    const r = correr({ dias, personas, racha, ayer, vuelta: vuelta++, domingosAntes: (id) => rango(sumar(a, -35), 35).filter((f) => dow(f) === 0 && des(id, f)) });
+    assert(!r.error, a + ' ' + r.error);
+    Object.assign(todo, r.plan);
+    dias.filter((f) => dow(f) === 0).forEach((f) => {
+      const quienes = personas.filter((p) => des(p.id, f));
+      domingos++; conDescanso += quienes.length > 0;
+      assert(quienes.length <= 2, f);
+      quienes.forEach(({ id }) => { hechos[id]++; assert(!des(id, sumar(f, -7)), id + ' descansa dos domingos seguidos: ' + f); });
+    });
+  });
+  assert(conDescanso >= domingos - 1, `${conDescanso} de ${domingos} domingos con descanso`);
+  const v = Object.values(hechos); assert(Math.min(...v) >= 2 && Math.max(...v) - Math.min(...v) <= 3, 'parejo: ' + v);
 });
 test('no confunde el antiguo 8 Día con el de contingencia', () => {
   const antiguo = {id:'dia',codigo:'8',tramos:tr(['07:00','16:00'])};
   assert.equal(A.reconocer([antiguo]).T[8], null);
 });
-test('no guarda una racha imposible con dos descansos en 15 días', () => {
-  assert.equal(correr({dias:rango('2026-12-01',15),racha:{a:6}}).error,'RACHA');
+test('si la racha no se puede evitar, deja la más corta en vez de no asignar', () => {
+  const dias = rango('2026-12-01', 15), r = correr({ dias, racha: { a: 6 } });
+  assert(!r.error); assert(maxRacha(r, dias, 'a', {}, 6) <= 8);
+});
+test('color según la hora: temprano cálido, tarde azul y cada vez más oscuro', () => {
+  const k = (id) => A.colorHora(porId[id].tramos), rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  ['t1', 't6', 't7', 't3'].forEach((id) => { const [r, , b] = rgb(k(id).c); assert(r > b + 100, id); });
+  const luz = ['t5', 't8', 't2'].map((id) => { const [r, g, b] = rgb(k(id).c); assert(b > r, id); return r + g + b; });
+  assert(luz[0] > luz[1] && luz[1] > luz[2]);
+  assert.equal(new Set(TURNOS.map((t) => k(t.id).c)).size, TURNOS.length);
+  const lin = (c) => rgb(c).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+  TURNOS.forEach((t) => { const { c, tx } = k(t.id), [a, b] = [lin(c), lin(tx)].sort((x, y) => y - x); assert((a + 0.05) / (b + 0.05) >= 4.5, t.id + ' legible'); });
 });

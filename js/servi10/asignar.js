@@ -1,15 +1,15 @@
 /* Servisol Group · EDS Servi 10: asignación automática del cuadro de la quincena.
-   Solo propone; quien guarda es app.js. Reglas (acordadas 2026-12-17):
-   - La quincena se planea sobre 15 días. Si tiene 16 (día 31), ese día extra trabajan todos los
-     disponibles y no lleva descansos nuevos: así nadie pasa de 2 descansos.
-   - 2 descansos (DES) por bombero, contando los que ya estén pintados.
-   - Cada día se buscan al menos 5 activos. Los días que sobran sin descanso (los "de 6 activos")
-     se ponen primero en domingos y festivos, para que todos trabajen los mismos domingos.
-     Si con 5 no alcanza para dar los 2 descansos (p. ej. alguien en vacaciones), se baja a 4.
-    - Turnos de 8 h: 1 (4-12), 2 (2-10 p. m.), 3 (6-2), 4 partido (solo domingos), 5 (12-8), 6 (5-1).
-    - Solo con cuatro trabajando, el 8 (12-22) reemplaza al 5 para cerrar acompañados.
-   - Meta 105 h: a cada bombero uno de sus turnos 3 se le cambia por el 7 (5 a. m. a 2 p. m., 9 h),
-     en días distintos (uno por día) y nunca al día siguiente de un turno 2.
+   Solo propone; quien guarda es app.js. Reglas (acordadas 2026-12-17; domingos y turno 8, 2026-12-22):
+   - 2 descansos (DES) por bombero en la quincena, contando los que ya estén pintados.
+   - Domingos (día liviano): descansan 2, si quedan al menos 3 trabajando. Se rotan: nadie descansa dos
+     domingos seguidos, y va primero quien menos ha descansado en los domingos anteriores.
+   - Entre semana descansa máximo 1 por día y quedan al menos 4 trabajando (con 7 disponibles, hasta 2).
+   - En una quincena de 16 días, el último trabajan todos, salvo que sea domingo.
+   - Turnos de 8 h: 1 (4-12), 2 (2-10 p. m.), 3 (6-2), 4 partido (solo domingos), 5 (12-8), 6 (5-1).
+   - El 8 (12-22, contingencia) solo se usa entre semana cuando trabajan 4, para que nadie quede solo.
+     Los domingos nunca. Entre más descansos caigan en domingo, menos turnos 8. Se reparten parejos.
+   - Meta 105 h: a quien no le toque ningún 8 se le cambia un turno 3 por el 7 (5 a. m. a 2 p. m., 9 h),
+     en días distintos (uno por día). Quien ya tiene un 8 no lleva 7: así no junta jornadas largas.
    - No se tocan VAC, INC, NR, PER ni DES ya pintados.
    - Entre un turno y el siguiente pasan al menos 8 h (no 1 ni 6 ni 7 después del 2 o del 8).
    - Reparte parejo las horas nocturnas y va rotando los turnos. Todo es determinista: con los
@@ -17,7 +17,10 @@
 (() => {
   'use strict';
   const MAX_HORAS = 110, MAX_RACHA = 6;
-  const MINIMO = 5, DES_META = 2, DIAS_META = 15, DESCANSO_MIN = 480;
+  const MINIMO = 4, MINIMO_DOM = 3, DES_DOM = 2, DES_META = 2, DIAS_META = 15, DESCANSO_MIN = 480;
+  // Cuánto pesa cada cosa al escoger los descansos (racha: por el 7.º día seguido,
+  // el 8.º, el 9.º…). Ajustado simulando 2027 y 2028 completos con 5 y 6 bomberos.
+  const PESO = { domingo: 400, seguidos: 800, cola: 25, racha: [20, 60, 1500, 4000] };
   // Horario de la estación y bomberos mínimos por franja (minutos desde las 0 h)
   const ABRE = 240, DOS_DESDE = 360, CIERRA = 1320;
 
@@ -49,7 +52,8 @@
     if (n <= 0) return [];
     if (n === 1) return [T[1]];
     if (n === 2) return [T[1], T[2]];
-    if (n === 3) return [T[1], T[3], T[2]];
+    if (n === 3) return [T[1], domingo ? T[5] : T[3], T[2]];
+    if (n === 4 && domingo) return [T[1], T[3], T[2], T[2]]; // dos en la mañana y dos en la tarde
     if (n === 4) return [T[1], T[3], T[8], T[2]];
     if (n === 5) return [T[1], T[3], domingo ? T[4] : T[5], T[2], T[2]];
     // Con seis activos, incluso el domingo, el partido excedería los tres puestos.
@@ -70,6 +74,7 @@
      desYa(id): descansos ya pintados en la quincena
      ayer(id): tramos del turno del día antes de la quincena (o null)
      racha(id): días seguidos trabajados justo antes de la quincena
+     domingosAntes(id): domingos anteriores (fechas) en que descansó, para rotarlos
      domingo(f), domFest(f): booleanos
      turnos: lista de turnos { id, tramos, activo }; noc(turno): horas nocturnas
      vuelta: número que corre la rotación (p. ej. cuántas quincenas van) */
@@ -83,174 +88,75 @@
     const plan = {}, k = (id, f) => id + '|' + f;
     const esDes = (id, f) => plan[k(id, f)] === 'DES';
 
-    /* ---------- 1. Descansos ---------- */
-    const L = d.dias.slice(0, DIAS_META);
-    const nuevos = {}; L.forEach((f) => { nuevos[f] = 0; });
-    const activos = (f) => d.personas.filter((p) => d.libre(p.id, f)).length - nuevos[f];
+    /* ---------- 1. Descansos ----------
+       Cada bombero tiene sus combinaciones posibles de días, con un costo; se escoge una por bombero de modo
+       que ningún día pase de su cupo y el costo total sea el menor. */
+    const meta = d.dias.slice(0, DIAS_META);
+    const L = d.dias.filter((f, i) => i < DIAS_META || d.domingo(f)); // días en que puede caer un descanso
+    const cuantosLibres = (f) => d.personas.filter((p) => d.libre(p.id, f)).length;
+    const yaDes = (f) => d.personas.filter((p) => d.esDescanso?.(p.id, f)).length;
+    const cupos = L.map((f) => {
+      const hay = cuantosLibres(f);
+      return d.domingo(f) ? Math.max(0, Math.min(DES_DOM - yaDes(f), hay - MINIMO_DOM)) : hay >= 7 ? 2 : hay > MINIMO ? 1 : 0;
+    });
     // Sin días programables (VAC, INC, PER o NR todo el período) no se deben descansos.
-    const disponibles = orden.filter(p => L.some(f => d.libre(p.id, f)));
+    const disponibles = orden.filter((p) => L.some((f) => d.libre(p.id, f)));
     const falta = new Map(disponibles.map((p) => [p.id, Math.max(0, DES_META - (d.desYa(p.id) || 0))]));
-    const pend = () => [...falta.values()].reduce((t, x) => t + x, 0);
-    const cupo = (f, piso) => Math.max(0, activos(f) - piso);
-    const ponerDes = (id, f) => { plan[k(id, f)] = 'DES'; nuevos[f]++; falta.set(id, falta.get(id) - 1); };
-    // Días seguidos que lleva trabajando cada uno al empezar cada día
-    const racha = new Map(orden.map((p) => [p.id, d.racha(p.id) || 0]));
-    // a) Día por día. Los domingos y festivos solo llevan descanso si no queda cupo en los demás días.
-    //    Cuántos descansan cada día se reparte parejo; descansa primero quien lleva más días seguidos.
-    const total0 = pend(), comunes0 = L.filter((f) => !d.domFest(f)).reduce((t, f) => t + cupo(f, MINIMO), 0);
-    let acum = 0, puestos = 0;
-    L.forEach((f, i) => {
-      const cap = cupo(f, MINIMO), quedan = L.slice(i + 1);
-      const despues = quedan.reduce((t, g) => t + cupo(g, MINIMO), 0);
-      const despuesComunes = quedan.filter((g) => !d.domFest(g)).reduce((t, g) => t + cupo(g, MINIMO), 0);
-      const cand = orden.filter((p) => falta.get(p.id) > 0 && d.libre(p.id, f) && !esDes(p.id, f)).map((p) => p.id);
-      // los que ya no aguantan otro día (llevan 6) o a los que no les alcanzan los días que quedan
-      const libresQuedan = (id) => quedan.filter((g) => d.libre(id, g)).length;
-      const urge = (id) => racha.get(id) >= 6 || falta.get(id) > libresQuedan(id);
-      let toca;
-      if (d.domFest(f)) toca = Math.max(0, pend() - despuesComunes);
-      else { acum += comunes0 ? total0 * cap / comunes0 : 0; toca = Math.round(acum - 1e-9) - puestos; }
-      // Plazo: quien lleva r días seguidos debe descansar a más tardar en 6 - r días. Si los días que vienen
-      // no alcanzan para todos los plazos, descansan hoy los que no caben. Un día común cuenta solo los días
-      // comunes que vienen (mejor descansar hoy que en domingo); un domingo cuenta todos (si toca descansar
-      // en domingo o festivo, que sea lo más tarde posible).
-      let plazo = 0;
-      for (let h = 0; h < 7 && i + h < L.length; h++) {
-        const deben = cand.filter((id) => i + 6 - racha.get(id) <= i + h).length;
-        const hay = L.slice(i + 1, i + h + 1).filter((g) => d.domFest(f) || !d.domFest(g)).reduce((t, g) => t + cupo(g, MINIMO), 0);
-        plazo = Math.max(plazo, deben - hay);
-      }
-      toca = Math.max(toca, plazo, cand.filter(urge).length, pend() - despues);
-      toca = Math.min(toca, cap, cand.length);
-      cand.sort((x, y) => (urge(y) - urge(x)) || (racha.get(y) - racha.get(x)) || (falta.get(y) - falta.get(x)));
-      cand.slice(0, Math.max(0, toca)).forEach((id) => { ponerDes(id, f); if (!d.domFest(f)) puestos++; });
-      orden.forEach((p) => { racha.set(p.id, esDes(p.id, f) || !d.libre(p.id, f) ? 0 : racha.get(p.id) + 1); });
-    });
-    // b) Si aún falta (p. ej. alguien de vacaciones deja pocos días con gente de sobra), se baja a 4 activos ese día
-    orden.forEach((p) => {
-      while (falta.get(p.id) > 0) {
-        let mejor = null, largo = -1;
-        L.forEach((f) => {
-          if (!d.libre(p.id, f) || esDes(p.id, f) || !cupo(f, MINIMO - 1)) return;
-          let n = 0; for (let g = L.indexOf(f) - 1; g >= 0 && d.libre(p.id, L[g]) && !esDes(p.id, L[g]); g--) n++;
-          if (n > largo) { largo = n; mejor = f; }
-        });
-        if (!mejor) break;
-        ponerDes(p.id, mejor);
-      }
-    });
-
-    /* ---------- 1b. Ajuste: nadie más de 6 días seguidos ----------
-       Mueve o intercambia descansos mientras mejore: primero las rachas de 7 o más días (contando
-       los que venía trabajando antes de la quincena), después los descansos en domingo o festivo
-       y los descansos muy pegados. */
-    const desDe = (id) => L.filter((f) => esDes(id, f));
-    const puntaje = (id) => {
-      let run = d.racha(id) || 0, s = 0;
-      L.forEach((f) => { if (esDes(id, f) || !d.libre(id, f)) { run = 0; } else if (++run > MAX_RACHA) s += 100; });
-      const mios = desDe(id);
-      mios.forEach((f, i) => { if (d.domFest(f)) s += 6; if (i) { const x = (Date.parse(f) - Date.parse(mios[i - 1])) / 864e5; if (x < 3) s += 3 - x; } });
-      return s;
-    };
-    const cabe = (f) => activos(f) - MINIMO > 0;
-    const mover = (id, de, a) => { delete plan[k(id, de)]; nuevos[de]--; plan[k(id, a)] = 'DES'; nuevos[a]++; };
-    for (let vueltas = 0, mejoro = true; mejoro && vueltas < 300; vueltas++) {
-      mejoro = false;
-      for (const p of orden) {
-        const antes = puntaje(p.id);
-        if (!antes) continue;
-        for (const x of desDe(p.id).filter((f) => nuevos[f] !== undefined && plan[k(p.id, f)] === 'DES')) {
-          // a) pasar el descanso a un día con cupo
-          for (const y of L) {
-            if (y === x || esDes(p.id, y) || !d.libre(p.id, y) || !cabe(y)) continue;
-            mover(p.id, x, y);
-            if (puntaje(p.id) < antes) { mejoro = true; break; }
-            mover(p.id, y, x);
-          }
-          if (mejoro) break;
-          // b) cambiar el día de descanso con otro bombero
-          for (const o of orden) {
-            if (o === p) continue;
-            const ao = puntaje(o.id);
-            for (const y of desDe(o.id)) {
-              if (y === x || esDes(p.id, y) || esDes(o.id, x) || !d.libre(p.id, y) || !d.libre(o.id, x)) continue;
-              delete plan[k(p.id, x)]; delete plan[k(o.id, y)]; plan[k(p.id, y)] = 'DES'; plan[k(o.id, x)] = 'DES';
-              if (puntaje(p.id) + puntaje(o.id) < antes + ao) { mejoro = true; break; }
-              delete plan[k(p.id, y)]; delete plan[k(o.id, x)]; plan[k(p.id, x)] = 'DES'; plan[k(o.id, y)] = 'DES';
-            }
-            if (mejoro) break;
-          }
-          if (mejoro) break;
-        }
-        if (mejoro) break;
-      }
-    }
-
-    // Si la heurística deja una racha larga, buscar pares de descansos compatibles.
-    // Los bits indican fechas ya ocupadas por un descanso nuevo. No mover novedades.
     const trabajaDia = (id, f) => d.libre(id, f) && !esDes(id, f);
-    const validaRacha = (id, libres) => {
-      let r = d.racha(id) || 0;
-      return L.every((f, i) => {
-        r = d.libre(id, f) && !(libres & (1 << i)) ? r + 1 : 0;
-        return r <= MAX_RACHA;
+    const entre = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5;
+    const costoDes = (id, mios, debe) => {
+      let c = 1000 * (debe - mios.length), run = d.racha(id) || 0;
+      d.dias.forEach((f) => { if (mios.includes(f) || !d.libre(id, f)) run = 0; else if (++run > MAX_RACHA) c += PESO.racha[Math.min(run - MAX_RACHA, PESO.racha.length) - 1]; });
+      c += PESO.cola * Math.max(0, run - 2); // no terminar cansado: la quincena que sigue también tiene que poder descansar
+      const antes = d.domingosAntes?.(id) || [], doms = [...antes, ...mios.filter(d.domingo)].sort();
+      mios.forEach((f, i) => {
+        if (d.domingo(f)) c += 6 * antes.length - PESO.domingo;
+        else if (d.domFest(f)) c += 10;
+        if (i) c += 3 * Math.max(0, 4 - entre(mios[i - 1], f));
       });
+      doms.forEach((f, i) => { if (i && mios.includes(f) && entre(doms[i - 1], f) === 7) c += PESO.seguidos; }); // dos domingos seguidos
+      return c;
     };
-    const mascara = id => L.reduce((m, f, i) => esDes(id, f) ? m | (1 << i) : m, 0);
-    if (L.length === DIAS_META && disponibles.some(p => !validaRacha(p.id, mascara(p.id)) || falta.get(p.id))) {
-      const opciones = disponibles.map(({ id }) => {
-        const cantidad = Math.max(0, DES_META - d.desYa(id));
-        const pares = [];
-        const generar = (desde, quedan, mask, coste) => {
-          if (!quedan) {
-            if (validaRacha(id, mask)) pares.push({ mask, coste });
-            return;
-          }
-          for (let i = desde; i < L.length; i++) {
-            if (d.libre(id, L[i])) generar(i + 1, quedan - 1, mask | (1 << i),
-              coste + (d.domFest(L[i]) ? 10 : 0) + (esDes(id, L[i]) ? 0 : 1));
-          }
-        };
-        generar(0, cantidad, 0, 0);
-        return { id, pares: pares.sort((a,b) => a.coste - b.coste) };
-      }).sort((a,b) => a.pares.length - b.pares.length);
-      const elegidos = new Map();
-      const resolver = piso => {
-        const fallos = new Set();
-        const bloqueados = L.reduce((m,f,i) => activos(f) + nuevos[f] <= piso ? m | (1 << i) : m, 0);
-        const buscar = (j, usados) => {
-          if (j === opciones.length) return true;
-          const clave = j * 32768 + usados;
-          if (fallos.has(clave)) return false;
-          const { id, pares } = opciones[j];
-          for (const { mask } of pares) {
-            if (!(mask & usados) && buscar(j + 1, usados | mask)) {
-              elegidos.set(id, mask);
-              return true;
-            }
-          }
-          fallos.add(clave);
-          return false;
-        };
-        return buscar(0, bloqueados);
+    const opciones = disponibles.map(({ id }) => {
+      const debe = falta.get(id), ls = [], puede = L.filter((f, i) => cupos[i] && d.libre(id, f));
+      const generar = (desde, mios) => {
+        ls.push({ mios, coste: costoDes(id, mios, debe), suma: mios.reduce((t, f) => t + 4 ** L.indexOf(f), 0), pos: mios.map((f) => L.indexOf(f)) });
+        if (mios.length < debe) for (let i = desde; i < puede.length; i++) generar(i + 1, [...mios, puede[i]]);
       };
-      if (resolver(5) || (disponibles.length <= 5 || L.some(f => activos(f) + nuevos[f] < 6)) && resolver(4)) {
-        elegidos.forEach((mask,id) => {
-          desDe(id).forEach(f => { delete plan[k(id,f)]; nuevos[f]--; });
-          falta.set(id, Math.max(0, DES_META - d.desYa(id)));
-          L.forEach((f,i) => { if (mask & (1 << i)) ponerDes(id,f); });
-        });
-      } else if (d.dias.length === DIAS_META) return { error: 'RACHA' };
+      generar(0, []);
+      return { id, ls: ls.sort((a, b) => a.coste - b.coste) };
+    });
+    // De un bombero al siguiente se guarda, por cada ocupación de los días, solo la forma más barata
+    const HAZ = 2500; // tope de caminos vivos, para que responda rápido
+    let vivos = new Map([[0, { coste: 0, previo: null, id: null, mios: [] }]]);
+    for (const { id, ls } of opciones) {
+      const sig = new Map();
+      for (const [usado, v] of vivos) for (const o of ls) {
+        if (o.pos.some((i) => ((usado >>> (2 * i)) & 3) >= cupos[i])) continue;
+        const clave = usado + o.suma, coste = v.coste + o.coste, ya = sig.get(clave);
+        if (!ya || coste < ya.coste) sig.set(clave, { coste, previo: v, id, mios: o.mios });
+      }
+      vivos = sig.size > HAZ ? new Map([...sig].sort((a, b) => a[1].coste - b[1].coste).slice(0, HAZ)) : sig;
     }
-    const contingencia = L.some(f => activos(f) === 4);
-    if (contingencia && d.personas.length === 6 && L.every(f => activos(f) + nuevos[f] +
-      orden.filter(p => d.esDescanso?.(p.id, f)).length === 6)) return { error: 'DESCANSOS' };
-    if (contingencia && !T[8]) return { error: 'FALTA_T8' };
-    if (L.some(f => activos(f) < 4)) return { error: 'PERSONAL' };
+    let mejor = null;
+    for (const v of vivos.values()) if (!mejor || v.coste < mejor.coste) mejor = v;
+    for (let v = mejor; v?.previo; v = v.previo) {
+      v.mios.forEach((f) => { plan[k(v.id, f)] = 'DES'; });
+      falta.set(v.id, falta.get(v.id) - v.mios.length);
+    }
+    // Con 2 descansos no siempre se puede evitar una racha de 7 días (meses de 31, o si alguien llega cansado):
+    // se deja la más corta posible y el cuadro lo avisa, en vez de dejar la quincena sin asignar.
+
+    const activos = (f) => d.personas.filter((p) => trabajaDia(p.id, f)).length;
+    const deCuatro = d.dias.filter((f) => !d.domingo(f) && activos(f) === 4).length; // días que llevan un turno 8
+    if (deCuatro && d.personas.length === 6 && meta.every((f) => cuantosLibres(f) + yaDes(f) === 6)) return { error: 'DESCANSOS' };
+    if (deCuatro && !T[8]) return { error: 'FALTA_T8' };
+    if (d.dias.some((f) => activos(f) < (d.domingo(f) ? MINIMO_DOM : MINIMO))) return { error: 'PERSONAL' };
 
     /* ---------- 2a. Día del turno 7 de cada bombero ----------
        Meta 105 h: un turno 7 (5 a. m. a 2 p. m., 9 h) por bombero en lugar de un turno 3, cada uno en un
-       día distinto y repartidos en la quincena. Cubre lo del 3 y una hora más, de 5 a 6 a. m.. */
+       día distinto y repartidos en la quincena. Cubre lo del 3 y una hora más, de 5 a 6 a. m.
+       Si hay turnos 8, se decide al final (2c): solo para quien no tenga ninguno. */
     const diaT7 = new Map(), deT7 = new Map(); // fecha -> bombero, bombero -> fecha
     const opcionesT7 = (id, j) => {
       const ideal = (j + 0.5) * L.length / orden.length;
@@ -267,21 +173,22 @@
       }
       return false;
     };
-    orden.forEach((p) => { intentarT7(p.id, new Set()); });
+    if (!deCuatro) orden.forEach((p) => { intentarT7(p.id, new Set()); });
 
     /* ---------- 2b. Turnos de cada día ---------- */
     const noc = {}, cnt = {}, previo = {};
     d.personas.forEach((p) => { noc[p.id] = 0; cnt[p.id] = {}; previo[p.id] = d.ayer(p.id) || null; });
     const nocT = new Map(Object.values(T).filter(Boolean).map(t => [t, d.noc(t) || 0]));
-    const maxOchos = {};
+    const maxOchos = {}, tope = MAX_HORAS + 8 * Math.max(0, d.dias.length - DIAS_META);
+    let parejo = Math.ceil(deCuatro / disponibles.length); // turnos 8 por persona, repartidos parejo
     for (const { id } of orden) {
-      const base = L.filter(f => trabajaDia(id,f)).length * 8 + Number(deT7.has(id));
-      maxOchos[id] = Math.floor((MAX_HORAS - base) / 2);
-      if (base > MAX_HORAS) return { error: 'HORAS' };
+      const base = d.dias.filter(f => trabajaDia(id,f)).length * 8 + Number(deT7.has(id));
+      maxOchos[id] = Math.floor((tope - base) / 2);
+      if (base > tope) return { error: 'HORAS' };
     }
     let hoy = null;
     const costo = (id, t) => {
-      if (t === T[8] && (cnt[id][t.id] || 0) >= maxOchos[id]) return Infinity;
+      if (t === T[8] && (cnt[id][t.id] || 0) >= Math.min(maxOchos[id], parejo)) return Infinity;
       const a = previo[id], suyo = deT7.get(id) === hoy;
       if ((t === T[7]) !== suyo) return Infinity; // el 7 es solo para quien le toca ese día, y a él solo el 7
       const manana = deT7.has(id) && deT7.get(id) === d.dias[d.dias.indexOf(hoy) + 1];
@@ -301,7 +208,7 @@
       if (fallidos.has(estado)) return false;
       const gente = orden.filter((p) => d.libre(p.id, f) && !esDes(p.id, f)).map((p) => p.id);
       hoy = f;
-      if (gente.length > 6 || gente.length < 4 || (gente.length === 4 && !T[8])) return false;
+      if (gente.length > 6 || gente.length < 3) return false;
       const roles = plantilla(gente.length, d.domingo(f), T);
       const conT7 = diaT7.get(f);
       if (diaT7.has(f) && gente.includes(conT7) && roles.includes(T[3])) roles[roles.indexOf(T[3])] = T[7];
@@ -349,20 +256,37 @@
     };
     if (n > 6 && d.dias.some(f => orden.filter(p => trabajaDia(p.id,f)).length > 6))
       return { error: 'CAPACIDAD', fecha: d.dias.find(f => orden.filter(p => trabajaDia(p.id,f)).length > 6) };
-    if (!repartirDia(0)) return { error: 'SIN_REPARTO' };
-    const trabaja = (id) => d.dias.some((f) => plan[k(id, f)] && plan[k(id, f)] !== 'DES');
-    const sinT7 = orden.filter((p) => trabaja(p.id) && !d.dias.some((f) => plan[k(p.id, f)] === T[7].id)).map((p) => p.id);
+    let listo = repartirDia(0);
+    while (!listo && parejo < Math.max(...Object.values(maxOchos)) && parejo < deCuatro) { parejo++; fallidos.clear(); listo = repartirDia(0); }
+    if (!listo) return { error: 'SIN_REPARTO' };
+
+    /* ---------- 2c. Con turnos 8: el 7 solo para quien no tuvo ninguno ---------- */
+    if (deCuatro) {
+      const con7 = new Set(), tramosDe = new Map(d.turnos.map((t) => [t.id, t.tramos]));
+      orden.filter(({ id }) => !cnt[id][T[8].id]).forEach(({ id }) => {
+        const f = d.dias.find((g, i) => {
+          if (plan[k(id, g)] !== T[3].id || con7.has(g)) return false;
+          const a = i ? tramosDe.get(plan[k(id, d.dias[i - 1])]) : d.ayer(id);
+          return !a || descansoEntre(a, T[7].tramos) >= DESCANSO_MIN;
+        });
+        if (f) { plan[k(id, f)] = T[7].id; con7.add(f); }
+      });
+    }
+    // Solo se avisa de quien trabaja casi toda la quincena y quedó sin ninguna jornada que complete las 105 h
+    const jornadas = (id) => d.dias.filter((f) => plan[k(id, f)] && plan[k(id, f)] !== 'DES').length;
+    const sinT7 = orden.filter((p) => jornadas(p.id) >= 10 && !d.dias.some((f) => [T[7].id, T[8]?.id].includes(plan[k(p.id, f)]))).map((p) => p.id);
 
     const sinDes = [...falta.entries()].filter(([, x]) => x > 0).map(([id, x]) => ({ id, faltan: x }));
     return { plan, sinDes, sinT7 };
   };
 
   /* Revisa la cobertura de un día: tramos [desde, hasta) en minutos de ese día.
+     domingo: ese día basta un bombero en toda la jornada (día liviano).
      Devuelve los pedazos con déficit de 15 minutos o más, o cualquier exceso: { a, z, hay, pide } */
-  const cobertura = (tramos) => {
+  const cobertura = (tramos, domingo = false) => {
     const c = new Array(1440).fill(0);
     tramos.forEach(([a, z]) => { for (let m = Math.max(0, a); m < Math.min(1440, z); m++) c[m]++; });
-    const pide = (m) => (m < DOS_DESDE ? 1 : 2);
+    const pide = (m) => (domingo || m < DOS_DESDE ? 1 : 2);
     const out = []; let cur = null;
     for (let m = ABRE; m <= CIERRA; m++) {
       const malo = m < CIERRA && (c[m] < pide(m) || c[m] > 3);
@@ -373,6 +297,21 @@
     return out.map(({ a, z, hay, pide: p }) => ({ a, z, hay, pide: p }));
   };
 
-  const api = { MAX_HORAS, MAX_RACHA, asignar, cobertura, descansoEntre, plantilla, reconocer, firma, DESCANSO_MIN, DES_META, DIAS_META, MINIMO };
+  /* Color de un turno según su hora, como un día: amanecer naranja, mañana amarilla, tarde azul y cada vez
+     más oscuro hacia la noche. Si dos entran a la misma hora, el que sale más tarde va más adelante.
+     Devuelve { c: fondo, tx: letra que se lee sobre ese fondo }. */
+  const CIELO = [[0, '#0b1535'], [3, '#0b1535'], [4, '#f2701d'], [5, '#fb9a2c'], [6, '#ffd633'], [11.5, '#fff0b0'], [12, '#7cc4f8'], [13.5, '#2456b0'], [18, '#142d6b'], [22, '#0b1535'], [48, '#0b1535']];
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const colorHora = (tramos) => {
+    if (!tramos?.length) return { c: '#6b7280', tx: '#ffffff' };
+    const a = inicio(tramos) / 60, x = a + Math.max(0, fin(tramos) / 60 - a - 8) * 0.6;
+    const i = Math.max(1, CIELO.findIndex(([h]) => h >= x)), [h0, c0] = CIELO[i - 1], [h1, c1] = CIELO[i];
+    const p = (x - h0) / (h1 - h0), z = rgb(c1), m = rgb(c0).map((v, j) => Math.round(v + (z[j] - v) * p));
+    const lin = m.map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
+    const luz = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+    return { c: '#' + m.map((v) => v.toString(16).padStart(2, '0')).join(''), tx: luz > 0.18 ? '#1c1917' : '#ffffff' };
+  };
+
+  const api = { colorHora, MAX_HORAS, MAX_RACHA, asignar, cobertura, descansoEntre, plantilla, reconocer, firma, DESCANSO_MIN, DES_META, DIAS_META, MINIMO, MINIMO_DOM };
   if (typeof module !== 'undefined') module.exports = api; else window.S10Asignar = api;
 })();

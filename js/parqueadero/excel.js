@@ -1,5 +1,6 @@
 /* Servisol · Parqueadero · Arma un archivo de Excel (.xlsx) sin librerías.
-   libro([{ nombre, columnas: [{ t: 'Título', ancho: 12, tipo: 'texto'|'num'|'plata'|'fecha'|'fechahora' }], filas: [[...]], filtro: true }]) → Uint8Array
+   libro([{ nombre, columnas: [{ t: 'Título', ancho: 12, tipo: 'texto'|'num'|'decimal'|'plata'|'fecha'|'fechahora' }], filas: [[...]], filtro: true }]) → Uint8Array
+   'num' muestra enteros (7,5 se ve 8); 'decimal' muestra lo que haya (7,5).
    Fechas: 'AAAA-MM-DD' (fecha) o milisegundos ya pasados a la hora de Colombia (fechahora).
    Colores (opcional): una casilla puede ser { v: valor, fondo: '#rrggbb', letra: '#rrggbb', negrita: true, centro: true };
    una columna puede traer fondo y letra para su encabezado; 'arriba' son filas que van entre el título y la tabla. */
@@ -13,8 +14,8 @@
     if (tipo === 'fecha') { const [a, m, d] = String(v).slice(0, 10).split('-').map(Number); return (Date.UTC(a, m - 1, d) - BASE) / 864e5; }
     return (Number(v) - BASE) / 864e5; // fechahora: milisegundos "de pared" en UTC
   };
-  const ESTILO = { texto: 0, cab: 1, plata: 2, fecha: 3, fechahora: 4, num: 5, titulo: 6 };
-  const FORMATO = { texto: 0, plata: 164, fecha: 165, fechahora: 166, num: 1 };
+  const ESTILO = { texto: 0, cab: 1, plata: 2, fecha: 3, fechahora: 4, num: 5, titulo: 6, decimal: 0 }; // decimal: el formato General de Excel
+  const FORMATO = { texto: 0, plata: 164, fecha: 165, fechahora: 166, num: 1, decimal: 0 };
   // Fila donde empieza la tabla: después del título (fila 1) y de las filas de 'arriba', con una fila vacía entre cada parte
   const inicio = (h) => (h.titulo ? 2 : 0) + (h.arriba?.length ? h.arriba.length + 1 : 0) + 1;
   const valido = (c) => /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(c || ''));

@@ -47,7 +47,56 @@ textarea.campo{height:auto;min-height:76px;padding:10px 14px;resize:vertical;fon
 .panel h2 .btn{flex:none}
 .campo.falta{border-color:var(--mal)}
 .pasos-falta{margin:0;padding-left:18px}
+.carros button:disabled{opacity:.55;cursor:not-allowed}
+.carros button:disabled:active{transform:none}
+.confirma-km{margin-top:12px}
+.cab-paso small,.lista-num b+small{margin-top:2px}
+/* Salidas sin cerrar: siempre a la vista del jefe */
+.sin-cerrar{box-shadow:0 0 0 1px var(--amb)}
+.sin-cerrar h2{font-size:16px;margin:0 0 4px}
+.sin-cerrar h2 small{font:500 13px "Inter",sans-serif;color:var(--tinta-suave)}
+.sin-cerrar .badge{flex:none}
+#h-abiertas:not(:empty){margin-bottom:12px}
+#rep-abiertas:empty,#rep-hallado:empty{display:none}
+#h-controles{display:flex;flex-direction:column;gap:12px;margin-bottom:12px}
+#h-recientes{margin-bottom:12px}
+/* Reportes */
+.seg--cuatro{grid-template-columns:repeat(4,1fr)}
+#rep-fechas{margin:14px 0}
+#rep-fechas>:only-child{grid-column:1/-1}
+#rep-buscar .enlace{flex:none}
+.rep-f{padding:12px 0;border-top:1px solid var(--sep)}
+.rep-f:first-of-type{border-top:0;padding-top:0}
+.rep-f__a{display:flex;align-items:center;gap:10px}
+.rep-f__a>b{font:600 18px "Sora",sans-serif}
+.rep-f .fila__d b{white-space:normal}
+.rep-f__b{display:flex;flex-wrap:wrap;gap:6px}
+.rep-f .badge{white-space:normal}
+.rep-f .enlace{display:block;font-size:13px;text-align:left;padding:8px 0 0}
+.barra{display:block;height:8px;border-radius:99px;background:var(--sep);margin:8px 0;overflow:hidden}
+.barra i{display:block;height:100%;border-radius:99px;background:var(--petroleo)}
+.rep-f summary{cursor:pointer;list-style:none}
+.rep-f summary::-webkit-details-marker{display:none}
+.rep-f .lista{margin-top:8px}
+.papel-cab{display:none}
 @media (min-width:1024px){
   .vista[data-vista=viaje],.vista[data-vista=historial],.vista[data-vista=ajustes]{max-width:680px}
+  .vista[data-vista=reportes]{max-width:860px}
 }
 @media (max-width:479px){.item{grid-template-columns:minmax(0,1fr)}}
+/* Imprimir o guardar en PDF: solo el reporte, siempre en claro */
+@media print{
+  @page{size:letter;margin:14mm}
+  html,html[data-tema="oscuro"]{color-scheme:light;--fondo:#fff;--sup:#fff;--sep:#d9e2e3;--tinta:#16252b;--tinta-suave:#4f6169;--borde:#cfdadc;--tinte:#e8f4f5;--pet-t:#0b4f56;--petroleo:#0e7c86;
+    --ok:#1b7a3f;--ok-f:#e3f4ea;--amb:#8a5a00;--amb-f:#fff4d6;--amb-t:#6b4700;--mal:#9f1239;--mal-f:#fde8ec;--rojo:#9f1239}
+  body{background:#fff;color:#16252b;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .adm,.cab,.titulo,.tabs,.aviso,.dlg,.no-papel,#falla{display:none!important}
+  .app,.contenido{padding:0!important;margin:0!important;max-width:none!important}
+  .vista[data-vista=reportes]{max-width:none}
+  .papel-cab{display:block;font:600 18px "Sora",sans-serif}
+  .panel,.kpi,.tarjeta{box-shadow:none;border:1px solid #cfdadc;border-radius:8px}
+  .kpis{grid-template-columns:repeat(4,1fr)}
+  .kpi--os{background:#fff;color:#16252b}.kpi--os small,.kpi--os em{color:#4f6169}
+  .rep-f__a,.kpi,.fila{break-inside:avoid}.panel h2{break-after:avoid}
+  .enlace{text-decoration:none}
+}

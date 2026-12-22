@@ -86,8 +86,11 @@
     <div class="alerta alerta--mal" id="falla" role="alert" hidden></div>
 
     <main id="vistas">
-      <section class="vista" data-vista="viaje" aria-label="Mi salida"><div id="viaje"></div></section>
+      <section class="vista" data-vista="viaje" aria-label="Mi día"><div id="viaje"></div></section>
       <section class="vista" data-vista="historial" aria-label="Remisiones y salidas" hidden>
+        <h2 class="t-grande" id="h-recientes" hidden>Mis remisiones recientes</h2>
+        <div id="h-abiertas"></div>
+        <div id="h-controles">
         <div class="seg" id="h-que" role="group" aria-label="Qué ver">
           <button type="button" data-que="remisiones" aria-pressed="true">Remisiones</button>
           <button type="button" data-que="salidas" aria-pressed="false">Salidas y km</button>
@@ -95,8 +98,10 @@
         <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="h-buscar" placeholder="Buscar número, cliente o placa" autocomplete="off" aria-label="Buscar"></div>
         <div class="h-mes"><label for="h-mes">Mes</label><input id="h-mes" class="campo" type="month"></div>
         <p class="nota nota--0" id="h-resumen"></p>
+        </div>
         <div class="tarjeta lista" id="historial"></div>
       </section>
+      <section class="vista" data-vista="reportes" aria-label="Reportes" hidden><div id="reportes" class="pila"></div></section>
       <section class="vista" data-vista="ajustes" aria-label="Ajustes" hidden><div id="ajustes" class="vista__g"></div></section>
     </main>
   </div>
@@ -113,6 +118,8 @@
 <script src="js/zona.js"></script>
 <script src="js/empresa.js"></script>
 <script src="js/remisiones/tiquete.js"></script>
+<script src="js/parqueadero/excel.js"></script>
+<script src="js/remisiones/reportes.js"></script>
 <script src="js/remisiones/app.js"></script>
 </body>
 </html>

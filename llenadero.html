@@ -149,8 +149,11 @@
 
       <!-- 2 · TURNO -->
       <section class="vista" data-vista="turno" aria-label="Turno y cierre" hidden>
+        <div id="t-saldo"></div>
+        <button type="button" class="btn btn--claro btn--bloque" id="t-revisar" hidden>Consignaciones y saldos</button>
         <div class="kpis" id="turno-kpis"></div>
-        <div class="tarjeta">
+        <div class="vista__g" id="t-abierto">
+        <div class="tarjeta" id="t-lecturas">
           <div class="dos">
             <div><label for="t-ini">Lectura inicial del turno</label><input id="t-ini" class="campo campo--num" inputmode="numeric" autocomplete="off"></div>
             <div><label for="t-fin">Lectura final REAL</label><input id="t-fin" class="campo campo--num" inputmode="numeric" autocomplete="off" placeholder="Al cerrar"></div>
@@ -158,6 +161,7 @@
           <div id="cuadre"></div>
         </div>
 
+        <div class="vista__g" id="t-gastos">
         <h2 class="t-sec">Gastos del turno <small>se descuentan del efectivo</small></h2>
         <div class="tarjeta">
           <form class="gasto-nuevo" id="form-gasto" novalidate>
@@ -167,14 +171,14 @@
           </form>
           <div class="lista" id="gastos"></div>
         </div>
+        </div>
 
         <div id="t-caja" hidden>
-          <h2 class="t-sec">Caja del turno <small>consignaciones a caja fuerte</small></h2>
+          <h2 class="t-sec">Caja del turno <small>consignaciones y saldo</small></h2>
           <div class="tarjeta">
             <div class="kpis" id="caja-kpis"></div>
             <p class="vacio" id="caja-nota" hidden></p>
             <div class="lista" id="consigs"></div>
-            <button type="button" class="btn btn--claro btn--bloque" id="t-consignar">Consignar a caja fuerte</button>
           </div>
         </div>
 
@@ -185,6 +189,7 @@
 
         <h2 class="t-sec">Crédito del turno por empresa</h2>
         <div class="tarjeta lista" id="t-credito"></div>
+        </div>
         <div id="t-enviar" hidden>
           <h2 class="t-sec">Enviar y guardar</h2>
           <div class="tarjeta inf-enviar">
@@ -196,7 +201,7 @@
           </div>
         </div>
         <button type="button" class="accion" id="t-ultimo" hidden><span class="accion__ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span><span class="accion__d"><b>Último turno cerrado</b><small id="t-ultimo-d"></small></span><span class="accion__fl" aria-hidden="true">›</span></button>
-        <div class="flot"><button type="button" class="btn btn--pet btn--bloque btn--alto" id="cerrar-turno">Cerrar turno</button></div>
+        <div class="flot" id="t-cerrar" hidden><div class="flot-dos"><button type="button" class="btn btn--claro btn--alto" id="t-consignar">Consignar plata</button><button type="button" class="btn btn--pet btn--alto" id="cerrar-turno">Consignar y cerrar</button></div></div>
       </section>
 
       <!-- 3 · CLIENTES -->
@@ -726,6 +731,7 @@
 <script src="js/llenadero/pagos-recientes.js"></script>
 <script src="js/llenadero/informes.js"></script>
 <script src="js/tiquete-termico.js"></script>
+<script src="js/turnos-caja.js"></script>
 <script src="js/llenadero/app.js"></script>
 </body>
 </html>

@@ -5,9 +5,10 @@
      { raya: true }                      línea punteada
      { a: 'Efectivo', b: '$ 20.000' }    dato a la izquierda y valor a la derecha
    Plantillas:
-     consignacion(d)  la que se grapa con la plata en la caja fuerte (lleva número consecutivo)
+     consignacion(d)  la que se grapa con la plata (lleva el código CON-LLEN-… o CON-PARQ-…)
      cierre(d)        el cierre del turno
-   Con copia: true sale la marca *** COPIA / REIMPRESION ***. No son factura de venta. */
+   Con copia: true sale la marca *** COPIA ***. No son factura de venta.
+   Cualquier otra página (por ejemplo Remisiones) puede usar texto(), html() e imprimir() con su propia lista. */
 (function (raiz) {
   'use strict';
   const nodo = typeof module !== 'undefined' && module.exports;
@@ -26,14 +27,25 @@
   const corto = (n) => { const p = String(n || '').trim().split(/\s+/).filter(Boolean); return p.length > 1 ? `${p[0]} ${p[1][0]}.` : p[0] || ''; };
   const sinNeg = (n) => Math.max(0, Number(n || 0));
 
-  const encabezado = (sede, titulo, n, copia) => [
-    { t: EMPRESA.nombre, c: true, g: true, n: true },
-    ...(sede ? [{ t: sede, c: true, n: true }] : []),
+  /* Ancho del papel: lo configura el administrador por punto (71). ancho() lo dice; ancho(80) lo cambia */
+  let mmActual = ANCHO_MM;
+  const ancho = (mm) => { if (LETRAS[mm]) mmActual = Number(mm); return mmActual; };
+
+  // Nombre del lugar en el papel
+  const LUGARES = { llenadero: 'LLENADERO DE AGUA', parqueadero: 'PARQUEADERO' };
+  const lugarDe = (s) => LUGARES[String(s || '').toLowerCase()] || String(s || '').toUpperCase();
+  const FRANJAS = { dia: 'Dia', noche: 'Noche' };
+  const turnoDe = (d) => [d.turno != null && d.turno !== '' ? (/^\d+$/.test(String(d.turno)) ? `N.° ${d.turno}` : d.turno) : '', FRANJAS[d.franja] || ''].filter(Boolean).join(' · ');
+  const ESTADOS = { pendiente: 'PENDIENTE DE VERIFICAR', confirmada: 'CONFIRMADA', con_diferencia: 'CON DIFERENCIA', anulada: 'ANULADA' };
+
+  const encabezado = (sede, titulo, codigo, copia) => [
+    { t: EMPRESA.nombre.toUpperCase(), c: true, g: true, n: true },
+    ...(sede ? [{ t: lugarDe(sede), c: true, n: true }] : []),
     ...(EMPRESA.lineas || []).slice(0, 2).map((t) => ({ t, c: true })),
     { raya: true },
-    ...(copia ? [{ t: '*** COPIA / REIMPRESION ***', c: true, n: true }] : []),
+    ...(copia ? [{ t: '*** COPIA ***', c: true, g: true, n: true }] : []),
     { t: titulo, c: true, n: true },
-    ...(n == null ? [] : [{ t: `N.° ${numero(n)}`, c: true, g: true, n: true }]),
+    ...(codigo ? [{ t: codigo, c: true, g: true, n: true }] : []),
     { raya: true },
   ];
   const firmas = () => [
@@ -41,78 +53,106 @@
     { t: ' ' }, { t: ' ' }, { t: '______________________' }, { t: 'Recibe' },
   ];
   const pie = () => [{ raya: true }, { t: 'No es factura de venta', c: true }];
+  const responsable = (nombre, cedula) => [{ t: `Responsable: ${nombre || ''}` }, ...(cedula ? [{ a: 'C.C.', b: cedula }] : [])];
 
-  /* d: { sede, numero, turno, fecha, entrega, valor, efectivoNeto, consignadoAntes, nota, copia } */
+  /* La que se grapa con la plata.
+     d: { sede, codigo, turno (número), franja, fecha, responsable, cedula, valor (total), saldoAnterior (la parte de turnos viejos),
+          base, esperado (efectivo neto del turno), previo, queda, saldoAntes, saldoQueda, abonos: [{ turno, franja, abierto_en, valor }],
+          medio, comprobante, estado, observacion, nota, anulado, motivo, copia }
+     Sin `esperado` es una consignación que solo paga turnos anteriores. */
   const consignacion = (d) => {
-    const antes = Number(d.consignadoAntes || 0), valor = Number(d.valor || 0);
+    const valor = Number(d.valor || 0), viejo = Number(d.saldoAnterior || 0), delTurno = d.esperado != null, estado = d.anulado ? 'anulada' : d.estado || 'pendiente';
+    const turno = turnoDe(d), abonos = d.abonos || [];
     return [
-      ...encabezado(d.sede, 'CONSIGNACION A CAJA', d.numero, d.copia),
-      ...(d.turno ? [{ a: 'Turno', b: d.turno }] : []),
+      ...encabezado(d.sede, 'CONSIGNACION', d.codigo || (d.numero == null ? '' : `N.° ${numero(d.numero)}`), d.copia),
+      ...(turno ? [{ a: 'Turno', b: turno }] : []),
       { a: 'Fecha', b: fecha(d.fecha) },
       { a: 'Hora', b: hora(d.fecha) },
-      { a: 'Entrega', b: corto(d.entrega) },
-      ...(d.anulado ? [{ raya: true }, { t: 'ANULADA', c: true, g: true, n: true }, ...(d.motivo ? [{ t: `Motivo: ${d.motivo}` }] : [])] : []),
+      ...responsable(d.responsable, d.cedula),
       { raya: true },
-      { t: 'VALOR CONSIGNADO', c: true, n: true },
+      ...(delTurno ? [
+        ...(Number(d.base) ? [{ a: 'Base (no se consigna)', b: plata(d.base) }] : []),
+        { a: 'Efectivo esperado', b: plata(d.esperado) },
+        { a: 'Consignado previo', b: plata(d.previo) },
+        { raya: true },
+      ] : []),
+      { t: 'CONSIGNADO AHORA', c: true, n: true },
       { t: plata(valor), c: true, g: true, n: true },
+      ...(viejo && delTurno ? [{ a: 'De este turno', b: plata(valor - viejo) }, { a: 'De turnos anteriores', b: plata(viejo) }] : []),
       { raya: true },
-      { a: 'Efectivo neto', b: plata(d.efectivoNeto) },
-      { a: 'Consig. antes', b: plata(antes) },
-      { a: 'Esta consignacion', b: plata(valor) },
-      { a: 'Queda en mano', b: plata(Number(d.efectivoNeto || 0) - antes - valor) },
-      ...(d.nota ? [{ raya: true }, { t: `Nota: ${d.nota}` }] : []),
+      ...(delTurno ? [Number(d.queda) < 0 ? { a: 'Sobrante', b: plata(-Number(d.queda)), n: true } : { a: 'Saldo pendiente', b: plata(d.queda), n: true }] : []),
+      ...(abonos.length ? [{ t: 'Abona a turnos anteriores:', n: true }, ...abonos.map((x) => ({ a: `${turnoDe(x)} ${fecha(x.abierto_en)}`, b: plata(x.valor) }))] : []),
+      ...(viejo || Number(d.saldoAntes) ? [{ a: 'Saldo anterior', b: plata(d.saldoQueda), n: true }] : []),
       { raya: true },
+      ...(d.medio ? [{ a: 'Destino', b: d.medio }] : []),
+      ...(d.comprobante ? [{ a: 'Comprobante', b: d.comprobante }] : []),
+      ...(d.nota ? [{ t: `Nota: ${d.nota}` }] : []),
+      { t: ESTADOS[estado] || estado, c: true, n: true, ...(d.anulado ? { g: true } : {}) },
+      ...(d.anulado && d.motivo ? [{ t: `Motivo: ${d.motivo}` }] : []),
+      ...(!d.anulado && d.observacion ? [{ t: `Observacion: ${d.observacion}` }] : []),
       ...firmas(),
       ...pie(),
     ];
   };
 
-  /* Diferencia del conteo: 'Cuadra exacto', 'Todo consignado', 'Faltan $ x' o 'Sobran $ x' */
+  /* Diferencia del conteo de los cierres de antes del 71: 'Cuadra exacto', 'Todo consignado', 'Faltan $ x' o 'Sobran $ x' */
   const diferencia = (pendiente, contado, consignado) => {
     const x = Number(contado || 0) - Number(pendiente || 0);
     if (x === 0) return Number(pendiente || 0) === 0 && Number(consignado || 0) > 0 ? 'Todo consignado' : 'Cuadra exacto';
     return `${x < 0 ? 'Faltan' : 'Sobran'} ${plata(Math.abs(x))}`;
   };
 
-  /* d: { sede, turno, abrio, abiertoEn, cerro, cerradoEn, lecturas: { ini, fin, m3, descuadre } (opcional),
-          efectivo, transferencias, tarjeta, credito, gastos, consignaciones: [{ numero, valor, anulado }],
-          contado, motivo, copia } */
+  /* d: { sede, turno, franja, abrio, abiertoEn, cerro, cerradoEn, participantes, lecturas: { ini, fin, m3, descuadre } (llenadero),
+          efectivo, transferencias, tarjeta, credito, administracion, gastos, base, consignaciones: [{ numero, codigo, valor, saldo_anterior, anulado }],
+          pendiente, saldo: true (cierre del 71: lo que falta queda como saldo) | contado (cierres de antes), motivo, copia } */
   const cierre = (d) => {
-    const lista = (d.consignaciones || []).filter((k) => !k.anulado).slice().sort((a, b) => a.numero - b.numero);
+    const lista = (d.consignaciones || []).filter((k) => !k.anulado).map((k) => ({ ...k, valor: Number(k.valor || 0) - Number(k.saldo_anterior || 0) })).sort((a, b) => a.numero - b.numero);
     const neto = Number(d.efectivo || 0) - Number(d.gastos || 0);
-    const consignado = lista.reduce((s, k) => s + Number(k.valor || 0), 0);
+    const consignado = lista.reduce((s, k) => s + k.valor, 0);
     const pendiente = d.pendiente != null ? Number(d.pendiente) : neto - consignado;
     const contado = d.contado == null ? null : Number(d.contado);
-    const l = d.lecturas;
+    const l = d.lecturas, turno = turnoDe(d);
     return [
-      ...encabezado(d.sede, 'CIERRE DE TURNO', null, d.copia),
-      ...(d.turno ? [{ a: 'Turno', b: d.turno }] : []),
+      ...encabezado(d.sede, 'CIERRE DE TURNO', '', d.copia),
+      ...(turno ? [{ a: 'Turno', b: turno }] : []),
+      ...(d.participantes?.length > 1 ? [{ t: `En el turno: ${d.participantes.join(', ')}` }] : []),
       { a: 'Abrio', b: corto(d.abrio) },
       { a: '', b: fechaHora(d.abiertoEn) },
-      { a: 'Cerro', b: corto(d.cerro) },
+      { a: 'Cerro', b: /autom/i.test(d.cerro || '') ? 'Automatico' : corto(d.cerro) },
       { a: '', b: fechaHora(d.cerradoEn) },
       ...(l ? [{ raya: true },
         ...(l.ini != null ? [{ a: 'Lectura inicial', b: num(l.ini) }] : []),
         ...(l.fin != null ? [{ a: 'Lectura final', b: num(l.fin) }] : []),
+        ...(l.ini != null && l.fin != null ? [{ a: 'Marco el medidor', b: `${num(l.fin - l.ini)} m3` }] : []),
         ...(l.m3 != null ? [{ a: 'Agua despachada', b: `${num(l.m3)} m3` }] : []),
-        ...(l.descuadre != null ? [{ a: 'Descuadre medidor', b: `${l.descuadre > 0 ? '+' : ''}${num(l.descuadre)} m3` }] : [])] : []),
+        ...(l.descuadre != null ? [{ a: 'Diferencia', b: `${l.descuadre > 0 ? '+' : ''}${num(l.descuadre)} m3`, n: true }] : [])] : []),
       { raya: true },
       { a: 'Efectivo', b: plata(d.efectivo) },
       { a: 'Transferencias', b: plata(d.transferencias) },
       ...(d.tarjeta != null ? [{ a: 'Tarjeta', b: plata(d.tarjeta) }] : []),
       ...(d.credito != null ? [{ a: 'Credito', b: plata(d.credito) }] : []),
+      ...(Number(d.administracion) ? [{ a: 'Cobro administracion', b: plata(d.administracion) }] : []),
       { a: 'Gastos', b: plata(d.gastos) },
-      { a: 'Efectivo neto', b: plata(neto), n: true },
+      ...(Number(d.base) ? [{ a: 'Base (no se consigna)', b: plata(d.base) }] : []),
+      { a: 'Efectivo esperado', b: plata(neto), n: true },
       { raya: true },
-      { t: 'Consignaciones a caja', n: true },
-      ...(lista.length ? lista.map((k) => ({ a: `#${numero(k.numero)}`, b: plata(k.valor) })) : [{ t: 'Ninguna' }]),
-      { a: 'Total consignado', b: plata(consignado), n: true },
+      { t: 'Consignaciones', n: true },
+      ...(lista.length ? lista.map((k) => ({ a: k.codigo || `#${numero(k.numero)}`, b: plata(k.valor) })) : [{ t: 'Ninguna' }]),
+      // Se anuló después de cerrar: el cierre queda como fue y se dice la diferencia
+      ...(d.consignado != null && Number(d.consignado) !== consignado ? [{ a: 'Anulada despues', b: plata(Number(d.consignado) - consignado) }] : []),
+      { a: 'Total consignado', b: plata(d.consignado ?? consignado), n: true },
       { raya: true },
-      { a: 'Pendiente mano', b: plata(pendiente), n: true },
-      ...(contado == null ? [] : [
-        { a: 'Contado mano', b: plata(sinNeg(contado)), n: true },
-        { t: diferencia(pendiente, contado, consignado), c: true, g: true, n: true },
-        ...(d.motivo && contado !== pendiente ? [{ t: `Motivo: ${d.motivo}` }] : []),
+      ...(d.saldo ? [
+        { t: pendiente > 0 ? 'SALDO PENDIENTE' : pendiente < 0 ? 'SOBRANTE' : 'SALDO PENDIENTE', c: true, n: true },
+        { t: plata(Math.abs(pendiente)), c: true, g: true, n: true },
+        ...(d.motivo ? [{ t: `Motivo: ${d.motivo}` }] : []),
+      ] : [
+        { a: 'Pendiente mano', b: plata(pendiente), n: true },
+        ...(contado == null ? [] : [
+          { a: 'Contado mano', b: plata(sinNeg(contado)), n: true },
+          { t: diferencia(pendiente, contado, consignado), c: true, g: true, n: true },
+          ...(d.motivo && contado !== pendiente ? [{ t: `Motivo: ${d.motivo}` }] : []),
+        ]),
       ]),
       { raya: true },
       ...firmas(),
@@ -132,7 +172,7 @@
     }
     out.push(l); return out;
   };
-  const texto = (lista, ancho = anchoDe(ANCHO_MM)) => lista.flatMap((r) => {
+  const texto = (lista, ancho = anchoDe(mmActual)) => lista.flatMap((r) => {
     if (r.raya) return ['-'.repeat(ancho)];
     if (r.a != null) {
       const a = String(r.a), b = String(r.b ?? ''), hueco = ancho - a.length - b.length;
@@ -153,24 +193,24 @@
   };
   const html = (lista) => {
     estilo();
-    return `<div class="recibo">${lista.map((r) => {
+    return `<div class="recibo"${mmActual >= 80 ? ' style="max-width:360px"' : ''}>${lista.map((r) => {
       const k = `${r.c ? ' r-c' : ''}${r.g ? ' r-g' : ''}${r.n ? ' r-n' : ''}`;
-      return r.raya ? '<hr>' : r.a != null ? `<div class="r-dos${k}"><span>${esc(r.a)}</span><span>${esc(r.b)}</span></div>` : `<div class="${k.trim()}">${esc(r.t)}</div>`;
+      return r.raya ? '<hr>' : r.a != null ? `<div class="r-dos${k}"><span>${esc(r.a)}</span><span>${esc(r.b)}</span></div>` : `<div class="${k.trim()}">${String(r.t).trim() ? esc(r.t) : '&nbsp;'}</div>`;
     }).join('')}</div>`;
   };
-  const imprimir = (lista, { anchoMm = ANCHO_MM } = {}) => {
+  const imprimir = (lista, { anchoMm = mmActual } = {}) => {
     const fr = document.createElement('iframe');
     fr.style.cssText = 'position:absolute;width:0;height:0;border:0;visibility:hidden';
     document.body.appendChild(fr);
     const d = fr.contentDocument;
     d.open();
     d.write(`<!doctype html><html><head><meta charset="utf-8"><style>@page { size: ${anchoMm}mm auto; margin: 2mm }body{margin:0;width:${anchoMm - 4}mm;font:${anchoMm >= 80 ? 11 : 10}px/1.35 Consolas,ui-monospace,monospace;color:#000}
-      .recibo{all:unset;display:block}.r-c{text-align:center}.r-g{font-size:15px}.r-n{font-weight:700}.r-dos{display:flex;justify-content:space-between;gap:6px}.r-dos span:last-child{text-align:right}hr{border:0;border-top:1px dashed #000;margin:4px 0}</style></head><body>${html(lista)}</body></html>`);
+      .recibo{all:unset;display:block;max-width:none!important}.r-c{text-align:center}.r-g{font-size:15px}.r-n{font-weight:700}.r-dos{display:flex;justify-content:space-between;gap:6px}.r-dos span:last-child{text-align:right}hr{border:0;border-top:1px dashed #000;margin:4px 0}</style></head><body>${html(lista)}</body></html>`);
     d.close();
     setTimeout(() => { fr.contentWindow.focus(); fr.contentWindow.print(); setTimeout(() => fr.remove(), 60000); }, 100);
   };
 
-  const api = { ANCHO_MM, LETRAS, anchoDe, consignacion, cierre, diferencia, texto, html, imprimir, numero, plata };
+  const api = { ANCHO_MM, LETRAS, anchoDe, ancho, lugarDe, consignacion, cierre, diferencia, texto, html, imprimir, numero, plata };
   if (nodo) module.exports = api;
   else raiz.TiqueteTermico = api;
 })(typeof window !== 'undefined' ? window : globalThis);

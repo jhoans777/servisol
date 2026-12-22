@@ -61,3 +61,51 @@ test('quien ya tiene descanso o vacaciones no recibe otro', () => {
   const agenda = [{ persona: 'a', dia: dias[2], tipo: 'libre' }, { persona: 'b', dia: dias[4], tipo: 'vacaciones' }];
   assert.deepEqual(R.descansos({ ...base, agenda, plan: [], hoy: dias[0], personas: [e('a'), e('b'), e('c')] }).map((x) => x.persona), ['c']);
 });
+
+/* ---------- Mismas horas para todos, menos el fijo ---------- */
+const mas = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+// Arma varias semanas seguidas como lo haría el jefe: cada una se guarda antes de la siguiente
+const seguidas = (n, personas, { fijos = [], agenda = [], desde = '2027-01-04' } = {}) => {
+  const ag = [...agenda], horas = {};
+  for (let w = 0; w < n; w++) {
+    const ds = dias.map((_, i) => mas(desde, w * 7 + i)), cerca = ag.filter((a) => a.dia >= mas(ds[0], -35) && a.dia <= ds[6]);
+    const p = R.proponer({ ...base, dias: ds, agenda: cerca, personas, fijos }); revisar(p);
+    p.filter((x) => x.persona).forEach((x) => { ag.push({ ...turno(x.persona, x.dia, x.horario, x.como), puesto: x.puesto }); horas[x.persona] = (horas[x.persona] || 0) + 12; });
+    assert(p.every((x) => x.persona), 'todo cubierto');
+  }
+  return horas;
+};
+const dif = (h, ids) => Math.max(...ids.map((i) => h[i] || 0)) - Math.min(...ids.map((i) => h[i] || 0));
+test('en el mes, todos terminan con las mismas horas', () => {
+  const gente = [e('a'), e('b'), e('c'), e('d'), c('x'), c('y'), c('z')];
+  for (const [desde, n] of [['2027-01-04', 1], ['2027-01-04', 2], ['2027-01-04', 3], ['2027-01-04', 4], ['2027-02-01', 4], ['2027-03-29', 5]]) {
+    const h = seguidas(n, gente, { desde });
+    assert(dif(h, ['a', 'b', 'c', 'd']) <= (n % 2 ? 12 : 0), JSON.stringify(h)); assert(dif(h, ['x', 'y', 'z']) <= (n % 3 ? 12 : 0), JSON.stringify(h));
+  }
+  const h = seguidas(17, gente); assert(dif(h, ['a', 'b', 'c', 'd']) <= 24 && dif(h, ['x', 'y', 'z']) <= 24, JSON.stringify(h)); // cuatro meses seguidos no se van corriendo
+});
+test('el fijo hace su turno y trabaja más; los demás quedan iguales entre sí', () => {
+  const fijos = [{ persona: 'pedro', horario_id: 'D', como: 'empleado', puesto: null, descansos: [3], desde: dias[0] }];
+  const gente = [e('pedro'), e('a'), e('b'), c('x'), c('y'), c('z')];
+  const p = R.proponer({ ...base, personas: gente, fijos }), suyos = p.filter((x) => x.persona === 'pedro');
+  assert.deepEqual(suyos.map((x) => x.dia), dias.filter((_, i) => i !== 2)); assert(suyos.every((x) => x.horario === D));
+  const h = seguidas(4, gente, { fijos }); assert.equal(h.a, h.b); assert(h.pedro > h.a, JSON.stringify(h));
+  assert.deepEqual(R.descansos({ ...base, personas: gente, plan: p, hoy: dias[0], fijos }).filter((x) => x.persona === 'pedro').map((x) => x.dia), [dias[2]]);
+});
+test('al fijo no se le ponen otros turnos aunque falte gente', () => {
+  const fijos = [{ persona: 'pedro', horario_id: 'D', como: 'empleado', puesto: null, descansos: [3], desde: dias[0] }];
+  assert(R.proponer({ ...base, personas: [e('pedro')], fijos }).every((x) => x.persona !== 'pedro' || (x.horario === D && x.dia !== dias[2])));
+});
+test('quien tiene los dos puestos ayuda a emparejar', () => {
+  const h = seguidas(4, [e('a'), e('b'), e('c'), { ...e('m'), celador: true }, c('x'), c('y'), c('z')]);
+  assert(dif(h, ['a', 'b', 'c', 'm', 'x', 'y', 'z']) <= 12, JSON.stringify(h));
+});
+test('las vacaciones no se recuperan después', () => {
+  const agenda = dias.slice(0, 7).map((dia) => ({ persona: 'a', dia: mas(dia, -7), tipo: 'vacaciones', como: 'empleado' }));
+  ['b', 'c', 'd'].forEach((id, k) => [0, 2, 4, 6].forEach((i) => agenda.push(turno(id, mas(dias[i], -7), k ? N : D))));
+  const k = cuenta(R.proponer({ ...base, agenda, personas: [e('a'), e('b'), e('c'), e('d')] })); assert(k.a <= 4, JSON.stringify(k));
+});
+test('quien trabajó de más la semana pasada, esta semana hace menos', () => {
+  const agenda = [0, 1, 2, 3, 4].map((i) => turno('a', mas(dias[i], -7), D)).concat([0, 2, 4].flatMap((i) => [turno('b', mas(dias[i], -7), N), turno('c', mas(dias[i + 1], -7), N), turno('d', mas(dias[i], -7), D)]));
+  const k = cuenta(R.proponer({ ...base, agenda, personas: [e('a'), e('b'), e('c'), e('d')] })); assert(k.a <= 3 && k.a <= Math.min(k.b, k.c, k.d), JSON.stringify(k));
+});

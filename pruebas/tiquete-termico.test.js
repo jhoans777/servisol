@@ -10,67 +10,102 @@ const cabe = (lista) => {
     assert.ok(!larga, `cabe en ${mm} mm: "${larga}"`);
   }
 };
-const consig = { sede: 'Parqueadero', numero: 57, turno: 'Juan Pérez', fecha: '2026-12-21T19:05:00Z', entrega: 'Juan Pérez Gómez',
-  valor: 300000, efectivoNeto: 520000, consignadoAntes: 100000, nota: 'Billetes de 50 mil' };
-const cierreBase = { sede: 'Llenadero', turno: 'Turno 21 dic', abrio: 'Ana López', abiertoEn: '2026-12-21T11:00:00Z', cerro: 'Ana López', cerradoEn: '2026-12-21T23:10:00Z',
+const tiene = (t, lista) => { for (const x of lista) assert.ok(t.includes(x), x); };
+const consig = { sede: 'parqueadero', codigo: 'CON-PARQ-000057', turno: 41, franja: 'dia', fecha: '2026-12-21T19:05:00Z', responsable: 'Juan Pérez Gómez', cedula: '1000000001',
+  valor: 300000, saldoAnterior: 0, base: 50000, esperado: 520000, previo: 100000, queda: 120000, medio: 'Buzón / Caja fuerte', comprobante: '99123', estado: 'pendiente', nota: 'Billetes de 50 mil' };
+const cierreBase = { sede: 'llenadero', turno: 12, abrio: 'Ana López', abiertoEn: '2026-12-21T11:00:00Z', cerro: 'Ana López', cerradoEn: '2026-12-21T23:10:00Z',
   efectivo: 450000, transferencias: 120000, credito: 800000, gastos: 50000 };
 
-test('anchos: 58 mm = 32 letras, 80 mm = 42 letras', () => {
+test('anchos: 58 mm = 32 letras, 80 mm = 42 letras; el ancho del punto se puede cambiar', () => {
   assert.strictEqual(T.ANCHO_MM, 58);
   assert.strictEqual(T.anchoDe(58), 32);
   assert.strictEqual(T.anchoDe(80), 42);
+  assert.strictEqual(T.ancho(80), 80);
+  assert.ok(T.texto([{ raya: true }]).split('\n')[0].length === 42, 'usa el ancho configurado');
+  assert.strictEqual(T.ancho(70), 80, 'un ancho que no existe no cambia nada');
+  assert.strictEqual(T.ancho(58), 58);
 });
 
-test('tirilla de consignación', () => {
+test('tiquete de consignación: todo lo que debe llevar', () => {
   const l = T.consignacion(consig), t = T.texto(l);
-  for (const x of ['Servisol Group', 'Parqueadero', 'CONSIGNACION A CAJA', 'N.° 000057', 'Juan Pérez', '2:05', 'Juan P.', 'VALOR CONSIGNADO', '$ 300.000',
-    'Efectivo neto', '$ 520.000', 'Consig. antes', '$ 100.000', 'Esta consignacion', 'Queda en mano', '$ 120.000', 'Billetes de 50 mil', 'Entrega', 'Recibe', 'No es factura de venta'])
-    assert.ok(t.includes(x), x);
+  tiene(t, ['SERVISOL GROUP', 'PARQUEADERO', 'CON-PARQ-000057', 'N.° 41 · Dia', '21 dic 2026', '2:05', 'Juan Pérez Gómez', '1000000001', '$ 50.000', 'Efectivo esperado', '$ 520.000',
+    'Consignado previo', '$ 100.000', 'CONSIGNADO AHORA', '$ 300.000', 'Saldo pendiente', '$ 120.000', 'Buzón / Caja fuerte', '99123', 'Billetes de 50 mil', 'PENDIENTE DE VERIFICAR', 'Entrega', 'Recibe', 'No es factura de venta']);
   assert.ok(!t.includes('COPIA'), 'la original no dice copia');
+  assert.ok(!t.includes('turnos anteriores'), 'sin saldo viejo no habla de turnos anteriores');
+  const grande = l.find((x) => x.t === '$ 300.000');
+  assert.ok(grande.g && grande.n, 'lo consignado va grande y en negrita');
+  assert.ok(T.texto(T.consignacion({ ...consig, sede: 'llenadero' })).includes('LLENADERO DE AGUA'));
   cabe(l);
 });
 
-test('cierre con todo consignado: pendiente 0, contado 0, sin negativos', () => {
-  const l = T.cierre({ ...cierreBase, consignaciones: [{ numero: 12, valor: 300000 }, { numero: 13, valor: 100000 }, { numero: 14, valor: 999, anulado: true }], contado: 0,
-    lecturas: { ini: 1200, fin: 1290, m3: 90, descuadre: 0 } });
+test('consigna el turno y además abona a turnos anteriores: sale el desglose', () => {
+  const l = T.consignacion({ ...consig, valor: 350000, saldoAnterior: 50000, saldoAntes: 80000, saldoQueda: 30000,
+    abonos: [{ turno: 38, franja: 'noche', abierto_en: '2026-12-20T23:00:00Z', valor: 50000 }] }), t = T.texto(l);
+  tiene(t, ['$ 350.000', 'De este turno', '$ 300.000', 'De turnos anteriores', 'N.° 38 · Noche', 'Saldo anterior']);
+  assert.match(t, /Saldo anterior\s+\$ 30\.000/);
+  cabe(l);
+});
+
+test('solo saldo anterior: no inventa cuentas de un turno', () => {
+  const l = T.consignacion({ sede: 'llenadero', codigo: 'CON-LLEN-000003', fecha: consig.fecha, responsable: 'Ana López', valor: 40000, saldoAnterior: 40000, saldoAntes: 40000, saldoQueda: 0,
+    abonos: [{ turno: 5, abierto_en: '2026-12-20T13:00:00Z', valor: 40000 }], medio: 'Banco' }), t = T.texto(l);
+  assert.ok(!t.includes('Efectivo esperado') && !t.includes('Saldo pendiente'));
+  assert.match(t, /Saldo anterior\s+\$ 0/);
+  cabe(l);
+});
+
+test('todo consignado deja el saldo en $ 0; el sobrante se dice sin negativos', () => {
+  assert.match(T.texto(T.consignacion({ ...consig, valor: 420000, queda: 0 })), /Saldo pendiente\s+\$ 0/);
+  assert.match(T.texto(T.consignacion({ ...consig, valor: 425000, queda: -5000 })), /Sobrante\s+\$ 5\.000/);
+});
+
+test('estados de la consignación: confirmada, con diferencia y anulada', () => {
+  assert.ok(T.texto(T.consignacion({ ...consig, estado: 'confirmada' })).includes('CONFIRMADA'));
+  tiene(T.texto(T.consignacion({ ...consig, estado: 'con_diferencia', observacion: 'Faltaron 2 mil' })), ['CON DIFERENCIA', 'Faltaron 2 mil']);
+  const t = T.texto(T.consignacion({ ...consig, estado: 'anulada', anulado: true, motivo: 'Se contó mal', copia: true }));
+  assert.ok(t.includes('ANULADA') && t.includes('Se contó mal') && !t.includes('PENDIENTE DE VERIFICAR'));
+});
+
+test('cierre del llenadero: medidor contra m³ y saldo que queda', () => {
+  const l = T.cierre({ ...cierreBase, saldo: true, base: 30000, pendiente: 10000, motivo: 'Vuelto mal dado', administracion: 20000,
+    consignaciones: [{ numero: 12, codigo: 'CON-LLEN-000012', valor: 340000, saldo_anterior: 40000 }, { numero: 13, codigo: 'CON-LLEN-000013', valor: 90000 }, { numero: 14, codigo: 'CON-LLEN-000014', valor: 999, anulado: true }],
+    lecturas: { ini: 1200, fin: 1290, m3: 85, descuadre: 5 } });
   const t = T.texto(l);
-  for (const x of ['CIERRE DE TURNO', 'Lectura inicial', '1.200', '1.290', '90 m3', 'Efectivo neto', '$ 400.000', '#000012', '#000013', 'Total consignado', 'Pendiente mano', 'Contado mano', 'Todo consignado'])
-    assert.ok(t.includes(x), x);
-  assert.ok(!t.includes('#000014'), 'la anulada no sale');
-  assert.ok(!/-\$|Faltan|Sobran/.test(t), 'sin saldos negativos');
-  assert.match(t, /Pendiente mano\s+\$ 0/);
+  tiene(t, ['CIERRE DE TURNO', 'Lectura inicial', '1.200', '1.290', 'Marco el medidor', '90 m3', 'Agua despachada', '85 m3', 'Diferencia', '+5 m3', 'Cobro administracion', 'CON-LLEN-000012', 'SALDO PENDIENTE', '$ 10.000', 'Vuelto mal dado']);
+  assert.match(t, /Efectivo esperado\s+\$ 400\.000/);
+  assert.match(t, /Total consignado\s+\$ 390\.000/, 'lo que pagó de turnos anteriores no cuenta para este');
+  assert.ok(!t.includes('CON-LLEN-000014'), 'la anulada no sale');
+  assert.ok(!/Contado|Faltan/.test(t));
   cabe(l);
 });
 
-test('cierre con consignación parcial que cuadra', () => {
-  const l = T.cierre({ ...cierreBase, consignaciones: [{ numero: 20, valor: 150000 }], contado: 250000 }), t = T.texto(l);
-  assert.match(t, /Pendiente mano\s+\$ 250\.000/);
-  assert.ok(t.includes('Cuadra exacto'));
+test('cierre del parqueadero: franja, dos personas, tarjeta, y cierre automático', () => {
+  const l = T.cierre({ ...cierreBase, sede: 'parqueadero', franja: 'noche', participantes: ['Ana López', 'Luis Díaz'], credito: undefined, tarjeta: 30000, cerro: 'Cierre automático',
+    consignaciones: [], pendiente: 400000, saldo: true });
+  const t = T.texto(l, 42);
+  tiene(t, ['N.° 12 · Noche', 'Ana López, Luis Díaz', 'Tarjeta', 'Automatico', 'Ninguna', '$ 400.000']);
+  assert.ok(!t.includes('Credito') && !t.includes('Lectura'));
   cabe(l);
 });
 
-test('cierre con faltante y con sobrante, con motivo', () => {
+test('si después del cierre se anula una consignación, la copia lo dice', () => {
+  const t = T.texto(T.cierre({ ...cierreBase, saldo: true, pendiente: 0, consignado: 400000, consignaciones: [{ numero: 1, valor: 300000 }, { numero: 2, valor: 100000, anulado: true }], copia: true }));
+  assert.match(t, /Anulada despues\s+\$ 100\.000/);
+  assert.match(t, /Total consignado\s+\$ 400\.000/);
+});
+
+test('cierres de antes (con conteo): se siguen pudiendo reimprimir', () => {
   const f = T.texto(T.cierre({ ...cierreBase, consignaciones: [], contado: 390000, motivo: 'Vuelto mal dado' }));
-  assert.ok(f.includes('Faltan $ 10.000') && f.includes('Motivo: Vuelto mal dado') && f.includes('Ninguna'));
-  const s = T.texto(T.cierre({ ...cierreBase, consignaciones: [], contado: 405000, motivo: 'Propina' }));
-  assert.ok(s.includes('Sobran $ 5.000'));
+  tiene(f, ['Faltan $ 10.000', 'Motivo: Vuelto mal dado', 'Ninguna']);
+  const p = T.texto(T.cierre({ ...cierreBase, consignaciones: [{ numero: 20, valor: 150000 }], contado: 250000 }));
+  assert.match(p, /Pendiente mano\s+\$ 250\.000/);
+  assert.ok(p.includes('Cuadra exacto') && p.includes('#000020'));
   assert.strictEqual(T.diferencia(0, 0, 0), 'Cuadra exacto');
   assert.strictEqual(T.diferencia(0, 0, 5000), 'Todo consignado');
+  assert.strictEqual(T.diferencia(10, 15, 0), 'Sobran $ 5');
 });
 
-test('cierre del parqueadero (con tarjeta, sin lecturas) en 80 mm', () => {
-  const l = T.cierre({ ...cierreBase, sede: 'Parqueadero', credito: undefined, tarjeta: 30000, consignaciones: [{ numero: 1, valor: 400000 }], pendiente: 0, contado: 0 });
-  const t = T.texto(l, 42);
-  assert.ok(t.includes('Tarjeta') && !t.includes('Credito') && !t.includes('Lectura'));
-  cabe(l);
-});
-
-test('reimpresión lleva la marca COPIA', () => {
-  assert.ok(T.texto(T.consignacion({ ...consig, copia: true })).includes('*** COPIA / REIMPRESION ***'));
-  assert.ok(T.texto(T.cierre({ ...cierreBase, consignaciones: [], contado: 400000, copia: true })).includes('*** COPIA / REIMPRESION ***'));
-});
-
-test('consignación anulada dice ANULADA', () => {
-  const t = T.texto(T.consignacion({ ...consig, anulado: true, motivo: 'Se contó mal', copia: true }));
-  assert.ok(t.includes('ANULADA') && t.includes('Se contó mal'));
+test('la reimpresión lleva la marca COPIA', () => {
+  assert.ok(T.texto(T.consignacion({ ...consig, copia: true })).includes('*** COPIA ***'));
+  assert.ok(T.texto(T.cierre({ ...cierreBase, consignaciones: [], pendiente: 0, saldo: true, copia: true })).includes('*** COPIA ***'));
 });

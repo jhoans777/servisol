@@ -1,0 +1,69 @@
+// Ejecutar: node --test pruebas/turnos-caja.test.js
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const C = require('../js/turnos-caja.js');
+
+const en = (t) => Date.parse(t + ':00-05:00'); // hora de Colombia
+const sql = fs.readFileSync(path.join(__dirname, '../supabase/71-turnos-obligatorios-saldos.sql'), 'utf8');
+const plata = (n) => '$ ' + Number(n).toLocaleString('es-CO');
+
+test('parqueadero: Día 6 a 18 cierra a las 20:00 (01:00 UTC) y Noche 18 a 6 cierra a las 8:00 (13:00 UTC)', () => {
+  const dia = C.franja(en('2026-12-22T06:00'));
+  assert.deepStrictEqual(dia, { franja: 'dia', fin: en('2026-12-22T18:00'), vence: en('2026-12-22T20:00') });
+  assert.strictEqual(new Date(dia.vence).toISOString(), '2026-12-23T01:00:00.000Z');
+  assert.strictEqual(C.franja(en('2026-12-22T17:59')).franja, 'dia');
+  const noche = C.franja(en('2026-12-22T18:00'));
+  assert.deepStrictEqual(noche, { franja: 'noche', fin: en('2026-12-23T06:00'), vence: en('2026-12-23T08:00') });
+  assert.strictEqual(new Date(noche.vence).toISOString(), '2026-12-23T13:00:00.000Z');
+  assert.deepStrictEqual(C.franja(en('2026-12-23T05:59')), noche, 'la madrugada es la misma noche');
+  assert.strictEqual(C.franja(en('2026-12-31T23:00')).vence, en('2027-01-01T08:00'), 'cambio de año');
+});
+
+test('llenadero: se cierra en la medianoche que sigue (05:00 UTC)', () => {
+  assert.strictEqual(new Date(C.vence('llenadero', en('2026-12-22T07:30'))).toISOString(), '2026-12-23T05:00:00.000Z');
+  assert.strictEqual(C.vence('llenadero', en('2026-12-22T23:59')), en('2026-12-23T00:00'));
+  assert.strictEqual(C.vence('llenadero', en('2026-12-23T00:00')), en('2026-12-24T00:00'));
+  assert.strictEqual(C.vence('parqueadero', en('2026-12-22T07:30')), en('2026-12-22T20:00'));
+});
+
+test('consignar plata (parcial): no más de lo que hay y con destino', () => {
+  const b = { pendiente: 100000, medio: 'Banco' };
+  assert.strictEqual(C.revisar({ ...b, valor: 40000 }), '');
+  assert.strictEqual(C.revisar({ ...b, valor: 0 }), 'VALOR_NO_VALIDO');
+  assert.strictEqual(C.revisar({ ...b, valor: 100001 }), 'CONSIGNACION_MAYOR pendiente=100000');
+  assert.strictEqual(C.revisar({ ...b, valor: 40000, medio: 'Otro' }), 'FALTA_DESTINO');
+});
+
+test('consignar y cerrar: en $ 0, con faltante o con sobrante', () => {
+  const b = { cerrar: true, pendiente: 100000, medio: 'Banco' };
+  assert.strictEqual(C.revisar({ ...b, valor: 100000 }), '');
+  assert.strictEqual(C.revisar({ ...b, valor: 90000 }), 'FALTA_MOTIVO');
+  assert.strictEqual(C.revisar({ ...b, valor: 90000, motivo: 'Vuelto mal dado' }), '');
+  assert.strictEqual(C.revisar({ ...b, valor: 105000, motivo: 'Propina' }), '');
+  assert.strictEqual(C.revisar({ cerrar: true, pendiente: 0, valor: 0 }), '', 'sin plata no pide destino');
+  assert.strictEqual(C.revisar({ ...b, valor: 0, medio: '', motivo: 'No alcancé a ir' }), '', 'cierra sin consignar: queda en saldo');
+});
+
+test('saldo de turnos anteriores: aparte del turno actual y sin pasarse', () => {
+  const b = { pendiente: 0, saldoDebe: 30000, medio: 'Corresponsal' };
+  assert.strictEqual(C.revisar({ ...b, saldo: 30000 }), '');
+  assert.strictEqual(C.revisar({ ...b, saldo: 30001 }), 'SALDO_MAYOR saldo=30000');
+  assert.strictEqual(C.textoPendiente(30000, 120000, plata), 'Pendiente turnos anteriores: $ 30.000 + Turno actual: $ 120.000');
+  assert.strictEqual(C.textoPendiente(30000, null, plata), 'Pendiente turnos anteriores: $ 30.000');
+  assert.strictEqual(C.textoPendiente(0, 120000, plata), '');
+  assert.match(C.textoError({ message: 'SALDO_MAYOR saldo=30000' }, plata), /\$ 30\.000/);
+  assert.match(C.textoError({ message: 'CONSIGNA_SIN_RESPUESTA' }, plata), /NO imprima/);
+  assert.strictEqual(C.textoError({ message: 'OTRO' }, plata), null);
+});
+
+test('la página y el SQL 71 usan los mismos destinos y los mismos códigos de error', () => {
+  for (const m of C.MEDIOS) assert.ok(sql.includes(`'${m}'`), m);
+  for (const e of Object.keys(C.ERRORES)) assert.ok(sql.includes(e), e);
+});
+
+test('el SQL 71 no borra registros de plata ni descuenta del sueldo', () => {
+  assert.ok(!/delete\s+from\s+web\.(parq|llen)_(consignaciones|turnos|gastos|despachos)/i.test(sql));
+  assert.ok(!/web\.nom_/i.test(sql), 'no toca Nómina');
+});

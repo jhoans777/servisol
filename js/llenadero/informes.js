@@ -99,7 +99,7 @@ window.LlenInformes = (() => {
   const resTurno = () => R.resolve(S(), { type: 'turno', turno: S().turno });
   const pintarTurno = () => {
     const s = S(), u = ultimo();
-    $('#t-enviar').hidden = !s.turno;
+    $('#t-enviar').hidden = !s.turno || !!s.turno.admin; // el registro de administración no es un turno
     if (s.turno) { const t = R.whatsapp(resTurno()), p = $('#t-previa'); if (p.textContent !== t) p.textContent = t; }
     $('#t-ultimo').hidden = !u;
     if (u) $('#t-ultimo-d').textContent = `${M.dateLabel(M.dateFromTs(u.cerradoEn))} a las ${ctx.hora(u.cerradoEn)} · ${u.operador}`;

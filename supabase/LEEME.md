@@ -413,3 +413,61 @@ La última consulta debe mostrar `true` en las dos columnas.
 Archivo `70-servi10-turno-fijo.sql`. Va después del 69. Se puede repetir; no cambia el cuadro.
 - En Personal, al tocar un nombre → **Poner turno fijo**. La asignación automática le pone siempre ese turno. Si el turno se borra, vuelve a rotar.
 La última consulta debe mostrar `true` en las dos columnas.
+
+### Turnos obligatorios, saldos y consignaciones por verificar (71)
+Archivo `71-turnos-obligatorios-saldos.sql`. Va después del 70. Funciona con el 61 instalado o sin él. Se puede repetir; no borra datos.
+
+**Cómo instalarlo**
+1. Escoja una hora tranquila, ojalá con los turnos ya consignados y cerrados.
+2. **Database → Extensions**: revise que `pg_cron` esté encendido (el 67 ya lo usa).
+3. **SQL Editor → New query**: pegue todo el archivo y dele **Run**. La última consulta debe mostrar `true` en todas las filas.
+4. **Publique la página enseguida.** Con el 71 puesto, la página vieja no puede abrir, consignar ni cerrar turnos; y la página nueva no trabaja sin el 71.
+5. Pida a todos que recarguen la página.
+
+Si había un turno abierto en el Llenadero, queda a nombre de quien hizo el último despacho. Los turnos vacíos que se abrieron solos se cierran.
+
+**Qué cambia**
+- **Sin turno no se registra.** Empleados y gerentes necesitan su turno abierto; lo revisa el servidor. El administrador registra sin turno: queda marcado como administración y no entra a la caja de nadie.
+- **Llenadero:** una persona por turno. Se cierra solo a las 12 de la noche y ya no se abre otro solo.
+- **Parqueadero:** Día (6 a. m. a 6 p. m.) y Noche (6 p. m. a 6 a. m.), con una o dos personas en el mismo turno. Al terminar, o cuando entra el siguiente, el turno viejo solo sirve para consignar y cerrar. El de Día se cierra solo a las 8 p. m. y el de Noche a las 8 a. m.
+- **Se cierra aunque falte plata.** Esto reemplaza la regla del 67 de cerrar solo si ya habían consignado. Lo que falte queda como saldo de la persona, para revisar; nunca se descuenta del sueldo ni se suma a las ventas de otro turno.
+- **Consignaciones:** `CON-LLEN-000001` y `CON-PARQ-000001` nacen por verificar. Solo un administrador las confirma, las marca con diferencia o las anula, y también ajusta saldos, fuerza cierres y cambia la base y el papel (58 u 80 mm), en **Turno → Consignaciones y saldos**.
+
+**El reloj (`pg_cron`)**
+- La tarea `servisol-cierre-turnos` revisa cada 5 minutos, aunque nadie tenga la página abierta. De respaldo, también se revisa al abrir un turno o consultar la caja.
+- Ver si está puesta: `select jobname, schedule, active from cron.job where jobname = 'servisol-cierre-turnos';`
+- Ver las últimas revisiones: `select status, return_message, start_time from cron.job_run_details where jobid = (select jobid from cron.job where jobname = 'servisol-cierre-turnos') order by start_time desc limit 10;`
+- Detenerla: `select cron.unschedule('servisol-cierre-turnos');` Para volver a ponerla, corra otra vez el 71.
+
+Si vuelve a correr 04, 06, 09, 10, 11, 14, 16, 19, 59, 61, 65, 66, 67 o 68, corra otra vez el 71 al final. Si más adelante instala el 61, ponga primero los Horarios y después corra otra vez el 71.
+
+### Remisiones: tres pasos, reportes, facturación y mantenimiento (72)
+Archivo `72-remisiones-reportes.sql`. Va después del 17 y del 18; **no depende del 71**. Se puede repetir; no borra datos.
+
+**Cómo instalarlo**
+1. **SQL Editor → New query**: pegue todo el archivo y dele **Run**. La última consulta debe mostrar `true` en todas las filas.
+2. **Publique la página enseguida.** La página nueva no trabaja sin el 72. La vieja sí sigue sirviendo con el 72, menos corregir el km de un vehículo.
+3. Pida a los conductores que recarguen la página. Lo que tengan sin enviar en el celular no se pierde.
+4. En **Ajustes → Vehículos**, abra cada carro y llene **Mantenimiento** (cada cuántos km y en qué km fue el último). Sin eso no hay avisos.
+
+**Qué cambia**
+- **Conductor:** Iniciar día (carro y km), Nueva remisión y Terminar día. Puede terminar sin entregas si escribe por qué. Ve solo sus remisiones recientes.
+- **Sin señal:** la remisión muestra un código provisional, por ejemplo `PROV-7F3A`. Al enviarse recibe el número oficial y se puede buscar por cualquiera de los dos. Si dos códigos coinciden, la segunda guarda más letras (`PROV-7F3A12`) y al buscar `PROV-7F3A` salen las dos.
+- **Remisión que llega tarde:** si un jefe ya cerró o anuló la salida, se guarda igual y queda en **Reportes → Por revisar**. También queda ahí el km del conductor si era distinto al que escribió el jefe.
+- **Km del vehículo:** editar el vehículo ya no lo cambia. Se corrige aparte, con motivo.
+- **Facturación:** pendiente, facturada (con número y fecha) o no facturable. Solo gerente o administrador. Una remisión facturada no se puede anular sin cambiar antes su facturación.
+- **Auditoría:** también quedan los cambios de clientes, servicios, mantenimiento, km y facturación.
+- **Reportes** (gerente y administrador): por día, semana, mes o rango, con Excel y PDF. Las cantidades se suman por unidad, nunca m³ con galones.
+
+A las remisiones viejas se les enlaza el cliente si el nombre coincide. Para ver las que quedaron sin enlazar:
+`select numero, cliente from web.rem_remisiones where cliente_id is null order by numero;`
+
+Si vuelve a correr el 17 o el 18, corra otra vez el 72 al final.
+
+### Parqueadero: turno fijo de una persona (73)
+Archivo `73-parqueadero-turno-fijo.sql`. Va después del 62; no depende del 71 ni del 72. Se puede repetir; no cambia lo que ya está en el horario.
+- En **Horarios → 📌 Turno fijo** se escoge la persona, el turno y el día que descansa. Se llenan 8 semanas y cada noche se agrega el día que sigue.
+- Reemplaza los turnos y descansos que esa persona ya tenga desde la fecha escogida. Conserva vacaciones, permisos, turnos que ya empezaron y quincenas pagadas.
+- Un cambio hecho a mano en un día se queda así. Si se borra una semana, los turnos fijos se vuelven a poner.
+- Necesita `pg_cron` encendido (el 67 ya lo usa).
+La última consulta debe mostrar `true` en las cuatro filas.

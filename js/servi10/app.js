@@ -33,6 +33,8 @@
   const ERRORES = {
     SIN_PERMISO: 'No tiene permiso para hacer esto.',
     FALTA_NOMBRE: 'Escriba el nombre.',
+    FALTA_RETIRO: 'Elija el último día que trabajó.',
+    RETIRO_ANTES: 'La fecha de retiro no puede ser antes de la fecha de ingreso.',
     CEDULA_NO_VALIDA: 'La cédula no es válida (de 5 a 12 números).',
     CEDULA_REPETIDA: 'Ya hay un bombero con esa cédula.',
     TELEFONO_NO_VALIDO: 'El celular no es válido.',
@@ -1144,6 +1146,32 @@
     }]);
     descargarPersonal(libro,`personal-${b?b.nombre:'servi10'}-${Z.hoyStr()}.xlsx`,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   };
+  /* Retirar o volver a activar: guarda la ficha tal como está y solo cambia el estado y la fecha de retiro */
+  const cambiarEstado = async (b, activo, retiro) => {
+    const { id, nombre, cedula, telefono, cargo, fecha_ingreso, salario, auxilio_transporte, medio_pago, numero_cuenta, eps, pension, nota } = b;
+    await rpc('s10_guardar_bombero', { p: { id, nombre, cedula, telefono, cargo, fecha_ingreso, salario, auxilio_transporte, medio_pago, numero_cuenta, eps, pension, nota, activo, retiro } });
+    await cargar();
+  };
+  const retirar = (b) => abrir(`<h2 id="dlg-t">¿Retirar a ${esc(b.nombre)}?</h2>
+    <p>Sale de los activos y de los turnos automáticos. Su ficha y su historial se conservan, y puede volver a activarlo después.</p>
+    <label for="r-fecha">Último día que trabajó</label>
+    <input id="r-fecha" class="campo" type="date" value="${Z.hoyStr()}" max="${Z.hoyStr()}"${b.fecha_ingreso ? ` min="${esc(b.fecha_ingreso)}"` : ''}>
+    <p class="vac-nota">La nómina se le cuenta hasta ese día.</p>${pie('Retirar')}`, async (g) => {
+    const f = $('#r-fecha', g).value;
+    if (!f) throw new Error('FALTA_RETIRO');
+    if (f > Z.hoyStr()) throw new Error('FECHA_FUTURA');
+    if (b.fecha_ingreso && f < b.fecha_ingreso) throw new Error('RETIRO_ANTES');
+    await cambiarEstado(b, false, f);
+    // Los turnos que ya tenía puestos no se borran solos: se avisa para que cubran esos días
+    const { count } = await sb.from('s10_cuadro').select('fecha', { count: 'exact', head: true }).eq('bombero_id', b.id).gt('fecha', f).not('turno_id', 'is', null);
+    avisar(`${b.nombre} quedó en Retirados.${count ? ` Tiene ${plural(count, 'turno puesto', 'turnos puestos')} después de esa fecha: quítelos en el Cuadro.` : ''}`, count ? 'mal' : 'ok');
+  }, true);
+  const reactivar = (b) => abrir(`<h2 id="dlg-t">¿Volver a activar a ${esc(b.nombre)}?</h2>
+    <p>Vuelve a la lista de activos y se borra la fecha de retiro. Si regresó con un contrato nuevo, cambie también la fecha de ingreso en su ficha.</p>${pie('Activar')}`, async () => {
+    await cambiarEstado(b, true, '');
+    avisar(`${b.nombre} volvió a los activos.`, 'ok');
+  }, true);
+
   const verPersonal = b => {
     if (!b) return;
     if (!vacCargado) return fichaBombero(b);
@@ -1166,11 +1194,14 @@
         ${a.nota?`<p>${esc(a.nota)}</p>`:''}
         <div class="pa-tools">${a.archivo?`<button type="button" class="enlace" data-soporte="${i}">Descargar ${a.archivo.toUpperCase()}</button>`:''}
         ${a.cancelada||a.desde<PRIMERA_Q?'':`<button type="button" class="enlace" data-editar="${i}">Editar</button><button type="button" class="enlace enlace--rojo" data-cancelar="${i}">Cancelar novedad</button>`}</div></article>`).join('')||'<p>Sin novedades registradas.</p>'}
-      <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button></div>`,()=>false);
+      <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button>
+        ${b.activo?'<button type="button" class="btn btn--rojo" data-retirar>Retirar empleado</button>':'<button type="button" class="btn btn--pet" data-reactivar>Volver a activar</button>'}</div>`,()=>false);
     f.addEventListener('click', async ev=>{
       const t=ev.target.closest('button')?.dataset;
       if (!t) return;
       if ('perfil' in t) fichaBombero(b);
+      if ('retirar' in t) retirar(b);
+      if ('reactivar' in t) reactivar(b);
       if ('ajuste' in t) ajustarVac(b.id);
       if ('exportar' in t) excelPersonal(b);
       if (t.tipo) formularioAus(b,t.tipo);

@@ -43,8 +43,8 @@
       ${panel('vehiculo', 'Vehículos', D.vehiculos.map((v) => fila('vehiculo', v.placa, K.chapa(v.placa), v.descripcion || 'Sin descripción', `${num(v.km)} km · Mantenimiento: ${MANT[C.mantenimiento(v).estado].toLowerCase()}`, v.activo)), 'Aún no hay vehículos.')}
       ${K.docs.panel()}
       ${panel('cliente', 'Clientes', D.clientes.map((c) => fila('cliente', c.id, '', c.nombre, [c.direccion, c.ciudad].filter(Boolean).join(', '), c.activo)), 'Se guardan solos al hacer remisiones.')}
-      ${panel('servicio', 'Servicios', D.servicios.map((s) => fila('servicio', s.id, '', s.nombre, 'Se mide en ' + s.unidad, s.activo)), 'Aún no hay servicios.')}
-      ${panelEntrega(a)}${panelAlertas(a)}${panelTiquete(a)}`;
+      ${panel('servicio', 'Servicios', D.servicios.map((s) => fila('servicio', s.id, '', s.nombre, 'Se mide en ' + s.unidad + (s.tope_cantidad ? ` · hasta ${num(s.tope_cantidad)} por entrega` : ''), s.activo)), 'Aún no hay servicios.')}
+      ${panelEntrega(a)}${panelAlertas(a)}<section class="panel"><h2>Avisos al celular<button type="button" class="btn btn--claro btn--chico" data-avisos>Cambiar</button></h2><p class="nota nota--0">Fallas, problemas en ruta, entregas urgentes y demoras. Se encienden en cada celular.</p></section>${panelTiquete(a)}`;
   };
   caja.addEventListener('click', (e) => {
     const D = K.datos();
@@ -55,6 +55,7 @@
       }, true);
     }
     const dc = e.target.closest('[data-doc]'); if (dc) return K.docs.abrir(dc.dataset.doc);
+    if (e.target.closest('[data-avisos]')) return K.verAvisos();
     if (e.target.closest('[data-entrega]')) return editarEntrega();
     if (e.target.closest('[data-tope]')) return editarAlertas();
     if (e.target.closest('[data-tiquete]')) return editarTiquete();
@@ -64,6 +65,7 @@
     const D = K.datos();
     const x = !id ? null : k === 'vehiculo' ? D.vehiculos.find((v) => v.placa === id) : D[k + 's'].find((c) => c.id === id);
     const activo = x ? `<label class="marca"><input type="checkbox" id="a-act"${x.activo ? ' checked' : ''}><span>Activo</span></label>` : '';
+    const conTope = k === 'servicio' && D.servicios.some((s) => 'tope_cantidad' in s); // SQL 81
     const v = (f, s) => $(s, f).value.trim(), act = (f) => $('#a-act', f)?.checked ?? true;
     if (k === 'vehiculo') {
       const { f: fv } = K.abrir(`<h2 id="dlg-t">${x ? 'Vehículo' : 'Nuevo vehículo'}</h2>${campo('a-placa', 'Placa', x?.placa, `maxlength="10" autocapitalize="characters" style="text-transform:uppercase"${x ? ' readonly' : ''}`)}${campo('a-desc', 'Descripción (opcional)', x?.descripcion, 'maxlength="60" placeholder="Carrotanque blanco"')}${x ? `<p class="nota">Va en ${num(x.km)} km.</p>${activo}<div class="dlg-acc2"><button type="button" class="btn btn--claro btn--bloque" data-mant>Mantenimiento</button><button type="button" class="btn btn--claro btn--bloque" data-topes>Alertas de kilometraje</button><button type="button" class="btn btn--claro btn--bloque" data-taller-x>${x.en_mantenimiento ? 'Sacar de mantenimiento' : 'Pasar a mantenimiento'}</button><button type="button" class="enlace" data-km-carro>Corregir kilometraje</button></div>` : campo('a-km', 'Kilometraje actual', '', 'inputmode="numeric" data-miles')}${K.pie('Guardar')}`, async (f) => {
@@ -96,8 +98,9 @@
       if (x && POD.some(([k]) => (x['pod_' + k] || '') !== $('#e-' + k, f).value)) await K.rpc('rem_pod_cliente', { p_id: x.id, ...Object.fromEntries(POD.map(([k]) => ['p_' + k, $('#e-' + k, f).value || null])) });
       await guardado('Cliente guardado.');
     }, true);
-    else K.abrir(`<h2 id="dlg-t">${x ? 'Servicio' : 'Nuevo servicio'}</h2>${campo('a-nom', 'Nombre', x?.nombre, 'maxlength="80"')}${campo('a-uni', 'Se mide en', x?.unidad, 'maxlength="12" placeholder="m³, galones, viajes"')}${activo}${K.pie('Guardar')}`, async (f) => {
-      await K.rpc('rem_guardar_servicio', { p_id: x?.id ?? null, p_nombre: v(f, '#a-nom'), p_unidad: v(f, '#a-uni'), p_activo: act(f) }); await guardado('Servicio guardado.');
+    else K.abrir(`<h2 id="dlg-t">${x ? 'Servicio' : 'Nuevo servicio'}</h2>${campo('a-nom', 'Nombre', x?.nombre, 'maxlength="80"')}${campo('a-uni', 'Se mide en', x?.unidad, 'maxlength="12" placeholder="m³, galones, viajes"')}${conTope ? campo('a-tope', 'Cantidad normal por entrega, máximo (opcional)', x?.tope_cantidad ? num(x.tope_cantidad) : '', 'inputmode="decimal" maxlength="10"') + '<p class="nota">Si el conductor escribe más, se le pregunta si está seguro.</p>' : ''}${activo}${K.pie('Guardar')}`, async (f) => {
+      const tope = conTope && v(f, '#a-tope') ? K.cantidadDe(v(f, '#a-tope'), v(f, '#a-uni')) : null; if (conTope && v(f, '#a-tope') && !tope) throw new Error('AJUSTE_NO_VALIDO');
+      const s = await K.rpc('rem_guardar_servicio', { p_id: x?.id ?? null, p_nombre: v(f, '#a-nom'), p_unidad: v(f, '#a-uni'), p_activo: act(f) }); if (conTope && Number(x?.tope_cantidad || 0) !== Number(tope || 0)) await K.rpc('rem_tope_servicio', { p_id: s.id, p_tope: tope }); await guardado('Servicio guardado.');
     }, true);
   };
 

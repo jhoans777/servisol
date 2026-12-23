@@ -33,6 +33,42 @@
     return [...m.values()];
   };
 
+  /* ---------- Lo que escribe el conductor ---------- */
+  // El tablero de muchos carros trae un decimal (84.215,3): se quita, para que no quede 842.153.
+  // Con menos de cuatro cifras antes, el punto o la coma son de miles (84.215).
+  const kmEscrito = (t) => {
+    const x = String(t ?? '').replace(/\s/g, ''), cifras = (y) => y.replace(/\D/g, '');
+    let i = x.indexOf(','); if (i < 0 && (/\.$/.test(x) || /^\d{4,}\.\d{1,2}$/.test(x))) i = x.lastIndexOf('.');
+    return i >= 0 && cifras(x.slice(0, i)).length >= 4 ? { n: cifras(x.slice(0, i)), decimal: true } : { n: cifras(x), decimal: false };
+  };
+  // Un km raro frente al último conocido: { dif, tal } (tal: lo que quizás quiso escribir) o null si está bien
+  const kmRaro = (km, antes, tope) => {
+    if (!antes || (km >= antes && km - antes <= tope)) return null;
+    const cabe = (x) => x >= antes && x - antes <= tope, sin = Math.floor(km / 10);
+    return { dif: km - antes, tal: cabe(sin) ? sin : null };
+  };
+  // "40", "7,5", "1.200", "40 m3". Devuelve { n } o { falta: qué decirle }
+  const cantidad = (v, unidad = '') => {
+    let t = String(v ?? '').trim().toLowerCase(); if (!t) return { falta: 'Escriba la cantidad.' };
+    const por = t.match(/^(\d+)\s*[x*×]\s*(\d+)$/); if (por) return { falta: `Escriba solo el total: ${(por[1] * por[2]).toLocaleString('es-CO')}.` };
+    const m = t.match(/^([\d.,]+)\s*([a-záéíóúñ][a-záéíóúñ .]*[23³²]?)$/i);
+    if (m) { if (unidad && normal(m[2])[0] !== normal(unidad)[0]) return { falta: `Este servicio se mide en ${unidad}. Escriba solo el número.` }; t = m[1]; }
+    if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, '');
+    t = t.replace(',', '.');
+    if (!/^\d{1,7}(\.\d{1,2})?$/.test(t)) return { falta: 'Escriba solo el número. Por ejemplo: 40' };
+    return Number(t) > 0 ? { n: Number(t) } : { falta: 'La cantidad no puede ser cero.' };
+  };
+  // Hasta cuánto es normal: lo que puso el jefe; si no, el triple de lo más grande que ha entregado este conductor (con 3 o más). null: no se sabe
+  const cantidadNormal = (servicio, tope, rems, pedida = null) => {
+    if (tope) return Math.max(Number(tope), Number(pedida || 0));
+    if (pedida) return Number(pedida) * 2;
+    const l = rems.filter((r) => r.estado !== 'anulada').flatMap((r) => r.items).filter((i) => normal(i.servicio) === normal(servicio)).map((i) => Number(i.cantidad));
+    return l.length >= 3 ? Math.max(...l) * 3 : null;
+  };
+  // Los clientes a los que más les ha entregado
+  const frecuentes = (rems, cuantos = 5) => [...grupo(rems.filter((r) => r.estado !== 'anulada'), claveCliente).values()].filter((l) => l.length > 1)
+    .sort((a, b) => b.length - a.length).slice(0, cuantos).map((l) => l[0].cliente);
+
   /* ---------- Kilómetros y mantenimiento ---------- */
   const recorrido = (s) => (s.estado === 'cerrada' && s.km_final != null ? s.km_final - s.km_inicial : 0);
   // Los topes de un vehículo: los suyos o, si no tiene, los de Ajustes
@@ -42,6 +78,7 @@
     const salto = s.km_salto !== undefined ? s.km_salto : s.km_sugerido > 0 ? s.km_inicial - s.km_sugerido : null, out = [];
     if (salto != null && salto < 0) out.push({ tipo: 'menos', km: salto }); else if (salto > t.salto) out.push({ tipo: 'salto', km: salto });
     if (recorrido(s) > t.salida) out.push({ tipo: 'recorrido', km: recorrido(s) });
+    if (s.entregas > 0 && s.estado === 'cerrada' && s.km_final === s.km_inicial) out.push({ tipo: 'cero', km: 0 }); // entregas solo viene en En vivo
     return out;
   };
   // estado: sin (no se ha configurado), al_dia, proximo (falta el 10 % o menos) o vencido
@@ -125,28 +162,50 @@
      d: { vehiculos, abiertas, ultimas, remisiones, revisar_remisiones, revisar_salidas, km, fallas, correcciones, documentos } */
   const claseVehiculo = (v, abierta) => (abierta ? 'ruta' : !v.activo ? 'inactivo' : v.en_mantenimiento ? 'taller' : 'base');
   const ESTADOS = { ruta: 'En ruta', taller: 'En mantenimiento', base: 'En base', inactivo: 'Inactivo' };
+  /* Las entregas que el jefe le dejó a esa salida: las hechas en ella y las que faltan para hoy o antes */
+  const planDe = (s, asignaciones, rems, hoy) => {
+    const ids = new Set(rems.map((r) => r.id)), suya = (a) => (a.conductor ? a.conductor === s.conductor && (!a.placa || a.placa === s.placa) : a.placa === s.placa);
+    const hechas = asignaciones.filter((a) => a.estado === 'entregada' && ids.has(a.remision_id)).length;
+    const faltan = asignaciones.filter((a) => ['pendiente', 'en_curso'].includes(a.estado) && a.fecha <= hoy && suya(a)).sort((a, b) => (a.estado === b.estado ? 0 : a.estado === 'en_curso' ? -1 : 1));
+    return { hechas, faltan, total: hechas + faltan.length };
+  };
+  // Qué ha pasado en la salida, en orden: [{ tipo: salio | entrega | problema, en, texto, id }]
+  const camino = (s, rems, problemas = []) => [{ tipo: 'salio', en: s.salio_en, texto: 'Salió de la base' }, ...rems.map((r) => ({ tipo: 'entrega', en: r.entregado_en, texto: r.cliente, id: r.id })),
+    ...problemas.map((p) => ({ tipo: 'problema', en: p.hecho_en, texto: p.fallas.join(', '), id: p.id }))].sort((a, b) => new Date(a.en) - new Date(b.en));
+  // Dónde estuvo por última vez: solo se sabe cuando entrega o avisa un problema
+  const ultimoLugar = (rems, problemas = []) => [...rems.map((r) => ({ lat: r.lat, lng: r.lng, en: r.entregado_en })), ...problemas.map((p) => ({ lat: p.lat, lng: p.lng, en: p.hecho_en }))]
+    .filter((x) => x.lat != null).sort((a, b) => new Date(b.en) - new Date(a.en))[0] || null;
   const enVivo = (d, ajustes, ahora = Date.now()) => {
-    const aj = conAjustes(ajustes), hoy = diaDe(ahora), porSalida = grupo(d.remisiones, (r) => r.salida_id), orden = { ruta: 0, taller: 1, base: 2, inactivo: 3 };
+    const asig = d.asignaciones || [], aj = conAjustes(ajustes), hoy = diaDe(ahora), porSalida = grupo(d.remisiones, (r) => r.salida_id), orden = { ruta: 0, taller: 1, base: 2, inactivo: 3 };
     const ultimaDe = (id) => (porSalida.get(id) || []).reduce((a, r) => (!a || r.entregado_en > a.entregado_en ? r : a), null);
     const tarjetas = d.vehiculos.flatMap((v) => {
       const suyas = d.abiertas.filter((s) => s.placa === v.placa), delDia = d.remisiones.filter((r) => r.placa === v.placa && diaDe(r.entregado_en) === hoy);
       const comun = { v, hoy: delDia.length, unidades: unidades(delDia), mant: mantenimiento(v) };
-      return (suyas.length ? suyas : [null]).map((s) => ({ ...comun, salida: s, clase: claseVehiculo(v, s), lleva: s ? duracion(ahora - new Date(s.salio_en)) : '',
-        ultima: s ? ultimaDe(s.id) : null, viajes: s ? (porSalida.get(s.id) || []).length : 0, anterior: d.ultimas.find((x) => x.placa === v.placa) || null }));
+      return (suyas.length ? suyas : [null]).map((s) => {
+        const rems = s ? porSalida.get(s.id) || [] : [], pro = s ? (d.problemas || []).filter((x) => x.salida_id === s.id) : [], ultima = s ? ultimaDe(s.id) : null;
+        return { ...comun, salida: s, clase: claseVehiculo(v, s), lleva: s ? duracion(ahora - new Date(s.salio_en)) : '', ultima, hace: ultima ? duracion(ahora - new Date(ultima.entregado_en)) : '', viajes: rems.length, anterior: d.ultimas.find((x) => x.placa === v.placa) || null,
+          ...(s ? { plan: planDe(s, asig, rems, hoy), camino: camino(s, rems, pro), lugar: ultimoLugar(rems, pro) } : {}) };
+      });
     }).sort((a, b) => orden[a.clase] - orden[b.clase] || a.v.placa.localeCompare(b.v.placa));
 
     const al = [], poner = (tipo, nivel, titulo, texto, ir) => al.push({ tipo, nivel, titulo, texto, ir });
     const carro = (p) => d.vehiculos.find((v) => v.placa === p);
-    for (const f of d.fallas || []) poner('falla', f.grave ? 'mal' : 'amb', f.grave ? 'Falla grave' : 'Falla reportada', `${f.conductor_nombre}: ${f.fallas.join(', ')}${f.nota ? '. ' + f.nota : ''}`, { falla: f.id, placa: f.placa });
+    for (const f of d.fallas || []) poner('falla', f.grave ? 'mal' : 'amb', f.en_ruta ? (f.grave ? 'No puede seguir' : 'Problema en ruta') : f.grave ? 'Falla grave' : 'Falla reportada', `${f.conductor_nombre}: ${f.fallas.join(', ')}${f.nota ? '. ' + f.nota : ''}`, { falla: f.id, placa: f.placa });
     for (const c of d.correcciones || []) poner('correccion', 'mal', `Piden corregir la No. ${c.numero}`, `${c.conductor_nombre}: ${c.nota}`, { correccion: c.id });
     for (const s of d.abiertas) {
       const dias = entreDias(diaDe(s.salio_en), hoy), u = ultimaDe(s.id), sin = ahora - new Date(u ? u.entregado_en : s.salio_en);
       if (dias > 0) poner('abierta', 'mal', 'Salida sin cerrar', `${s.conductor_nombre} salió hace ${dias} ${dias === 1 ? 'día' : 'días'}`, { salida: s.id, placa: s.placa });
-      else if (sin > aj.horas_sin_entrega * 36e5) poner('demora', 'amb', 'Mucho tiempo sin entregar', `${s.conductor_nombre}: ${duracion(sin)} ${u ? 'desde la última entrega' : 'desde que salió'}`, { salida: s.id, placa: s.placa });
+      else if (sin > aj.horas_sin_entrega * 36e5) poner('demora', 'amb', 'Mucho tiempo sin entregar', `${s.conductor_nombre}: ${duracion(sin)} ${u ? 'desde la última entrega' : 'desde que salió'}. Puede estar sin señal.`, { salida: s.id, placa: s.placa });
     }
+    for (const s of d.abiertas) {
+      const otra = asig.find((a) => ['pendiente', 'en_curso'].includes(a.estado) && a.fecha <= hoy && a.conductor === s.conductor && a.placa && a.placa !== s.placa);
+      if (otra) poner('otrocarro', 'amb', 'Salió en otro carro', `${s.conductor_nombre} tiene entregas asignadas con el ${otra.placa}`, { salida: s.id, placa: s.placa });
+    }
+    const viejas = asig.filter((a) => a.estado === 'pendiente' && a.fecha < hoy).length;
+    if (viejas) poner('atrasadas', 'amb', 'Entregas atrasadas', `${viejas} ${viejas === 1 ? 'entrega de un día anterior sigue' : 'entregas de días anteriores siguen'} sin hacer`, { tab: 'asignar' });
     for (const s of d.revisar_salidas) poner('revisar', 'mal', 'Salida por revisar', s.revision_nota, { salida: s.id, placa: s.placa });
     for (const r of d.revisar_remisiones) poner('revisar', 'mal', `Remisión No. ${r.numero} por revisar`, r.revision_nota, { remision: r.id, placa: r.placa });
-    for (const s of d.km) for (const a of alertasKm(s, topes(aj, carro(s.placa)))) poner('km', a.tipo === 'recorrido' ? 'amb' : 'mal', a.tipo === 'recorrido' ? 'Recorrido muy largo' : 'Kilómetros sin explicar', textoKm(a, s), { salida: s.id, placa: s.placa });
+    for (const s of d.km) for (const a of alertasKm(s, topes(aj, carro(s.placa)))) poner('km', ['recorrido', 'cero'].includes(a.tipo) ? 'amb' : 'mal', { recorrido: 'Recorrido muy largo', cero: 'Volvió con los mismos km' }[a.tipo] || 'Kilómetros sin explicar', textoKm(a, s), { salida: s.id, placa: s.placa });
     for (const v of d.vehiculos) { const m = mantenimiento(v); if (v.activo && !v.en_mantenimiento && (m.estado === 'vencido' || m.estado === 'proximo'))
       poner('mantenimiento', m.estado === 'vencido' ? 'mal' : 'amb', m.estado === 'vencido' ? 'Mantenimiento vencido' : 'Mantenimiento próximo', m.estado === 'vencido' ? `Se pasó ${(-m.faltan).toLocaleString('es-CO')} km` : `Le faltan ${m.faltan.toLocaleString('es-CO')} km`, { vehiculo: v.placa, placa: v.placa }); }
     for (const x of vigentes(d.documentos || [])) {
@@ -154,12 +213,13 @@
       poner('documento', w.estado === 'proximo' ? 'amb' : 'mal', `${w.dias < 0 ? 'Venció' : 'Por vencer'}: ${x.titulo || x.tipo}`, `${x.placa ? '' : x.conductor_nombre + ': '}${w.dias < 0 ? `hace ${-w.dias} ${w.dias === -1 ? 'día' : 'días'}` : w.dias === 0 ? 'vence hoy' : `vence en ${w.dias} ${w.dias === 1 ? 'día' : 'días'}`}`, { documento: x.id, placa: x.placa });
     }
     al.sort((a, b) => (a.nivel === b.nivel ? 0 : a.nivel === 'mal' ? -1 : 1));
-    return { tarjetas, alertas: al, cuenta: Object.fromEntries(Object.keys(ESTADOS).map((k) => [k, tarjetas.filter((t) => t.clase === k).length])) };
+    const resumen = { hechas: d.remisiones.filter((r) => diaDe(r.entregado_en) === hoy).length, faltan: asig.filter((a) => ['pendiente', 'en_curso'].includes(a.estado) && a.fecha <= hoy).length };
+    return { tarjetas, alertas: al, resumen, cuenta: Object.fromEntries(Object.keys(ESTADOS).map((k) => [k, tarjetas.filter((t) => t.clase === k).length])) };
   };
   const textoKm = (a, s) => ({ menos: `${s.conductor_nombre} anotó ${(-a.km).toLocaleString('es-CO')} km menos que lo último registrado`, salto: `${a.km.toLocaleString('es-CO')} km entre la salida anterior y esta (${s.conductor_nombre})`,
-    recorrido: `${s.conductor_nombre} recorrió ${a.km.toLocaleString('es-CO')} km en una salida` }[a.tipo]);
+    cero: `${s.conductor_nombre} hizo ${s.entregas} ${s.entregas === 1 ? 'entrega' : 'entregas'} y anotó 0 km`, recorrido: `${s.conductor_nombre} recorrió ${a.km.toLocaleString('es-CO')} km en una salida` }[a.tipo]);
 
-  const api = { AJUSTES, conAjustes, normal, diaDe, masDias, entreDias, red, suma, grupo, claveCliente, duracion, codigoProvisional, unidades, recorrido, topes, alertasKm, textoKm, mantenimiento, repetida,
+  const api = { kmEscrito, kmRaro, cantidad, cantidadNormal, frecuentes, planDe, camino, ultimoLugar, AJUSTES, conAjustes, normal, diaDe, masDias, entreDias, red, suma, grupo, claveCliente, duracion, codigoProvisional, unidades, recorrido, topes, alertasKm, textoKm, mantenimiento, repetida,
     vencimiento, VENCE, vigentes, EDADES, edad, cartera, inactivos, rentabilidad, kmPorGalon, ESTADOS, enVivo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.RemCalculos = api;

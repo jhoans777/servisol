@@ -104,5 +104,5 @@
   // Las imágenes con data-ruta se cargan solas al abrir una ventana
   const mostrar = (sb, caja) => $$('[data-ruta]', caja).forEach(async (x) => { try { const u = await enlace(sb, x.dataset.ruta); if (x.tagName === 'IMG') x.src = u; else x.href = u; } catch { x.replaceWith('No se pudo cargar la foto.'); } });
 
-  window.RemEvidencia = { html, montar, politica, foto, achicar, archivoDe, subir, enlace, comoDatos, mostrar };
+  window.RemEvidencia = { html, montar, politica, foto, ubicacion, achicar, archivoDe, subir, enlace, comoDatos, mostrar };
 })();

@@ -560,3 +560,23 @@ Archivos `80-parqueadero-avisos.sql` y `functions/avisos/index.ts`. Va después 
 - Las llaves las crea la función sola y quedan en la base; no hay que copiar ninguna. No borre la fila de `web.parq_avisos_config`: habría que encender los avisos otra vez en cada celular.
 
 **Si no llega el aviso de la mañana:** mire `select status_code, content, error_msg from net._http_response order by id desc limit 5;`. Un 401 es **Verify JWT** encendido; un 404, que falta la función.
+
+### Remisiones más fácil y avisos al celular (81, 82 y función `avisos`)
+Archivos `81-remisiones-facil.sql`, `82-remisiones-avisos.sql` y `functions/avisos/index.ts`. El 81 va después del 77, 78 y 79; el 82, después del 80 y del 81. Se pueden repetir; no borran datos.
+
+**Cómo instalarlo**
+1. **SQL Editor → New query**: pegue el 81 completo y dele **Run**; luego el 82. En cada uno, la última consulta debe mostrar `true` en todas las filas.
+2. **Edge Functions → avisos → Code**: borre lo que hay, pegue todo `functions/avisos/index.ts` y dele **Deploy**. Si la función no existe, créela como dice el 80. **Verify JWT** debe quedar apagado.
+3. Publique la página. También sirve si se publica antes: mientras falte el 81, los problemas en ruta llegan como una falla y no se puede corregir el km de una salida abierta.
+4. En **Usuarios**, ponga el celular de cada conductor: sin él no sale el botón **Llamar** en En vivo.
+5. En **Remisiones → Ajustes → Servicios**, escriba la cantidad normal por entrega. Vacía: se compara con lo asignado o con lo que ese conductor suele entregar.
+6. Cada jefe, en su celular: **En vivo → Avisos → Avisarme en este celular**. Debe llegar uno de prueba. En iPhone, antes: Compartir → **Agregar a inicio**.
+
+**Qué avisa**
+- Una falla o un problema en ruta, una entrega urgente ya hecha y un carro que pasa las horas sin entregar de Ajustes (de 5 a. m. a 10 p. m.).
+- El aviso solo dice la placa y qué pasó: sin clientes, conductores ni plata, porque se ve con la pantalla bloqueada.
+- Si no sale, se intenta cada 10 minutos, hasta 3 veces y máximo 2 horas. Un aviso que falla nunca frena al conductor.
+
+**La ubicación** solo se sabe cuando el conductor entrega o avisa un problema. La página no puede seguir un carro en movimiento; para eso se necesita un GPS en el carro.
+
+Si vuelve a correr el 77, 78 o 79, corra otra vez el 81 al final.

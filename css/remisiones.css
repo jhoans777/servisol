@@ -19,7 +19,7 @@
 .con-u span{position:absolute;right:16px;top:50%;transform:translateY(-50%);font-weight:600;color:var(--tinta-suave);pointer-events:none}
 .ruta{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .ruta small{display:block;color:var(--tinta-suave);font-size:13px}
-.ruta b{font:600 22px "Sora",sans-serif}
+.ruta b{font:600 19px "Sora",sans-serif}
 .acc{display:grid;gap:10px;margin-top:4px}
 .item{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:8px;align-items:end}
 .item+.item{margin-top:12px;padding-top:12px;border-top:1px solid var(--sep)}
@@ -109,24 +109,70 @@ textarea.campo{height:auto;min-height:76px;padding:10px 14px;resize:vertical;fon
 .v-alertas summary{list-style:none;cursor:pointer;padding-top:12px}
 .punto{width:10px;height:10px;border-radius:50%;background:var(--amb);flex:none}
 .punto--mal{background:var(--mal)}
-.v-cuenta{display:flex;flex-wrap:wrap;gap:8px}
-.v-cuenta .chip{min-height:40px}
-.v-cuenta .chip[aria-pressed=true]{background:var(--petroleo-hondo);color:#fff}
-.v-cuenta .chip[aria-pressed=true] small{color:#cfe9ec}
 .v-tarjetas{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
 .v-t{display:flex;flex-direction:column}
-.v-t header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
-.v-t .co-l{padding:7px 0;font-size:14px}
-.v-t .co-l small{display:block;font-weight:500;font-size:12.5px;color:var(--tinta-suave)}
-.v-t .co-l b{min-width:0;overflow-wrap:anywhere}
+.v-t header{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.v-t__q{min-width:0}.v-t__q b{display:block;font:600 17px "Sora",sans-serif;overflow-wrap:anywhere}
+.v-t__q small{color:var(--tinta-suave);font-size:13px}
+.v-av{margin:0;font-size:14px}.v-av b{font:600 16px "Sora",sans-serif}
+.v-va{margin:4px 0 0;font-size:15px;overflow-wrap:anywhere}
+/* El resumen del día: tres cifras en una sola franja */
+.v-res{display:grid;grid-template-columns:repeat(3,1fr);background:var(--sup);border-radius:18px;box-shadow:0 0 0 1px var(--borde);overflow:hidden}
+.v-res>div{padding:14px 8px;text-align:center;min-width:0}
+.v-res>div+div{border-left:1px solid var(--sep)}
+.v-res b{display:block;font:600 30px/1.1 "Sora",sans-serif;font-variant-numeric:tabular-nums}
+.v-res span,.v-res small{display:block;font-size:13px;color:var(--tinta-suave)}
+.v-res--mal{background:var(--mal-f)}.v-res--mal b,.v-res--mal span{color:var(--mal)}
+.v-res--amb{background:var(--amb-f)}.v-res--amb b,.v-res--amb span{color:var(--amb)}
+.v-res--ok b{color:var(--ok)}
+/* Recorrido: una línea con sus paradas */
+.camino{list-style:none;margin:12px 0;padding:0}
+.camino li{position:relative;display:grid;grid-template-columns:82px 1fr;gap:26px;padding:5px 0;font-size:14px}
+.camino time{color:var(--tinta-suave);font-variant-numeric:tabular-nums;text-align:right}
+.camino span{overflow-wrap:anywhere;font-weight:500}
+.camino li::before{content:"";position:absolute;left:90px;top:10px;width:10px;height:10px;border-radius:50%;background:var(--petroleo);z-index:1}
+.camino li::after{content:"";position:absolute;left:94px;top:16px;bottom:-14px;width:2px;background:var(--linea)}
+.camino li:last-child::after{display:none}
+.camino .camino__salio::before{background:var(--sup);box-shadow:inset 0 0 0 3px var(--petroleo)}
+.camino .camino__problema::before{background:var(--mal)}.camino__problema span{color:var(--mal);font-weight:600}
+.camino .camino__mas::before{display:none}.camino__mas span{color:var(--tinta-suave)}
+.grupo summary h2{flex:1;margin:0}
+.dlg__caja .co-l b small{display:block;font-weight:500;color:var(--tinta-suave)}
+.al-dia .btn svg{width:18px;height:18px}.al-dia span:first-child{flex:1}
 .v-acc{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:10px}
 .v-acc:empty{display:none}
 .acc .enlace{justify-self:center}
 /* Mi día: entregas asignadas, revisión del carro y comprobante */
-.trabajo{display:grid;gap:8px}
-.trabajo p{margin:0;overflow-wrap:anywhere}
-.trabajo__c{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-.trabajo__c b{font:600 18px "Sora",sans-serif;overflow-wrap:anywhere}
+/* La próxima entrega: lo más grande de la pantalla */
+.proxima{display:grid;gap:10px;box-shadow:0 0 0 2px var(--pet-t)}
+.proxima p{margin:0;overflow-wrap:anywhere}
+.proxima__t{font-size:14px;font-weight:600;color:var(--pet-t)}
+.proxima__c{font:600 23px/1.25 "Sora",sans-serif;overflow-wrap:anywhere}
+.proxima__q{font-size:18px;font-weight:600}
+.proxima .btn,.acc .dos .btn{padding:0 10px}
+.t-sigue{font-size:16px;margin:0 0 4px}
+.t-paso{font:600 18px "Sora",sans-serif}
+.t-sec small{font:500 14px "Inter",sans-serif;color:var(--tinta-suave)}
+.borrador .acc .btn,.alerta .acc .btn--bloque{margin:4px 0 0}
+.error-campo{margin:8px 0 0;color:var(--mal);font-size:14.5px;font-weight:600}
+.app--conductor~.aviso{top:74px;bottom:auto} /* abajo tapaba los botones */
+.atras{width:48px;height:48px;border:0;border-radius:14px;background:var(--sup);box-shadow:inset 0 0 0 1px var(--linea);display:grid;place-items:center;color:inherit;flex:none}
+.atras svg{width:24px;height:24px}.atras:active{transform:scale(.96)}
+.atras+h2{flex:1}
+.carros.falta,.chips.falta,#n-rev.falta{outline:2px solid var(--mal);outline-offset:4px;border-radius:14px}
+.chips--gr .chip{min-height:52px;padding:0 16px;font-size:16px}
+.chips--gr+.marca{margin-top:14px}
+/* El conductor lee al sol y con afán: letra más grande y botones más altos */
+.app--conductor .tabs button{font-size:14px}
+.app--conductor .tabs button svg{width:24px;height:24px}
+.app--conductor .nota,.app--conductor .ruta small,.app--conductor .fila__d small,.app--conductor .carros small{font-size:14.5px}
+.app--conductor .fila__d b{font-size:16px;white-space:normal}
+.app--conductor .fila{padding:13px 0}
+.app--conductor .badge{font-size:13.5px}
+.app--conductor .enlace{font-size:15px;min-height:44px}
+.app--conductor label,.app--conductor .etq{font-size:15.5px}
+.app--conductor .btn--alto{height:60px;font-size:17px}
+.app--conductor #n-rev .chip{min-height:52px;font-size:16px}
 #n-rev .chip{min-height:46px;padding:0 16px;font-size:15px}
 .chip[aria-pressed=true]{background:var(--petroleo-hondo);color:#fff}
 #n-rev .dos .btn{padding:0 8px}

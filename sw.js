@@ -7,7 +7,7 @@
 'use strict';
 const COPIA = 'servisol-remisiones-1', LETRAS = 'servisol-letras-1';
 const ARCHIVOS = ['remisiones.html', 'manifest.json', 'css/zona.css', 'css/remisiones.css', 'js/tema.js', 'js/vendor/supabase-2.120.0.js', 'js/vendor/jspdf-3.0.4.js', 'js/supabase.js', 'js/zona.js',
-  'js/empresa.js', 'js/qr.js', 'js/tiquete-termico.js', 'js/impresora.js', 'js/parqueadero/excel.js', 'js/remisiones/calculos.js', 'js/remisiones/cola.js', 'js/remisiones/tiquete.js', 'js/remisiones/evidencia.js', 'js/remisiones/asignar.js', 'js/remisiones/documentos.js', 'js/remisiones/ventas.js',
+  'js/empresa.js', 'js/qr.js', 'js/tiquete-termico.js', 'js/impresora.js', 'js/parqueadero/excel.js', 'js/parqueadero/avisos.js', 'js/remisiones/calculos.js', 'js/remisiones/cola.js', 'js/remisiones/tiquete.js', 'js/remisiones/evidencia.js', 'js/remisiones/asignar.js', 'js/remisiones/documentos.js', 'js/remisiones/ventas.js',
   'js/remisiones/reportes.js', 'js/remisiones/vivo.js', 'js/remisiones/ajustes.js', 'js/remisiones/app.js', 'img/logo-servisol-nav.png', 'img/favicon.png', 'img/apple-touch-icon.png'];
 const urlDe = (f) => new URL(f, self.registration.scope).href;
 const deCopia = new Set(); // páginas que se abrieron con la copia: todo lo suyo sale de ahí
@@ -25,6 +25,20 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith('servisol-remisiones-') && k !== COPIA) await caches.delete(k);
   await self.clients.claim();
 })()));
+
+/* Los avisos al celular del jefe (SQL 82 y función "avisos"): se muestran y, al tocarlos, abren En vivo */
+self.addEventListener('push', (e) => {
+  let d = {}; try { d = e.data.json(); } catch {}
+  e.waitUntil(self.registration.showNotification(d.titulo || 'Remisiones', { body: d.texto || 'Toque para ver.', icon: 'img/apple-touch-icon.png', badge: 'img/favicon.png', lang: 'es', tag: d.tag || 'remisiones', renotify: true }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const abierta = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find((c) => new URL(c.url).pathname.endsWith('/remisiones.html'));
+    if (abierta) { abierta.postMessage('ver-vivo'); return abierta.focus(); }
+    return self.clients.openWindow('remisiones.html');
+  })());
+});
 
 self.addEventListener('fetch', (e) => {
   const q = e.request, u = new URL(q.url);

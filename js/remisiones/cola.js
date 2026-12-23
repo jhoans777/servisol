@@ -1,6 +1,6 @@
 /* Servisol Group · Remisiones: lo que está guardado en el celular y falta por enviar.
    Cada cosa es un renglón { k, usuario, t, d, tarde, error }:
-     t      salir · remision · volver · cliente · falla (la revisión del carro) · evidencia · correccion · impresion · trabajo
+     t      salir · remision · volver · cliente · falla (la revisión del carro) · problema (en ruta) · kmsalida · evidencia · correccion · impresion · trabajo
      d      los datos; las fotos van como texto (data:image/jpeg;base64,…)
      tarde  no se envió en el momento: el servidor lo recibe aunque choque con otra cosa
      error  el servidor contestó que no; se queda guardado y se puede reintentar
@@ -10,13 +10,13 @@
   'use strict';
   /* ---------- Reglas (sin pantalla; pruebas/remisiones-offline.test.js) ---------- */
   // Los registros de los que depende: si uno de esos falló, este espera
-  const refs = (op) => (op.t === 'salir' ? [] : op.t === 'volver' ? [op.d.id] : [op.d.salida, op.d.remision].filter(Boolean));
+  const refs = (op) => (op.t === 'salir' ? [] : ['volver', 'kmsalida'].includes(op.t) ? [op.d.id] : [op.d.salida, op.d.remision].filter(Boolean));
   // Lo próximo que se puede enviar: salta lo que el servidor no aceptó y lo que depende de eso
   const siguiente = (ops) => {
     const malos = new Set();
     for (const op of ops) {
       if (!op.error && !refs(op).some((id) => malos.has(id))) return op;
-      if (op.d.id && op.t !== 'volver') malos.add(op.d.id);
+      if (op.d.id && !['volver', 'kmsalida'].includes(op.t)) malos.add(op.d.id);
     }
     return null;
   };

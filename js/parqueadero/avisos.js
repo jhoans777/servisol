@@ -22,31 +22,32 @@
     return w.Notification.permission === 'denied' ? 'bloqueado' : '';
   };
 
-  const celular = ({ sb, rpc }) => {
-    const reg = () => navigator.serviceWorker.getRegistration('parqueadero.html').then((r) => r && r.active?.scriptURL.endsWith('/sw-avisos.js') ? r : null);
+  // Remisiones usa lo mismo con su propia página, su sw.js y sus funciones (SQL 82)
+  const celular = ({ sb, rpc, app = '', pagina = 'parqueadero.html', sw = 'sw-avisos.js', pre = 'parq_avisos_' }) => {
+    const reg = () => navigator.serviceWorker.getRegistration(pagina).then((r) => r && r.active?.scriptURL.endsWith('/' + sw) ? r : null);
     const actual = async () => { try { return impide(window) ? null : (await (await reg())?.pushManager.getSubscription()) || null; } catch { return null; } };
     const funcion = async (datos) => {
-      const { data, error } = await sb().functions.invoke('avisos', { body: datos });
+      const { data, error } = await sb().functions.invoke('avisos', { body: app ? { ...datos, app } : datos });
       if (!error) return data;
       let c = ''; try { c = (await error.context.json()).error; } catch {}
       throw new Error(/^[A-Z_]+$/.test(c) ? c : error.context?.status === 404 ? 'AVISOS_SIN_INSTALAR' : error.name === 'FunctionsFetchError' ? 'network' : 'AVISO_NO_SALIO');
     };
     const apagar = async () => {
       const s = await actual(); if (!s) return;
-      await rpc('parq_avisos_apagar', { p_endpoint: s.endpoint });
+      await rpc(pre + 'apagar', { p_endpoint: s.endpoint });
       await s.unsubscribe();
     };
     // Debe llamarse desde un toque: el navegador solo pregunta por el permiso así
     const encender = async () => {
       if (await Notification.requestPermission() !== 'granted') throw new Error('PERMISO_NEGADO');
       const { publica } = await funcion({ accion: 'clave' });
-      await navigator.serviceWorker.register('sw-avisos.js', { scope: 'parqueadero.html' });
+      await navigator.serviceWorker.register(sw, { scope: pagina });
       let r; for (let i = 0; i < 50 && !(r = await reg()); i++) await new Promise((ok) => setTimeout(ok, 100));
       if (!r) throw new Error('AVISO_NO_SALIO');
       const vieja = await r.pushManager.getSubscription(); if (vieja) await vieja.unsubscribe(); // pudo quedar de otra cuenta o con otra llave
       let s; try { s = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deB64(publica) }); } catch (e) { console.warn('[Avisos]', e); throw new Error('AVISO_NO_SALIO'); }
       try {
-        await rpc('parq_avisos_encender', { p_endpoint: s.endpoint, p_p256dh: aB64(s.getKey('p256dh')), p_auth: aB64(s.getKey('auth')) });
+        await rpc(pre + 'encender', { p_endpoint: s.endpoint, p_p256dh: aB64(s.getKey('p256dh')), p_auth: aB64(s.getKey('auth')) });
       } catch (e) { await s.unsubscribe().catch(() => {}); throw e; }
       await funcion({ accion: 'prueba', endpoint: s.endpoint });
     };

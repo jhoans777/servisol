@@ -1,5 +1,7 @@
 // Servisol Group · Edge Function "avisos"
-// Envía al celular de los jefes el aviso diario de mensualidades del Parqueadero.
+// Envía al celular de los jefes el aviso diario de mensualidades del Parqueadero y los avisos de Remisiones.
+//   remisiones (base)  envía lo pendiente de Remisiones (fallas, urgentes, demoras). Lo pide la base (SQL 82), con la misma clave.
+// En «clave» y «prueba», app: 'remisiones' es para esa zona; sin app, el Parqueadero.
 //   clave    (jefe)   devuelve la llave pública para encender los avisos; la primera vez crea las llaves.
 //   prueba   (jefe)   envía un aviso de prueba al celular de quien lo pide.
 //   diario   (reloj)  envía el aviso del día. Solo lo pide la base (pg_cron, SQL 80), con su clave secreta.
@@ -61,11 +63,11 @@ const firmar = async (endpoint: string, ll: Llaves) => {
 };
 
 // 'ok' llegó · 'muerto' ese celular ya no recibe · 'fallo' se intenta después
-const enviar = async (c: Celular, aviso: { titulo: string; texto: string }, ll: Llaves): Promise<'ok' | 'muerto' | 'fallo'> => {
+const enviar = async (c: Celular, aviso: { titulo: string; texto: string; tag?: string }, ll: Llaves, urgencia = 'normal'): Promise<'ok' | 'muerto' | 'fallo'> => {
   try {
     const r = await fetch(c.endpoint, {
       method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(10000), body: await cifrar(JSON.stringify(aviso), c),
-      headers: { Authorization: await firmar(c.endpoint, ll), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '43200', Urgency: 'normal' },
+      headers: { Authorization: await firmar(c.endpoint, ll), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '43200', Urgency: urgencia },
     });
     await r.body?.cancel();
     if (r.ok) return 'ok';
@@ -110,19 +112,35 @@ Deno.serve(async (req) => {
       return resp({ enviados: de('ok').length, muertos: de('muerto').length, fallaron: de('fallo').length });
     }
 
-    // Lo demás: un administrador, o un gerente del parqueadero, con su cuenta activa
+    if (p?.accion === 'remisiones') {
+      const ll = await llaves();
+      if (!igual(req.headers.get('x-avisos-clave') || '', ll.clave)) return fallo('No permitido', 403);
+      const t = await rpc('rem_avisos_tomar') as { avisos: { id: number; titulo: string; texto: string }[]; celulares: Celular[] };
+      const muertos = new Set<string>(), listos: number[] = [];
+      for (const a of t.avisos) {
+        const vivos = t.celulares.filter((c) => !muertos.has(c.id));
+        const r = await Promise.all(vivos.map((c) => enviar(c, { titulo: a.titulo, texto: a.texto, tag: `rem-${a.id}` }, ll, 'high')));
+        r.forEach((x, i) => { if (x === 'muerto') muertos.add(vivos[i].id); });
+        if (r.includes('ok') || !r.includes('fallo')) listos.push(a.id);
+      }
+      await rpc('rem_avisos_resultado', { p_listos: listos, p_muertos: [...muertos] });
+      return resp({ avisos: t.avisos.length, listos: listos.length, muertos: muertos.size });
+    }
+
+    // Lo demás: un administrador, o un gerente de esa zona, con su cuenta activa
+    const zona = p?.app === 'remisiones' ? 'remisiones' : 'parqueadero', pre = zona === 'remisiones' ? 'rem_avisos' : 'parq_avisos';
     const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
     const { data: quien, error } = await admin.auth.getUser(token);
     if (error || !quien?.user) return fallo('Sesión no válida', 401);
     const { data: yo } = await web.from('perfiles').select('id, rol, apps, activo').eq('id', quien.user.id).maybeSingle();
-    if (!yo?.activo || !(yo.rol === 'admin' || (yo.rol === 'gerente' && (yo.apps || []).includes('parqueadero')))) return fallo('SIN_PERMISO', 403);
+    if (!yo?.activo || !(yo.rol === 'admin' || (yo.rol === 'gerente' && (yo.apps || []).includes(zona)))) return fallo('SIN_PERMISO', 403);
 
     if (p?.accion === 'clave') return resp({ publica: (await llaves()).publica });
     if (p?.accion === 'prueba') {
-      const c = await rpc('parq_avisos_celular', { p_persona: yo.id, p_endpoint: String(p.endpoint || '') }) as Celular | null;
+      const c = await rpc(`${pre}_celular`, { p_persona: yo.id, p_endpoint: String(p.endpoint || '') }) as Celular | null;
       if (!c) return fallo('CELULAR_NO_VALIDO', 404);
-      const r = await enviar(c, { titulo: 'Avisos encendidos', texto: 'Aquí le llegará cada mañana lo de las mensualidades.' }, await llaves());
-      if (r === 'muerto') await rpc('parq_avisos_resultado', { p_muertos: [c.id], p_fallaron: [] });
+      const r = await enviar(c, { titulo: 'Avisos encendidos', texto: zona === 'remisiones' ? 'Aquí le llegará lo importante de los carros.' : 'Aquí le llegará cada mañana lo de las mensualidades.' }, await llaves());
+      if (r === 'muerto') await rpc(`${pre}_resultado`, zona === 'remisiones' ? { p_listos: [], p_muertos: [c.id] } : { p_muertos: [c.id], p_fallaron: [] });
       return r === 'ok' ? resp({ ok: true }) : fallo('AVISO_NO_SALIO', 502);
     }
     return fallo('Acción no válida');

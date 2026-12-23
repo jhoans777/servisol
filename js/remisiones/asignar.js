@@ -28,7 +28,7 @@
         <label class="marca"><input type="checkbox" id="t-urg"${a?.prioridad === 'alta' ? ' checked' : ''}><span>Es urgente</span></label>
         <label class="marca"><input type="checkbox" id="t-tel"${a?.mostrar_telefono ? ' checked' : ''}><span>Mostrarle el teléfono del cliente</span></label>
         ${a ? '<button type="button" class="enlace enlace--rojo" data-cancelar>Cancelar esta entrega</button>' : ''}${K.pie(a ? 'Guardar' : 'Asignar', 'Cerrar')}`, async (g) => {
-        const cant = K.cantidadDe($('#t-can', g).value);
+        const cant = K.cantidadDe($('#t-can', g).value, $('#t-ser', g).selectedOptions[0]?.dataset.u);
         if (!$('#t-cli', g).value) throw new Error('FALTA_CLIENTE'); if ($('#t-can', g).value.trim() && !cant) throw new Error('FALTA_CANTIDAD');
         await K.rpc('rem_guardar_asignacion', { p_id: id, p: { cliente: $('#t-cli', g).value, direccion: $('#t-dir', g).value, ciudad: D.clientes.find((c) => c.nombre === $('#t-cli', g).value)?.ciudad || '', servicio: $('#t-ser', g).value,
           unidad: $('#t-ser', g).selectedOptions[0]?.dataset.u || '', cantidad: cant ? String(cant) : '', conductor: $('#t-con', g).value, placa: $('#t-pla', g).value, fecha: $('#t-fec', g).value, nota: $('#t-not', g).value,

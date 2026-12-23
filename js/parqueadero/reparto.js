@@ -2,9 +2,10 @@
    Solo propone; quien guarda es el gerente o el administrador (app.js). Reglas:
    - Llena únicamente lo que está sin cubrir. No cambia lo que ya está puesto.
    - No pone a quien ese día ya tiene algo (turno, libre, permiso, vacaciones o incapacidad).
-   - Primero, que todo quede cubierto. Los sábados, domingos y festivos (especial) también van dos celadores de día.
+   - Primero, que todo quede cubierto: uno de día en el parqueadero; de noche, uno en el parqueadero y uno en la bomba.
+     Los sábados, domingos y festivos (especial), también uno de día en la bomba.
    - Nunca: menos de 12 horas entre turno y turno (nada de 24 horas seguidas) ni más de 3 noches seguidas, sumando las de celador.
-     Si por eso no alcanza la gente, queda sin cubrir lo que menos pesa: los celadores de día.
+     Si por eso no alcanza la gente, queda sin cubrir lo que menos pesa: el de la bomba de día.
    - Los descansos pedidos (libres) y no pasar de 6 días seguidos se cumplen siempre que alcance la gente; si no, se trabaja más.
    - Todos quedan con los mismos turnos: lo que una semana no se puede partir exacto se compensa en las siguientes del mismo mes.
      Los días de vacaciones, permiso o incapacidad no se recuperan.
@@ -14,7 +15,7 @@
   'use strict';
   const DESCANSO = 720; // minutos entre turnos
   const NOCHE_CELADOR = ['18:00', '06:00'];
-  const PUESTOS = ['parqueadero', 'bomba']; // los dos celadores obligatorios de cada noche
+  const PUESTOS = ['parqueadero', 'bomba']; // dónde puede estar un celador
   const puestoDe = (a) => a.puesto || 'parqueadero';
   const enMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
   const numDia = (d) => Math.round(Date.parse(d + 'T00:00:00Z') / 864e5);
@@ -105,9 +106,9 @@
     for (const p of activas) for (const d of dias) if (cerrado(p.id, d)) ocupado.add(p.id + d);
 
     const espacios = [];
-    // Celadores: dos por noche, uno del parqueadero y uno de la bomba (cada puesto se cubre aparte)
-    for (const dia of dias) for (const [como, puesto] of [['empleado', null], ...PUESTOS.map((x) => ['celador', x])]) {
-      const mismo = (a) => a.como === como && (!puesto || puestoDe(a) === puesto);
+    // La noche del parqueadero también la cubre quien ya esté puesto ahí como celador
+    for (const dia of dias) for (const [como, puesto] of [['empleado', null], ['celador', 'bomba']]) {
+      const mismo = (a) => (a.como === como && (!puesto || puestoDe(a) === puesto)) || (!puesto && a.como === 'celador' && puestoDe(a) === 'parqueadero' && deNoche(a));
       const tramos = puestos.filter(mismo).map((a) => a.r);
       const hs = [...turnosDe(horarios, como)].sort((x, y) => enMin(x.inicia) - enMin(y.inicia)), deDia = puesto && especial(dia) && horarios.find((h) => h.inicia === '06:00' && h.termina === '18:00');
       for (const h of como === 'celador' ? [...(deDia ? [deDia] : []), ...hs.slice(0, 1)] : hs) {
@@ -129,7 +130,7 @@
       if (!p) return null;
       ocupado.add(p.id + e.dia); de(p.id).rs.push(e.r); return p.id;
     });
-    // Lo que pesa dejar algo sin cubrir: primero se cubren el día y las noches, y con quien quede, los celadores de día
+    // Lo que pesa dejar algo sin cubrir: primero se cubren el parqueadero y las noches, y con quien quede, la bomba de día
     const pesa = (i) => (espacios[i].como === 'celador' && !espacios[i].noche ? 1e6 : 1e7);
     const abiertos = espacios.map((_, i) => i).filter((i) => !puesta[i]).sort((i, j) => espacios[i].r[0] - espacios[j].r[0] || pesa(j) - pesa(i) || i - j);
     // El fijo no cubre otros turnos; quien no lo es puede cubrir todo lo de su puesto
@@ -237,7 +238,7 @@
     };
     const rnd = azar(7), l = [intento(null)];
     for (let i = 0; i < (larga ? 60 : 150); i++) l.push(intento(rnd));
-    // Dos maneras: todo en orden de fecha, o primero el día y las noches y al final los celadores de día
+    // Dos maneras: todo en orden de fecha, o primero el parqueadero y las noches y al final la bomba de día
     const todos = abiertos.map((_, k) => k), deDia = todos.filter((k) => info[k].falta < 1e7);
     const mejor = [...l.sort((x, y) => x.puntos - y.puntos).slice(0, larga ? 3 : 8), ...caminos(todos), ...(deDia.length ? caminos([...todos.filter((k) => !deDia.includes(k)), ...deDia]) : [])].map(mejorar).sort((x, y) => x.puntos - y.puntos)[0];
     abiertos.forEach((i, k) => { puesta[i] = mejor.quien[k]; });

@@ -1091,6 +1091,7 @@
     }).finally(pintarSemana);
   };
   // Cómo se ve cada código. Celadores: policía con P (parqueadero) y policía con surtidor (bomba, Servi 10)
+  const textoCompleto = (d) => `Día completo: ${T.especial(d) ? '2 personas de día' : '1 persona de día'} y 2 de noche`;
   const POL = { C1: 'P', C2: '⛽', C3: 'P', C4: '⛽' }, DE_DIA = T.DE_DIA, pol = (c) => `<span class="pol" aria-hidden="true">👮<u class="${{ C3: 'C1', C4: 'C2' }[c] || c}">${POL[c]}</u>${DE_DIA.includes(c) ? '<b>☀️</b>' : ''}</span>`;
   const enTexto = (c) => POL[c] ? `👮 ${POL[c]}${DE_DIA.includes(c) ? ' ☀️' : ''}` : c;
   const letraDe = (c) => POL[c] ? pol(c) : c === 'I' ? 'Inc' : c;
@@ -1122,7 +1123,7 @@
     const b = (v, icono, n, dice) => `<button type="button" data-pincel="${v}" aria-pressed="${pincel === v}" aria-label="${esc(dice)}" title="${esc(dice)}">${icono}${n ? `<span>${n}</span>` : ''}</button>`;
     const e = (x) => `<em aria-hidden="true">${x}</em>`, dice = (c) => { const x = T.CODIGOS[c]; return `${x.nombre}${x.inicia ? `, ${textoHoras(x)}` : ''}`; };
     // Para varios días seguidos de vacaciones o permiso está el botón por fechas
-    const botones = b('D', e('☀️'), 'Día', dice('D')) + b('N', e('🌙'), 'Noche', dice('N')) + b('C1', pol('C1'), '', dice('C1')) + b('C2', pol('C2'), '', dice('C2')) + b('C3', pol('C3'), '', dice('C3')) + b('C4', pol('C4'), '', dice('C4')) + b('L', e('🛌'), 'Descanso', dice('L')) + b('V', e('🏖️'), 'Vacac.', dice('V')) + b('P', e('📝'), 'Permiso', dice('P')) + b('F', e('❌'), 'Falta', dice('F'));
+    const botones = b('D', e('☀️'), 'Día', dice('D')) + b('N', e('🌙'), 'Noche', dice('N')) + b('C1', pol('C1'), '', dice('C1')) + b('C2', pol('C2'), '', dice('C2')) + b('C4', pol('C4'), '', dice('C4')) + b('L', e('🛌'), 'Descanso', dice('L')) + b('V', e('🏖️'), 'Vacac.', dice('V')) + b('P', e('📝'), 'Permiso', dice('P')) + b('F', e('❌'), 'Falta', dice('F'));
     const x = T.CODIGOS[pincel];
     poner(el, `<div class="tarjeta pincel"><div class="pincel__l" role="group" aria-label="Qué poner">${botones}${b('borrar', e('🧽'), 'Borrar', 'Borrar: deja la casilla vacía')}${b('detalle', e('✏️'), 'Detalle', 'Detalle: abre la casilla para poner nota u otro turno')}</div>
       <p class="nota pincel__q" aria-live="polite">${x ? `Tocando para asignar: <b>${esc(x.nombre)}${x.inicia ? ` (${doce(x.inicia)}–${doce(x.termina)})` : ''}</b>` : pincel === 'borrar' ? 'Tocando para <b>borrar</b> la casilla' : pincel === 'detalle' ? 'Toque una casilla para ver su <b>detalle</b>' : 'Escoja un turno y toque las casillas'}</p></div>
@@ -1170,7 +1171,7 @@
       if (jefe) res.get(p.id).forEach((v, i) => celdas.set(`${p.id}|r${i}`, [esTotal(i) ? 'rs rs--t' : 'rs', v]));
     }
     if (jefe) for (const d of dias) {
-      const f = T.faltan(s.agenda, d, cuenta), que = f.length ? 'Falta ' + f.map((c) => T.CODIGOS[c].nombre).join(', ') : `Día completo: 1 de día, 1 de noche y 2 celadores${T.especial(d) ? ' de día y 2 de noche' : ''}`, van = `${T.puestosDe(d).length - f.length}/${T.puestosDe(d).length}`;
+      const f = T.faltan(s.agenda, d, cuenta), que = f.length ? 'Falta ' + f.map((c) => T.CODIGOS[c].nombre).join(', ') : textoCompleto(d), van = `${T.puestosDe(d).length - f.length}/${T.puestosDe(d).length}`;
       celdas.set(`e|${d}`, [f.length ? 'falta' : 'bien', `<button type="button" data-dia="${d}" aria-label="${esc(fechaLarga(d))}: ${que}" title="${que}">${!f.length ? 'OK' : `<span class="cor">${van}</span><span class="lar">${largo ? van : f.map((c) => POL[c] ? pol(c) : `<span>${T.CODIGOS[c].nombre}</span>`).join('')}</span>`}</button>`]);
     }
     const clave = JSON.stringify([jefe, modoH, dias[0], hoy, filas.map((p) => [p.id, p.nombre, p.activa, p.empleado, p.celador, fijoDe(p.id) && nombreFijo(fijoDe(p.id))])]), caja = $('#sem-cuadro');
@@ -1206,7 +1207,7 @@
       + (leyenda ? `<div class="ley">${leyenda}</div>` : '')
       + (jefe && !s.horarios.length ? '<div class="tarjeta"><div class="paso"><b>Primero, los turnos de las 24 horas</b></div><p class="nota nota--0">Para usar la paleta, cree los de 12 horas: Día y Noche. Después puede cambiarlos en Editar turnos.</p><div class="sem-acc sem-acc--2"><button type="button" class="btn btn--pet" data-preparar="2">2 turnos de 12 horas</button><button type="button" class="btn btn--claro" data-preparar="3">3 turnos de 8 horas</button></div></div>' : '')
       + (jefe && filas.length ? `<div class="res-movil"><h2 class="t-sec">Resumen de ${nombreMes(mes)}</h2><div class="tarjeta hs-caja"><table class="res"><thead><tr><th></th>${COLS_R.map(([, t, n]) => `<th scope="col" title="${n}">${t}</th>`).join('')}</tr></thead><tbody>${filas.map((p) => `<tr><th scope="row">${esc(conEmoji(p))}</th>${res.get(p.id).map((v, i) => `<td${esTotal(i) ? ' class="rs--t"' : ''}>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
-        <p class="nota nota--0">Un día queda en OK con 1 empleado de día, 1 de noche y 2 celadores en la noche. Los sábados, domingos y festivos van además 2 celadores de día (☀️). Toque el Estado del día para llenar los puestos. Las cuentas son de ${nombreMes(mes)}; cada turno suma completo en el día en que empieza, y quien hace dos turnos el mismo día suma 2 (se pone en Detalle). 👮 P es el celador del parqueadero y 👮 ⛽ el de la bomba (Servi 10).${usados.has('X') ? ' Los turnos de otra duración también suman en Turnos.' : ''}</p>` : '')
+        <p class="nota nota--0">Un día queda en OK con 1 persona de día y 2 de noche: una en el parqueadero y otra en la bomba. Los sábados, domingos, festivos, 24 y 31 de diciembre va también una de día en la bomba (☀️). Toque el Estado del día para llenar los puestos. Las cuentas son de ${nombreMes(mes)}; cada turno suma completo en el día en que empieza, y quien hace dos turnos el mismo día suma 2 (se pone en Detalle). 👮 P es el celador del parqueadero y 👮 ⛽ el de la bomba (Servi 10).${usados.has('X') ? ' Los turnos de otra duración también suman en Turnos.' : ''}</p>` : '')
       + (jefe && !s.personas.some((p) => p.celador) ? '<p class="nota nota--0">Para agendar celadores, créelos en <a href="usuarios.html">Usuarios</a> con el puesto Celador.</p>' : ''));
 
     // Jefe: quién está disponible hoy. Los demás: su semana, día por día
@@ -1324,7 +1325,7 @@
     const a2 = doble(id, d), c2 = a2 ? T.codigo({ ...a2, falto: false }) : ''; // el segundo turno de ese día
     if (yaPagado(id, d)) return abrir(`<h2 id="dlg-t">${esc(conEmoji(p))}</h2><p>${fechaLarga(d)}</p><div class="alerta alerta--info">🔒 ${ERRORES.DIA_PAGADO}</div>
       <p>${esc([a, a2].filter(Boolean).map(diceDe).join(' y ') || diceDe())}${a?.nota ? `\nNota: ${esc(a.nota)}` : ''}</p><div class="dlg__acc dlg__acc--uno"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button></div>`);
-    const puede2 = [...T.PUESTOS, ...DE_DIA].filter((c) => c === c2 || (p[T.CODIGOS[c].como] && T.horarioDe(semana.horarios, c)));
+    const puede2 = T.TURNOS.filter((c) => c === c2 || (p[T.CODIGOS[c].como] && T.horarioDe(semana.horarios, c)));
     const op = (v, t, sub) => `<label class="op"><input type="radio" name="que" value="${esc(v)}"${(a ? (a.tipo === 'turno' ? a.horario_id : a.tipo) : '') === v ? ' checked' : ''}><span><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`;
     const viejo = a?.tipo === 'turno' && !semana.horarios.some((h) => h.id === a.horario_id);
     // Puesto del celador: el que tenía; si no, el que falte esa noche
@@ -1505,13 +1506,14 @@
     });
   };
 
-  /* Un día completo: 1 empleado de día, 1 de noche y 2 celadores en la noche (sábados, domingos y festivos, también 2 de día). Un puesto por renglón, todos en la misma ventana.
+  /* Un día completo: los puestos de T.puestosDe. Si ese día ya hay un celador de más en el parqueadero, también sale. Un puesto por renglón, todos en la misma ventana.
      Otros turnos, descansos y notas se ponen con la paleta o en Detalle. */
   const ventanaDia = (dia) => {
-    const puestos = T.puestosDe(dia), sinCrear = puestos.filter((c) => !T.horarioDe(semana.horarios, c));
+    const pide = T.puestosDe(dia), sinCrear = pide.filter((c) => !T.horarioDe(semana.horarios, c));
     if (sinCrear.length) return avisar(`Primero cree los turnos de 12 horas (${sinCrear.map((c) => T.CODIGOS[c].nombre).join(', ')}) con el botón Crear ahora.`, 'mal');
     const activa = (a) => semana.personas.find((p) => p.id === a.persona)?.activa !== false;
     const en = (c) => semana.agenda.filter((a) => a.dia === dia && T.trabaja(a) && (dia < hoyStr() || activa(a)) && T.codigo(a) === c).map((a) => a.persona);
+    const puestos = [...pide, ...['C1', 'C3'].filter((c) => en(c).length)];
     const nom = (id) => semana.personas.find((p) => p.id === id)?.nombre || 'Otra persona';
     const tiene = (id, c) => { const a = agendado(id, dia), k = T.codigo(a); if (yaPagado(id, dia)) return ' · 🔒 pagado'; return !k || k === c || doble(id, dia) ? '' : ` · ${k === 'F' ? 'No vino' : k === 'X' ? a.horario : k === 'I' ? 'Incapacidad' : T.CODIGOS[k].nombre}`; };
     const fila = (c) => {
@@ -1548,7 +1550,7 @@
       const rep = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
       const av = sel.filter((x) => x.value && x.value !== x.dataset.antes && ausente(x.value, dia)).map((x) => `${nom(x.value)} está ${ausente(x.value, dia)} ese día.`);
       rep.forEach((id) => av.push(`${nom(id)} hace dos turnos ese día: cuentan 2.${noche.filter((x) => x === id).length !== 1 ? ' Son a la misma hora.' : ' Son 24 horas seguidas.'}`));
-      $('#y-aviso').innerHTML = (faltan.length ? `<div class="alerta"><b>${puestos.length - faltan.length} de ${puestos.length}.</b> Falta: ${faltan.map((c) => T.CODIGOS[c].nombre).join(', ')}.</div>` : `<div class="alerta alerta--ok"><b>Día completo:</b> 1 de día, 1 de noche y 2 celadores${puestos.length > 4 ? ' de día y 2 de noche' : ''}.</div>`) + cajaAvisos(av);
+      $('#y-aviso').innerHTML = (faltan.length ? `<div class="alerta"><b>${pide.length - faltan.length} de ${pide.length}.</b> Falta: ${faltan.map((c) => T.CODIGOS[c].nombre).join(', ')}.</div>` : `<div class="alerta alerta--ok"><b>${textoCompleto(dia)}.</b></div>`) + cajaAvisos(av);
       $('button[type=submit]', f).textContent = av.length ? 'Guardar igual' : 'Guardar';
     };
     f.addEventListener('change', ver); ver();

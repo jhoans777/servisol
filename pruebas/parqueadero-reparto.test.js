@@ -12,22 +12,21 @@ const revisar = (plan, libres = 1) => {
 };
 test('4 empleados y 3 celadores: todo cubierto y parejo', () => {
   const p = R.proponer({ ...base, personas: [e('a'), e('b'), e('c'), e('d'), c('x'), c('y'), c('z')] });
-  assert.equal(p.length, 28); assert(p.every((x) => x.persona)); revisar(p);
-  const k = cuenta(p); assert(['a', 'b', 'c', 'd'].every((i) => k[i] === 3 || k[i] === 4)); assert(['x', 'y', 'z'].every((i) => k[i] === 4 || k[i] === 5));
+  assert.equal(p.length, 21); assert(p.every((x) => x.persona)); revisar(p);
+  const k = cuenta(p); assert(['a', 'b', 'c', 'd'].every((i) => k[i] === 3 || k[i] === 4)); assert(['x', 'y', 'z'].every((i) => k[i] === 2 || k[i] === 3));
   const noches = p.filter((x) => x.horario === N && x.como === 'empleado').reduce((o, x) => (o[x.persona] = (o[x.persona] || 0) + 1, o), {});
   assert(Object.values(noches).every((n) => n <= 3), JSON.stringify(noches));
 });
-test('el celador solo va de noche', () => { for (const x of R.proponer({ ...base, personas: [c('x')] })) if (x.persona) assert.equal(x.horario, N); });
-test('sin celador, las 7 noches quedan pendientes en los dos puestos', () => assert.equal(R.proponer({ ...base, personas: [e('a')] }).filter((x) => x.como === 'celador' && !x.persona).length, 14));
-test('cada noche pide un celador del parqueadero y uno de la bomba', () => {
-  const p = R.proponer({ ...base, personas: [c('x'), c('y'), c('z')] }).filter((x) => x.como === 'celador');
-  for (const d of dias) assert.deepEqual(p.filter((x) => x.dia === d).map((x) => x.puesto).sort(), ['bomba', 'parqueadero']);
-  for (const d of dias) { const q = p.filter((x) => x.dia === d && x.persona); assert.equal(new Set(q.map((x) => x.persona)).size, q.length); }
+test('el celador entre semana solo va de noche', () => { for (const x of R.proponer({ ...base, personas: [c('x')] })) if (x.persona) assert.equal(x.horario, N); });
+test('cada noche pide uno en el parqueadero y uno en la bomba', () => {
+  const p = R.proponer({ ...base, personas: [e('a')] });
+  for (const d of dias) assert.deepEqual(p.filter((x) => x.dia === d && x.noche).map((x) => x.puesto || x.como).sort(), ['bomba', 'empleado']);
+  assert.equal(p.filter((x) => x.como === 'celador' && !x.persona).length, 7);
 });
-test('si ya está el del parqueadero, solo falta el de la bomba', () => {
-  const agenda = [{ ...turno('x', dias[0], N, 'celador'), puesto: 'parqueadero' }];
-  const p = R.proponer({ ...base, agenda, personas: [c('x'), c('y')] }).filter((x) => x.como === 'celador' && x.dia === dias[0]);
-  assert.deepEqual(p.map((x) => x.puesto), ['bomba']);
+test('si ya hay un celador en el parqueadero, esa noche solo falta la bomba; de día no cubre al empleado', () => {
+  const agenda = [{ ...turno('x', dias[0], N, 'celador'), puesto: 'parqueadero' }, { ...turno('y', dias[1], D, 'celador'), puesto: 'parqueadero' }];
+  const p = R.proponer({ ...base, agenda, personas: [c('x'), c('y')] });
+  assert.deepEqual(p.filter((x) => x.dia === dias[0]).map((x) => x.puesto || x.horario.id), ['D', 'bomba']); assert.equal(p.filter((x) => x.dia === dias[1]).length, 3);
 });
 test('no toca vacaciones ni lo ya puesto', () => {
   const agenda = [...dias.map((dia) => ({ persona: 'a', dia, tipo: 'vacaciones', como: 'empleado' })), turno('b', dias[0], D)];
@@ -41,8 +40,8 @@ test('respeta la noche del domingo anterior', () => {
 test('cubrir va primero que los descansos; nunca 24 horas ni 4 noches', () => {
   const p = R.proponer({ ...base, libres: 2, personas: [e('a'), e('b')] }); revisar(p, 0);
   assert.equal(p.filter((x) => x.como === 'empleado' && !x.persona).length, 1); // con 2 personas, una de las 14
-  const n = R.proponer({ ...base, personas: [c('x'), c('y')] });
-  for (const i of ['x', 'y']) { const l = n.filter((x) => x.persona === i).map((x) => dias.indexOf(x.dia)); assert(!l.some((d) => [1, 2, 3].every((k) => l.includes(d + k)))); }
+  const n = R.proponer({ ...base, personas: [c('x')] });
+  for (const i of ['x']) { const l = n.filter((x) => x.persona === i).map((x) => dias.indexOf(x.dia)); assert(!l.some((d) => [1, 2, 3].every((k) => l.includes(d + k)))); }
 });
 test('no propone turnos que ya empezaron', () => {
   const p = R.proponer({ ...base, ahora: R.rango(D, dias[3])[0] + 60, personas: [e('a'), e('b')] });
@@ -99,8 +98,8 @@ test('al fijo no se le ponen otros turnos aunque falte gente', () => {
   assert(R.proponer({ ...base, personas: [e('pedro')], fijos }).every((x) => x.persona !== 'pedro' || (x.horario === D && x.dia !== dias[2])));
 });
 test('quien tiene los dos puestos ayuda a emparejar', () => {
-  const h = seguidas(4, [e('a'), e('b'), e('c'), { ...e('m'), celador: true }, c('x'), c('y'), c('z')]);
-  assert(dif(h, ['a', 'b', 'c', 'm', 'x', 'y', 'z']) <= 12, JSON.stringify(h));
+  const h = seguidas(4, [e('a'), e('b'), e('c'), { ...e('m'), celador: true }, { ...e('n'), celador: true }, c('x')]);
+  assert(dif(h, ['a', 'b', 'c', 'm', 'n', 'x']) <= 12, JSON.stringify(h));
 });
 test('las vacaciones no se recuperan después', () => {
   const agenda = dias.slice(0, 7).map((dia) => ({ persona: 'a', dia: mas(dia, -7), tipo: 'vacaciones', como: 'empleado' }));
@@ -135,9 +134,9 @@ test('quincena: todo cubierto, mismas horas, y el fijo solo en lo suyo', () => {
   }
   for (const m of ['2027-01', '2027-02']) { const h = {}; ag.filter((a) => a.dia.startsWith(m)).forEach((a) => { h[a.persona] = (h[a.persona] || 0) + 1; }); assert(dif(h, ids6) <= 1, JSON.stringify(h)); }
 });
-test('quincena: rotan entre día, noche, celador del parqueadero y de la bomba', () => {
+test('quincena: rotan entre día, noche y bomba', () => {
   const { ag } = quincenas([['2027-01', 1], ['2027-01', 2]], equipo, fijoP([7]));
-  for (const [n, f] of [['noche', (a) => a.como === 'empleado' && a.horario_id === 'N'], ['P', (a) => a.puesto === 'parqueadero'], ['B', (a) => a.puesto === 'bomba']]) {
+  for (const [n, f] of [['noche', (a) => a.como === 'empleado' && a.horario_id === 'N'], ['B', (a) => a.puesto === 'bomba']]) {
     const k = {}; ag.filter(f).forEach((a) => { k[a.persona] = (k[a.persona] || 0) + 1; }); assert(dif(k, ids6) <= 2, n + JSON.stringify(k));
   }
 });
@@ -169,15 +168,14 @@ const limpio = (p) => {
     for (const d of n) assert(![1, 2, 3].every((k) => n.has(mas(d, k))), id);
   }
 };
-test('sábados, domingos y festivos: seis turnos; con 7 personas todo cubierto', () => {
-  const p = quin([e('pedro'), ...ids6.map(dos)], conFijo(0)); limpio(p);
-  assert.equal(p.length, 72); assert(p.every((x) => x.persona));
-  assert.deepEqual(p.filter((x) => x.dia === '2027-01-11' && x.horario === D).map((x) => x.puesto || x.como).sort(), ['bomba', 'empleado', 'parqueadero']); // festivo
-  assert.equal(p.filter((x) => x.dia === '2027-01-05').length, 4);
-});
-test('con 5 personas: el mínimo posible sin cubrir, y son celadores de día', () => {
-  const p = quin([e('pedro'), ...ids6.slice(0, 4).map(dos)], conFijo(0)), h = p.filter((x) => !x.persona); limpio(p);
-  assert.equal(h.length, 11); assert(h.every((x) => x.como === 'celador' && x.horario === D)); // 11: calculado aparte, probando todas las combinaciones
+test('5 personas, el fijo con 2 descansos: todo cubierto y todos descansan', () => {
+  for (const [fijo, turnosFijo] of [[conFijo(2), 13], [conFijo(0), 15]]) {
+    const p = quin([e('pedro'), ...ids6.slice(0, 4).map(dos)], fijo), k = cuenta(p); limpio(p);
+    assert.equal(p.length, 51); assert(p.every((x) => x.persona)); // 15 días × 3 y 6 días con uno más
+    assert.equal(k.pedro, turnosFijo); assert(ids6.slice(0, 4).every((i) => k[i] <= 10), JSON.stringify(k));
+    assert.deepEqual(p.filter((x) => x.dia === '2027-01-11' && x.horario === D).map((x) => x.puesto || x.como).sort(), ['bomba', 'empleado']); // festivo
+    assert.equal(p.filter((x) => x.dia === '2027-01-05').length, 3);
+  }
 });
 test('las noches de la quincena anterior cuentan para las 3 seguidas', () => {
   const antes = ['2026-12-29', '2026-12-30', '2026-12-31'].map((d) => turno('a', d, N));

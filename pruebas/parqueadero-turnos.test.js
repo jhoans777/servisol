@@ -18,13 +18,14 @@ test('resumen del mes: 12 h por turno, los viejos con sus horas, la falta no sum
   assert.deepEqual([r.D, r.N, r.C, r.X, r.turnos, r.horas, r.L, r.V, r.P, r.F, r.novedades], [1, 1, 2, 1, 5, 56, 1, 1, 1, 1, 3]);
 });
 test('puestos sin cubrir', () => {
-  assert.deepEqual(T.faltan([], '2026-12-01'), ['D', 'N', 'C1', 'C2']);
+  assert.deepEqual(T.faltan([], '2026-12-01'), ['D', 'N', 'C2']);
   const cuatro = ['D', 'N', 'C1', 'C2'].map((c, i) => t('p' + i, '01', c));
   assert.deepEqual(T.faltan(cuatro, '2026-12-01'), []);
-  assert.deepEqual(T.faltan(cuatro.map((a, i) => i === 1 ? { ...a, falto: true } : a), '2026-12-01'), ['N']);
+  assert.deepEqual(T.faltan(cuatro.map((a, i) => i === 1 ? { ...a, falto: true } : a), '2026-12-01'), []); // el celador del parqueadero cubre esa noche
+  assert.deepEqual(T.faltan(cuatro.map((a, i) => i === 1 || i === 2 ? { ...a, falto: true } : a), '2026-12-01'), ['N']);
   assert.deepEqual(T.faltan(cuatro, '2026-12-01', (a) => a.persona !== 'p3'), ['C2']); // ya no trabaja aquí
-  assert.deepEqual(T.faltan(['M', 'T', 'O'].map((c, i) => t('p' + i, '01', c)), '2026-12-01'), ['C1', 'C2']); // 3 turnos de 8 horas
-  assert.deepEqual(T.faltan([t('a', '01', 'M')], '2026-12-01'), ['D', 'N', 'C1', 'C2']);
+  assert.deepEqual(T.faltan(['M', 'T', 'O'].map((c, i) => t('p' + i, '01', c)), '2026-12-01'), ['C2']); // 3 turnos de 8 horas
+  assert.deepEqual(T.faltan([t('a', '01', 'M')], '2026-12-01'), ['D', 'N', 'C2']);
 });
 test('avisos: puesto repetido y salir a las 6 para entrar a las 6', () => {
   const dias = T.diasDe('2026-12'), n = (x) => x.toUpperCase();
@@ -57,10 +58,10 @@ test('dos turnos el mismo día cuentan 2, y una falta en uno no borra el otro', 
   assert.match(T.avisos([t('a', '03', 'N', { orden: 1 }), t('a', '03', 'C1', { orden: 2 })], dias, String).get('a|2026-12-03')[0], /misma hora/);
   assert.match(T.avisos([...dos, t('a', '04', 'D')], dias, String).get('a|2026-12-04')[0], /Sin descanso/);
 });
-test('sábados, domingos y festivos: también dos celadores de día', () => {
-  assert.deepEqual(['2026-12-20', '2026-12-24', '2026-12-25', '2026-12-26', '2027-01-11'].map((d) => T.puestosDe(d).length), [4, 4, 6, 6, 6]); // antes del 23 de diciembre no se pedía
+test('sábados, domingos, festivos, 24 y 31 de diciembre: también uno de día en la bomba', () => {
+  assert.deepEqual(['2026-12-20', '2026-12-24', '2026-12-25', '2026-12-26', '2027-01-11'].map((d) => T.puestosDe(d).length), [3, 4, 4, 4, 4]); // antes del 23 de diciembre no se pedía
   const dc = (puesto) => ({ ...t('a', '26', 'D'), como: 'celador', puesto });
-  assert.deepEqual([dc('parqueadero'), dc('bomba')].map(T.codigo), ['C3', 'C4']); assert.deepEqual(T.faltan([dc('parqueadero')], '2026-12-26'), ['D', 'N', 'C1', 'C2', 'C4']);
+  assert.deepEqual([dc('parqueadero'), dc('bomba')].map(T.codigo), ['C3', 'C4']); assert.deepEqual(T.faltan([dc('parqueadero')], '2026-12-26'), ['D', 'C4', 'N', 'C2']);
   assert.equal(T.resumen(T.indice([dc('bomba')]), 'a', T.diasDe('2026-12')).C, 1);
 });
 test('avisa la cuarta noche seguida', () => {

@@ -15,7 +15,7 @@ test('casillas con palabras y color, fijo, doble turno, falta y domingos', () =>
   const [q1, q2, , res] = E.hojas(datos), [a, b, pie] = q1.filas;
   assert.equal(a[0].v, 'Ana (fijo)'); assert.equal(res.filas[0][0].v, 'Ana (fijo: Día)'); assert.equal(a[1].v, 'Día'); assert.match(a[1].fondo, /^#/); assert.equal(a[4].v, 'Descansa'); assert.equal(b[5].v, 'Día + Noche'); assert.equal(b[6].v, 'No vino');
   assert.equal(res.filas[0][col(res, 'Domingos y festivos')].v, 2); // 1 de enero y domingo 3
-  assert.equal(pie[1].v, 'Faltan 5'); assert.equal(q1.columnas[1].t, 'Vie 1'); assert(q1.columnas[1].fondo === q1.columnas[3].fondo && q1.columnas[1].fondo !== q1.columnas[2].fondo);
+  assert.equal(pie[1].v, 'Faltan 3'); assert.equal(q1.columnas[1].t, 'Vie 1'); assert(q1.columnas[1].fondo === q1.columnas[3].fondo && q1.columnas[1].fondo !== q1.columnas[2].fondo);
   assert(col(q1, 'Faltas') > 0); assert.equal(col(q2, 'Faltas'), -1); assert.equal(col(q1, 'Vacaciones'), -1); // sin columnas en cero
 });
 test('por quincena: horario, día por día y resumen, solo con sus días', () => {

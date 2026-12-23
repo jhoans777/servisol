@@ -31,9 +31,12 @@
     // Las novedades solo salen si alguien las tuvo
     const novedades = (dias) => NOV.filter(([c]) => gente.some((p) => T.resumen(idx, p.id, dias)[c]));
 
+    // Los puestos que se piden esos días y los que alguien tenga
+    const puestos = (dias) => ['D', 'C3', 'C4', 'N', 'C1', 'C2'].filter((c) => dias.some((d) => T.puestosDe(d).includes(c)) || agenda.some((a) => dias.includes(a.dia) && T.codigo(a) === c));
+
     const cuadro = (nombre, sub, dias) => {
       const usa = new Set(agenda.filter((a) => dias.includes(a.dia)).map(T.codigo)), nov = novedades(dias);
-      const ley = ['D', 'N', 'C1', 'C2', ...T.DE_DIA.filter((c) => usa.has(c) || dias.some(T.especial))].map((c) => [pinta(c), `${COD[c][1]}, ${textoHoras(T.CODIGOS[c])}`]);
+      const ley = puestos(dias).map((c) => [pinta(c), `${COD[c][1]}, ${textoHoras(T.CODIGOS[c])}`]);
       const ley2 = [...['L', 'V', 'P', 'F', 'I'].filter((c) => c === 'L' || usa.has(c)).map((c) => [pinta(c), COD[c][1]]), ...(usa.has('X') ? [[pinta('X', 'Otro'), 'Turno de otra duración']] : []), [{ v: 'Dom 1', ...ROJO, negrita: true }, 'Domingo o festivo']];
       const arriba = [];
       for (let i = 0; i < Math.max(ley.length, ley2.length); i++) { const f = []; if (ley[i]) [f[0], f[1]] = ley[i]; if (ley2[i]) [f[7], f[8]] = ley2[i]; arriba.push(f); }
@@ -49,7 +52,7 @@
 
     // Un renglón por día: quién está en cada puesto y quién descansa
     const porDia = (sub, dias) => {
-      const PU = ['D', ...(dias.some(T.especial) ? T.DE_DIA : []), 'N', 'C1', 'C2'];
+      const PU = puestos(dias);
       const hay = (c) => gente.some((p) => dias.some((d) => de(p, d).some((a) => c.includes(T.codigo(a))))), otros = hay(['X']), fuera = hay(['V', 'P', 'F', 'I']);
       return hoja('Día por día', sub, {
         columnas: [{ t: 'Fecha', ancho: 17 }, ...PU.map((c) => ({ t: { D: 'Día', N: 'Noche', C1: 'Celador parqueadero (noche)', C2: 'Celador bomba (noche)', C3: 'Celador parqueadero (día)', C4: 'Celador bomba (día)' }[c], ancho: 27, fondo: COD[c][2], letra: COD[c][3] })), ...(otros ? [{ t: 'Otros turnos', ancho: 24 }] : []), { t: 'Descansan', ancho: 44, fondo: COD.L[2], letra: N }, ...(fuera ? [{ t: 'No están', ancho: 34 }] : [])],
@@ -68,10 +71,10 @@
     const resumen = (sub, dias) => {
       const nov = novedades(dias), l = (p) => dias.flatMap((d) => de(p, d).filter(T.trabaja).map((a) => [d, T.codigo(a)]));
       return hoja('Resumen', sub, {
-        alto: 22, columnas: [{ t: 'Nombre', ancho: 28 }, n('Turnos'), n('Descansos', 11), n('De día'), n('De noche', 10), n('Celador parqueadero', 21), n('Celador bomba', 15), n('Celador de día', 15), n('Domingos y festivos', 20), ...nov.map(([, t, w]) => n(t, w))],
+        alto: 22, columnas: [{ t: 'Nombre', ancho: 28 }, n('Turnos'), n('Descansos', 11), ...puestos(dias).map((c) => n(...{ D: ['Día'], N: ['Noche', 10], C1: ['Celador parqueadero', 21], C2: ['Celador bomba', 15], C3: ['Celador parqueadero de día', 27], C4: ['Celador bomba de día', 22] }[c])), n('Domingos y festivos', 20), ...nov.map(([, t, w]) => n(t, w))],
         filas: gente.map((p) => {
           const r = T.resumen(idx, p.id, dias), t = l(p), k = (c) => num(t.filter((x) => x[1] === c).length);
-          return [{ v: p.fijo ? `${p.nombre} (fijo: ${p.fijo})` : p.nombre, negrita: true, encoge: true }, num(r.turnos, true), num(r.L), k('D'), k('N'), k('C1'), k('C2'), num(r.C - t.filter((x) => ['C1', 'C2'].includes(x[1])).length), num(t.filter(([d]) => domFest(d)).length), ...nov.map(([c]) => num(r[c]))];
+          return [{ v: p.fijo ? `${p.nombre} (fijo: ${p.fijo})` : p.nombre, negrita: true, encoge: true }, num(r.turnos, true), num(r.L), ...puestos(dias).map(k), num(t.filter(([d]) => domFest(d)).length), ...nov.map(([c]) => num(r[c]))];
         }),
       });
     };

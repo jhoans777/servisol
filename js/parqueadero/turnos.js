@@ -2,7 +2,9 @@
    Cada código es lo mismo que ya guarda parq_agenda (no hay columnas nuevas):
      D  empleado, 6 a. m. a 6 p. m.        N  empleado, 6 p. m. a 6 a. m.
      C1 celador con puesto "parqueadero"   C2 celador con puesto "bomba" (el que lee Servi 10)
-     C3 y C4: los mismos dos celadores, de 6 a. m. a 6 p. m. (sábados, domingos y festivos)
+     C3 y C4: los mismos, de 6 a. m. a 6 p. m.
+     Cada día se necesitan D, N y C2: de noche, uno en el parqueadero y uno en la bomba. Sábados, domingos y festivos, también C4.
+     C1 y C3 son un celador de más en el parqueadero: nunca hacen falta, pero C1 sirve para cubrir la noche.
      L  libre · V vacaciones · P permiso · I incapacidad (solo lo ya guardado)
      F  el turno que tenía, marcado "falto" (Nómina no lo cuenta)
      X  cualquier otro turno (los viejos de otra duración)
@@ -23,7 +25,7 @@
     F: { nombre: 'Falta / No vino' },
     I: { nombre: 'Incapacidad', tipo: 'incapacidad' },
   };
-  const PUESTOS = ['D', 'N', 'C1', 'C2'], DE_DIA = ['C3', 'C4']; // los 4 que deben quedar cubiertos cada día y los 2 más de sábados, domingos y festivos
+  const PUESTOS = ['D', 'N', 'C2'], TURNOS = ['D', 'N', 'C1', 'C2', 'C3', 'C4'], DE_DIA = ['C3', 'C4'];
   const DE_TIPO = { libre: 'L', vacaciones: 'V', permiso: 'P', incapacidad: 'I' };
   const enMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
   const tramo = (a) => { const i = enMin(a.inicia), f = enMin(a.termina); return [i, f > i ? f : f + 1440]; };
@@ -45,9 +47,10 @@
       ...[[1, 6], [3, 19], [6, 29], [8, 15], [10, 12], [11, 1], [11, 11]].map(([x, y]) => lunes(f2(x, y)))]));
   };
   const festivo = (d) => festivos(Number(d.slice(0, 4))).has(d);
-  // Días con dos celadores también de día. La regla empezó el 23 de diciembre de 2026: lo de antes no se marca como incompleto
-  const especial = (d) => d >= '2026-12-23' && (letra(d) >= 5 || festivo(d));
-  const puestosDe = (d) => (especial(d) ? [...PUESTOS, ...DE_DIA] : PUESTOS);
+  // Días con otra persona de día, en la bomba: sábados, domingos, festivos, 24 y 31 de diciembre.
+  // La regla empezó el 23 de diciembre de 2026: lo de antes no se marca como incompleto
+  const especial = (d) => d >= '2026-12-23' && (letra(d) >= 5 || festivo(d) || /-12-(24|31)$/.test(d));
+  const puestosDe = (d) => (especial(d) ? ['D', 'C4', 'N', 'C2'] : PUESTOS);
 
   const codigo = (a) => {
     if (!a) return '';
@@ -94,7 +97,7 @@
       .map((a) => { const s = cerca.find(([d]) => d === a.dia)[1]; return { a, r: tramo(a).map((x) => x + s) }; }).sort((x, y) => x.r[0] - y.r[0]);
     return puestosDe(dia).filter((c) => {
       const x = CODIGOS[c], [ini, fin] = tramo(x); let hasta = ini;
-      for (const { a, r } of t) if (a.como === x.como && (!x.puesto || (a.puesto || 'parqueadero') === x.puesto) && r[0] <= hasta) hasta = Math.max(hasta, r[1]);
+      for (const { a, r } of t) if (((a.como === x.como && (!x.puesto || (a.puesto || 'parqueadero') === x.puesto)) || (c === 'N' && codigo(a) === 'C1')) && r[0] <= hasta) hasta = Math.max(hasta, r[1]);
       return hasta < fin;
     });
   };
@@ -107,7 +110,7 @@
     const l = agenda.filter((a) => trabaja(a) && dias.includes(a.dia) && cuenta(a));
     for (const a of l) {
       const c = codigo(a);
-      const otros = [...PUESTOS, ...DE_DIA].includes(c) ? l.filter((b) => b !== a && b.dia === a.dia && codigo(b) === c) : [];
+      const otros = TURNOS.includes(c) ? l.filter((b) => b !== a && b.dia === a.dia && codigo(b) === c) : [];
       if (otros.length) poner(clave(a.persona, a.dia), `${CODIGOS[c].nombre} repetido: también ${otros.map((b) => nombre(b.persona)).join(' y ')}`);
       const k = clave(a.persona, a.dia), par = todos(idx.get(k)).filter(trabaja).map(tramo);
       if (par.length === 2 && !m.get(k)?.includes(MISMA_HORA) && par[0][0] < par[1][1] && par[1][0] < par[0][1]) poner(k, MISMA_HORA);
@@ -122,6 +125,6 @@
     return m;
   };
 
-  const api = { CODIGOS, PUESTOS, DE_DIA, puestosDe, especial, festivo, codigo, trabaja, horas, clave, indice, todos, tramo, horarioDe, resumen, faltan, avisos, masDias, lunesDe, diasDe, semanasDe };
+  const api = { CODIGOS, PUESTOS, TURNOS, DE_DIA, puestosDe, especial, festivo, codigo, trabaja, horas, clave, indice, todos, tramo, horarioDe, resumen, faltan, avisos, masDias, lunesDe, diasDe, semanasDe };
   if (typeof module !== 'undefined') module.exports = api; else window.ParqTurnos = api;
 })();

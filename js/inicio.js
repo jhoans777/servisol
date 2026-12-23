@@ -1,6 +1,7 @@
 /* Servisol Group · Tablero «Inicio» del administrador.
    Lo carga js/sesion.js SOLO cuando entra un administrador. Todos los números llegan ya calculados de
-   web.inicio_resumen (supabase/66), que vuelve a revisar que sea administrador: aquí no se suma plata ni se aplican tarifas. */
+   web.inicio_resumen (supabase/66), que vuelve a revisar que sea administrador: aquí no se suma plata ni se aplican tarifas.
+   Lo único aparte es quién está en la estación (Servi 10): sale del cuadro de turnos, que el administrador puede leer. */
 (function (raiz) {
   'use strict';
   const TZ = 'America/Bogota';
@@ -51,8 +52,29 @@
   const fila = (t, marca, v, nota = '', tono = '') => `<div class="ren${tono ? ` ren--${tono}` : ''}"><dt>${t} ${insignia(marca)}</dt><dd>${v}${nota ? `<small>${nota}</small>` : ''}</dd></div>`;
   const filas = (...f) => `<dl class="rens">${f.join('')}</dl>`;
   const VIVO = 'Tiempo real', F30 = 'Fijo 30 días', QNA = 'Quincena actual', TOTAL = 'Acumulado total';
-  // 'A, B, C y 4 más'
-  const nombres = (l, max) => { const v = l.slice(0, max).map(esc).join(', '), m = l.length - max; return m > 0 ? `${v} y ${m} más` : v; };
+
+  /* ---------- Servi 10: quién está en la estación ----------
+     x: { cuadro: filas de s10_cuadro con su bombero, celadores: s10_celadores_bomba }. Misma regla que «En turno ahora» (inicio_personal, supabase/66).
+     Un turno que pasa de medianoche sigue contando al otro día; en un turno partido, el rato del medio no cuenta. */
+  const enEstacion = ({ cuadro, celadores }, ahora) => {
+    const ms = (dia, h) => Date.parse(`${dia}T${h.slice(0, 5)}:00-05:00`), out = new Map();
+    const ver = (nombre, dia, a, b, celador) => {
+      const ini = ms(dia, a), fin = ms(dia, b) + (b.slice(0, 5) <= a.slice(0, 5) ? 864e5 : 0);
+      if (ahora >= ini && ahora < fin && !out.has(nombre)) out.set(nombre, { nombre, hasta: fin, celador });
+    };
+    for (const c of cuadro) if (c.turno_id && c.s10_bomberos?.activo) for (const t of c.tramos || []) ver(c.s10_bomberos.nombre, c.fecha, t.desde, t.hasta, false);
+    for (const c of celadores) if (!c.falto) ver(c.nombre, c.dia, c.inicia, c.termina, true);
+    return [...out.values()].sort((a, b) => a.celador - b.celador || a.nombre.localeCompare(b.nombre, 'es'));
+  };
+  const hoyPuesto = (x, ahora) => { const h = hoyCo(ahora); return x.cuadro.some((c) => c.fecha === h && c.turno_id); };
+  const leerEstacion = async (sb) => {
+    const ayer = hoyCo(Date.now() - 864e5), manana = hoyCo(Date.now() + 864e5); // hasta mañana, por si la página queda abierta
+    const [a, b] = await Promise.all([
+      sb.from('s10_cuadro').select('fecha,turno_id,tramos,s10_bomberos(nombre,activo)').gte('fecha', ayer).lte('fecha', manana),
+      sb.rpc('s10_celadores_bomba', { p_desde: ayer, p_hasta: manana })]);
+    if (a.error || b.error) throw a.error || b.error;
+    return { cuadro: a.data, celadores: b.data || [] };
+  };
 
   /* ---------- Tarjetas: cada una recibe su parte del resumen y el texto del período ---------- */
   const CUERPO = {
@@ -97,15 +119,11 @@
         fila('Novedades', VIVO, nov ? num(nov.vacaciones + nov.incapacidades) : SIN, nov ? `${num(nov.vacaciones)} en vacaciones · ${plural(nov.incapacidades, 'incapacidad', 'incapacidades')}` : ''))}</div></div>`;
     },
     servi10: (d, per, r) => {
-      const turno = r?.personal?.ok ? r.personal.en_turno?.servi10 : null;
-      const lista = filas(fila('Bomberos en turno ahora', VIVO, V(turno), 'según el cuadro de turnos'), fila('Bomberos activos', VIVO, V(d.bomberos)));
-      if (!d.inv_disponible) return lista + `<p class="recuerda recuerda--gris"><span><b>Inventario</b> ${SIN}</span></p>`;
-      const l = [];
-      if (d.agotados.length) l.push(`<span class="r-mal"><b>Falta pedir (${d.agotados.length}):</b> ${nombres(d.agotados, 8)}</span>`);
-      if (d.bajos.length) l.push(`<span class="r-ojo"><b>Quedan pocos (${d.bajos.length}):</b> ${nombres(d.bajos.map((x) => `${x.nombre} (${num(x.stock)})`), 5)}</span>`);
-      if (d.sin_conteo.length) l.push(`<span class="r-conteo"><b>Pendiente conteo (${d.sin_conteo.length}):</b> ${nombres(d.sin_conteo, 3)}</span>`);
-      if (!l.length) l.push(d.productos ? '<span class="r-bien"><b>Inventario completo:</b> no falta pedir nada.</span>' : '<span><b>Inventario:</b> todavía no hay productos.</span>');
-      return lista + `<a class="recuerda" href="servi10.html#inventario"><span class="recuerda__t">Inventario ${insignia(VIVO)}</span>${l.join('')}<span class="recuerda__ir">Ver inventario →</span></a>`;
+      const x = r.estacion, l = x ? enEstacion(x, Date.now()) : [];
+      return `<div class="turno"><p class="turno__t">En la estación ahora ${insignia(VIVO)}</p>${!x ? `<p class="tab__nota">${SIN}</p>`
+        : l.length ? `<ul class="turno__l">${l.map((p) => `<li><b>${esc(p.nombre)}</b><small>${p.celador ? 'Celador · ' : ''}hasta las ${horaCo(p.hasta)}</small></li>`).join('')}</ul>` : ''}${!x ? '' : !hoyPuesto(x, Date.now()) ? '<p class="tab__nota">Los bomberos no tienen turnos puestos hoy en el cuadro.</p>' : l.length ? '' : '<p class="tab__nota">No hay nadie en turno a esta hora.</p>'}
+        <a class="recuerda__ir" href="servi10.html#cuadro">Ver cuadro →</a></div>`
+        + filas(fila('Bomberos activos', VIVO, V(d.bomberos)));
     },
     web: (d, per, r) => cifras(per, cifra('Visitas', V(d.visitas), !d.visitas_desde ? 'todavía no se ha contado ninguna' : d.visitas_desde > r.desde ? `se cuentan desde el ${fecha(d.visitas_desde)}` : ''))
       + filas(
@@ -116,11 +134,11 @@
       fila('Cuentas bloqueadas', VIVO, V(d.bloqueadas))),
   };
   const TARJETAS = [
+    { id: 'servi10', ic: 'servi10', titulo: 'EDS Servi 10', href: 'servi10.html' },
     { id: 'llenadero', ic: 'llenadero', titulo: 'Llenadero de agua', href: 'llenadero.html', ancha: true },
     { id: 'parqueadero', ic: 'parqueadero', titulo: 'Parqueadero', href: 'parqueadero.html' },
     { id: 'personal', ic: 'nomina', titulo: 'Empleados y nómina', href: 'nomina.html', ancha: true },
     { id: 'remisiones', ic: 'remisiones', titulo: 'Entregas', href: 'entregas.html' },
-    { id: 'servi10', ic: 'servi10', titulo: 'EDS Servi 10', href: 'servi10.html' },
     { id: 'web', ic: 'web', titulo: 'Página web', editar: true },
     { id: 'usuarios', ic: 'usuarios', titulo: 'Usuarios', href: 'usuarios.html' },
   ];
@@ -188,10 +206,11 @@
       pedidoEn = Date.now();
       try {
         const sb = await op.sb();
-        const { data, error } = await sb.rpc('inicio_resumen', { p_desde: r.desde, p_hasta: r.hasta });
+        const [{ data, error }, estacion] = await Promise.all([sb.rpc('inicio_resumen', { p_desde: r.desde, p_hasta: r.hasta }),
+          leerEstacion(sb).catch((e) => { console.warn('[Inicio] turnos de Servi 10', e); return null; })]); // si falla, lo demás se ve igual
         if (mio !== turno || !vivo) return;
         if (error) throw error;
-        datos = data; textoDatos = r.texto; pintar();
+        datos = { ...data, estacion }; textoDatos = r.texto; pintar();
         hora.textContent = `Actualizado a las ${horaCo(data.generado_en)}`;
       } catch (e) {
         if (mio !== turno || !vivo) return;
@@ -221,14 +240,16 @@
       campos(); cargar();
     };
     document.addEventListener('visibilitychange', alVolver);
+    // Los turnos cambian con la hora aunque nadie toque nada
+    const reloj = setInterval(() => { if (datos?.estacion && !el.closest('[hidden]')) $('[data-cuerpo="servi10"]').innerHTML = cuerpo('servi10', datos, textoDatos); }, 60000);
     campos(); pintar();
     return {
       abrir: () => { campos(); cargar(); },
-      cerrar: () => { vivo = false; turno++; document.removeEventListener('visibilitychange', alVolver); },
+      cerrar: () => { vivo = false; turno++; clearInterval(reloj); document.removeEventListener('visibilitychange', alVolver); },
     };
   };
 
-  const I = { montar, rango, cuerpo, hoyCo, fecha, plata, num, ultimosMeses, errorTexto, nombres };
+  const I = { montar, rango, cuerpo, hoyCo, fecha, plata, num, ultimosMeses, errorTexto, enEstacion };
   if (typeof module !== 'undefined' && module.exports) module.exports = I;
   else raiz.SERVISOL_INICIO = I;
 })(typeof window !== 'undefined' ? window : globalThis);

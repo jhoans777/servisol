@@ -39,23 +39,27 @@ test('si falla la nómina, el personal se sigue viendo (y al revés)', () => {
   const b = datos(); b.personal = { ok: false };
   assert.match(I.cuerpo('personal', b, 'Hoy'), /\$ 900\.000/);
 });
-test('inventario: falta pedir y pendiente conteo van separados, y enlaza al inventario', () => {
-  const h = I.cuerpo('servi10', datos(), 'Hoy');
-  assert.match(h, /href="servi10\.html#inventario"/);
-  assert.match(h, /Falta pedir \(1\):<\/b> Aceite &lt;b&gt;/); // el nombre nunca se mete como código
-  assert.match(h, /Pendiente conteo \(1\):<\/b> Gaseosa/);
-  const s = datos(); s.servi10 = { ok: true, bomberos: 2, inv_disponible: false };
-  assert.match(I.cuerpo('servi10', s, 'Hoy'), /Sin datos/);
-  assert.equal(I.nombres(['a', 'b', 'c'], 2), 'a, b y 1 más');
-});
 test('los errores se dicen en palabras', () => {
   assert.match(I.errorTexto({ code: 'PGRST202' }), /66-inicio/);
   assert.match(I.errorTexto({ message: 'SIN_PERMISO' }), /solo para administradores/);
   assert.match(I.errorTexto(new Error('Failed to fetch')), /internet/);
 });
 
-test('Servi 10 dice cuántos bomberos hay en turno ahora', () => {
-  assert.match(I.cuerpo('servi10', datos(), 'Hoy'), /Bomberos en turno ahora[\s\S]*?>1</);
-  const s = datos(); s.personal = { ok: false };
-  assert.match(I.cuerpo('servi10', s, 'Hoy'), /Bomberos en turno ahora[\s\S]*?Sin datos/);
+const b = (nombre, fecha, tramos, activo = true) => ({ fecha, turno_id: 't', tramos: tramos.map(([desde, hasta]) => ({ desde, hasta })), s10_bomberos: { nombre, activo } });
+const estacion = () => ({
+  cuadro: [b('Zoe <b>', HOY, [['06:00', '14:00']]), b('Ana', HOY, [['10:00', '14:00'], ['16:00', '20:00']]), b('Beto', HOY, [['14:00', '22:00']]), b('Retirado', HOY, [['06:00', '14:00']], false), { fecha: HOY, turno_id: null, novedad: 'DES', tramos: null, s10_bomberos: { nombre: 'Libre', activo: true } }],
+  celadores: [{ dia: '2026-12-21', nombre: 'Celso', falto: false, inicia: '22:00', termina: '06:00' }, { dia: HOY, nombre: 'Faltón', falto: true, inicia: '22:00', termina: '06:00' }],
+});
+test('Servi 10: quién está en la estación según la hora de Colombia', () => {
+  const en = (h) => I.enEstacion(estacion(), Date.parse(`${HOY}T${h}:00-05:00`)).map((x) => x.nombre);
+  assert.deepEqual(en('11:00'), ['Ana', 'Zoe <b>']); assert.deepEqual(en('14:00'), ['Beto'], 'el que sale a las 2 ya no está');
+  assert.deepEqual(en('15:00'), ['Beto'], 'turno partido: en el descanso no está'); assert.deepEqual(en('17:00'), ['Ana', 'Beto']);
+  assert.deepEqual(en('05:59'), ['Celso'], 'el celador entró anoche'); assert.deepEqual(en('23:00'), []);
+});
+test('Servi 10: lista, sin turnos y sin datos se distinguen; el inventario ya no sale', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(`${HOY}T11:00:00-05:00`) });
+  const d = datos(); d.estacion = estacion(); const h = I.cuerpo('servi10', d, 'Hoy');
+  assert.match(h, /En la estación ahora/); assert.match(h, /Zoe &lt;b&gt;<\/b><small>hasta las/); assert.ok(!/nventario|Aceite/.test(h));
+  d.estacion = { cuadro: [], celadores: [{ dia: HOY, nombre: 'Celso', falto: false, inicia: '06:00', termina: '18:00' }] }; assert.match(I.cuerpo('servi10', d, 'Hoy'), /Celso[\s\S]*no tienen turnos puestos hoy/);
+  d.estacion = null; assert.match(I.cuerpo('servi10', d, 'Hoy'), /Sin datos/);
 });

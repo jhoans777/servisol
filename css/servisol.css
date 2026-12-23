@@ -462,12 +462,14 @@ html[data-admin] .adm{display:flex}
 .fijo{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--t-fijo);color:var(--t-fijo-txt);font:600 11.5px/1.6 "Inter",sans-serif;white-space:nowrap}
 .sin{color:var(--t-suave);font:500 14.5px "Inter",sans-serif;letter-spacing:0}
 .tab__dos{display:grid;grid-template-columns:1fr 1fr;gap:0 32px}
-.recuerda{display:flex;flex-direction:column;gap:7px;margin:4px 0 0;padding:14px 16px;border-radius:14px;background:var(--t-caja);box-shadow:0 0 0 1px var(--t-linea);color:inherit;font-size:14px;line-height:1.45;text-decoration:none;overflow-wrap:anywhere}
-.recuerda__t{font-weight:600}
-.recuerda b{font-weight:600}
-.r-mal b{color:var(--t-mal)}.r-ojo b{color:var(--t-ojo)}.r-bien b{color:var(--t-bien)}.r-conteo{color:var(--t-suave)}
-.recuerda__ir{font-weight:600;color:var(--t-acento)}
-@media (hover:hover){a.recuerda:hover{box-shadow:0 0 0 1px var(--t-acento)}}
+.turno{display:flex;flex-direction:column;gap:10px;margin:0 0 14px;padding:14px 16px;border-radius:14px;background:var(--t-caja);box-shadow:0 0 0 1px var(--t-linea);font-size:14.5px;line-height:1.45}
+.turno__t{margin:0;font-weight:600}
+.turno__l{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.turno__l li{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.turno__l b{min-width:0;font-weight:600;overflow-wrap:anywhere}
+.turno__l small{flex:none;color:var(--t-suave);font-size:13px}
+.recuerda__ir{font-weight:600;color:var(--t-acento);text-decoration:none}
+@media (hover:hover){.recuerda__ir:hover{text-decoration:underline}}
 
 /* ---------- Portal de gerentes y empleados ---------- */
 html[data-portal]{overflow:hidden}

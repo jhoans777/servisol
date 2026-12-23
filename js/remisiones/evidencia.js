@@ -1,4 +1,4 @@
-/* Servisol Group · Remisiones: el comprobante de entrega (quién recibe, firma, foto y ubicación).
+/* Servisol Group · Entregas: el comprobante de entrega (quién recibe, firma, foto y ubicación).
    Lo que se pide sale de Ajustes o, si el cliente tiene lo suyo, del cliente: no · opcional · obligatorio.
    La ubicación nunca frena una entrega: si el celular no la da, se sigue sin ella.
    Las fotos se achican aquí (máximo 1200 px) para que salgan rápido con mala señal. */

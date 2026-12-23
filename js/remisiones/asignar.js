@@ -1,5 +1,5 @@
-/* Servisol Group · Remisiones: pestaña «Asignar» (gerente y administrador).
-   El jefe deja lista la entrega para un conductor o para un carro. El conductor la ve arriba en «Mi día» y la remisión le sale llena. */
+/* Servisol Group · Entregas: pestaña «Asignar» (gerente y administrador).
+   El jefe deja lista la entrega para un conductor o para un carro. El conductor la ve arriba en «Mi día» y la entrega le sale llena. */
 (() => {
   'use strict';
   const montar = (K) => {

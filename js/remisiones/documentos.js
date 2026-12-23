@@ -1,4 +1,4 @@
-/* Servisol Group · Remisiones: SOAT, tecnomecánica, pólizas, licencias y cursos, con su vencimiento (gerente y administrador).
+/* Servisol Group · Entregas: SOAT, tecnomecánica, pólizas, licencias y cursos, con su vencimiento (gerente y administrador).
    Se ven en Ajustes; lo que está por vencer sale en «En vivo» y en Reportes. Al renovar se agrega el nuevo: el viejo queda en el historial. */
 (() => {
   'use strict';

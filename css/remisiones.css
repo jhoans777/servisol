@@ -155,7 +155,7 @@ textarea.campo{height:auto;min-height:76px;padding:10px 14px;resize:vertical;fon
 .t-sec small{font:500 14px "Inter",sans-serif;color:var(--tinta-suave)}
 .borrador .acc .btn,.alerta .acc .btn--bloque{margin:4px 0 0}
 .error-campo{margin:8px 0 0;color:var(--mal);font-size:14.5px;font-weight:600}
-.app--conductor~.aviso{top:74px;bottom:auto} /* abajo tapaba los botones */
+.app--conductor~.aviso{top:calc(8px + env(safe-area-inset-top));bottom:auto;width:max-content;max-width:calc(100vw - 24px)} /* sobre la barra del logo: abajo tapaba los botones y más abajo, el título */
 .atras{width:48px;height:48px;border:0;border-radius:14px;background:var(--sup);box-shadow:inset 0 0 0 1px var(--linea);display:grid;place-items:center;color:inherit;flex:none}
 .atras svg{width:24px;height:24px}.atras:active{transform:scale(.96)}
 .atras+h2{flex:1}

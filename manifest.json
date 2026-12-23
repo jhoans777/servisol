@@ -1,6 +1,6 @@
 {
-  "name": "Servisol · Remisiones",
-  "short_name": "Remisiones",
+  "name": "Servisol · Entregas",
+  "short_name": "Entregas",
   "lang": "es-CO",
   "start_url": "./remisiones.html",
   "scope": "./remisiones.html",

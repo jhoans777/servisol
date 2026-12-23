@@ -122,7 +122,7 @@ test('Excel del reporte: cantidades con decimales, facturación y anuladas', () 
   const r = armar({ salidas: [salida('s1')], remisiones: [rem('r1', { codigo_provisional: 'PROV-7F3A', estado_facturacion: 'facturada', numero_factura: 'FE-9', fecha_factura: '2026-12-11' }),
     rem('r2', { estado: 'anulada', motivo: 'Repetida', anulada_por_nombre: 'Jefe Uno', anulada_en: '2026-12-11T15:00:00Z' })] });
   const h = R.hojas(r, 'Prueba'), t = texto(h);
-  assert.deepEqual(h.map((x) => x.nombre), ['Resumen', 'Remisiones', 'Clientes', 'Vehículos', 'Conductores', 'Salidas', 'Anuladas', 'Revisiones', 'Vencimientos', 'Clientes inactivos', 'Auditoría']);
+  assert.deepEqual(h.map((x) => x.nombre), ['Resumen', 'Entregas', 'Clientes', 'Vehículos', 'Conductores', 'Salidas', 'Anuladas', 'Revisiones', 'Vencimientos', 'Clientes inactivos', 'Auditoría']);
   for (const x of h) for (const f of x.filas) assert.ok(f.length <= x.columnas.length, x.nombre);
   assert.ok(/s="0"><v>7\.5<\/v>/.test(t));
   for (const x of ['PROV-7F3A', 'FE-9', 'Repetida', 'Jefe Uno', 'Facturada']) assert.ok(t.includes(x), x);
@@ -132,7 +132,7 @@ test('la página conoce todos los códigos de error de los SQL y el conductor no
   const app = leer('js/remisiones/app.js');
   const codigos = new Set([...(leer('supabase/17-remisiones.sql') + fs.readdirSync(path.join(__dirname, '../supabase')).filter((f) => /^\d+-remisiones.*\.sql$/.test(f)).map((f) => leer('supabase/' + f)).join('')).matchAll(/raise exception '([A-Z_]+)'/g)].map((m) => m[1]));
   for (const c of codigos) if (c !== 'ESTADO_NO_VALIDO') assert.ok(app.includes(`${c}:`), c); // ese no lo puede mandar la página
-  assert.ok(app.includes(": [['viaje', 'Mi día'], ['historial', 'Mis remisiones']], ic)"));
+  assert.ok(app.includes(": [['viaje', 'Mi día'], ['historial', 'Mis entregas']], ic)"));
 });
 
 test('período anterior: el mismo largo, y si el mes va por la mitad, los mismos días', () => {

@@ -1,5 +1,5 @@
-/* Servisol Group · Remisiones: pestaña «Ajustes» (gerente y administrador).
-   Número de remisión, vehículos, clientes, servicios, topes de las alertas y tiquete. El servidor revisa cada permiso. */
+/* Servisol Group · Entregas: pestaña «Ajustes» (gerente y administrador).
+   Número de entrega, vehículos, clientes, servicios, topes de las alertas y tiquete. El servidor revisa cada permiso. */
 (() => {
   'use strict';
   const Z = window.Zona, C = window.RemCalculos, MANT = window.RemReportes.MANT;
@@ -18,7 +18,7 @@
   // Qué se le pide al conductor al entregar
   const PIDE = [['no', 'No se pide'], ['opcional', 'Opcional'], ['obligatorio', 'Obligatorio']], POD = [['firma', 'Firma y nombre'], ['foto', 'Foto'], ['gps', 'Ubicación']];
   const panelEntrega = (a) => `<section class="panel"><h2>Comprobante de entrega<button type="button" class="btn btn--claro btn--chico" data-entrega>Cambiar</button></h2>${POD.map(([k, t]) => dato(t, PIDE.find(([x]) => x === a['entrega_' + k])[1])).join('')}<p class="nota">Cada cliente puede tener lo suyo: tóquelo en la lista de clientes.</p></section>`;
-  const editarEntrega = () => { const a = K.ajustes(); K.abrir(`<h2 id="dlg-t">Comprobante de entrega</h2>${POD.map(([k, t]) => elegir('e-' + k, t, a['entrega_' + k], PIDE)).join('')}<p class="nota">Si el celular no da la ubicación, la entrega se guarda igual y usted lo ve en la remisión.</p>${K.pie('Guardar')}`, async (f) => {
+  const editarEntrega = () => { const a = K.ajustes(); K.abrir(`<h2 id="dlg-t">Comprobante de entrega</h2>${POD.map(([k, t]) => elegir('e-' + k, t, a['entrega_' + k], PIDE)).join('')}<p class="nota">Si el celular no da la ubicación, la entrega se guarda igual y usted lo ve al abrirla.</p>${K.pie('Guardar')}`, async (f) => {
     await K.rpc('rem_guardar_ajustes', { p: Object.fromEntries(POD.map(([k]) => ['entrega_' + k, $('#e-' + k, f).value])) }); await guardado('Comprobante guardado.');
   }, true); };
   const panelTiquete = (a) => `<section class="panel"><h2>Tiquete impreso<button type="button" class="btn btn--claro btn--chico" data-tiquete>Cambiar</button></h2>${dato('Papel', a.papel_mm + ' mm')}${dato('Letra', a.tiquete_ascii ? 'Sencilla, sin tildes' : 'Con tildes')}${dato('Código QR', a.tiquete_qr ? 'Sí' : 'No')}${dato('Encabezado', a.tiquete_lineas.length ? a.tiquete_lineas.map(esc).join('<br>') : 'El de la empresa')}</section>`;
@@ -27,7 +27,7 @@
     await K.rpc('rem_guardar_ajustes', { p }); await guardado('Alertas guardadas.');
   }); };
   const editarTiquete = () => { const a = K.ajustes(); const { f: g } = K.abrir(`<h2 id="dlg-t">Tiquete impreso</h2>${elegir('q-mm', 'Ancho del papel', a.papel_mm, [[58, '58 mm (GOOJPRT PT-210)'], [80, '80 mm (oficina)']])}
-    <label class="marca"><input type="checkbox" id="q-ascii"${a.tiquete_ascii ? ' checked' : ''}><span>Letra sencilla: sin tildes, ñ ni m³. Úsela si salen símbolos raros.</span></label><label class="marca"><input type="checkbox" id="q-qr"${a.tiquete_qr ? ' checked' : ''}><span>Código QR para comprobar la remisión</span></label>
+    <label class="marca"><input type="checkbox" id="q-ascii"${a.tiquete_ascii ? ' checked' : ''}><span>Letra sencilla: sin tildes, ñ ni m³. Úsela si salen símbolos raros.</span></label><label class="marca"><input type="checkbox" id="q-qr"${a.tiquete_qr ? ' checked' : ''}><span>Código QR para comprobar la entrega</span></label>
     <label for="q-lin" style="margin-top:14px">Encabezado: razón social, NIT y ciudad, uno por renglón (hasta 6)</label><textarea id="q-lin" class="campo" rows="4" placeholder="Vacío: el de la empresa">${esc(a.tiquete_lineas.join('\n'))}</textarea>
     <button type="button" class="enlace" data-prueba>Imprimir una prueba</button>${K.pie('Guardar')}`, async (f) => { await K.rpc('rem_guardar_ajustes', { p: leer(f) }); await guardado('Tiquete guardado.'); });
     const leer = (f) => ({ papel_mm: Number($('#q-mm', f).value), tiquete_ascii: $('#q-ascii', f).checked, tiquete_qr: $('#q-qr', f).checked, tiquete_lineas: $('#q-lin', f).value.split('\n').map((x) => x.trim()).filter(Boolean) });
@@ -38,18 +38,18 @@
     const fila = (k, id, izq, a, b, act) => `<button type="button" class="fila fila--btn" data-ed="${k}" data-id="${esc(id)}">${izq}<span class="fila__d"><b>${esc(a)}</b><small>${esc(b)}</small></span>${act ? '' : '<span class="badge badge--mal">Inactivo</span>'}${K.ic('flecha')}</button>`;
     const panel = (k, t, filas, vacio) => `<section class="panel"><h2>${t}<button type="button" class="btn btn--claro btn--chico" data-ed="${k}">Agregar</button></h2><div class="lista">${filas.join('') || `<p class="vacio">${cargado ? vacio : 'Cargando…'}</p>`}</div></section>`;
     caja.innerHTML = `
-      <section class="panel"><h2>Número de remisión</h2>${!cargado ? '<p class="vacio">Cargando…</p>' : D.siguiente == null ? '<p class="nota nota--0">Escriba el último número usado del talonario. Servisol sigue desde ahí.</p>' : `<p class="nota nota--0">La próxima remisión será la <b>No. ${D.siguiente}</b>.</p>`}
+      <section class="panel"><h2>Número de entrega</h2>${!cargado ? '<p class="vacio">Cargando…</p>' : D.siguiente == null ? '<p class="nota nota--0">Escriba el último número usado del talonario. Servisol sigue desde ahí.</p>' : `<p class="nota nota--0">La próxima entrega será la <b>No. ${D.siguiente}</b>.</p>`}
         ${K.admin ? `<div class="acc"><button type="button" class="btn btn--${D.siguiente == null ? 'rojo' : 'claro'} btn--chico" data-numero>${D.siguiente == null ? 'Escribir el número' : 'Cambiar'}</button></div>` : D.siguiente == null ? '<p class="nota">Lo escribe un administrador.</p>' : ''}</section>
       ${panel('vehiculo', 'Vehículos', D.vehiculos.map((v) => fila('vehiculo', v.placa, K.chapa(v.placa), v.descripcion || 'Sin descripción', `${num(v.km)} km · Mantenimiento: ${MANT[C.mantenimiento(v).estado].toLowerCase()}`, v.activo)), 'Aún no hay vehículos.')}
       ${K.docs.panel()}
-      ${panel('cliente', 'Clientes', D.clientes.map((c) => fila('cliente', c.id, '', c.nombre, [c.direccion, c.ciudad].filter(Boolean).join(', '), c.activo)), 'Se guardan solos al hacer remisiones.')}
+      ${panel('cliente', 'Clientes', D.clientes.map((c) => fila('cliente', c.id, '', c.nombre, [c.direccion, c.ciudad].filter(Boolean).join(', '), c.activo)), 'Se guardan solos al hacer entregas.')}
       ${panel('servicio', 'Servicios', D.servicios.map((s) => fila('servicio', s.id, '', s.nombre, 'Se mide en ' + s.unidad + (s.tope_cantidad ? ` · hasta ${num(s.tope_cantidad)} por entrega` : ''), s.activo)), 'Aún no hay servicios.')}
-      ${panelEntrega(a)}${panelAlertas(a)}<section class="panel"><h2>Avisos al celular<button type="button" class="btn btn--claro btn--chico" data-avisos>Cambiar</button></h2><p class="nota nota--0">Fallas, problemas en ruta, entregas urgentes y demoras. Se encienden en cada celular.</p></section>${panelTiquete(a)}`;
+      ${panelEntrega(a)}${panelAlertas(a)}<section class="panel"><h2>Avisos al celular<button type="button" class="btn btn--claro btn--chico" data-avisos>Cambiar</button></h2><p class="nota nota--0">Entregas urgentes hechas y demoras. Se encienden en cada celular.</p></section>${panelTiquete(a)}`;
   };
   caja.addEventListener('click', (e) => {
     const D = K.datos();
     if (e.target.closest('[data-numero]')) {
-      return K.abrir(`<h2 id="dlg-t">Último número del talonario</h2><p>Si la última remisión de papel fue la 4351, escriba 4351: Servisol empieza en la 4352.</p>${campo('a-n', 'Último número usado', D.siguiente == null ? '' : D.siguiente - 1, 'inputmode="numeric" maxlength="8"')}${K.pie('Guardar')}`, async (f) => {
+      return K.abrir(`<h2 id="dlg-t">Último número del talonario</h2><p>Si el último papel del talonario fue el 4351, escriba 4351: Servisol empieza en la 4352.</p>${campo('a-n', 'Último número usado', D.siguiente == null ? '' : D.siguiente - 1, 'inputmode="numeric" maxlength="8"')}${K.pie('Guardar')}`, async (f) => {
         const v = soloNum($('#a-n', f).value); if (!v) throw new Error('NUMERO_NO_VALIDO');
         await K.rpc('rem_poner_ultimo', { p_ultimo: Number(v) }); await guardado('Número guardado.');
       }, true);

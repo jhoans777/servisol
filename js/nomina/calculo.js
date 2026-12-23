@@ -4,7 +4,7 @@
 (function (raiz) {
   'use strict';
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-  const PUESTOS = { parqueadero: 'Parqueadero', llenadero: 'Llenadero', remisiones: 'Remisiones', celador: 'Celador', nomina: 'Nómina', servi10: 'EDS Servi 10' };
+  const PUESTOS = { parqueadero: 'Parqueadero', llenadero: 'Llenadero', remisiones: 'Entregas', celador: 'Celador', nomina: 'Nómina', servi10: 'EDS Servi 10' };
   const num = (n) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   const plata = (n) => '$ ' + num(n);
   const dos = (n) => String(n).padStart(2, '0');

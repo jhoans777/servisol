@@ -1,4 +1,4 @@
-/* Servisol Group · Remisiones: pestaña «En vivo» (gerente y administrador).
+/* Servisol Group · Entregas: pestaña «En vivo» (gerente y administrador).
    Arriba el resumen, luego lo que necesita atención, el recorrido de cada carro en ruta y los que están quietos. app.js la actualiza cada 30 segundos; las cuentas están en calculos.js. */
 (() => {
   'use strict';

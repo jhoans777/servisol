@@ -1,4 +1,4 @@
-/* Servisol Group · Remisiones: lo que está guardado en el celular y falta por enviar.
+/* Servisol Group · Entregas: lo que está guardado en el celular y falta por enviar.
    Cada cosa es un renglón { k, usuario, t, d, tarde, error }:
      t      salir · remision · volver · cliente · falla (la revisión del carro) · problema (en ruta) · kmsalida · evidencia · correccion · impresion · trabajo
      d      los datos; las fotos van como texto (data:image/jpeg;base64,…)
@@ -20,7 +20,7 @@
     }
     return null;
   };
-  // Lo menor: si el servidor no lo quiere, se suelta sin molestar al conductor (el cliente se guarda otra vez con la remisión)
+  // Lo menor: si el servidor no lo quiere, se suelta sin molestar al conductor (el cliente se guarda otra vez con la entrega)
   const menor = (op) => ['cliente', 'impresion', 'trabajo'].includes(op.t);
   const entregasDe = (salida, ops) => ops.filter((x) => x.t === 'remision' && x.d.salida === salida);
   // Solo se puede descartar una salida que quedó vacía. Nunca una entrega.

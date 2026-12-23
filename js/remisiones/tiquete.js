@@ -1,4 +1,4 @@
-/* Servisol Group · Remisiones: el tiquete para imprimir (58 u 80 mm) y el PDF o la imagen para enviar.
+/* Servisol Group · Entregas: el tiquete para imprimir (58 u 80 mm) y el PDF o la imagen para enviar.
    Todo funciona sin señal: las librerías están en js/vendor. No es factura electrónica de la DIAN.
    o: { ajustes, copia, km }. Los datos y los botones están en app.js. */
 (() => {
@@ -8,7 +8,7 @@
   const EMPRESA = window.SERVISOL_EMPRESA.lineas; // js/empresa.js
   const W = 80, M = 5, ANCHO = W - 2 * M;
   const TT = window.TiqueteTermico;
-  // Quien lee el QR con su cuenta de Servisol ve si la remisión es la misma que está guardada
+  // Quien lee el QR con su cuenta de Servisol ve si la entrega es la misma que está guardada
   const enlace = (r) => new URL('remisiones.html?v=' + r.id, location.href).href;
   const placaTxt = (p) => String(p).replace(/^([A-Z]{3})(\d{3})$/, '$1-$2');
   const lineasDe = (o) => o?.ajustes?.tiquete_lineas || [];
@@ -54,7 +54,7 @@
     centro('Servisol Group', 16, true, 6);
     (lineasDe(o).length ? lineasDe(o) : EMPRESA).forEach((l) => centro(l, 8.5, false, 3.9));
     y += 2; raya();
-    centro(`REMISIÓN ${titulo(r)}`, 14, true, 6);
+    centro(`ENTREGA ${titulo(r)}`, 14, true, 6);
     if (!r.numero) centro('Número provisional: el oficial se asigna al enviarse.', 8.5, false, 3.9);
     else if (r.codigo_provisional) centro(`Provisional ${r.codigo_provisional}`, 8.5, false, 3.9);
     if (r.estado === 'anulada') centro('ANULADA', 18, true, 7);
@@ -77,7 +77,7 @@
     raya();
     [['Despachado por', ''], ['Transportado por', ''], [r.recibe_nombre ? 'Recibido por' : 'Recibido por (firma y sello)', [r.recibe_nombre, r.recibe_cedula && `C.C. ${r.recibe_cedula}`].filter(Boolean).join(' · ')]].forEach(([t, quien], i) => {
       const alto = i === 2 ? 20 : 13;
-      if (i === 2 && o?.firma) { try { p.addImage(o.firma, 'JPEG', M + 10, y + 1, 45, 18); } catch (e) { console.warn('[Remisiones] firma', e); } }
+      if (i === 2 && o?.firma) { try { p.addImage(o.firma, 'JPEG', M + 10, y + 1, 45, 18); } catch (e) { console.warn('[Entregas] firma', e); } }
       y += alto;
       p.setLineWidth(0.3); p.line(M, y, W - M, y);
       letra(8.5); p.text(t, M, y + 4); y += 6;
@@ -89,7 +89,7 @@
     }
     return y + 5;
   };
-  const nombre = (r) => `Remision-${r.numero || r.codigo_provisional || 'por-enviar'}`;
+  const nombre = (r) => `Entrega-${r.numero || r.codigo_provisional || 'por-enviar'}`;
   const hacer = async (r, o = {}) => {
     const J = await cargar();
     const alto = dibujar(new J({ unit: 'mm', format: [W, 900] }), r, o); // una pasada para medir el largo

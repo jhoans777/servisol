@@ -163,7 +163,7 @@
     ];
   };
 
-  /* La remisión que se le entrega al cliente.
+  /* La entrega (remisión): el tiquete que se le da al cliente.
      d: { numero, provisional, fecha, salida, cliente, direccion, ciudad, conductor, placa, km, items: [{ servicio, cantidad, unidad }],
           observaciones, recibe, cedula, firmada, lineas (encabezado de Ajustes), qr, copia, anulada } */
   const remision = (d) => [
@@ -171,7 +171,7 @@
     ...(d.lineas?.length ? d.lineas : [0, 1, 4].map((i) => EMPRESA.lineas?.[i]).filter(Boolean)).map((t) => ({ t, c: true })),
     { raya: true },
     ...(d.copia ? [{ t: '*** COPIA ***', c: true, g: true, n: true }] : []),
-    { t: 'REMISIÓN', c: true, n: true },
+    { t: 'ENTREGA', c: true, n: true },
     { t: d.numero ? `No. ${d.numero}` : d.provisional, c: true, g: true, n: true },
     ...(d.numero && d.provisional ? [{ t: `Provisional ${d.provisional}`, c: true }] : []),
     ...(d.numero ? [] : [{ t: 'Número provisional: el oficial se asigna al enviarse.', c: true }]),

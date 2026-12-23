@@ -1,4 +1,4 @@
-/* Servisol Group · Remisiones: pestaña «Ventas».
+/* Servisol Group · Entregas: pestaña «Ventas».
    Gerente: lo que falta por facturar y las facturas, sin valores. Administrador: además, gastos y precios.
    El servidor (supabase/79) es el que no manda la plata a quien no debe; aquí solo no se dibuja. */
 (() => {
@@ -29,26 +29,26 @@
     /* ---------- Por facturar ---------- */
     const htmlFacturar = () => {
       const l = C.cartera(D.pendientes, hoyStr()), tramos = C.EDADES.map(([t], i) => [t, l.reduce((s, x) => s + x.tramos[i], 0)]), valor = C.suma(l, (x) => x.valor), sin = l.reduce((s, x) => s + x.sinPrecio, 0);
-      return `<div class="kpis">${tramos.map(([t, n], i) => `<div class="kpi${i === 3 && n ? ' kpi--mal' : ''}"><small>${t}</small><b>${num(n)}</b><em>${n === 1 ? 'remisión' : 'remisiones'}</em></div>`).join('')}</div>
-        ${K.admin && D.pendientes.length ? `<div class="tarjeta"><div class="co-l"><span>Valor por facturar</span><b>${plata(valor)}</b></div>${sin ? `<p class="nota">${plural(sin, 'remisión no tiene', 'remisiones no tienen')} precio y no están en esa suma.</p>` : ''}</div>` : ''}
+      return `<div class="kpis">${tramos.map(([t, n], i) => `<div class="kpi${i === 3 && n ? ' kpi--mal' : ''}"><small>${t}</small><b>${num(n)}</b><em>${n === 1 ? 'entrega' : 'entregas'}</em></div>`).join('')}</div>
+        ${K.admin && D.pendientes.length ? `<div class="tarjeta"><div class="co-l"><span>Valor por facturar</span><b>${plata(valor)}</b></div>${sin ? `<p class="nota">${plural(sin, 'entrega no tiene', 'entregas no tienen')} precio y no están en esa suma.</p>` : ''}</div>` : ''}
         ${l.map((c) => { const suyas = c.remisiones.filter((r) => sel.has(r.id)), n = suyas.length; return `<details class="panel grupo" data-cli="${esc(c.clave)}"${abiertos.has(c.clave) || n ? ' open' : ''}><summary><span class="fila__d"><b>${esc(c.cliente)}</b><small>${c.unidades.map((u) => `${num(u.total)} ${esc(u.unidad)}`).join(' · ')}</small></span><span class="fila__v"><b>${K.admin && c.valor ? plata(c.valor) : num(c.remisiones.length)}</b><span class="badge${c.dias > 60 ? ' badge--mal' : c.dias > 30 ? ' badge--co' : ''}">${c.dias ? `hace ${plural(c.dias, 'día', 'días')}` : 'hoy'}</span></span></summary>
           <label class="marca"><input type="checkbox" data-todas="${esc(c.clave)}"${n === c.remisiones.length ? ' checked' : ''}><span>Todas (${num(c.remisiones.length)})</span></label>
           <div class="lista">${c.remisiones.map((r) => `<div class="fila"><input type="checkbox" class="escoge" data-una="${esc(r.id)}" aria-label="Escoger la No. ${r.numero}"${sel.has(r.id) ? ' checked' : ''}><button type="button" class="fila__d fila__b" data-rem="${esc(r.id)}"><b>No. ${r.numero}</b><small>${esc(cuando(r.entregado_en))} · ${r.items.map((i) => `${num(i.cantidad)} ${esc(i.unidad)}`).join(' + ')}${K.admin ? ` · ${r.valor == null ? 'sin precio' : plata(r.valor)}` : ''}</small></button><span class="badge${r.dias > 60 ? ' badge--mal' : r.dias > 30 ? ' badge--co' : ''}">${num(r.dias)} d</span></div>`).join('')}</div>
-          <div class="acc"><button type="button" class="btn btn--rojo btn--bloque" data-facturar="${esc(c.clave)}"${n ? '' : ' disabled'}>${n > 1 ? `Facturar juntas (${n})` : 'Facturar'}</button><button type="button" class="enlace" data-nofact="${esc(c.clave)}"${n ? '' : ' hidden'}>No se factura</button></div></details>`; }).join('') || '<div class="cuadre cuadre--ok"><div><b>Todo facturado</b><p>No hay remisiones pendientes.</p></div></div>'}`;
+          <div class="acc"><button type="button" class="btn btn--rojo btn--bloque" data-facturar="${esc(c.clave)}"${n ? '' : ' disabled'}>${n > 1 ? `Facturar juntas (${n})` : 'Facturar'}</button><button type="button" class="enlace" data-nofact="${esc(c.clave)}"${n ? '' : ' hidden'}>No se factura</button></div></details>`; }).join('') || '<div class="cuadre cuadre--ok"><div><b>Todo facturado</b><p>No hay entregas pendientes.</p></div></div>'}`;
     };
     const escogidas = (clave) => C.cartera(D.pendientes, hoyStr()).find((c) => c.clave === clave).remisiones.filter((r) => sel.has(r.id));
     const facturar = (rs) => {
       const v = C.suma(rs, (r) => r.valor);
-      K.abrir(`<h2 id="dlg-t">Facturar a ${esc(rs[0].cliente)}</h2><p>${plural(rs.length, 'remisión', 'remisiones')}: ${rs.map((r) => r.numero).sort((a, b) => a - b).join(', ')}${K.admin && v ? ` · ${plata(v)}` : ''}</p>${campo('f-num', 'Número de la factura', '', 'maxlength="30"')}${campo('f-fec', 'Fecha de la factura', hoyStr(), `type="date" max="${hoyStr()}"`)}${campo('f-obs', 'Observación (opcional)', '', 'maxlength="200"')}${K.pie('Facturar')}`, async (f) => {
+      K.abrir(`<h2 id="dlg-t">Facturar a ${esc(rs[0].cliente)}</h2><p>${plural(rs.length, 'entrega', 'entregas')}: ${rs.map((r) => r.numero).sort((a, b) => a - b).join(', ')}${K.admin && v ? ` · ${plata(v)}` : ''}</p>${campo('f-num', 'Número de la factura', '', 'maxlength="30"')}${campo('f-fec', 'Fecha de la factura', hoyStr(), `type="date" max="${hoyStr()}"`)}${campo('f-obs', 'Observación (opcional)', '', 'maxlength="200"')}${K.pie('Facturar')}`, async (f) => {
         const n = $('#f-num', f).value.trim(); if (!n) throw new Error('FALTA_FACTURA');
         await K.rpc('rem_facturar_varias', { p_ids: rs.map((r) => r.id), p_estado: 'facturada', p_numero: n, p_fecha: $('#f-fec', f).value || null, p_observacion: $('#f-obs', f).value.trim() || null }); rs.forEach((r) => sel.delete(r.id)); K.refrescar(`Quedaron en la factura ${n}.`);
       }, true);
     };
-    const noFacturar = (rs) => K.pedirMotivo(`¿No facturar ${plural(rs.length, 'remisión', 'remisiones')}?`, 'Salen de la lista. Se puede cambiar después desde la remisión.', 'No se facturan', async (m) => { await K.rpc('rem_facturar_varias', { p_ids: rs.map((r) => r.id), p_estado: 'no_facturable', p_observacion: m }); rs.forEach((r) => sel.delete(r.id)); K.refrescar('Guardado.'); });
+    const noFacturar = (rs) => K.pedirMotivo(`¿No facturar ${plural(rs.length, 'entrega', 'entregas')}?`, 'Salen de la lista. Se puede cambiar después desde la entrega.', 'No se facturan', async (m) => { await K.rpc('rem_facturar_varias', { p_ids: rs.map((r) => r.id), p_estado: 'no_facturable', p_observacion: m }); rs.forEach((r) => sel.delete(r.id)); K.refrescar('Guardado.'); });
 
     /* ---------- Facturas ---------- */
     const htmlFacturas = () => {
-      const fila = (f) => `<button type="button" class="fila fila--btn" data-factura="${esc(f.id)}"><span class="fila__d"><b>${esc(f.numero)} · ${esc(f.cliente)}</b><small>${fecha(f.fecha)} · ${plural(f.remisiones, 'remisión', 'remisiones')}${f.fecha_pago ? ` · pagada el ${fecha(f.fecha_pago)}` : ''}</small></span><span class="fila__v">${K.admin && f.valor != null ? `<b>${plata(f.valor)}</b>` : ''}${f.fecha_pago ? '<span class="badge badge--ok">Pagada</span>' : `<span class="badge badge--co">${plural(C.entreDias(f.fecha, hoyStr()), 'día', 'días')}</span>`}</span></button>`;
+      const fila = (f) => `<button type="button" class="fila fila--btn" data-factura="${esc(f.id)}"><span class="fila__d"><b>${esc(f.numero)} · ${esc(f.cliente)}</b><small>${fecha(f.fecha)} · ${plural(f.remisiones, 'entrega', 'entregas')}${f.fecha_pago ? ` · pagada el ${fecha(f.fecha_pago)}` : ''}</small></span><span class="fila__v">${K.admin && f.valor != null ? `<b>${plata(f.valor)}</b>` : ''}${f.fecha_pago ? '<span class="badge badge--ok">Pagada</span>' : `<span class="badge badge--co">${plural(C.entreDias(f.fecha, hoyStr()), 'día', 'días')}</span>`}</span></button>`;
       const p = (t, sub, l, v) => `<section class="panel"><h2>${t}<small>${sub}</small></h2><div class="lista">${l.map(fila).join('') || vacio(v)}</div></section>`, debe = D.facturas.filter((f) => !f.fecha_pago).reverse(), pagas = D.facturas.filter((f) => f.fecha_pago);
       return p('Por cobrar', K.admin ? plata(C.suma(debe, (f) => f.valor)) : num(debe.length), debe, 'No hay facturas por cobrar.') + p('Pagadas', 'últimos 90 días', pagas, 'Ninguna todavía.');
     };
@@ -58,7 +58,7 @@
         await K.rpc('rem_cobrar_factura', { p_id: x.id, p_fecha: $('#f-pago', g).value }); K.refrescar('Factura pagada.');
       });
       $('[data-nopago]', f)?.addEventListener('click', async (e) => { ocupado(e.currentTarget, true); try { await K.rpc('rem_cobrar_factura', { p_id: x.id, p_fecha: null }); $('#dlg').close(); K.refrescar('Quedó por cobrar.'); } catch (err) { K.avisar(K.textoError(err), 'mal'); } });
-      K.rpc('rem_buscar', { p_texto: x.numero }).then((l) => { const rs = l.filter((r) => r.factura_id === x.id), c = $('[data-rems]', f); c.innerHTML = rs.map(K.filaRem).join(''); c.addEventListener('click', (e) => { const b = e.target.closest('[data-rem]'); if (b) K.abrirRem(rs.find((r) => r.id === b.dataset.rem)); }); }).catch(() => { $('[data-rems]', f).innerHTML = vacio('No se pudieron cargar las remisiones.'); });
+      K.rpc('rem_buscar', { p_texto: x.numero }).then((l) => { const rs = l.filter((r) => r.factura_id === x.id), c = $('[data-rems]', f); c.innerHTML = rs.map(K.filaRem).join(''); c.addEventListener('click', (e) => { const b = e.target.closest('[data-rem]'); if (b) K.abrirRem(rs.find((r) => r.id === b.dataset.rem)); }); }).catch(() => { $('[data-rems]', f).innerHTML = vacio('No se pudieron cargar las entregas.'); });
     };
 
     /* ---------- Gastos (administrador) ---------- */
@@ -94,10 +94,10 @@
     const htmlPrecios = () => {
       const D0 = K.datos(), hoy = hoyStr(), nombre = (id) => D0.clientes.find((c) => c.id === id)?.nombre || 'Cliente', vig = (s, c) => D.tarifas.find((t) => t.servicio_id === s && t.cliente_id === c && t.vigente_desde <= hoy), futura = (s, c) => D.tarifas.filter((t) => t.servicio_id === s && t.cliente_id === c && t.vigente_desde > hoy).at(-1);
       const txt = (t, f) => (t?.precio != null ? plata(t.precio) : 'Sin precio') + (f ? `<small>desde ${fecha(f.vigente_desde)}: ${f.precio == null ? 'el de todos' : plata(f.precio)}</small>` : '');
-      return `<p class="nota nota--0">Cada remisión guarda el precio del día en que se entregó. Cambiar un precio no cambia lo ya hecho.</p>${D0.servicios.filter((s) => s.activo).map((s) => { const esp = [...new Set(D.tarifas.filter((t) => t.servicio_id === s.id && t.cliente_id).map((t) => t.cliente_id))].map((c) => [c, vig(s.id, c), futura(s.id, c)]).filter(([, a, b]) => a?.precio != null || b);
+      return `<p class="nota nota--0">Cada entrega guarda el precio del día en que se entregó. Cambiar un precio no cambia lo ya hecho.</p>${D0.servicios.filter((s) => s.activo).map((s) => { const esp = [...new Set(D.tarifas.filter((t) => t.servicio_id === s.id && t.cliente_id).map((t) => t.cliente_id))].map((c) => [c, vig(s.id, c), futura(s.id, c)]).filter(([, a, b]) => a?.precio != null || b);
         return `<section class="panel"><h2>${esc(s.nombre)}<small>por ${esc(s.unidad)}</small></h2><div class="lista"><button type="button" class="fila fila--btn" data-precio="${esc(s.id)}"><span class="fila__d"><b>Para todos</b></span><span class="fila__v"><b>${txt(vig(s.id, null), futura(s.id, null))}</b></span></button>
           ${esp.map(([c, a, b]) => `<button type="button" class="fila fila--btn" data-precio="${esc(s.id)}" data-cliente="${esc(c)}"><span class="fila__d"><b>${esc(nombre(c))}</b></span><span class="fila__v"><b>${txt(a?.precio == null ? null : a, b)}</b></span></button>`).join('')}</div><button type="button" class="enlace" data-precio="${esc(s.id)}" data-cliente="nuevo">+ Precio especial para un cliente</button></section>`; }).join('') || vacio('Agregue los servicios en Ajustes.')}
-        <button type="button" class="btn btn--claro btn--bloque" data-recalcular>Poner precio a remisiones ya hechas</button>`;
+        <button type="button" class="btn btn--claro btn--bloque" data-recalcular>Poner precio a entregas ya hechas</button>`;
     };
     const editarPrecio = (serv, cli) => {
       const D0 = K.datos(), s = D0.servicios.find((x) => x.id === serv), hist = D.tarifas.filter((t) => t.servicio_id === serv && t.cliente_id === (cli || null)), esNuevo = cli === 'nuevo';
@@ -107,10 +107,10 @@
         await K.rpc('rem_guardar_tarifa', { p_servicio: serv, p_cliente: c, p_precio: p, p_desde: $('#p-des', f).value || null }); K.refrescar('Precio guardado.');
       }, true);
     };
-    const recalcular = () => K.abrir(`<h2 id="dlg-t">Poner precio a remisiones ya hechas</h2><p>Usa el precio que estaba vigente el día de cada entrega.</p><div class="dos dos--txt"><div>${campo('q-a', 'Desde', hoyStr().slice(0, 8) + '01', 'type="date"')}</div><div>${campo('q-b', 'Hasta', hoyStr(), 'type="date"')}</div></div>
+    const recalcular = () => K.abrir(`<h2 id="dlg-t">Poner precio a entregas ya hechas</h2><p>Usa el precio que estaba vigente el día de cada entrega.</p><div class="dos dos--txt"><div>${campo('q-a', 'Desde', hoyStr().slice(0, 8) + '01', 'type="date"')}</div><div>${campo('q-b', 'Hasta', hoyStr(), 'type="date"')}</div></div>
       <label class="marca"><input type="checkbox" id="q-todas"><span>Cambiar también las que ya tienen precio</span></label>${campo('q-mot', 'Motivo', '', 'maxlength="200"')}${K.pie('Recalcular')}`, async (f) => {
-      const todas = $('#q-todas', f).checked, m = $('#q-mot', f).value.trim(); if (m.length < 3) throw new Error('FALTA_MOTIVO'); if (todas && !K.confirmado(f, 'Cambia el valor de remisiones que ya tenían precio, incluso facturadas.')) return false;
-      const n = await K.rpc('rem_recalcular', { p_desde: $('#q-a', f).value || null, p_hasta: $('#q-b', f).value || null, p_todas: todas, p_motivo: m }); K.refrescar(n ? `Se revisaron ${plural(n, 'remisión', 'remisiones')}.` : 'No había remisiones sin precio.');
+      const todas = $('#q-todas', f).checked, m = $('#q-mot', f).value.trim(); if (m.length < 3) throw new Error('FALTA_MOTIVO'); if (todas && !K.confirmado(f, 'Cambia el valor de entregas que ya tenían precio, incluso facturadas.')) return false;
+      const n = await K.rpc('rem_recalcular', { p_desde: $('#q-a', f).value || null, p_hasta: $('#q-b', f).value || null, p_todas: todas, p_motivo: m }); K.refrescar(n ? `Se revisaron ${plural(n, 'entrega', 'entregas')}.` : 'No había entregas sin precio.');
     }, true);
 
     caja.addEventListener('click', (e) => {

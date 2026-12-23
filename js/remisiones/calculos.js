@@ -1,4 +1,4 @@
-/* Servisol Group · Remisiones: las cuentas y las reglas, sin pantalla.
+/* Servisol Group · Entregas: las cuentas y las reglas, sin pantalla.
    Las revisa pruebas/remisiones-reportes.test.js. Las usan app.js, vivo.js, ventas.js, reportes.js y ajustes.js.
    - Nunca se suman m³ con galones o kg.
    - Los días son de Colombia (cinco horas detrás de UTC, sin horario de verano). */
@@ -204,7 +204,7 @@
     const viejas = asig.filter((a) => a.estado === 'pendiente' && a.fecha < hoy).length;
     if (viejas) poner('atrasadas', 'amb', 'Entregas atrasadas', `${viejas} ${viejas === 1 ? 'entrega de un día anterior sigue' : 'entregas de días anteriores siguen'} sin hacer`, { tab: 'asignar' });
     for (const s of d.revisar_salidas) poner('revisar', 'mal', 'Salida por revisar', s.revision_nota, { salida: s.id, placa: s.placa });
-    for (const r of d.revisar_remisiones) poner('revisar', 'mal', `Remisión No. ${r.numero} por revisar`, r.revision_nota, { remision: r.id, placa: r.placa });
+    for (const r of d.revisar_remisiones) poner('revisar', 'mal', `Entrega No. ${r.numero} por revisar`, r.revision_nota, { remision: r.id, placa: r.placa });
     for (const s of d.km) for (const a of alertasKm(s, topes(aj, carro(s.placa)))) poner('km', ['recorrido', 'cero'].includes(a.tipo) ? 'amb' : 'mal', { recorrido: 'Recorrido muy largo', cero: 'Volvió con los mismos km' }[a.tipo] || 'Kilómetros sin explicar', textoKm(a, s), { salida: s.id, placa: s.placa });
     for (const v of d.vehiculos) { const m = mantenimiento(v); if (v.activo && !v.en_mantenimiento && (m.estado === 'vencido' || m.estado === 'proximo'))
       poner('mantenimiento', m.estado === 'vencido' ? 'mal' : 'amb', m.estado === 'vencido' ? 'Mantenimiento vencido' : 'Mantenimiento próximo', m.estado === 'vencido' ? `Se pasó ${(-m.faltan).toLocaleString('es-CO')} km` : `Le faltan ${m.faltan.toLocaleString('es-CO')} km`, { vehiculo: v.placa, placa: v.placa }); }

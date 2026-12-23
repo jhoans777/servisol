@@ -1,4 +1,4 @@
-/* Servisol Group · Remisiones sin señal.
+/* Servisol Group · Entregas sin señal.
    Solo atiende remisiones.html (así se registra en js/remisiones/app.js): las demás páginas no pasan por aquí.
    - Con internet siempre se usa lo publicado, y se guarda una copia completa.
    - Sin internet (o si no contesta en 5 segundos) se abre la última copia completa: una copia nueva reemplaza a la anterior solo si bajó entera.
@@ -29,7 +29,7 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
 /* Los avisos al celular del jefe (SQL 82 y función "avisos"): se muestran y, al tocarlos, abren En vivo */
 self.addEventListener('push', (e) => {
   let d = {}; try { d = e.data.json(); } catch {}
-  e.waitUntil(self.registration.showNotification(d.titulo || 'Remisiones', { body: d.texto || 'Toque para ver.', icon: 'img/apple-touch-icon.png', badge: 'img/favicon.png', lang: 'es', tag: d.tag || 'remisiones', renotify: true }));
+  e.waitUntil(self.registration.showNotification(d.titulo || 'Entregas', { body: d.texto || 'Toque para ver.', icon: 'img/apple-touch-icon.png', badge: 'img/favicon.png', lang: 'es', tag: d.tag || 'remisiones', renotify: true }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();

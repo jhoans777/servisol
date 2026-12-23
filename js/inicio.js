@@ -119,7 +119,7 @@
     { id: 'llenadero', ic: 'llenadero', titulo: 'Llenadero de agua', href: 'llenadero.html', ancha: true },
     { id: 'parqueadero', ic: 'parqueadero', titulo: 'Parqueadero', href: 'parqueadero.html' },
     { id: 'personal', ic: 'nomina', titulo: 'Empleados y nómina', href: 'nomina.html', ancha: true },
-    { id: 'remisiones', ic: 'remisiones', titulo: 'Remisiones', href: 'remisiones.html' },
+    { id: 'remisiones', ic: 'remisiones', titulo: 'Entregas', href: 'remisiones.html' },
     { id: 'servi10', ic: 'servi10', titulo: 'EDS Servi 10', href: 'servi10.html' },
     { id: 'web', ic: 'web', titulo: 'Página web', editar: true },
     { id: 'usuarios', ic: 'usuarios', titulo: 'Usuarios', href: 'usuarios.html' },

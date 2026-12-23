@@ -35,7 +35,7 @@ test('al reimprimir dice *** COPIA ***; el encabezado se puede cambiar', () => {
 test('letra sencilla: sin tildes, ñ, ³ ni °, y sigue cabiendo', () => {
   const l = T.sencillo(T.remision({ ...d, copia: true })), t = T.texto(l, 32);
   assert.ok(/^[\x20-\x7e\n]*$/.test(t));
-  for (const x of ['REMISION', 'Nandu de la Pena', '7,5 m3', '30o', '*** COPIA ***']) assert.ok(t.includes(x), x);
+  for (const x of ['ENTREGA', 'Nandu de la Pena', '7,5 m3', '30o', '*** COPIA ***']) assert.ok(t.includes(x), x);
   assert.ok(t.split('\n').every((x) => x.length <= 32));
   assert.ok(l.some((x) => x.qr === d.qr), 'el QR se conserva');
 });

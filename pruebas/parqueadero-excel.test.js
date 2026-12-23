@@ -28,3 +28,10 @@ test('arma un zip válido con sus hojas y escapa el texto', () => {
   assert.ok(t.includes('<autoFilter ref="A1:B3"/>'));
   assert.ok(t.includes('>Ana<'));
 });
+
+test('lo que recibió cada jefe: una fila por nombre y el total', () => {
+  const h = X.hojaRecibido([{ nombre: 'Gina', carros: 2, carros_efectivo: 5000, meses_transferencia: 9, efectivo: 5000, transferencia: 9 }, { nombre: 'Aldo', carros_efectivo: 1000, efectivo: 1000 }], 'diciembre 2026');
+  const i = h.columnas.findIndex((c) => c.t === 'TOTAL EFECTIVO');
+  assert.deepEqual(h.filas.map((f) => f[i]?.v ?? f[i]), [5000, 1000, 6000]); assert.ok(!h.columnas.some((c) => /Abonos/.test(c.t)));
+  assert.ok(X.libro([h, X.hojaRecibido([], 'enero')]).length > 1000);
+});

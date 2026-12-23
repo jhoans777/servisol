@@ -86,7 +86,8 @@
   }
 
   /* state: { disp, gastos, cierres, turno }. filter.type: turno (con filter.turno) | dia | mes | rango.
-     extra.pagos: pagos de crédito activos del período (solo jefe) */
+     extra.pagos: pagos de crédito activos del período (solo jefe)
+     extra.recibido: lo que recibió cada administrador o gerente (web.llen_recibido_jefes); sin eso, sale de los despachos */
   function resolve(state, filter, extra) {
     const empresa = String(filter.empresa || '').trim();
     const norm = M.normEmpresa(empresa);
@@ -120,8 +121,9 @@
     disp = disp.slice().sort(porHora);
     gastos = gastos.slice().sort(porHora);
     const stats = M.statsFor(disp, gastos);
+    const recibido = (extra && extra.recibido) || Object.keys(stats.adm).sort().map(function (k) { return stats.adm[k]; });
     return { filter: filter, label: label, empresa: empresa, from: p.from, to: p.to, disp: disp, gastos: gastos, pagos: pagos,
-      cuadre: cuadre, stats: stats, operadores: Object.keys(stats.operadores) };
+      cuadre: cuadre, stats: stats, recibido: recibido, operadores: Object.keys(stats.operadores) };
   }
 
   /* Las cifras de un período. No se mezclan fechas: lo vendido va por día de despacho; el recaudo, por día de pago. */
@@ -291,6 +293,7 @@
         if (q.filas.length > 1) kv('DESCUADRE TOTAL (suma de los ' + q.filas.length + ' turnos)', q.desc, fuerte(tono(q)), M3);
         mergeRow(data, merges, M.explainText(q), cols, { b: 1, w: 1, f: tono(q).f, c: tono(q).c });
       }
+      if (s.admM3) kv('m³ que despachó administración sin turno abierto', s.admM3, {}, M3, 'Ya están en el total. No son de ningún turno: no cuentan en el descuadre');
       if (s.hist) kv('m³ de carga histórica (no pasan por el cuadre)', s.hist, {}, M3);
     }
 
@@ -305,12 +308,23 @@
     kv('Total contado (efectivo + transferencias)', s.total, { f: 'FEF9C3', lb: 1 }, MONEY);
     if (!resolved.empresa) {
       kv('Gastos ($)', s.gas, ROJO, MONEY);
-      kv('Efectivo en caja (efectivo − gastos)', s.efn, { lb: 1 }, MONEY);
+      if (s.admEf) kv('Efectivo que recibió administración', s.admEf, {}, MONEY, 'No está en la caja de los turnos');
+      kv(s.admEf ? 'Efectivo en caja de los turnos (sin administración ni gastos)' : 'Efectivo en caja (efectivo − gastos)', s.efn, { lb: 1 }, MONEY);
     }
     kv('Crédito vendido', s.crVal, { lb: 1 }, MONEY);
     kv('      Ya pagado por las empresas', s.crPag, VERDE, MONEY);
     kv('      Pendiente por cobrar', s.cartera, fuerte(AZUL), MONEY);
     if (resolved.pagos) kv('Recaudo de crédito recibido en el día', cifras(resolved).recaudo, VERDE, MONEY, 'Pagos registrados en Clientes → Empresas, por fecha de pago');
+
+    if (resolved.recibido.length) {
+      section(data, merges, 'RECIBIDO POR ADMINISTRADORES Y GERENTES', cols);
+      resolved.recibido.map(delJefe).forEach(function (q) {
+        kv(q.nombre + ' · efectivo recibido', q.enMano, { lb: 1, f: 'FEF9C3' }, MONEY, q.viajes + ' viaje(s) · ' + q.m3 + ' m³' + (q.pagosEf ? ' · incluye ' + M.money(q.pagosEf) + ' de pagos de crédito' : ''));
+        kv('      Transferencias', q.tr, {}, MONEY);
+        if (q.pagosBanco) kv('      Pagos de crédito por banco', q.pagosBanco, {}, MONEY, 'Los registró; la plata llegó al banco');
+        kv('      Crédito vendido', q.cr, {}, MONEY, 'Todavía no es plata recibida');
+      });
+    }
 
     section(data, merges, 'CRÉDITO POR EMPRESA / PLACA', cols);
     const falta = function (v) { return v ? 'pendiente ' + M.money(v) : 'pagado'; };
@@ -419,6 +433,21 @@
       resolved.empresa ? 'Los gastos son de todo el Llenadero: no se pueden repartir a una sola empresa.' : 'Sin gastos en el período.');
   }
 
+  function delJefe(q) {
+    const n = function (k) { return Number(q[k]) || 0; };
+    return { nombre: q.nombre, viajes: n('viajes'), m3: n('m3'), ef: n('efectivo'), tr: n('transferencia'), cr: n('credito'), pagosEf: n('pagos_efectivo'), pagosBanco: n('pagos_banco'), enMano: n('efectivo') + n('pagos_efectivo') };
+  }
+
+  function hojaRecibido(resolved, userName) {
+    const filas = resolved.recibido.map(delJefe).map(function (q) { return [q.nombre, q.viajes, q.m3, q.ef, q.pagosEf, q.enMano, q.tr, q.pagosBanco, q.cr]; });
+    const total = ['TOTAL'];
+    for (let i = 1; i < 9; i++) total.push(filas.reduce(function (a, f) { return a + f[i]; }, 0));
+    return tabla('RECIBIDO POR ADMINISTRADORES Y GERENTES (NO ESTÁ EN LA CAJA DE LOS TURNOS)', resolved, userName,
+      [['Nombre', 32, { b: 1 }], ['Viajes', 9, { h: 'center', z: '0' }], ['m³', 11, { z: M3 }], ['Ventas en efectivo ($)', 21, { z: MONEY }], ['Pagos de crédito en efectivo ($)', 29, { z: MONEY }],
+        ['TOTAL EFECTIVO ($)', 21, { z: MONEY, b: 1, f: 'FEF9C3' }], ['Transferencias ($)', 19, { z: MONEY }], ['Pagos de crédito por banco ($)', 28, { z: MONEY }], ['Crédito vendido ($)', 20, { z: MONEY }]],
+      filas, total, 'Ningún administrador o gerente recibió plata en el período.');
+  }
+
   function hojaPagos(resolved, userName) {
     return tabla('PAGOS DE CRÉDITO RECIBIDOS (POR FECHA DE PAGO)', resolved, userName,
       [['Comprobante No.', 17, { h: 'center', z: '0000' }], ['Fecha de pago', 15, { h: 'center' }], ['Empresa', 38, { w: 1 }], ['Placas', 36, { w: 1 }], ['Método', 18], ['Referencia', 22],
@@ -454,6 +483,7 @@
     poner(t === 'mes' ? 'Detalle_Mensual' : 'Detalle_Rango', hojaDetalle(resolved, userName, t === 'mes' ? 'DETALLE MENSUAL DE DESPACHOS' : 'DETALLE DE DESPACHOS POR RANGO'));
     poner('Resumen_Por_Dia', hojaPorDia(resolved, userName));
     poner('Consolidado_Empresas', hojaEmpresas(resolved, userName));
+    poner('Recibio_Administracion', hojaRecibido(resolved, userName));
     poner('Gastos', hojaGastos(resolved, userName));
     poner('Pagos_Credito', hojaPagos(resolved, userName));
     return wb;
@@ -466,6 +496,7 @@
     if (q) rows.push(['Consumo del medidor (m³)', q.dif], ['Descuadre (m³)', q.desc], ['Explicación del descuadre', M.explainText(q)]);
     rows.push(['Total m³ registrados', s.reg], ['m³ crédito', s.cr], ['m³ contado', s.co], ['Efectivo cobrado', s.ef], ['Transferencias', s.tr], ['Total contado', s.total]);
     if (!resolved.empresa) rows.push(['Gastos ($)', s.gas]);
+    resolved.recibido.map(delJefe).forEach(function (q) { rows.push(['Recibió ' + q.nombre, 'Efectivo', q.enMano, 'Transferencias', q.tr, 'Crédito vendido', q.cr]); });
     rows.push(['Crédito vendido', s.crVal], ['Crédito pagado', s.crPag], ['Crédito pendiente', s.cartera]);
     if (c.recaudo !== null) rows.push(['Recaudo de crédito real (por fecha de pago)', c.recaudo]);
     if (c.neta !== null) rows.push(['Caja neta', c.neta]);
@@ -502,6 +533,7 @@
       if (!varios) l.push('Lectura final REAL: ' + (q.hasEnd ? q.last : 'PENDIENTE de escribir al cierre'));
       l.push('Descuadre' + (varios ? ' total' : '') + ': ' + M.signed(q.desc) + ' m³', '*Explicación:* ' + M.explainText(q));
     }
+    if (cierre && s.admM3) l.push('Administración despachó sin turno abierto: ' + M.num(s.admM3) + ' m³');
     l.push('Total registrado en despachos: ' + M.num(s.reg) + ' m³ (contado ' + M.num(s.co) + ' · crédito ' + M.num(s.cr) + ')',
       'Despachos: ' + s.count, '', 'Efectivo cobrado: ' + M.money(s.ef), 'Transferencias: ' + M.money(s.tr));
     if (!resolved.empresa) {
@@ -513,6 +545,11 @@
     if (s.crVal) l.push('   Pendiente por cobrar: ' + M.money(s.cartera));
     if (c.recaudo !== null) l.push('*Recaudo de crédito real: ' + M.money(c.recaudo) + '*');
     if (c.neta !== null) l.push('*Caja neta: ' + M.money(c.neta) + '* (contado + recaudo − gastos)');
+
+    if (resolved.recibido.length) {
+      l.push('', '*Recibieron administradores y gerentes:*');
+      resolved.recibido.map(delJefe).forEach(function (q) { l.push(q.nombre + ': efectivo ' + M.money(q.enMano) + ' · transferencias ' + M.money(q.tr) + ' · crédito vendido ' + M.money(q.cr)); });
+    }
 
     const deben = Object.keys(s.byPend).filter(function (e) { return suma(s.byPend[e]) > 0; });
     if (deben.length) {
@@ -530,6 +567,6 @@
     return l.join('\n');
   }
 
-  global.SCReports = { periodo: periodo, resolve: resolve, deCierre: deCierre, cifras: cifras, ventas: ventas, mejorPeriodo: mejorPeriodo, eachDate: eachDate, estadoPago: estadoPago,
+  global.SCReports = { periodo: periodo, resolve: resolve, deCierre: deCierre, cifras: cifras, ventas: ventas, mejorPeriodo: mejorPeriodo, delJefe: delJefe, eachDate: eachDate, estadoPago: estadoPago,
     libro: libro, archivo: archivo, nombre: nombre, whatsapp: whatsapp };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -201,7 +201,7 @@
     valor: Number(r.valor) || 0, operador: r.operador || 'Sin registrar', editadoPor: r.editado_por || null,
     pago: r.pago_credito_id ?? null, // crédito: null = pendiente por cobrar (supabase/55)
     motivoValor: r.motivo_valor || '', // por qué se cobró menos de la tarifa (supabase/76)
-    porAdmin: !!r.por_admin, // lo registró un administrador en el turno de otra persona: no va a esa caja (supabase/71)
+    porAdmin: !!r.por_admin, // lo registró un administrador o gerente en el turno de otra persona: no va a esa caja (supabase/71 y 84)
     abonado: Number(r.abonado) || 0, // crédito: lo que ya pagaron de este viaje (supabase/68)
   });
   const mapGasto = (r) => ({ id: r.id, ts: Date.parse(r.creado_en), fecha: r.fecha, turnoId: r.turno_id, desc: r.concepto, valor: Number(r.valor) || 0, operador: r.operador });
@@ -216,7 +216,7 @@
   const normCliente = (t) => String(t ?? '').replace(/\s+/g, ' ').trim().toLowerCase(); // igual que nombre_norm en Supabase
   const mapContado = (r) => ({ id: r.id, norm: r.placa_normalizada, display: r.placa_display, nota: r.nota_corta || '', correo: r.correo || '', activo: r.activo !== false, cap: mapCap(r) });
 
-  const turnoAdmin = (fecha) => 'hist-adm-' + fecha.replace(/-/g, ''); // el registro del día de los administradores
+  const turnoAdmin = (fecha) => 'hist-adm-' + fecha.replace(/-/g, ''); // el registro del día de administradores y gerentes
   const mapCierre = (x) => ({
     id: 'C' + x.id, turnoId: x.id, fecha: x.fecha, abiertoEn: Date.parse(x.abierto_en), cerradoEn: Date.parse(x.cerrado_en), ini: x.ini, last: x.fin,
     hasEnd: x.fin != null, endReal: x.fin != null, operador: x.resumen?.operador || x.operador || 'Sin registrar', resumen: x.resumen || {},
@@ -240,12 +240,12 @@
       else if (op.t === 'turno') { const t = turnos.find((x) => x.id === op.id); if (t) Object.assign(t, op.cambios); }
       else if (op.t === 'nombre') nombres[op.placa] = op.nombre;
     }
-    const abierto = turnos.find((t) => !t.cerrado_en), adm = yo?.rol === 'admin', idAdm = turnoAdmin(M.todayStr());
+    const abierto = turnos.find((t) => !t.cerrado_en), adm = esAdmin, idAdm = turnoAdmin(M.todayStr());
     const t = filas.config.tarifas || {};
     S = {
       turno: abierto ? { id: abierto.id, fecha: abierto.fecha, ini: abierto.ini, end: abierto.fin, abiertoEn: Date.parse(abierto.abierto_en), operador: abierto.operador,
         numero: abierto.numero, base: abierto.base, vence: Date.parse(abierto.vence_en), mio: abierto.abierto_por === yo.id }
-        // Administrador sin turno abierto: sus despachos quedan en el registro del día, sin caja
+        // Administrador o gerente sin turno abierto: sus despachos quedan en el registro del día, sin caja
         : adm ? { id: idAdm, fecha: M.todayStr(), ini: null, end: null, abiertoEn: Date.parse(M.todayStr() + 'T00:00:00-05:00'), operador: 'Administración', admin: true } : null,
       disp: [...desp.values()].sort((a, b) => a.ts - b.ts),
       gastos: [...gas.values()].sort((a, b) => a.ts - b.ts),
@@ -394,9 +394,9 @@
   };
 
   /* ---------- Franja del medidor / abrir turno ---------- */
-  // ¿Puede registrar? Su propio turno, antes de medianoche; el administrador, siempre
+  // ¿Puede registrar? Su propio turno, antes de medianoche; el administrador y el gerente, siempre (supabase/84)
   const vencido = () => !!S.turno?.vence && Date.now() >= S.turno.vence;
-  const puede = () => !!S.turno && (yo.rol === 'admin' || (S.turno.mio && !vencido()));
+  const puede = () => !!S.turno && (esAdmin || (S.turno.mio && !vencido()));
   const porQueNo = () => !S.turno ? 'Primero abra su turno.' : !S.turno.mio ? `El turno abierto es de ${S.turno.operador || 'otra persona'}: solo esa persona registra.` : 'Su turno terminó a las 12:00 de la noche. Consigne, ciérrelo y abra el nuevo.';
   // La dice el servidor (el empleado no ve los turnos de otros); si después hubo un despacho aquí, la de ese
   const ultimaLectura = () => { const a = TC.estado()?.lectura, u = S.disp.filter((d) => d.fin > 0).at(-1); return a == null || (u && u.ts > estadoEn) ? M.lastReading(S) : a; };
@@ -623,7 +623,7 @@
   const editarDespacho = (id) => {
     const d = S.disp.find((x) => x.id === id); if (!d) return;
     if (d.turnoId !== S.turno?.id) return avisar('Ese despacho es de un turno cerrado: ya no se puede cambiar.', 'mal');
-    if (!puede() || (d.porAdmin && yo.rol !== 'admin')) return avisar(d.porAdmin && puede() ? 'Ese despacho lo registró un administrador: solo un administrador lo cambia.' : porQueNo(), 'mal');
+    if (!puede() || (d.porAdmin && !esAdmin)) return avisar(d.porAdmin && puede() ? 'Ese despacho lo registró la administración: solo un administrador o un gerente lo cambia.' : porQueNo(), 'mal');
     ui.editId = id; ui.iniManual = true; ui.m3 = null; ui.empTocado = true; ui.modo = d.modo;
     if (d.modo === 'Contado') ui.medio = d.medio === 'Transferencia' ? 'Transferencia' : 'Efectivo';
     $('#placa').value = d.placa; $('#ini').value = d.ini; $('#fin').value = d.fin; $('#emp').value = d.ec; $('#vale').value = d.vale || '';
@@ -736,7 +736,7 @@
     pintarSaldo();
     $('#t-abierto').hidden = !S.turno; $('#turno-kpis').hidden = !S.turno;
     $('#t-lecturas').hidden = !conCaja; $('#t-gastos').hidden = !conCaja; $('#form-gasto').hidden = !registra;
-    $('#t-ini').disabled = $('#t-fin').disabled = !(mio || yo.rol === 'admin');
+    $('#t-ini').disabled = $('#t-fin').disabled = !(mio || esAdmin);
     $('#t-cerrar').hidden = !mio; $('#t-caja').hidden = !(conCaja && (mio || esAdmin));
     if (vista === 'turno' && navigator.onLine && Date.now() - estadoEn > 20000) { estadoEn = Date.now(); leerEstado(); }
     if (!S.turno) return;
@@ -751,7 +751,7 @@
       kpi('Agua despachada', `${M.num(st.reg)} m³`, `${st.count} despacho${st.count === 1 ? '' : 's'}`, true) +
       kpi('Recaudo contado', plata(st.total), `Efectivo ${M.num(st.ef)} · Transf. ${M.num(st.tr)}`) +
       kpi('A crédito', plata(st.crVal), `${nEmp} empresa${nEmp === 1 ? '' : 's'}`) +
-      kpi('Gastos', plata(st.gas), `Efectivo en caja ${plata(st.efn)}`);
+      kpi('Gastos', plata(st.gas), S.turno.admin ? 'Sin turno no hay gastos' : `Efectivo en caja ${plata(st.efn)}`);
     const tIni = $('#t-ini'), tFin = $('#t-fin');
     if (document.activeElement !== tIni) tIni.value = S.turno.ini ?? '';
     if (document.activeElement !== tFin) tFin.value = S.turno.end ?? '';
@@ -767,7 +767,7 @@
     const q = sinGuion($('#t-buscar').value.toUpperCase());
     const ds = M.currentTurnDispatches(S, S.turno.id).slice().reverse()
       .filter((d) => !q || [d.placa, d.emp, d.ec, d.vale].some((x) => sinGuion(String(x || '').toUpperCase()).includes(q)));
-    $('#t-despachos').innerHTML = ds.length ? ds.map((d) => filaDespacho(d, registra && (!d.porAdmin || yo.rol === 'admin') ? true : 'factura')).join('') : `<p class="vacio">${q ? 'Nada coincide con la búsqueda.' : 'Aún no hay despachos en este turno.'}</p>`;
+    $('#t-despachos').innerHTML = ds.length ? ds.map((d) => filaDespacho(d, registra && (!d.porAdmin || esAdmin) ? true : 'factura')).join('') : `<p class="vacio">${q ? 'Nada coincide con la búsqueda.' : 'Aún no hay despachos en este turno.'}</p>`;
 
     const emps = Object.keys(st.by);
     $('#t-credito').innerHTML = emps.length ? emps.map((emp) => {

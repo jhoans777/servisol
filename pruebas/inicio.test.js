@@ -63,3 +63,10 @@ test('Servi 10: lista, sin turnos y sin datos se distinguen; el inventario ya no
   d.estacion = { cuadro: [], celadores: [{ dia: HOY, nombre: 'Celso', falto: false, inicia: '06:00', termina: '18:00' }] }; assert.match(I.cuerpo('servi10', d, 'Hoy'), /Celso[\s\S]*no tienen turnos puestos hoy/);
   d.estacion = null; assert.match(I.cuerpo('servi10', d, 'Hoy'), /Sin datos/);
 });
+
+test('Parqueadero: lo de administración va aparte de la caja y suma en el total', () => {
+  const d = datos(); d.parqueadero = { ok: true, efectivo_periodo: 100000, mensuales_valor: 350000, mensuales_placas: 1, adentro: 0, turno: null, administracion: { carros: 2, efectivo: 40000, transferencia: 20000, tarjeta: 0 } };
+  const h = I.cuerpo('parqueadero', d, 'Hoy');
+  assert.match(h, /Contado en total<\/dt><dd>\$ 140\.000/); assert.match(h, /Caja de turnos<\/dt><dd>\$ 100\.000/); assert.match(h, /Administración \/ Gerencia<\/dt><dd>\$ 40\.000/); assert.match(h, /\$ 350\.000/);
+  delete d.parqueadero.administracion; assert.match(I.cuerpo('parqueadero', d, 'Hoy'), /Contado que debió quedar<\/dt><dd>\$ 100\.000/);
+});

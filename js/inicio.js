@@ -1,6 +1,7 @@
 /* Servisol Group · Tablero «Inicio» del administrador.
    Lo carga js/sesion.js SOLO cuando entra un administrador. Todos los números llegan ya calculados de
-   web.inicio_resumen (supabase/66), que vuelve a revisar que sea administrador: aquí no se suma plata ni se aplican tarifas.
+   web.inicio_resumen (supabase/66), que vuelve a revisar que sea administrador: aquí no se aplican tarifas y la única suma es el total
+   de contado del Parqueadero: la caja de los turnos más lo que cobró administración (supabase/84).
    Lo único aparte es quién está en la estación (Servi 10): sale del cuadro de turnos, que el administrador puede leer. */
 (function (raiz) {
   'use strict';
@@ -95,7 +96,9 @@
           m ? `Medidor ${num(m.medidor)} · despachado ${num(m.despachado)} m³` : '', m && Number(m.diferencia) !== 0 ? 'ojo' : ''));
     },
     parqueadero: (d, per) => cifras(per,
-        cifra('Contado que debió quedar', V(d.efectivo_periodo, plata), 'efectivo cobrado menos gastos'),
+        ...(d.administracion ? [cifra('Contado en total', V(Number(d.efectivo_periodo) + Number(d.administracion.efectivo), plata), 'turnos más administración')] : []),
+        cifra(d.administracion ? 'Caja de turnos' : 'Contado que debió quedar', V(d.efectivo_periodo, plata), 'efectivo cobrado menos gastos'),
+        ...(d.administracion ? [cifra('Administración / Gerencia', V(d.administracion.efectivo, plata), `efectivo · ${plural(d.administracion.carros, 'carro diario', 'carros diarios')}${[['transferencia', 'transferencia'], ['tarjeta', 'tarjeta']].filter(([k]) => Number(d.administracion[k])).map(([k, t]) => ` · ${t} ${plata(d.administracion[k])}`).join('')}`)] : []),
         cifra('Pagaron los mensuales', V(d.mensuales_valor, plata), plural(d.mensuales_placas, 'vehículo', 'vehículos')))
       + filas(
         fila('Carros adentro', VIVO, V(d.adentro)),

@@ -584,3 +584,12 @@ Si vuelve a correr el 77, 78 o 79, corra otra vez el 81 y el 83 al final.
 
 ### Entregas: cliente nuevo y Google Maps al asignar (83)
 Archivo `83-remisiones-asignar.sql`. Va después del 82. Se puede repetir; no borra datos. Córralo **antes** de publicar la página: péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las tres filas.
+
+### Los gerentes tampoco abren turno (84)
+Archivo `84-gerentes-sin-turno.sql`. Va después del 83. Se puede repetir; no borra datos. Córralo **antes** de publicar la página: péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las seis filas.
+- Solo los empleados abren turno. El gerente registra en su puesto como el administrador: queda como administración y no entra a la caja de ningún empleado. Esto reemplaza lo que dice el 71 sobre los gerentes.
+- Si un gerente tenía un turno abierto, lo consigna y lo cierra normal.
+- Llenadero: con un turno abierto, el despacho del gerente entra a ese turno (cuenta los m³, no la plata), aunque su página esté atrasada. Entre turnos ya no sale como diferencia del medidor.
+- Los totales dicen cuánto recibió cada administrador o gerente, por nombre: Llenadero (Reportes y Excel), Parqueadero (cierre del día y Excel del mes) e Inicio.
+
+Si vuelve a correr el 66, 67, 68, 71 o 76, corra otra vez el 84 al final.

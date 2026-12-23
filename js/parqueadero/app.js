@@ -796,14 +796,14 @@
   /* =========================================================
      3 · TURNO: abrir, gastos, cerrar y cierre del día
      ========================================================= */
-  const esAdmin = () => yo?.rol === 'admin';               // registra sin turno; queda en auditoría
   const esMiTurno = () => !!D.turno?.soy_parte;            // lo abrió o entró a ese turno
-  const puedeCaja = () => esAdmin() || esMiTurno();        // puede registrar entradas, salidas y pagos
+  const sinTurno = () => jefe && !esMiTurno();             // administrador y gerente registran sin turno; queda en auditoría (supabase/84)
+  const puedeCaja = () => jefe || esMiTurno();             // puede registrar entradas, salidas y pagos
   const veCaja = () => !!D.turno && (jefe || esMiTurno()); // ve las cuentas del turno abierto
   const FR = window.TurnosCaja.FRANJAS;
   const nombreTurno = (t) => [t.numero != null ? `Turno N.° ${t.numero}` : 'Turno', FR[t.franja]].filter(Boolean).join(' · ');
-  // Los del administrador no entran a la caja de nadie
-  const quienRecibe = () => esAdmin() ? '<p class="nota nota--0">La recibe la administración: no entra a la caja de ningún turno.</p>'
+  // Los de administradores y gerentes no entran a la caja de nadie. El botón oculto lo leen las ventanas de pago
+  const quienRecibe = () => sinTurno() ? '<button type="button" data-recibe="gerencia" aria-pressed="true" hidden></button><p class="nota nota--0">La recibe la administración: no entra a la caja de ningún turno.</p>'
     : `<span class="etq">¿Quién recibe la plata?</span><div class="seg seg--0" role="group" aria-label="Quién recibe la plata"><button type="button" data-recibe="gerencia" aria-pressed="true">Gerencia</button><button type="button" data-recibe="caja" aria-pressed="false">Caja del turno</button></div><p class="nota nota--0">Caja del turno: entra a las cuentas de su turno.</p>`;
   const kpi = (a, b, c, os) => `<div class="kpi${os ? ' kpi--os' : ''}"><small>${a}</small><b>${b}</b><em>${c}</em></div>`;
   const carros = (n) => plural(n || 0, 'cobro', 'cobros');
@@ -850,7 +850,7 @@
   const tarjetaAbrir = (nota) => {
     const t = D.turno, sigue = t && Date.now() < ms(t.hasta), lleno = sigue && t.participantes?.length >= 2;
     const boton = (x) => `<button type="button" class="btn btn--rojo btn--bloque btn--alto" data-abrir-turno>${x}</button>`;
-    if (esAdmin()) return `<div class="tarjeta turno-cab"><div><b>${t ? 'Usted no está en este turno' : 'No hay turno abierto'}</b><small>Puede registrar sin abrir turno: queda como administración, fuera de la caja de los empleados.</small></div></div>`;
+    if (sinTurno()) return `<div class="tarjeta turno-cab"><div><b>${t ? 'Usted no está en este turno' : 'No hay turno abierto'}</b><small>Puede registrar sin abrir turno: queda como administración, fuera de la caja de los empleados.</small></div></div>`;
     if (!sigue) return `<div class="tarjeta turno-cab"><div><b>Primero abra su turno</b><small>${nota} La caja empieza en $ 0.</small></div></div>${boton('Abrir turno')}`;
     return `<div class="tarjeta turno-cab"><div><b>${esc(nombreTurno(t))} de ${esc(t.participantes?.join(' y ') || t.nombre)}</b><small>${lleno ? 'Ya tiene 2 personas. Si usted sigue después, podrá abrir el suyo desde media hora antes de su hora.'
       : 'Si trabajan juntos, entre a ese turno: comparten la caja. Si usted recibe el turno que sigue, se abre uno nuevo en $ 0.'}</small></div></div>${boton(lleno ? 'Abrir mi turno' : 'Entrar al turno')}`;
@@ -899,14 +899,15 @@
       // Las mensualidades van con el turno que las cobró: un pago a las 2 a. m. sale en el cierre de ese turno, no en el del día siguiente.
       // Lo que recibió gerencia no pasó por ninguna caja: va aparte, por el día.
       const [iniD, finD] = [0, 864e5].map((n) => new Date(Date.parse(d + 'T00:00:00-05:00') + n).toISOString());
-      const [enCaja, ger, car, abo, adm] = await Promise.all([
+      const [enCaja, ger, car, abo, adm, quien] = await Promise.all([
         ids.length ? todas(() => sb.from('parq_mensualidades').select(colsMes()).in('turno_id', ids).order('id')) : [],
         jefe ? todas(() => sb.from('parq_mensualidades').select(colsMes()).eq('gerencia', true).gte('creado_en', iniD).lt('creado_en', finD).order('id')) : [],
         jefe && ids.length ? todas(() => sb.from('parq_estadias').select(COLS).eq('estado', 'cerrada').in('turno_id', ids).order('id')) : [],
         jefe && r.lista.some((t) => t.cuentas.abonos_n) ? todas(() => sb.from('parq_abonos').select('id,empresa_id,monto,medio_pago,fecha,creado_por_nombre,turno_id,estado,anulado_por_nombre,motivo_anulacion').in('turno_id', ids).order('id')) : [],
         jefe ? rpc('parq_cobros_admin', { p_dia: d }) : null,
+        jefe ? rpc('parq_recibido_jefes', { p_desde: d, p_hasta: d }) : [],
       ]);
-      Object.assign(r, { meses: enCaja.filter((x) => !x.gerencia), gerencia: ger, carros: car, abonos: abo, admin: adm });
+      Object.assign(r, { meses: enCaja.filter((x) => !x.gerencia), gerencia: ger, carros: car, abonos: abo, admin: adm, recibieron: quien });
     }
     catch (e) { r = cierres?.dia === d ? cierres : { dia: d, error: textoLectura(e) }; }
     if (d !== elDia()) return; // ya se pasó a otro día
@@ -929,13 +930,18 @@
     $('#dia-kpis').innerHTML = !l.length ? '' : kpi('Cobrado', plata(suma('efectivo') + suma('transferencias') + suma('tarjeta')), carros(suma('carros_ef') + suma('carros_tr') + suma('carros_tj')), true)
       + kpi('Efectivo a entregar', menos(suma('debe')), 'Ya sin gastos') + kpi('Transferencias', plata(suma('transferencias')), carros(suma('carros_tr'))) + kpi('Tarjeta', plata(suma('tarjeta')), carros(suma('carros_tj'))) + kpi('Gastos', plata(suma('gastos')), plural(nG, 'gasto', 'gastos'))
       + (suma('consignado') ? kpi('Consignado', plata(suma('consignado')), 'De estos turnos') : '');
-    const adm = c.admin?.carros ? `<div class="tarjeta"><b>Cobros de administración</b>${linea('Efectivo', plata(c.admin.efectivo))}${linea('Transferencias', plata(c.admin.transferencias))}${linea('Tarjeta', plata(c.admin.tarjeta))}<p class="nota nota--0">${carros(c.admin.carros)} de administradores. No están en la caja de ningún turno.</p></div>` : '';
+    const adm = c.admin?.carros ? `<div class="tarjeta"><b>Cobros de administración</b>${linea('Efectivo', plata(c.admin.efectivo))}${linea('Transferencias', plata(c.admin.transferencias))}${linea('Tarjeta', plata(c.admin.tarjeta))}<p class="nota nota--0">${carros(c.admin.carros)} de administradores y gerentes. No están en la caja de ningún turno.</p></div>` : '';
+    // Por nombre, para cuadrar lo que cada uno tiene en la mano
+    const porMedio = (q, k) => [['efectivo', 'efectivo'], ['transferencia', 'transferencia'], ['tarjeta', 'tarjeta']].filter(([m]) => Number(q[`${k}_${m}`])).map(([m, t]) => `${t} ${plata(q[`${k}_${m}`])}`).join(' · ') || plata(0);
+    const quien = !c.recibieron?.length ? '' : `<h2 class="t-sec">Recibieron administradores y gerentes <small>no está en la caja de los turnos</small></h2><div class="tarjeta lista">${c.recibieron.map((q) => `<div class="fila"><div class="fila__d"><b>${esc(q.nombre)}</b>
+      ${[['carros', 'Carros diarios'], ['meses', 'Mensualidades'], ['abonos', 'Abonos de empresas']].filter(([k]) => Number(q[k])).map(([k, t]) => `<small>${t} (${num(q[k])}): ${porMedio(q, k)}</small>`).join('')}
+      <small>En total: transferencia ${plata(q.transferencia)}${Number(q.tarjeta) ? ` · tarjeta ${plata(q.tarjeta)}` : ''}</small></div><div class="fila__v"><b>${plata(q.efectivo)}</b><small>en efectivo</small></div></div>`).join('')}</div>`;
     $('#dia-turnos').innerHTML = !l.length ? '<p class="vacio">No hubo turnos ese día.</p>' : l.map((t) => `<button type="button" class="fila fila--btn" data-ver-turno="${esc(t.id)}">
       <span class="fila__d"><b>${esc(t.participantes?.join(' y ') || t.abierto_por_nombre)}</b><small>${t.franja ? FR[t.franja] + ' · ' : ''}${horario(t)}${corregido(t) ? ' · corregido después' : ''}</small></span>
       <span class="fila__v"><b>${plata(t.cuentas.efectivo + t.cuentas.transferencias + (t.cuentas.tarjeta || 0))}</b>${liquidado(t) ? resultado(t) : `<span class="badge${t.cerrado_en ? ' badge--co' : ''}">${t.cerrado_en ? 'Falta cerrar' : 'Abierto'}</span>`}</span></button>`).join('');
     const sumaMes = (l2) => l2.reduce((t, x) => t + (x.anulado ? 0 : Number(x.valor)), 0), nuevos = (l2) => [...(l2 || [])].sort((x, y) => ms(y.creado_en) - ms(x.creado_en));
     const seccion = (t, nota, l2, fila) => !l2.length ? '' : `<h2 class="t-sec">${t} <small>${nota}</small></h2><div class="tarjeta lista">${l2.map(fila).join('')}</div>`;
-    $('#dia-meses').innerHTML = adm + seccion('Mensualidades en caja', `${plata(sumaMes(c.meses || []))}, ya sumados arriba`, nuevos(c.meses), (x) => filaMes(x, false, true))
+    $('#dia-meses').innerHTML = adm + quien + seccion('Mensualidades en caja', `${plata(sumaMes(c.meses || []))}, ya sumados arriba`, nuevos(c.meses), (x) => filaMes(x, false, true))
       + seccion('Mensualidades que recibió gerencia', `${plata(sumaMes(c.gerencia || []))}, no entran a la caja`, jefe ? nuevos(c.gerencia) : [], (x) => filaMes(x, false, true))
       + seccion('Abonos de empresas en caja', `${plata((c.abonos || []).reduce((t, x) => t + (x.estado === 'anulado' ? 0 : Number(x.monto)), 0))}, ya sumados arriba`, [...(c.abonos || [])].sort((x, y) => ms(y.fecha) - ms(x.fecha)), (x) => {
         const nulo = x.estado === 'anulado';
@@ -1761,7 +1767,7 @@
     try { const t = await rpc('parq_abrir_turno', { p_id: idTurno }); idTurno = null; ponerTurno(t); avisar('Turno abierto.', 'ok'); }
     catch (e) { if (/TURNO_ABIERTO/.test(e?.message)) { idTurno = null; cargar(); } throw e; }
   };
-  // Sin turno propio no se registra nada (el servidor tampoco deja). El administrador sí puede
+  // Sin turno propio no se registra nada (el servidor tampoco deja). El administrador y el gerente sí pueden
   const turnoListo = (seguir) => {
     if (puedeCaja()) return true;
     const t = D.turno, entra = t && Date.now() < ms(t.hasta) && t.participantes?.length < 2;
@@ -2032,7 +2038,7 @@
     }
   };
 
-  /* Registrar el pago. El empleado, a la caja de su turno; un jefe elige si va a la caja o lo recibe gerencia */
+  /* Registrar el pago. El empleado, a la caja de su turno; el de un jefe lo recibe gerencia */
   const ventanaPago = async (placa, aviso = '') => {
     if (!turnoListo(() => ventanaPago(placa))) return;
     // Valor y fecha se piden al momento de cobrar: así están al día y no viajan a cada rato
@@ -2451,7 +2457,7 @@
   // Excel del mes (AAAA-MM): el resumen, todas las placas (con filtros de Excel) y los pagos registrados en el mes
   const armarExcel = async (elMes) => {
     if (!await cargar(['mensuales', 'ultimos'])) throw new Error('network'); // con los datos de ahora, NIT y teléfonos
-    const h = hoyStr(), pagos = await pagosDelMes(elMes);
+    const h = hoyStr(), [pagos, recibieron] = await Promise.all([pagosDelMes(elMes), rpc('parq_recibido_jefes', { p_desde: elMes + '-01', p_hasta: masDias(C.masMeses(elMes + '-01', 1), -1) })]);
     const mes = new Date(elMes + '-01T12:00:00-05:00').toLocaleDateString('es-CO', { ...TZ, month: 'long', year: 'numeric' }).replace(' de ', ' ');
     const pared = (t) => ms(t) - 5 * 3600e3; // hora de Colombia (sin horario de verano)
     const todos = D.mensuales.map((m) => ({ m, s: mesDe(m) }))
@@ -2477,6 +2483,7 @@
         { t: 'Anulado', ancho: 9 }, { t: 'Motivo de anulación', ancho: 30 }],
         filas: pagos.map((x) => [pared(x.creado_en), C.mostrar(x.placa), x.empresa, x.meses, x.hasta, x.medio, x.creado_por_nombre, x.gerencia ? 'Gerencia' : 'Caja del turno',
           Number(x.valor), x.anulado ? 'Sí' : '', x.anulado ? x.anulado_motivo : '']) },
+      ParqExcel.hojaRecibido(recibieron || [], mes),
     ]);
     return { blob: new Blob([archivo], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nombre: `Mensualidades ${mes} (${h}).xlsx` };
   };

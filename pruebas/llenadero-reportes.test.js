@@ -89,3 +89,17 @@ test('crédito con abono: lo abonado cuenta como pagado y el resto como pendient
   assert.deepEqual([s.crVal, s.crPag, s.cartera], [120000, 70000, 50000]);
   assert.deepEqual(s.byPend, { Concretec: { 'ABC-123': 50000 } });
 });
+
+test('administración antes, entre y después de los turnos: no hay diferencia falsa y sale por nombre', () => {
+  const x = (hora, turnoId, ini, fin, o) => desp({ ts: t('2026-12-17', hora), turnoId, ini, fin, m3: fin - ini, valor: 1000, ...o });
+  const c = (turnoId, ini, last, hora) => ({ turnoId, fecha: '2026-12-17', ini, last, operador: 'Olga', abiertoEn: t('2026-12-17', hora), cerradoEn: t('2026-12-17', '20:00'), resumen: {} });
+  const e = { gastos: [{ fecha: '2026-12-17', turnoId: 'A', valor: 100, ts: 1 }], turno: null, cierres: [c('hist-adm-20261217', null, null, '00:00'), c('A', 100, 130, '08:00'), c('B', 140, 150, '13:00')], disp: [
+    x('07:00', 'hist-adm-20261217', 90, 100, { operador: 'Gina' }), x('09:00', 'A', 100, 120), x('10:00', 'A', 120, 130, { operador: 'Gina', porAdmin: true, medio: 'Transferencia' }),
+    x('12:00', 'hist-adm-20261217', 130, 140, { operador: 'Gina', modo: 'Crédito' }), x('14:00', 'B', 140, 150), x('21:00', 'hist-adm-20261217', 150, 160, { operador: 'Aldo' })] };
+  const r = R.resolve(e, { type: 'dia', day: '2026-12-17' });
+  assert.deepEqual(r.cuadre.filas.map((f) => [f.turno.id, f.desc]), [['A', 0], ['B', 0]]); assert.equal(r.cuadre.desc, 0); assert.equal(r.cuadre.hasEnd, true);
+  assert.deepEqual(r.recibido.map(R.delJefe).map((q) => [q.nombre, q.enMano, q.tr, q.cr]), [['Aldo', 1000, 0, 0], ['Gina', 1000, 1000, 1000]]);
+  assert.equal(r.stats.admM3, 30); assert.equal(r.stats.efn, 1900, 'la caja de los turnos no lleva lo de administración'); assert.equal(r.stats.total, 5000);
+  assert.match(R.whatsapp(r), /Gina: efectivo \$1\.000/);
+  assert.equal(R.resolve(e, { type: 'turno', turno: R.deCierre(e.cierres[0]) }).cuadre, null, 'el registro de administración no se cuadra');
+});

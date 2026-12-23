@@ -119,7 +119,20 @@ ${h.imprime ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>\n' : ''}<sheetVie
     ]);
   };
 
-  const api = { libro, col, serial };
+  // Hoja «Recibió administración»: lo que cada administrador o gerente recibió sin turno (web.parq_recibido_jefes, supabase/84)
+  const hojaRecibido = (lista, mes) => {
+    const abonos = lista.some((q) => Number(q.abonos));
+    const cs = [['Carros diarios', 'num', 'carros'], ['Carros: efectivo', 'plata', 'carros_efectivo'], ['Carros: transferencia', 'plata', 'carros_transferencia'], ['Carros: tarjeta', 'plata', 'carros_tarjeta'],
+      ['Pagos mensuales', 'num', 'meses'], ['Mensuales: efectivo', 'plata', 'meses_efectivo'], ['Mensuales: transferencia', 'plata', 'meses_transferencia'], ['Mensuales: tarjeta', 'plata', 'meses_tarjeta'],
+      ...(abonos ? [['Abonos: efectivo', 'plata', 'abonos_efectivo'], ['Abonos: transferencia', 'plata', 'abonos_transferencia'], ['Abonos: tarjeta', 'plata', 'abonos_tarjeta']] : []),
+      ['TOTAL EFECTIVO', 'plata', 'efectivo'], ['TOTAL TRANSFERENCIA', 'plata', 'transferencia'], ['TOTAL TARJETA', 'plata', 'tarjeta']];
+    return { nombre: 'Recibió administración', titulo: `Recibido por administradores y gerentes en ${mes}`, arriba: [['No está en la caja de ningún turno.']],
+      columnas: [{ t: 'Nombre', ancho: 28 }, ...cs.map(([t, tipo]) => ({ t, tipo, ancho: tipo === 'num' ? 11 : 17 }))],
+      filas: !lista.length ? [['Nadie recibió plata por fuera de los turnos']] : [...lista.map((q) => [q.nombre, ...cs.map(([, , k]) => Number(q[k]) || 0)]),
+        [{ v: 'TOTAL', negrita: true }, ...cs.map(([, , k]) => ({ v: lista.reduce((t, q) => t + (Number(q[k]) || 0), 0), negrita: true }))]] };
+  };
+
+  const api = { libro, col, serial, hojaRecibido };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.ParqExcel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

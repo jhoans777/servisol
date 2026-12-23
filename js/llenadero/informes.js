@@ -35,6 +35,7 @@ window.LlenInformes = (() => {
 
   /* ---------- Datos frescos para un reporte ---------- */
   const leerPagos = (p) => ctx.traerTodo('llen_recaudo', 'fecha_pago', (q) => q.eq('estado', 'activo').gte('fecha_pago', p.from).lte('fecha_pago', p.to), COLS_PAGO);
+  const leerRecibido = async (desde, hasta) => { const r = await ctx.sb().rpc('llen_recibido_jefes', { p_desde: desde, p_hasta: hasta }); if (r.error) throw r.error; return r.data || []; };
   const errorPagos = (e) => (/42P01|PGRST205|42703/.test(e?.code || '') ? 'Falta ejecutar supabase/76-llenadero-control.sql para ver el recaudo de crédito.' : 'No se pudo consultar el recaudo de crédito.');
   // → el reporte ya armado, o null si no hay datos. Siempre intenta leer del servidor antes; si algo no llegó, lo dice en res.aviso
   const VIEJO = 'Sin conexión con el servidor: se usaron los datos que ya estaban en este equipo.';
@@ -53,9 +54,11 @@ window.LlenInformes = (() => {
       if (!ctx.tiene(p.from, p.to)) { ctx.avisar('No se pudieron traer esas fechas. Revise la conexión e intente de nuevo.', 'mal'); return null; }
       avisos.push(VIEJO);
     }
-    let pagos = null;
+    let pagos = null, recibido = null;
     if (ctx.jefe()) { try { pagos = await leerPagos(p); } catch (e) { console.warn('[Llenadero] pagos:', e); avisos.push(errorPagos(e)); } }
-    return Object.assign(R.resolve(S(), f, { pagos }), { aviso: avisos.join(' ') });
+    // Con una empresa escogida, lo recibido sale solo de sus viajes
+    if (ctx.jefe() && !f.empresa) { try { recibido = await leerRecibido(p.from, p.to); } catch (e) { console.warn('[Llenadero] recibido:', e); avisos.push('Lo que recibió cada jefe no incluye los pagos de crédito: no se pudieron consultar.'); } }
+    return Object.assign(R.resolve(S(), f, { pagos, recibido }), { aviso: avisos.join(' ') });
   };
 
   const bajar = async (b, hacer) => {
@@ -133,7 +136,9 @@ window.LlenInformes = (() => {
     const d = est = { datos: vistos.get(k) || null, cargando: true, error: '', viejo: false }; // lo ya visto se muestra mientras llega lo nuevo
     pintarMes();
     let datos = null, falla = null;
-    try { const r = await ctx.sb().rpc('llen_estadisticas_periodo', args); if (r.error) throw r.error; datos = r.data; }
+    const [de, a] = modo === '15d' ? [otroDia(fin15, -14), fin15] : modo === 'anio' ? [`${anio}-01-01`, `${anio}-12-31`] : [`${mes}-01`, otroDia(`${otroMes(mes, 1)}-01`, -1)];
+    const quien = norm ? null : leerRecibido(de, a).catch((e) => { console.warn('[Llenadero] recibido:', e); return null; });
+    try { const r = await ctx.sb().rpc('llen_estadisticas_periodo', args); if (r.error) throw r.error; datos = { ...r.data, recibido: await quien }; }
     catch (e) { console.warn('[Llenadero] estadísticas:', e); falla = e; }
     if (mio !== vezEst) return;
     d.cargando = false;
@@ -186,6 +191,14 @@ window.LlenInformes = (() => {
       ${bloque('Placas', Number(t.placas), placas.map((p) => fila(p.placa, `${esc(p.empresa)} · ${viajes(p.viajes)}${p.capacidad_m3 ? ` · tanque de ${Number(p.capacidad_m3).toLocaleString('es-CO')} m³` : ''}`, p.m3, p.valor)))}
       ${bloque('Operadores', operadores.length, operadores.map((o) => fila(o.operador, viajes(o.viajes), o.m3, o.valor)))}</div>`;
   };
+  // Lo que cada administrador o gerente recibió por fuera de la caja de los turnos
+  const recibieron = (d) => {
+    if (!d.recibido) return '<p class="inf-nota">No se pudo consultar cuánto recibió cada administrador o gerente.</p>';
+    if (!d.recibido.length) return '';
+    return `<div class="panel"><h2>Recibieron administradores y gerentes <small>${esc(tituloPer())}</small></h2><p class="inf-nota">No está en la caja de los turnos.</p><div class="lista">${d.recibido.map(R.delJefe).map((q) => `<div class="fila"><div class="fila__d"><b>${esc(q.nombre)}</b>
+      <small>Transferencias ${plata(q.tr)} · Crédito vendido ${plata(q.cr)}</small>${q.pagosEf || q.pagosBanco ? `<small>Pagos de crédito que registró: ${q.pagosEf ? `efectivo ${plata(q.pagosEf)}` : ''}${q.pagosEf && q.pagosBanco ? ' · ' : ''}${q.pagosBanco ? `banco ${plata(q.pagosBanco)}` : ''}</small>` : ''}</div>
+      <div class="fila__v"><b>${plata(q.enMano)}</b><small>en efectivo</small></div></div>`).join('')}</div></div>`;
+  };
   const pintarMes = () => {
     const hoy = M.todayStr(), inp = $('#rm-mes');
     if (document.activeElement !== inp) inp.value = mes;
@@ -213,6 +226,7 @@ window.LlenInformes = (() => {
         ${emp ? '' : kpi('Gastos', plata(t.gastos), 'Por fecha del gasto') + kpi('Caja neta', plata(t.caja_neta), 'Contado + Recaudo − Gastos', 'inf-neta')}
       </div>
       ${emp ? '<p class="inf-nota">Los gastos y la caja neta son de todo el Llenadero: se ven con “Todas las empresas”.</p>' : ''}
+      ${emp ? '' : recibieron(d)}
       <div class="inf-deuda"><span>${norm ? `Deuda de ${esc(emp)} hoy` : 'Deuda total hoy'}<small>${deuda ? `De todas las fechas${norm ? '' : ` · ${plural(deben, 'empresa debe', 'empresas deben')}`}` : ''}</small></span><b>${deuda ? plata(debe) : est.cargando ? '…' : 'No disponible'}</b></div>
       <div class="panel"><div class="inf-cab"><h2>${medida === 'm3' ? 'm³' : 'Ventas'} por ${modo === 'anio' ? 'mes' : 'día'} <small>${per}</small></h2>
         <div class="seg inf-medida" role="group" aria-label="Qué mostrar"><button type="button" data-rm-medida="m3" aria-pressed="${medida === 'm3'}" aria-label="Metros cúbicos">m³</button><button type="button" data-rm-medida="valor" aria-pressed="${medida !== 'm3'}" aria-label="Ventas en pesos">$</button></div></div>

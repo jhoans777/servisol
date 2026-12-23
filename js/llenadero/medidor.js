@@ -21,6 +21,11 @@
   /* La carga histórica entra sin lecturas (0 y 0): suma agua y plata, pero no es parte del medidor */
   function sinMedidor(d) { return !Number(d.ini) && !Number(d.fin); }
 
+  /* Despachos de administradores y gerentes (supabase/84). Sin turno abierto quedan en el registro del día «hist-adm-…»,
+     que no tiene lecturas propias; dentro del turno de otra persona cuentan los m³, pero la plata no entra a esa caja */
+  function sinTurno(d) { return String(d.turnoId || '').indexOf('hist-adm-') === 0; }
+  function deAdmin(d) { return !!d.porAdmin || sinTurno(d); }
+
   /* Lo que la empresa ya pagó de un despacho a crédito: completo, o la parte que abonó (supabase/68) */
   function pagado(d) {
     const valor = Number(d.valor) || 0;
@@ -108,6 +113,8 @@
     const be = {};
     const nombres = {};
     const operadores = {};
+    const adm = {};
+    let admEf = 0, admM3 = 0;
     let reg = 0, cr = 0, co = 0, crVal = 0, crPag = 0, coVal = 0, ef = 0, tr = 0, gap = 0, hist = 0;
     let prev = null;
 
@@ -142,6 +149,15 @@
         be[emp].coVal += valor;
         if (d.medio === 'Transferencia') tr += valor;
         else ef += valor;
+      }
+
+      if (deAdmin(d)) {
+        const a = adm[op] || (adm[op] = { nombre: op, viajes: 0, m3: 0, efectivo: 0, transferencia: 0, credito: 0 });
+        a.viajes += 1; a.m3 += m3;
+        if (d.modo === 'Crédito') a.credito += valor;
+        else if (d.medio === 'Transferencia') a.transferencia += valor;
+        else { a.efectivo += valor; admEf += valor; }
+        if (sinTurno(d)) admM3 += m3;
       }
 
       if (sinMedidor(d)) { hist += m3; return; }
@@ -186,7 +202,10 @@
       ef: ef,
       tr: tr,
       gas: gas,
-      efn: ef - gas,
+      efn: ef - admEf - gas, // en la caja de los turnos: sin lo que recibió administración
+      adm: adm,
+      admEf: admEf,
+      admM3: admM3,
       total: ef + tr,
       by: by,
       byVal: byVal,
@@ -197,9 +216,10 @@
   }
 
   /* Cuadre de un día: cada turno con SUS lecturas y SUS despachos, y al final se suman las diferencias.
+     El registro de administración no es un turno: no tiene lecturas y no se cuadra.
      turnos: [{ turno: { id, fecha, ini, end, operador }, disp }] */
   function cuadre(turnos) {
-    const filas = (turnos || []).map(function (x) {
+    const filas = (turnos || []).filter(function (x) { return !sinTurno({ turnoId: x.turno.id }); }).map(function (x) {
       const s = statsFor(x.disp, [], { ini: x.turno.ini, end: x.turno.end });
       return { turno: x.turno, ti: s.ti, last: s.last, hasEnd: s.hasEnd, dif: s.dif, reg: s.reg - s.hist, desc: s.desc, gap: s.gap };
     }).filter(function (f) { return f.ti !== null; });

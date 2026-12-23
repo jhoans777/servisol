@@ -40,7 +40,7 @@
     TURNO_LLENO: 'Este turno ya tiene 2 personas.',
     TURNO_VENCIDO: 'Su turno ya terminó. Consigne y ciérrelo. Para seguir registrando, abra el turno nuevo.',
     TURNO_CERRADO: 'Ese turno ya se cerró. Lo que faltó quedó en su saldo por consignar.',
-    ADMIN_NO_ABRE: 'Los administradores no abren turno: pueden registrar directamente.',
+    ADMIN_NO_ABRE: 'Los administradores y gerentes no abren turno: pueden registrar directamente.',
     FALTA_LECTURA: 'Falta la lectura final REAL del medidor.',
     LECTURA_MENOR: 'La lectura final no puede ser menor que la inicial.',
     YA_ANULADA: 'Esa consignación ya está anulada.',

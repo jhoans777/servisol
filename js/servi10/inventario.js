@@ -13,6 +13,8 @@
      ========================================================= */
   const TIPOS = { entrada: 'Entrada', salida: 'Salida', ajuste: 'Ajuste' };
   const CATEGORIAS_PRODUCTO = ['Lubricantes', 'Bebidas'];   // las únicas que acepta web.s10_inv_productos
+  // En pantalla 'Lubricantes' se llama "Productos": ahí también van aditivos, refrigerantes y urea
+  const catTxt = (c) => (c === 'Bebidas' ? c : 'Productos');
   // Lo que sale de la bodega se cuenta como vendido ('Pasa a isla/vitrina' queda solo por si hay registros viejos)
   const COMERCIALES = ['Venta', 'Pasa a isla/vitrina'];   // generan ingreso
   const PERDIDAS = ['Uso interno', 'Merma/dañado'];       // se pierden a costo
@@ -127,7 +129,7 @@
 
   let sb = null, rpc = null, abrir = null, pie = null, caja = null;
   let productos = [], movs = [], saldo = new Map(), sub = 'existencias', cargado = false, errorCarga = '';
-  const filtro = { q: '', cat: '', est: 'todos', desde: '', hasta: '', tipo: '', motivo: '', prod: '', mes: '' };
+  const filtro = { q: '', cat: CATEGORIAS_PRODUCTO[0], est: 'todos', desde: '', hasta: '', tipo: '', motivo: '', prod: '', mes: '' };
 
   const fechaTxt = (f) => { const [a, m, d] = f.split('-'); return `${Number(d)}/${m}/${a}`; };
   const mesTxt = (am) => { const [a, m] = am.split('-').map(Number); return `${MESES[m - 1]} ${a}`; };
@@ -136,7 +138,6 @@
   const pesos = (n) => (n < 0 ? '−' : '') + plata(Math.abs(n));
   const pctTxt = (v) => (v === null ? '—' : `${v.toLocaleString('es-CO', { maximumFractionDigits: 1 })} %`);
   const neg = (v) => (v !== null && v < 0 ? ' inv-neg' : '');
-  const categorias = () => [...new Set(productos.map((p) => p.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
 
   // Trae todo en páginas de 1.000 (el servidor no entrega más de eso de una vez)
   const todo = async (tabla, orden) => {
@@ -179,7 +180,7 @@
         <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
           <input id="inv-q" placeholder="Buscar producto" autocomplete="off" aria-label="Buscar producto"></div>
         <div class="inv-filtros">
-          <select id="inv-cat" class="campo" aria-label="Categoría"></select>
+          <div class="seg" role="group" aria-label="Categoría">${CATEGORIAS_PRODUCTO.map((c) => `<button type="button" data-inv-cat="${c}">${catTxt(c)}</button>`).join('')}</div>
           <select id="inv-est" class="campo" aria-label="Estado">${ESTADOS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
         </div>
         <div class="tarjeta lista" id="inv-lista"></div>
@@ -204,7 +205,7 @@
     $('#inv-desde').value = filtro.desde; $('#inv-hasta').value = filtro.hasta; $('#inv-mes').value = filtro.mes;
 
     caja.addEventListener('input', (e) => {
-      const k = { 'inv-q': 'q', 'inv-cat': 'cat', 'inv-est': 'est', 'inv-desde': 'desde', 'inv-hasta': 'hasta',
+      const k = { 'inv-q': 'q', 'inv-est': 'est', 'inv-desde': 'desde', 'inv-hasta': 'hasta',
         'inv-tipo': 'tipo', 'inv-motivo': 'motivo', 'inv-prod': 'prod', 'inv-mes': 'mes' }[e.target.id];
       if (!k) return;
       filtro[k] = e.target.value; pintar();
@@ -212,6 +213,8 @@
     caja.addEventListener('click', (e) => {
       const s = e.target.closest('[data-inv-sub]');
       if (s) { sub = s.dataset.invSub; return pintar(); }
+      const c = e.target.closest('[data-inv-cat]');
+      if (c) { filtro.cat = c.dataset.invCat; return pintar(); }
       if (e.target.closest('[data-inv-nuevo]')) return fichaProducto(null);
       if (e.target.closest('[data-inv-excel]')) return ventanaExcel();
       const el = e.target.closest('[data-inv-elegir]');
@@ -249,9 +252,7 @@
       + kpi('Agotados', String(agot), '', agot ? ' inv-kpi--mal' : '') + kpi('Stock bajo', String(bajo), '', bajo ? ' inv-kpi--ojo' : '');
 
     // Selects que dependen de los datos
-    const cats = categorias();
-    if (filtro.cat && !cats.includes(filtro.cat)) filtro.cat = '';
-    $('#inv-cat').innerHTML = `<option value="">Todas las categorías</option>${cats.map((c) => `<option${c === filtro.cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}`;
+    $$('[data-inv-cat]', caja).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.invCat === filtro.cat)));
     $('#inv-est').value = filtro.est;
     $('#inv-prod').innerHTML = `<option value="">Todos</option>${productos.map((p) => `<option value="${p.id}"${p.id === filtro.prod ? ' selected' : ''}>${esc(p.nombre)}</option>`).join('')}`;
     const mots = [...new Set([...MOTIVOS.entrada, ...MOTIVOS.salida, 'Conteo físico', ...movs.map((m) => m.motivo)])];
@@ -268,15 +269,15 @@
       if (filtro.est === 'agotados' && e !== 'agotado') return false;
       if (filtro.est === 'bajo' && e !== 'bajo') return false;
       if (filtro.est === 'con' && s <= 0) return false;
-      if (filtro.cat && p.categoria !== filtro.cat) return false;
-      return !q || sinTildes(`${p.nombre} ${p.categoria} ${p.presentacion}`.toLowerCase()).includes(q);
+      if (catTxt(p.categoria) !== catTxt(filtro.cat)) return false;
+      return !q || sinTildes(`${p.nombre} ${catTxt(p.categoria)} ${p.presentacion}`.toLowerCase()).includes(q);
     });
     const el = $('#inv-lista');
     if (!cargado && !errorCarga) { el.innerHTML = '<p class="vacio">Cargando…</p>'; return; }
     if (!lista.length) { el.innerHTML = `<p class="vacio">${productos.length ? 'Ningún producto con ese filtro.' : 'Todavía no hay productos. Toque «+ Producto».'}</p>`; return; }
     el.innerHTML = lista.map((p) => {
       const s = saldo.get(p.id) || 0, e = estado(s, p.stock_minimo);
-      const det = [p.categoria, p.presentacion].filter(Boolean).map(esc).join(' · ');
+      const det = [catTxt(p.categoria), p.presentacion].filter(Boolean).map(esc).join(' · ');
       const mg = margen(p.precio_venta, p.costo_unitario), gu = gananciaUnidad(p.precio_venta, p.costo_unitario);
       const precios = p.costo_unitario || p.precio_venta
         ? `<small class="inv-precios">Compra ${plata(n0(p.costo_unitario))} · Venta ${plata(n0(p.precio_venta))} · <span class="${neg(gu).trim()}">Gana ${pesos(gu)}/u · ${pctTxt(mg)}</span></small>`
@@ -338,12 +339,12 @@
   const listo = async (txt) => { await cargar(); avisar(txt, 'ok'); };
 
   const fichaProducto = (p) => {
-    const x = p || { activo: true, stock_minimo: 0 };
+    const x = p || { activo: true, stock_minimo: 0, categoria: filtro.cat };
     const { f } = abrir(`<h2 id="dlg-t">${p ? esc(p.nombre) : 'Nuevo producto'}</h2>
       ${campo('ip-nombre', 'Nombre', x.nombre, 'maxlength="80"')}
       <div class="g2">
         <div><label for="ip-cat">Categoría</label><select id="ip-cat" class="campo" required>${CATEGORIAS_PRODUCTO.map((c) =>
-          `<option value="${c}"${c === (CATEGORIAS_PRODUCTO.includes(x.categoria) ? x.categoria : CATEGORIAS_PRODUCTO[0]) ? ' selected' : ''}>${c}</option>`).join('')}</select></div>
+          `<option value="${c}"${c === (CATEGORIAS_PRODUCTO.includes(x.categoria) ? x.categoria : CATEGORIAS_PRODUCTO[0]) ? ' selected' : ''}>${catTxt(c)}</option>`).join('')}</select></div>
         ${campo('ip-pres', 'Presentación <small>(opcional)</small>', x.presentacion, 'maxlength="40" placeholder="Ej. Cuarto, galón"')}
       </div>
       <div class="g2">
@@ -506,7 +507,7 @@
         { t: 'Margen %', tipo: 'num', ancho: 10 }, { t: 'Valor stock a costo', tipo: 'plata', ancho: 16 }, { t: 'Valor stock a venta', tipo: 'plata', ancho: 16 }],
       filas: res.map((r) => {
         const p = r.producto, c = n0(p.costo_unitario), v = n0(p.precio_venta), u = Math.max(0, r.final);
-        return [p.nombre, p.categoria, p.presentacion, r.inicial, r.entradas, r.salidas, r.ajustes, { v: r.final, negrita: true },
+        return [p.nombre, catTxt(p.categoria), p.presentacion, r.inicial, r.entradas, r.salidas, r.ajustes, { v: r.final, negrita: true },
           ...lista.map((f) => r.diario[f] || ''), c, v, gananciaUnidad(v, c), pctX(margen(v, c)), u * c, u * v];
       }),
     };

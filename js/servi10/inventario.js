@@ -247,7 +247,7 @@
       uds += u; vCosto += u * n0(p.costo_unitario); vVenta += u * n0(p.precio_venta);
       if (e === 'agotado') agot++; else if (e === 'bajo') bajo++;
     }
-    $('#inv-kpis').innerHTML = kpi('Unidades en bodega', num(uds), plural(act.length, 'producto activo', 'productos activos'))
+    $('#inv-kpis').innerHTML = kpi('Productos que se venden', num(act.length), `${plural(uds, 'unidad', 'unidades')} en bodega`)
       + kpi('Valor a costo', plata(vCosto)) + kpi('Valor a venta', plata(vVenta), vVenta ? `Ganaría ${pesos(vVenta - vCosto)}` : '')
       + kpi('Agotados', String(agot), '', agot ? ' inv-kpi--mal' : '') + kpi('Stock bajo', String(bajo), '', bajo ? ' inv-kpi--ojo' : '');
 
@@ -280,11 +280,16 @@
       const det = [catTxt(p.categoria), p.presentacion].filter(Boolean).map(esc).join(' · ');
       const mg = margen(p.precio_venta, p.costo_unitario), gu = gananciaUnidad(p.precio_venta, p.costo_unitario);
       const precios = p.costo_unitario || p.precio_venta
-        ? `<small class="inv-precios">Compra ${plata(n0(p.costo_unitario))} · Venta ${plata(n0(p.precio_venta))} · <span class="${neg(gu).trim()}">Gana ${pesos(gu)}/u · ${pctTxt(mg)}</span></small>`
-        : '<small class="inv-precios">Sin costo ni precio (Editar)</small>';
-      return `<div class="inv-fila">
-        <div class="inv-fila__d"><b>${esc(p.nombre)}</b>${det ? `<small>${det}</small>` : ''}${precios}${p.activo ? '' : '<small>Inactivo</small>'}</div>
+        ? `<div class="inv-valores">
+            <div><small>Compra</small><b>${plata(n0(p.costo_unitario))}</b></div>
+            <div class="inv-valores__v"><small>Venta</small><b>${plata(n0(p.precio_venta))}</b></div>
+            <div class="inv-valores__g${neg(gu)}"><small>Gana</small><b>${pesos(gu)}</b><em>${pctTxt(mg)}</em></div>
+          </div>`
+        : '<div class="inv-valores inv-valores--sin">Sin costo ni precio (Editar)</div>';
+      return `<div class="inv-fila inv-fila--prod">
+        <div class="inv-fila__d"><b>${esc(p.nombre)}</b>${det ? `<small>${det}</small>` : ''}${p.activo ? '' : '<small>Inactivo</small>'}</div>
         <div class="inv-fila__s inv--${e}"><b>${cant(s)}</b><small>${ETQ[e]}${p.stock_minimo ? ` · mín. ${num(p.stock_minimo)}` : ''}</small></div>
+        ${precios}
         <div class="inv-acc">
           <button type="button" class="btn btn--claro btn--chico" data-inv-acc="entrada" data-id="${p.id}">+ Ingresar</button>
           <button type="button" class="btn btn--claro btn--chico" data-inv-acc="salida" data-id="${p.id}"${s > 0 ? '' : ' disabled'}>Vender</button>

@@ -463,6 +463,20 @@ html[data-tema="oscuro"] .inv--agotado b,html[data-tema="oscuro"] .inv--agotado 
 html[data-tema="oscuro"] .inv--bajo b,html[data-tema="oscuro"] .inv--bajo small{color:#f59e0b}
 .inv-acc{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
 .inv-acc:empty{display:none}
+/* Compra, venta y ganancia: en celular van en una franja propia; en pantalla ancha, en columnas al lado del nombre */
+.inv-valores{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px 10px;border-radius:10px;background:var(--fondo);font-variant-numeric:tabular-nums}
+.inv-valores>div{min-width:0}
+.inv-valores small{display:block;font-size:12px;color:var(--tinta-suave)}
+.inv-valores b{display:block;font-size:17px;line-height:1.25;white-space:nowrap}
+.inv-valores em{display:block;font-style:normal;font-size:12px;color:var(--tinta-suave)}
+.inv-valores__v b{color:#15803d}
+html[data-tema="oscuro"] .inv-valores__v b{color:#4ade80}
+.inv-valores--sin{display:block;font-size:13px;color:var(--tinta-suave)}
+@media (min-width:900px){
+  .inv-fila--prod{grid-template-columns:minmax(0,1fr) 380px 110px}
+  .inv-fila--prod .inv-valores{grid-column:2;grid-row:1}
+  .inv-fila--prod .inv-fila__s{grid-column:3;grid-row:1}
+}
 .inv-acc .btn:disabled{opacity:.45}
 .inv-tag{font-weight:600}
 .inv-tag--entrada{color:#15803d}
@@ -491,3 +505,5 @@ html[data-tema="oscuro"] .inv-neg,html[data-tema="oscuro"] .inv-kpis .kpi.inv-ne
 .inv-elegir__op:hover{background:var(--tinte)}
 .inv-elegir__op small{font-weight:500;color:var(--tinta-suave);white-space:nowrap}
 .f-estado{width:100%;margin-top:16px}
+/* En celular, los valores de millones no caben al tamaño normal */
+@media (max-width:719px){.inv-kpis .kpi b{font-size:24px}}

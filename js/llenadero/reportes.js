@@ -423,7 +423,7 @@
     return tabla('PAGOS DE CRÉDITO RECIBIDOS (POR FECHA DE PAGO)', resolved, userName,
       [['Comprobante No.', 17, { h: 'center', z: '0000' }], ['Fecha de pago', 15, { h: 'center' }], ['Empresa', 38, { w: 1 }], ['Placas', 36, { w: 1 }], ['Método', 18], ['Referencia', 22],
         ['Valor ($)', 20, { z: MONEY }]],
-      (resolved.pagos || []).map(function (g) { return [Number(g.numero), g.fecha_pago, g.empresa, (g.placas || []).join(', '), g.metodo, g.referencia || '', Number(g.valor_total) || 0]; }),
+      (resolved.pagos || []).map(function (g) { return [g.numero ? Number(g.numero) : '', g.fecha_pago, g.empresa, (g.placas || []).join(', '), g.metodo, g.referencia || '', Number(g.valor_total) || 0]; }),
       ['TOTAL', '', '', '', '', '', cifras(resolved).recaudo],
       resolved.pagos ? 'Sin pagos de crédito en el período.' : 'No se pudieron consultar los pagos. Descargue de nuevo con conexión.');
   }

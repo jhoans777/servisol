@@ -42,6 +42,16 @@ window.LlenCarpeta = (() => {
     try { await w.write(file); await w.close(); } catch (e) { await w.abort().catch(() => {}); throw e; }
     return `${mango.name}/${mes}/${file.name}`;
   };
+  // Las fotos de los comprobantes van en {carpeta}/{mes}/Comprobantes: solo se escriben las que falten
+  const falta = async (mes, sub, nombre) => {
+    try { const d = await (await mango.getDirectoryHandle(mes, { create: true })).getDirectoryHandle(sub, { create: true }); return !(await (await d.getFileHandle(nombre)).getFile()).size; }
+    catch (e) { if (e?.name === 'NotFoundError') return true; throw e; }
+  };
+  const escribirEn = async (mes, sub, nombre, blob) => {
+    const d = await (await mango.getDirectoryHandle(mes, { create: true })).getDirectoryHandle(sub, { create: true }), a = await d.getFileHandle(nombre, { create: true }), w = await a.createWritable();
+    try { await w.write(blob); await w.close(); } catch (e) { await w.abort().catch(() => {}); throw e; }
+    if ((await a.getFile()).size !== blob.size) throw new Error('INCOMPLETO');
+  };
   // → el texto para el aviso
   const guardar = async (file, mes) => {
     let antes = '';
@@ -56,5 +66,5 @@ window.LlenCarpeta = (() => {
     window.LlenComprobantes.bajar(file);
     return `${antes}Descargado: ${file.name}`;
   };
-  return { iniciar, elegir, autorizar, quitar, guardar, disponible: () => activa, nombre: () => mango?.name || '', lista: () => permiso === 'granted' };
+  return { iniciar, elegir, autorizar, quitar, guardar, falta, escribirEn, disponible: () => activa, nombre: () => mango?.name || '', lista: () => permiso === 'granted' };
 })();

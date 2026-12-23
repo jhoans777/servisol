@@ -1,6 +1,7 @@
-/* Servisol Group · Llenadero: los dos papeles de Clientes → Empresas, en hoja carta:
+/* Servisol Group · Llenadero: los papeles de Clientes → Empresas, en hoja carta:
    - Estado de cuenta: placas, despachos pendientes y total por pagar.
    - Comprobante de pago: número, remisiones cubiertas, valor y lo que queda debiendo (o PAZ Y SALVO).
+   - Compras y pagos (extracto): saldo anterior + compras − pagos = saldo final (supabase/76).
    Se arman en el navegador con los mismos lápices de comprobantes.js (SVG para ver e imprimir, jsPDF para el archivo):
    no se guarda ningún PDF en Supabase. Fondo blanco, sin rellenos, para gastar poca tinta. */
 window.LlenCuenta = (() => {
@@ -82,7 +83,7 @@ window.LlenCuenta = (() => {
   };
 
   // "4 viajes del 21/12/2026. Placas: TOD 417, WZA 006"
-  const concepto = (r) => { const v = r.dias && r.despachos.length ? `${r.despachos.length} ${r.despachos.length === 1 ? 'viaje' : 'viajes'} ${r.dias}` : '';
+  const concepto = (r) => { if (r.anticipo) return 'Pago por adelantado: queda como saldo a favor'; const v = r.dias && r.despachos.length ? `${r.despachos.length} ${r.despachos.length === 1 ? 'viaje' : 'viajes'} ${r.dias}` : '';
     return r.todo ? `Pago total${v && ': ' + v}` : r.abono ? `Abono a ${v}. Placas: ${r.placas.join(', ')}` : `${v && v + '. '}Placas: ${r.placas.join(', ')}`; };
 
   /* ---------- Los dos documentos ---------- */
@@ -99,9 +100,27 @@ window.LlenCuenta = (() => {
     } else { h.k.texto('No tiene despachos pendientes de pago.', m, h.y + 2, 10); h.y += 8; }
     if (r.saldo > 0) recuadro(h, 'TOTAL A PAGAR', plata(r.saldo), ROJO); else recuadro(h, 'AL DÍA', plata(0), PET);
   };
+  // Saldo que puede ser a favor del cliente (negativo)
+  const conSigno = (n) => (n < 0 ? `- ${plata(-n)}` : plata(n));
+  const extracto = (h, r) => {
+    const dias = r.desde === r.hasta ? fecha(r.desde) : `${fecha(r.desde)} al ${fecha(r.hasta)}`;
+    encabezado(h, 'COMPRAS Y PAGOS', dias, NEGRO);
+    casillas(h, [[['EMPRESA', r.empresa, A - 50, 2], ['FECHAS', dias, 50, 2]],
+      [['SALDO ANTERIOR', conSigno(r.anterior), A / 4], ['+ COMPRAS', plata(r.compras), A / 4], ['- PAGOS', plata(r.pagos), A / 4], ['= SALDO FINAL', conSigno(r.final), A / 4]]]);
+    let s = r.anterior;
+    const filas = r.movimientos.map((x) => {
+      s += x.compra - x.pago;
+      const que = x.tipo === 'viajes' ? `${num(x.viajes)} ${x.viajes === 1 ? 'viaje' : 'viajes'} - ${num(x.m3)} m³ - ${x.placas.join(', ')}` : x.tipo === 'nota' ? `Nota de ajuste No. ${cifra(x.numero)}: ${x.nota || ''}`
+        : `${x.tipo === 'anticipo' ? 'Pago, queda a favor' : `Pago No. ${cifra(x.numero)}`} - ${x.metodo}${x.referencia ? ` - Ref. ${x.referencia}` : ''}`;
+      return [fecha(x.fecha), renglones(h.k, que, 92, 1, 9, false)[0], x.compra ? plata(x.compra) : '', x.pago ? plata(x.pago) : '', conSigno(s)];
+    });
+    tabla(h, 'Movimientos', [['FECHA', C1], ['QUÉ', m + 24], ['COMPRA', C9 - 48, 'right'], ['PAGO', C9 - 24, 'right'], ['SALDO', C9, 'right']],
+      [[fecha(r.desde), 'Saldo anterior', '', '', conSigno(r.anterior)], ...filas], ['TOTAL', '', plata(r.compras), plata(r.pagos), conSigno(r.final)]);
+    if (r.final > 0) recuadro(h, 'SALDO POR PAGAR', plata(r.final), ROJO); else recuadro(h, r.final < 0 ? 'SALDO A SU FAVOR' : 'AL DÍA', plata(-r.final), PET);
+  };
   const pago = (h, r) => {
     const k = h.k;
-    encabezado(h, 'COMPROBANTE DE PAGO', `No. ${cifra(r.numero)}`, ROJO);
+    encabezado(h, r.anticipo ? 'RECIBO DE PAGO' : r.ajuste ? 'NOTA DE AJUSTE' : 'COMPROBANTE DE PAGO', r.anticipo ? fecha(r.fecha) : `No. ${cifra(r.numero)}`, ROJO);
     if (r.anulado) {
       const ls = renglones(k, `Motivo: ${r.anulado.motivo}`, A - 50, 2, 9, false), alto = Math.max(11, 5 + ls.length * 4.2);
       k.caja(m, h.y, A, alto, { r: 2.5, borde: ROJO, g: 0.7 });
@@ -113,11 +132,12 @@ window.LlenCuenta = (() => {
       [['MÉTODO', r.metodo, 50], ['REFERENCIA', r.referencia, A - 50]],
       [['CONCEPTO', concepto(r), A, 3]],
       ...(r.nota ? [[['NOTA', r.nota, A, 2]]] : [])]);
-    tablaDespachos(h, 'Remisiones cubiertas', r.despachos, r.despachos.some((d) => d.pagado !== d.valor) ? [['DEBÍA', 'debia'], ['PAGADO', 'pagado'], ['QUEDA', 'debe']] : undefined);
-    recuadro(h, r.anulado ? 'VALOR ANULADO' : 'VALOR PAGADO', plata(r.valor), r.anulado ? ROJO : PET);
+    if (!r.anticipo) tablaDespachos(h, 'Remisiones cubiertas', r.despachos, r.despachos.some((d) => d.pagado !== d.valor) ? [['DEBÍA', 'debia'], ['PAGADO', 'pagado'], ['QUEDA', 'debe']] : undefined);
+    recuadro(h, r.anulado ? 'VALOR ANULADO' : r.ajuste ? 'VALOR AJUSTADO' : 'VALOR PAGADO', plata(r.valor), r.anulado ? ROJO : PET);
+    if (r.favor > 0 && !r.anulado) { recuadro(h, 'QUEDA A SU FAVOR', plata(r.favor), PET); if (!r.anticipo) { k.texto(`En total entregó ${plata(r.valor + r.favor)}.`, der, h.y, 7.5, false, SUAVE, 'right'); h.y += 5; } }
     // El comprobante no dice cuánto queda debiendo la empresa (pedido del 2026-12-22): eso va en el estado de cuenta.
     // Si con este pago quedó en cero, sí lleva el paz y salvo, con la fecha en que se registró
-    if (!r.anulado && !(r.saldo > 0)) {
+    if (!r.anulado && !r.anticipo && !(r.saldo > 0)) {
       recuadro(h, 'PAZ Y SALVO', '$ 0', PET);
       k.texto(`Saldo de crédito de agua al ${r.registrado}, cuando se registró este pago.`, der, h.y, 7.5, false, SUAVE, 'right'); h.y += 5;
     }
@@ -133,7 +153,7 @@ window.LlenCuenta = (() => {
     k.linea(m + an, h.y, m + an, h.y + 26); k.caja(m, h.y, A, 26, { r: 2.5, borde: BORDE });
     h.y += 30;
   };
-  const dibujar = (h, r) => (r.tipo === 'pago' ? pago : estado)(h, r);
+  const dibujar = (h, r) => ({ pago, extracto }[r.tipo] || estado)(h, r);
   const pie = (k, i, n) => { k.texto(PIE, m, H - 10, 7, false, SUAVE); if (n > 1) k.texto(`Hoja ${i} de ${n}`, der, H - 10, 7, true, SUAVE, 'right'); };
 
   const svg = (r) => {

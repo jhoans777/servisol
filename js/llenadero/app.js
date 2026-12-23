@@ -74,7 +74,7 @@
      - Un período, un día o un turno (Reportes, facturas): se leen frescos cuando se piden (leerPeriodo, leerDia, leerTurnos)
        y quedan en memoria; a localStorage solo va la ventana. */
   const traerTodo = async (tabla, orden, filtro = (q) => q, columnas = '*') => {
-    const conId = /^llen_(turnos|despachos|gastos|pagos_credito)$/.test(tabla); // desempate fijo: las páginas no repiten ni saltan filas
+    const conId = /^llen_(turnos|despachos|gastos|pagos_credito|recaudo|anticipos|anulados)$/.test(tabla); // desempate fijo: las páginas no repiten ni saltan filas
     let out = [];
     for (let desde = 0; ; desde += 1000) {
       const { data, error } = await (conId ? filtro(sb.from(tabla).select(columnas)).order(orden, { ascending: true }).order('id', { ascending: true })
@@ -200,6 +200,7 @@
     medio: r.modo === 'Crédito' ? 'N/A - Crédito abierto' : (r.medio || 'Efectivo'),
     valor: Number(r.valor) || 0, operador: r.operador || 'Sin registrar', editadoPor: r.editado_por || null,
     pago: r.pago_credito_id ?? null, // crédito: null = pendiente por cobrar (supabase/55)
+    motivoValor: r.motivo_valor || '', // por qué se cobró menos de la tarifa (supabase/76)
     porAdmin: !!r.por_admin, // lo registró un administrador en el turno de otra persona: no va a esa caja (supabase/71)
     abonado: Number(r.abonado) || 0, // crédito: lo que ya pagaron de este viaje (supabase/68)
   });
@@ -231,7 +232,7 @@
     const nombres = { ...(filas.config.nombres || {}) };
     for (const op of cola) {
       if (op.t === 'desp') desp.set(op.d.id, { ...mapDesp(op.d), numero: desp.get(op.d.id)?.numero ?? null, pago: desp.get(op.d.id)?.pago ?? null, abonado: desp.get(op.d.id)?.abonado ?? 0, pend: true });
-      else if (op.t === 'despBorrar') desp.delete(op.id);
+      else if (op.t === 'despBorrar' || op.t === 'despAnular') desp.delete(op.id);
       else if (op.t === 'gasto') gas.set(op.d.id, { ...mapGasto(op.d), pend: true });
       else if (op.t === 'gastoBorrar') gas.delete(op.id);
       else if (op.t === 'placa') placas.set(op.d.placa, { ...mapPlaca(op.d), cap: placas.get(op.d.placa)?.cap ?? null, tarifaM3: op.d.tarifa_m3 ?? placas.get(op.d.placa)?.tarifaM3 ?? 8000, pend: true });
@@ -265,8 +266,8 @@
   const esRed = (e) => !navigator.onLine || (!e?.code && /fetch|network|load failed|timeout|aborted/i.test(String(e?.message || e)));
   const encolar = (...ops) => { cola.push(...ops); guardarCola(); construir(); pintar(); return vaciar(); };
   const filaDesp = (d) => {
-    const { id, turno_id, creado_en, fecha, placa, empresa, conductor, vale, autorizada, ini, fin, m3, modo, medio, valor, operador, editado_por, actualizado_en } = d;
-    return { id, turno_id, creado_en, fecha, placa, empresa, conductor, vale, autorizada, ini, fin, m3, modo, medio, valor, operador, editado_por, actualizado_en };
+    const { id, turno_id, creado_en, fecha, placa, empresa, conductor, vale, autorizada, ini, fin, m3, modo, medio, valor, operador, editado_por, actualizado_en, motivo_valor = '' } = d;
+    return { id, turno_id, creado_en, fecha, placa, empresa, conductor, vale, autorizada, ini, fin, m3, modo, medio, valor, operador, editado_por, actualizado_en, motivo_valor };
   };
   const enviar = async (op) => {
     let r;
@@ -274,7 +275,8 @@
       r = op.nuevo ? await sb.from('llen_despachos').insert(filaDesp(op.d))
         : await sb.from('llen_despachos').update(filaDesp(op.d)).eq('id', op.d.id).select('id');
       if (!r.error && !op.nuevo && !r.data?.length) r = { error: { code: 'X', message: 'el turno ya fue cerrado' } };
-    } else if (op.t === 'despBorrar') r = await sb.from('llen_despachos').delete().eq('id', op.id);
+    } else if (op.t === 'despBorrar') r = await sb.from('llen_despachos').delete().eq('id', op.id); // de una cola vieja
+    else if (op.t === 'despAnular') return Z.rpc(sb, 'llen_anular_despacho', { p_id: op.id, p_motivo: op.motivo }, 20000);
     else if (op.t === 'gasto') r = await sb.from('llen_gastos').insert(op.d);
     else if (op.t === 'gastoBorrar') r = await sb.from('llen_gastos').delete().eq('id', op.id);
     else if (op.t === 'placa') r = await sb.from('llen_placas').upsert({ ...op.d, actualizado_en: new Date().toISOString() });
@@ -288,7 +290,7 @@
     if (r?.error && !(r.error.code === '23505' && (op.t === 'desp' || op.t === 'gasto'))) throw r.error; // 23505: ya había llegado
   };
   const describir = (op) => op.t === 'desp' ? `el despacho de ${op.d.placa} (${op.d.m3} m³)` : op.t === 'gasto' ? `el gasto "${op.d.concepto}"`
-    : op.t === 'placa' ? `la placa ${op.d.placa}` : op.t === 'despBorrar' ? 'el borrado de un despacho' : op.t === 'gastoBorrar' ? 'el borrado de un gasto'
+    : op.t === 'placa' ? `la placa ${op.d.placa}` : op.t === 'despBorrar' || op.t === 'despAnular' ? 'la anulación de un despacho' : op.t === 'gastoBorrar' ? 'el borrado de un gasto'
     : op.t === 'placaBorrar' ? `el borrado de la placa ${op.placa}` : op.t === 'turno' ? 'la lectura del turno' : 'un cambio';
   let vaciando = false;
   const vaciar = async () => {
@@ -305,13 +307,13 @@
           if (esRed(e)) break;
           console.warn('[Llenadero] Rechazado:', op, e);
           if (op.t === 'desp' || op.t === 'gasto') rechazados.push({ cuando: Date.now(), que: describir(op), d: op.d });
-          avisar(`No se pudo guardar ${describir(op)}. ${/DESPACHO_PAGADO/.test(e.message) ? 'Ya está incluido en un pago de la empresa: un gerente debe anular ese pago primero.' : /TURNO_|SIN_TURNO/.test(e.message) ? textoCaja(e) : /cerrado/.test(e.message) || e.code === '42501' ? 'El turno ya estaba cerrado o no tiene permiso.' : 'Revise los datos.'}`, 'mal');
+          avisar(`No se pudo guardar ${describir(op)}. ${/DESPACHO_PAGADO/.test(e.message) ? 'Ya está incluido en un pago de la empresa: un gerente debe anular ese pago primero.' : /TURNO_|SIN_TURNO|SOLO_JEFE|MES_CERRADO|DESPACHO_ANULADO|FALTA_MOTIVO/.test(e.message) ? textoCaja(e) : /cerrado/.test(e.message) || e.code === '42501' ? 'El turno ya estaba cerrado o no tiene permiso.' : 'Revise los datos.'}`, 'mal');
           rechazo = true;
         }
         cola.shift(); guardarCola();
       }
     } finally { vaciando = false; }
-    if (await cargar()) { construir(); pintar(); }
+    if (await cargar()) { cajaEn = anulados.en = 0; construir(); pintar(); } // la caja se vuelve a pedir de una vez, sin esperar 20 s
     estadoRed();
     if (rechazo) pintar();
   };
@@ -353,7 +355,7 @@
     $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#pestanas-arriba').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#red').addEventListener('click', () => { vaciar(); if (extra.listo) cargarClientes(true); if (vista === 'placas') LlenPlacas.alAbrir(); if (vista === 'reportes') LlenInformes.alAbrir(); cargar(true).then((ok) => { if (ok) { construir(); pintar(); avisar('Datos actualizados.'); } }); });
-    Z.menuCuenta(); window.Firma?.iniciar(sb, yo);
+    Z.menuCuenta(); window.Firma?.iniciar(sb, yo); LlenSoporte.iniciar({ sb: () => sb, avisar }); eventosGuia();
     eventosDespacho(); eventosTurno(); eventosPlacas(); eventosReportes();
   };
 
@@ -448,6 +450,8 @@
     const btn = $('button', e.target), v = soloNum($('#abrir-ini').value);
     if (!esEntero(v)) return avisar('Escriba la lectura del medidor.', 'mal');
     if (!navigator.onLine) return avisar('Para abrir el turno necesita conexión.', 'mal');
+    const antes = ultimaLectura(), dif = antes == null ? 0 : Number(v) - antes;
+    if (dif && !(await preguntar('El medidor no coincide', `La última lectura fue ${M.num(antes)} y usted escribió ${M.num(Number(v))}: ${dif > 0 ? `hay ${M.num(dif)} m³ que nadie registró` : `son ${M.num(-dif)} m³ menos`}. Mire otra vez el medidor. Si está bien, ábralo así: queda en el reporte para revisar.`, 'Está bien, abrir'))) return $('#abrir-ini')?.focus();
     ocupado(btn, true);
     let mal = null;
     try { await Z.rpc(sb, 'llen_abrir_turno', { p_id: idAbrir || (idAbrir = nuevoId('T')), p_ini: Number(v) }, 20000); idAbrir = null; } catch (err) { mal = err; }
@@ -552,12 +556,13 @@
     $$('[data-medio]').forEach((b) => b.setAttribute('aria-pressed', String(ui.medio === b.dataset.medio)));
     const tarifa = c.m ? Math.round(c.auto / c.m) : 0, aCredito = credito && modoDe(p) === 'Crédito', pactado = aCredito ? LlenPrecios.deEmpresa(S.precios, p.empresa) : null;
     // A crédito, el empleado cobra siempre el precio de la empresa
-    const puedeValor = esAdmin || !aCredito || ui.valorOtro;
+    const puedeValor = esAdmin || !aCredito || ui.valorOtro, bajo = ui.valorOtro && esEntero($('#valor').value) && c.val < c.auto;
     $('#total').innerHTML = c.m > 0 && ui.modo ? `
       <div><small>${ui.valorOtro ? 'Valor escrito a mano' : `Valor (${c.m} m³ × ${plata(tarifa)})`}</small><b>${plata(c.val)}</b></div>
       <div style="text-align:right"><small>${ui.modo === 'Crédito' ? 'Va a crédito (por cobrar)' : 'Pagado ahora · ' + ui.medio}</small><br>
         ${puedeValor ? `<button type="button" class="enlace" data-valor-otro>${ui.valorOtro ? 'Usar el cálculo' : 'Otro valor'}</button>` : ''}</div>` : '';
     $('#valor-otro').hidden = !(ui.valorOtro && c.m > 0);
+    $('#valor-bajo').hidden = !(bajo && esAdmin); $('#valor-no').hidden = !(bajo && !esAdmin);
     $('#valor-botones').innerHTML = aCredito && c.m > 0
       ? `<span class="precio-emp">${pactado ? `Precio de ${esc(p.empresa)}: <b>${plata(pactado)}</b> por m³` : `${esc(p.empresa)} sin precio propio: <b>${plata(LlenPrecios.SIN_PRECIO)}</b> por m³`}</span>${esAdmin ? `<button type="button" class="enlace" data-precio="${esc(p.empresa)}">Cambiar precio</button>` : ''}` : '';
 
@@ -577,7 +582,7 @@
 
   const limpiarFormulario = () => {
     ui.editId = null; ui.iniManual = false; ui.m3 = null; ui.valorOtro = false; ui.empTocado = false; ui.modo = null;
-    ['#placa', '#m3', '#fin', '#valor', '#emp', '#vale'].forEach((s) => { $(s).value = ''; });
+    ['#placa', '#m3', '#fin', '#valor', '#valor-motivo', '#emp', '#vale'].forEach((s) => { $(s).value = ''; });
     $('#ini').value = '';
   };
 
@@ -591,7 +596,9 @@
     if (!ui.modo) return avisar('Elija crédito o contado.', 'mal');
     if (!p && ui.modo === 'Crédito') return avisar('Placa no autorizada: el pago es de contado.', 'mal');
     if (ui.valorOtro && !esEntero($('#valor').value)) return avisar('Escriba el valor en números o use el cálculo.', 'mal');
-    const viejo = ui.editId ? S.disp.find((d) => d.id === ui.editId) : null;
+    const viejo = ui.editId ? S.disp.find((d) => d.id === ui.editId) : null, bajo = c.val < c.auto, motivoValor = bajo ? $('#valor-motivo').value.trim() : '';
+    if (bajo && !esAdmin) return avisar(ERR_CAJA.SOLO_JEFE_VALOR, 'mal');
+    if (bajo && motivoValor.length < 3) { avisar('Escriba por qué cobra menos de la tarifa.', 'mal'); return $('#valor-motivo').focus(); }
     const empTxt = $('#emp').value.trim(), empresa = p ? p.empresa : (empTxt || 'Particular');
     const ahora = new Date().toISOString();
     const d = {
@@ -599,7 +606,7 @@
       creado_en: viejo ? new Date(viejo.ts).toISOString() : ahora, fecha: viejo ? viejo.fecha : M.todayStr(),
       placa, empresa, conductor: empTxt || empresa, vale: $('#vale').value.trim(), autorizada: !!p,
       ini: Number(c.i), fin: Number(c.f), m3: c.m, modo: ui.modo, medio: ui.modo === 'Contado' ? ui.medio : null, valor: c.val,
-      operador: viejo ? viejo.operador : yo.nombre, editado_por: viejo ? yo.nombre : null, actualizado_en: ahora,
+      operador: viejo ? viejo.operador : yo.nombre, editado_por: viejo ? yo.nombre : null, actualizado_en: ahora, motivo_valor: motivoValor,
     };
     const ops = [{ t: 'desp', nuevo: !viejo, d }];
     if (empTxt && empTxt !== 'Particular' && !(p && empTxt === p.empresa) && S.nombres[placa] !== empTxt) ops.push({ t: 'nombre', placa, nombre: empTxt });
@@ -620,18 +627,35 @@
     ui.editId = id; ui.iniManual = true; ui.m3 = null; ui.empTocado = true; ui.modo = d.modo;
     if (d.modo === 'Contado') ui.medio = d.medio === 'Transferencia' ? 'Transferencia' : 'Efectivo';
     $('#placa').value = d.placa; $('#ini').value = d.ini; $('#fin').value = d.fin; $('#emp').value = d.ec; $('#vale').value = d.vale || '';
-    const auto = valorCalculado(d.m3, placaDe(d.placa), d.modo); ui.valorOtro = d.valor !== auto; $('#valor').value = ui.valorOtro ? d.valor : '';
+    const auto = valorCalculado(d.m3, placaDe(d.placa), d.modo); ui.valorOtro = d.valor !== auto; $('#valor').value = ui.valorOtro ? d.valor : ''; $('#valor-motivo').value = d.motivoValor;
     irA('despacho');
   };
-  const borrarDespacho = async (id) => {
+  // No se borra: queda tachado con el motivo, quién y cuándo (supabase/76)
+  const anularDespacho = (id) => {
     const d = S.disp.find((x) => x.id === id); if (!d) return;
-    if (!(await preguntar('¿Eliminar este despacho?', `${d.placa} · ${d.m3} m³ · ${plata(d.valor)}\nSe elimina para todos los operadores.`, 'Eliminar'))) return;
-    // Si todavía no había subido, basta con sacarlo de la cola
-    const enCola = cola.findIndex((o) => o.t === 'desp' && o.nuevo && o.d.id === id);
-    if (enCola >= 0) { cola = cola.filter((o) => !(o.t === 'desp' && o.d.id === id)); guardarCola(); construir(); pintar(); }
-    else encolar({ t: 'despBorrar', id });
-    if (ui.editId === id) limpiarFormulario();
-    avisar('Despacho eliminado.');
+    const { f } = abrir(`<h2 id="dlg-t">Anular este despacho</h2><p>${esc(d.placa)} · ${d.m3} m³ · ${plata(d.valor)}. Deja de contar en la caja y en los reportes, pero queda a la vista con el motivo.</p>
+      <label for="ad-m">Motivo</label><input id="ad-m" class="campo" autocomplete="off" maxlength="200"><div class="chips">${['Placa equivocada', 'Cantidad equivocada', 'Está repetido', 'No cargó'].map((t) => `<button type="button" class="chip" data-ad="${t}">${t}</button>`).join('')}</div>${pie('Anular')}`, async () => {
+      const motivo = $('#ad-m').value.trim(); if (motivo.length < 3) throw new Error('FALTA_MOTIVO');
+      if (!S.disp.some((x) => x.id === id)) return;
+      if (ui.editId === id) limpiarFormulario();
+      // Sube también si la venta aún estaba en la cola: primero la venta y después su anulación
+      encolar({ t: 'despAnular', id, motivo, quien: yo.nombre, cuando: Date.now(), d });
+      avisar(`Despacho anulado${navigator.onLine ? '.' : ' (se sube cuando vuelva la señal).'}`);
+    }, true);
+    f.addEventListener('click', (e) => { const b = e.target.closest('[data-ad]'); if (b) $('#ad-m').value = b.dataset.ad; });
+  };
+  // Las anuladas del turno: se piden solo con la pestaña Turno a la vista
+  const anulados = { turno: '', lista: [], en: 0 };
+  const cargarAnulados = async () => {
+    const id = S.turno.id; if (anulados.turno !== id) { anulados.turno = id; anulados.lista = []; }
+    anulados.en = Date.now();
+    try { const r = await traerTodo('llen_anulados', 'anulado_en', (q) => q.eq('turno_id', id)); if (anulados.turno === id) { anulados.lista = r; if (vista === 'turno') pintarAnulados(); } }
+    catch (e) { if (!esRed(e)) console.warn('[Llenadero] anulados:', e); }
+  };
+  const pintarAnulados = () => {
+    const ya = new Set(anulados.lista.map((a) => a.id)), l = [...(anulados.turno === S.turno?.id ? anulados.lista : []).map((a) => ({ d: mapDesp(a.despacho), motivo: a.motivo, quien: a.anulo, cuando: Date.parse(a.anulado_en) })),
+      ...cola.filter((o) => o.t === 'despAnular' && o.d.turnoId === S.turno?.id && !ya.has(o.id)).map((o) => ({ ...o, pend: true }))];
+    $('#t-anulados').innerHTML = !l.length ? '' : `<h2 class="t-sec">Anulados <small>no cuentan en la caja</small></h2><div class="tarjeta lista">${l.map(({ d, motivo, quien, cuando, pend }) => `<div class="fila"><span class="chapa tachado">${esc(d.placa)}</span><div class="fila__d"><b class="tachado">${esc(d.ec || d.emp)}</b><small>${hora(d.ts)}${d.numero ? ` · No. ${String(d.numero).padStart(4, '0')}` : ''} · ${esc(d.operador)}</small><small class="ver-todo">${esc(motivo)} · anuló ${esc(quien)} a las ${hora(cuando)}${pend ? ' · <span class="pendiente">por subir</span>' : ''}</small></div><div class="fila__v"><b class="tachado">${d.m3} m³</b><small>${plata(d.valor)}</small></div></div>`).join('')}</div>`;
   };
 
   const eventosDespacho = () => {
@@ -695,7 +719,7 @@
     <div class="fila"><span class="chapa">${esc(d.placa)}</span>
       <div class="fila__d"><b>${esc(d.ec || d.emp)}</b><small>${hora(d.ts)} · ${esc(d.operador)}${d.vale ? ' · ' + esc(d.vale) : ''}${d.porAdmin ? ' · administración' : ''}${d.pend ? ' · <span class="pendiente">por subir</span>' : ''}</small></div>
       <div class="fila__v"><b>${d.m3} m³</b>${badgePago(d)}</div>
-      ${acciones ? `<div class="fila__acc">${botonRem(d)}${acciones === 'factura' ? '' : `<button type="button" data-editar="${esc(d.id)}" aria-label="Corregir">${ic('lapiz')}</button><button type="button" class="borrar" data-borrar="${esc(d.id)}" aria-label="Eliminar">${ic('basura')}</button>`}</div>` : ''}
+      ${acciones ? `<div class="fila__acc">${botonRem(d)}${acciones === 'factura' ? '' : `<button type="button" data-editar="${esc(d.id)}" aria-label="Corregir">${ic('lapiz')}</button><button type="button" class="borrar" data-borrar="${esc(d.id)}" aria-label="Anular" title="Anular">${ic('basura')}</button>`}</div>` : ''}
     </div>`;
 
   const cuadreHtml = (st) => {
@@ -716,6 +740,8 @@
     $('#t-cerrar').hidden = !mio; $('#t-caja').hidden = !(conCaja && (mio || esAdmin));
     if (vista === 'turno' && navigator.onLine && Date.now() - estadoEn > 20000) { estadoEn = Date.now(); leerEstado(); }
     if (!S.turno) return;
+    pintarAnulados();
+    if (vista === 'turno' && navigator.onLine && !cola.length && (anulados.turno !== S.turno.id || Date.now() - anulados.en > 20000)) cargarAnulados();
     if (!$('#t-caja').hidden) {
       pintarCaja();
       if (vista === 'turno' && !cajaCargando && (caja?.turno !== S.turno.id || Date.now() - cajaEn > 20000)) cargarCaja();
@@ -765,12 +791,18 @@
     TURNO_DE_OTRO: 'El turno abierto es de otra persona.',
     SIN_PERMISO: 'No tiene permiso para hacer esto.',
     NO_EXISTE: 'Esa consignación ya no existe.',
+    SOLO_JEFE_VALOR: 'Solo un gerente o un administrador puede cobrar menos de la tarifa.',
+    SOLO_JEFE_CREDITO: 'Solo un gerente o un administrador autoriza a una placa para crédito.',
+    DESPACHO_ANULADO: 'Ese despacho ya estaba anulado.',
+    MES_CERRADO: 'Ese mes ya está cerrado: no se puede cambiar.',
+    FALTA_FOTO: 'Falta la foto del comprobante. Tómela o, si no puede ahora, toque el botón otra vez: queda como «Falta la foto» y la sube después.',
   };
   const textoBaseCaja = Z.errores(ERR_CAJA, { etiqueta: 'Llenadero', instalar: 'Falta instalar en Supabase el archivo 71 (turnos obligatorios y saldos).',
     sinRed: 'No hay conexión: no se guardó. Intente de nuevo cuando vuelva la señal.' });
   const textoCaja = (e) => window.TurnosCaja.textoError(e, plata) || textoBaseCaja(e);
   const releer = async () => { caja = null; const ok = await cargar(true); construir(); await leerEstado(); if (S.turno && !S.turno.admin) await cargarCaja(); pintar(); return ok; };
-  const TC = window.TurnosCaja.crear({ punto: 'llenadero', sb: () => sb, abrir, pie, avisar, textoError: textoCaja, alCambiar: () => releer() });
+  const TC = window.TurnosCaja.crear({ punto: 'llenadero', sb: () => sb, abrir, pie, avisar, textoError: textoCaja, alCambiar: () => releer(), foto: window.LlenSoporte });
+  document.addEventListener('soporte-puesto', (e) => { const k = e.detail.tipo === 'consignacion' && caja?.consignaciones?.find((x) => x.id === e.detail.id); if (k) k.soporte = e.detail.ruta; });
   let estadoEn = 0;
   // Saldo de la persona y cierre de lo vencido (respaldo del reloj de Supabase)
   const leerEstado = async () => { estadoEn = Date.now(); await TC.cargar(); if (vista === 'turno') pintarSaldo(); if (!S.turno || S.turno.admin) pintarMedidor(); };
@@ -893,7 +925,7 @@
     });
     $('#t-despachos').addEventListener('click', (e) => {
       const ed = e.target.closest('[data-editar]'); if (ed) return editarDespacho(ed.dataset.editar);
-      const bo = e.target.closest('[data-borrar]'); if (bo) borrarDespacho(bo.dataset.borrar);
+      const bo = e.target.closest('[data-borrar]'); if (bo) anularDespacho(bo.dataset.borrar);
     });
     const alTocar = (id, hacer) => $(id).addEventListener('click', async (e) => { const b = e.currentTarget; ocupado(b, true); try { await hacer(); } finally { ocupado(b, false); } });
     alTocar('#cerrar-turno', () => cerrarTurno()); alTocar('#t-consignar', () => consignar()); alTocar('#t-revisar', () => TC.abrirPanel());
@@ -915,7 +947,9 @@
     $('#fp-placa').value = p ? p.placa : M.normPlate(sugerida || ''); $('#fp-placa').readOnly = !!p;
     campoEmp.iniciar(p && p.empresa !== 'Particular' ? p.empresa : '');
     $('#fp-color').value = p?.color || ''; $('#fp-vol').value = p?.vol || '';
-    fpModo = p ? p.modo : 'credito';
+    fpModo = p ? p.modo : esAdmin ? 'credito' : 'contado';
+    // Autorizar crédito es solo de gerente y administrador (lo exige también Supabase, 76)
+    $('[data-fp-modo=credito]').disabled = !esAdmin && p?.modo !== 'credito'; $('#fp-solo').hidden = esAdmin;
     $$('[data-fp-modo]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.fpModo === fpModo)));
     $('#fp-borrar').hidden = !(p && esAdmin);
     window.LlenPlacas.bloqueEditor(p ? p.placa : null);
@@ -956,6 +990,7 @@
       const vol = soloNum($('#fp-vol').value);
       if (vol && Number(vol) > 100) return ponerEstado(formPlaca, 'Los m³ habituales deben ser 100 o menos.');
       const empresa = campoEmp.resolver(); if (empresa == null) return ponerEstado(formPlaca, ''); // falta decidir si es la empresa parecida
+      if (!esAdmin && fpModo === 'credito' && M.normEmpresa(empresa || 'Particular') !== M.normEmpresa(placaDe(placa)?.empresa || '')) return ponerEstado(formPlaca, 'Solo un gerente o un administrador cambia la empresa de una placa a crédito.');
       encolar({ t: 'placa', d: { placa, empresa: empresa || 'Particular', color: $('#fp-color').value.trim(), vol: vol ? Number(vol) : null, modo: fpModo,
         ...(placaEditando ? {} : { tarifa_m3: LlenPrecios.SIN_PRECIO }) } }); // al editar no se toca la tarifa vieja de la placa
       dlgPlaca.close();
@@ -975,7 +1010,7 @@
      4 · REPORTES (la pestaña, y el Excel y WhatsApp del turno, están en informes.js)
      ========================================================= */
   const eventosReportes = () => LlenInformes.iniciar({
-    sb: () => sb, S: () => S, jefe: () => esAdmin, yo: () => yo, avisar, ic, hora, badgePago, botonRem, traerTodo, tiene, leerPeriodo, leerDia, leerTurnos, irA, visible: () => vista === 'reportes',
+    sb: () => sb, S: () => S, jefe: () => esAdmin, yo: () => yo, avisar, ic, preguntar, alConfirmar: () => leerEstado(), hora, badgePago, botonRem, traerTodo, tiene, leerPeriodo, leerDia, leerTurnos, irA, visible: () => vista === 'reportes',
     tieneCierre: (id) => !!S?.cierres.find((c) => c.turnoId === id)?.resumen?.caja, imprimirCierre: (id, copia) => imprimirCierre(id, copia),
   });
 
@@ -998,7 +1033,9 @@
   const compDia = (k) => {
     const fd = LlenInformes.diaFacturas(), g = LlenComprobantes.agrupar(S.disp, fd, M.normEmpresa).find((x) => x.clave === k);
     if (!g || porSubir(g.lista)) return;
-    abrirComprobante(g.nombre, [['Día', M.dateLabel(fd)], ['Viajes', String(g.lista.length)], ['Cantidad', `${M.num(g.m3)} m³`], ['Total', plata(g.total)], ...(g.credito ? [['Por pagar', plata(g.credito)]] : [])],
+    // El operador solo recibe sus ventas: si ese día vendió otra persona, a este resumen le faltan viajes
+    g.parcial = !esAdmin;
+    abrirComprobante(g.nombre, [...(g.parcial ? [['Ojo', 'Solo trae los viajes que usted registró']] : []), ['Día', M.dateLabel(fd)], ['Viajes', String(g.lista.length)], ['Cantidad', `${M.num(g.m3)} m³`], ['Total', plata(g.total)], ...(g.credito ? [['Por pagar', plata(g.credito)]] : [])],
       () => LlenComprobantes.dia(g), `Servisol Group: ventas del ${M.dateLabel(fd)} para ${g.nombre}, ${M.num(g.m3)} m³, ${plata(g.total)}.`);
   };
   const bajarPdf = () => LlenComprobantes.bajar(pdf.f);
@@ -1020,6 +1057,14 @@
     if (b.dataset.rem) LlenRemision.abrir(b.dataset.rem);
     else compDia(b.dataset.fac);
   });
+
+  /* ---------- Guía de uso (menú de la cuenta) ---------- */
+  const eventosGuia = () => {
+    const d = $('#dlg-guia');
+    if (!esAdmin) $$('[data-guia-jefe]', d).forEach((x) => x.remove());
+    $('#ver-guia').addEventListener('click', () => { $('#cuenta-menu').hidden = true; $('#av').setAttribute('aria-expanded', 'false'); d.showModal(); d.scrollTop = 0; });
+    d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-cerrar]')) d.close(); });
+  };
 
   // remision.js: el correo se busca por la empresa; en contado, primero el de la placa
   LlenRemision.iniciar({

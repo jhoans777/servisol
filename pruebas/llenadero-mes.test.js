@@ -1,0 +1,25 @@
+// Ejecutar: node --test pruebas/llenadero-mes.test.js
+const test = require('node:test');
+const assert = require('node:assert');
+const { fotos, revision, hojas } = require('../js/llenadero/mes.js');
+const E = require('../js/parqueadero/excel.js');
+const k = (o) => ({ id: 'K1', numero: 45, codigo: 'CON-LLEN-000045', valor: 850000, creado_en: '2026-12-23T03:30:00Z', nombre: 'Luis: el/bueno', medio: 'Banco', estado: 'pendiente', anulado: false, soporte: 'consignaciones/K1-a.webp', ...o });
+const p = (o) => ({ tipo: 'pago', id: 7, numero: 12, fecha: '2026-12-22', empresa: 'Obras del Norte', metodo: 'Nequi', valor: 90000, estado: 'activo', viajes: 2, clase: 'viajes', interno: false, soporte: null, ...o });
+const h = (o) => ({ antes: 100, efectivo: 900000, gastos: 50000, consignado: 850000, otros: 0, falta: 100, quien: [{ nombre: 'Luis', valor: 100 }], turnos_abiertos: 0, consignaciones: [k()], pagos: [p()], ...o });
+
+test('el nombre de la foto dice fecha de Colombia, número, quién y cuánto, sin signos que Windows no acepta', () => {
+  assert.deepEqual(fotos(h()), [{ ruta: 'consignaciones/K1-a.webp', nombre: '2026-12-22 - C-0045 - Luis el bueno - $850.000.webp' }]);
+});
+test('no guarda las anuladas, no repite una misma foto y separa nombres iguales', () => {
+  const l = fotos(h({ consignaciones: [k(), k({ soporte: 'consignaciones/b.jpg' }), k({ anulado: true, soporte: 'x.webp' })], pagos: [p({ soporte: 'pagos/7.webp' }), p({ tipo: 'anticipo', numero: null, soporte: 'pagos/7.webp' })] }));
+  assert.deepEqual(l.map((x) => x.nombre), ['2026-12-22 - C-0045 - Luis el bueno - $850.000.webp', '2026-12-22 - C-0045 - Luis el bueno - $850.000 (2).jpg', '2026-12-22 - P-0012 - Obras del Norte - $90.000.webp']);
+});
+test('la lista para cerrar dice qué falta', () => {
+  assert.deepEqual(revision(h({ consignaciones: [k({ soporte: null })] })).map(([ok]) => ok), [true, false, true, false, false]);
+  assert.ok(revision(h({ consignaciones: [k({ estado: 'confirmada' })], falta: 0 })).every(([ok]) => ok));
+});
+test('el Excel suma solo lo que vale: ni anuladas ni saldo a favor usado', () => {
+  const [a, b] = hojas(h({ consignaciones: [k(), k({ anulado: true, estado: 'anulada', motivo: 'Error' })], pagos: [p(), p({ interno: true, metodo: 'Saldo a favor' }), p({ estado: 'anulado', motivo: 'Rebotó' })] }), 'Diciembre de 2026');
+  assert.equal(a.filas.at(-1)[5].v, 850000); assert.equal(b.filas.at(-1)[6].v, 90000);
+  assert.ok(E.libro([a, b]).length > 1000);
+});

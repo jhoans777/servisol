@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="css/llenadero-remision.css">
 <link rel="stylesheet" href="css/llenadero-empresas.css">
 <link rel="stylesheet" href="css/llenadero-informes.css">
+<link rel="stylesheet" href="css/llenadero-mes.css">
 </head>
 <body>
 
@@ -74,6 +75,7 @@
         <div class="cuenta__menu" id="cuenta-menu" hidden>
           <b id="cuenta-nombre"></b><small id="cuenta-rol"></small>
           <a href="index.html" class="cuenta__ir">Ir a la página de Servisol</a>
+          <button type="button" id="ver-guia">Guía de uso</button>
           <button type="button" data-salir>Cerrar sesión</button>
         </div>
       </div>
@@ -135,6 +137,8 @@
           <div class="valor-otro" id="valor-otro" hidden>
             <label for="valor">Otro valor (COP)</label>
             <input id="valor" class="campo" inputmode="numeric" autocomplete="off">
+            <div id="valor-bajo" hidden><label for="valor-motivo">¿Por qué menos de la tarifa?</label><input id="valor-motivo" class="campo" autocomplete="off" maxlength="150"></div>
+            <p class="alerta alerta--mal" id="valor-no" hidden>Solo un gerente o un administrador puede cobrar menos de la tarifa.</p>
           </div>
           <div class="chips" id="valor-botones"></div>
           <div class="dos dos--txt">
@@ -186,6 +190,7 @@
         <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
           <input id="t-buscar" placeholder="Buscar placa, empresa o vale" autocomplete="off" aria-label="Buscar despacho"></div>
         <div class="tarjeta lista" id="t-despachos"></div>
+        <div id="t-anulados"></div>
 
         <h2 class="t-sec">Crédito del turno por empresa</h2>
         <div class="tarjeta lista" id="t-credito"></div>
@@ -220,7 +225,8 @@
         </div>
         <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
           <input id="p-buscar" placeholder="Buscar empresa, placa, correo o teléfono" autocomplete="off" aria-label="Buscar cliente"></div>
-        <div class="seg seg--tres cap-filtro" id="p-emp-filtro" role="group" aria-label="Filtrar empresas" hidden>
+        <div class="seg seg--cuatro cap-filtro" id="p-emp-filtro" role="group" aria-label="Filtrar empresas" hidden>
+          <button type="button" data-emp-filtro="cobros">Cobros de hoy</button>
           <button type="button" data-emp-filtro="deuda" aria-pressed="true">Con deuda</button>
           <button type="button" data-emp-filtro="aldia">Al día</button>
           <button type="button" data-emp-filtro="todas">Todas</button>
@@ -232,8 +238,9 @@
 
       <!-- 4 · REPORTES (informes.js llena solo los resultados: los filtros no se vuelven a pintar) -->
       <section class="vista" data-vista="reportes" aria-label="Reportes" hidden>
-        <div class="seg seg--pet seg--tres" id="rep-partes" role="group" aria-label="Qué ver" hidden>
+        <div class="seg seg--pet seg--cuatro" id="rep-partes" role="group" aria-label="Qué ver" hidden>
           <button type="button" data-rep-parte="mes" aria-pressed="true">Mes y reportes</button>
+          <button type="button" data-rep-parte="cuentas" aria-pressed="false">Cuentas del mes</button>
           <button type="button" data-rep-parte="turnos" aria-pressed="false">Turnos y facturas</button>
           <button type="button" data-rep-parte="pagos" aria-pressed="false">Pagos recientes</button>
         </div>
@@ -275,6 +282,20 @@
               <button type="button" class="enlace" id="rd-quitar" hidden>Usar Descargas</button>
             </div>
           </div>
+        </div>
+
+        <!-- Solo administrador y gerente (mes.js): consignaciones, pagos de crédito, carpeta y cierre del mes -->
+        <div class="inf" id="rep-cuentas" hidden>
+          <div class="inf-filtros m-filtros">
+            <div class="inf-mes">
+              <button type="button" class="btn btn--claro" id="mc-ant" aria-label="Mes anterior">←</button>
+              <label class="inf-mes__v"><span id="mc-titulo"></span><input type="month" id="mc-mes" min="2020-01" aria-label="Elegir el mes de las cuentas"></label>
+              <button type="button" class="btn btn--claro" id="mc-sig" aria-label="Mes siguiente">→</button>
+            </div>
+            <div class="m-guardar"><button type="button" class="btn btn--pet" id="mc-guardar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg><span>Guardar mes en la carpeta</span></button><small id="mc-donde"></small></div>
+          </div>
+          <p class="alerta" id="mc-estado" role="status" hidden></p>
+          <div id="mc-cuerpo"></div>
         </div>
 
         <!-- Solo administrador y gerente (pagos-recientes.js) -->
@@ -327,6 +348,7 @@
       <button type="button" data-fp-modo="credito">Crédito</button>
       <button type="button" data-fp-modo="contado">Solo contado</button>
     </div>
+    <small class="cap-pista" id="fp-solo" hidden>El crédito lo autoriza un gerente o un administrador.</small>
     <div id="fp-capacidad" hidden></div>
     <p class="estado" role="alert"></p>
     <div class="dlg__acc">
@@ -570,6 +592,7 @@
   <form class="dlg__caja" id="form-pago" novalidate>
     <div class="rem-cab"><h2 id="pg-t">Registrar pago</h2><button type="button" class="rem-x" data-cerrar aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     <p class="pg-debe" id="pg-debe"></p>
+    <div id="pg-viajes">
     <h3 class="pg-paso">¿Qué va a pagar?</h3>
     <div class="seg seg--pet seg--tres" role="group" aria-label="Qué va a pagar">
       <button type="button" data-pg-tipo="fechas" aria-pressed="true">Por fechas</button>
@@ -595,16 +618,18 @@
       <button type="button" data-pg-cuanto="total" aria-pressed="true">El total</button>
       <button type="button" data-pg-cuanto="parte" aria-pressed="false">Otro valor</button>
     </div>
+    </div>
     <div id="pg-parte" hidden><label for="pg-monto">Valor que pagaron ($)</label><input id="pg-monto" class="campo campo--num" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="Ej. 200.000"></div>
     <p class="pg-queda" id="pg-queda" aria-live="polite"></p>
     <div class="dos dos--txt">
       <div><label for="pg-fecha">¿Qué día pagaron?</label><input type="date" id="pg-fecha" class="campo" required></div>
-      <div><label for="pg-metodo">¿Cómo pagaron?</label><select id="pg-metodo" class="campo"><option>Transferencia</option><option>Consignación</option><option>Efectivo</option><option>Nequi</option></select></div>
+      <div><label for="pg-metodo">¿Cómo pagaron?</label><select id="pg-metodo" class="campo"><option>Transferencia</option><option>Consignación</option><option>Nequi</option></select></div>
     </div>
     <label for="pg-ref">Referencia / comprobante <small>(opcional)</small></label>
     <input id="pg-ref" class="campo" autocomplete="off" maxlength="80">
     <label for="pg-nota">Nota <small>(opcional)</small></label>
     <input id="pg-nota" class="campo" autocomplete="off" maxlength="200">
+    <div id="pg-foto"></div>
     <p class="estado" role="alert"></p>
     <div class="dlg__acc">
       <button type="button" class="btn btn--claro" data-cerrar>Cancelar</button>
@@ -644,7 +669,11 @@
       <div class="rem-vista">
         <label class="marca" id="do-firmar" hidden><input type="checkbox" name="firmar" checked><span>Poner mi firma</span></label>
         <div id="do-fechas" hidden>
-          <div class="chips" role="group" aria-label="Qué viajes incluir">
+          <div class="seg seg--pet" id="do-modo" role="group" aria-label="Qué papel">
+            <button type="button" data-ec-modo="debe" aria-pressed="true">Lo que debe</button>
+            <button type="button" data-ec-modo="extracto" aria-pressed="false">Compras y pagos</button>
+          </div>
+          <div class="chips" id="do-chips" role="group" aria-label="Qué viajes incluir">
             <button type="button" class="chip" data-ec-dia="todo" aria-pressed="true">Todo lo que debe</button>
             <button type="button" class="chip" data-ec-dia="ayer" aria-pressed="false">Ayer</button>
             <button type="button" class="chip" data-ec-dia="hoy" aria-pressed="false">Hoy</button>
@@ -665,9 +694,10 @@
         <button type="button" class="btn btn--claro btn--chico" id="do-copiar"><span>Copiar correo</span></button>
         <a class="btn btn--claro btn--chico" id="do-gmail" target="_blank" rel="noopener">Abrir Gmail</a>
       </div>
-      <div class="rem-acc__2">
+      <div class="rem-acc__2 rem-acc__3">
         <button type="button" class="btn btn--rojo btn--alto" id="do-imprimir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H4v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7h-3M7 14h10v7H7z"/></svg><span></span></button>
         <button type="button" class="btn btn--pet btn--alto" id="do-correo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg><span></span></button>
+        <button type="button" class="btn btn--claro btn--alto" id="do-wa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/></svg><span>WhatsApp</span></button>
       </div>
     </div>
   </form>
@@ -699,6 +729,36 @@
     </div>
     <p class="estado" role="alert"></p>
   </form>
+</dialog>
+
+<!-- Guía de uso. Lo de data-guia-jefe solo lo ven gerente y administrador -->
+<dialog class="dlg guia" id="dlg-guia" aria-labelledby="gu-t">
+  <div class="dlg__caja">
+    <h2 id="gu-t">Guía de uso</h2>
+    <h3>Todos los días, quien atiende</h3>
+    <ol>
+      <li><b>Abra su turno</b> con lo que marca el medidor. Si no coincide con la última lectura, mírelo otra vez.</li>
+      <li><b>Registre cada carro</b> antes de que se vaya: placa, m³ y cómo paga. Sin señal también se guarda y sube después.</li>
+      <li><b>Si se equivocó,</b> corrija el despacho. Si no debía existir, anúlelo y escriba el motivo.</li>
+      <li><b>Anote los gastos</b> pagados con la plata de la caja.</li>
+      <li><b>Consigne y tome la foto</b> del comprobante. Si no hay señal, queda como «Falta la foto» y la sube luego.</li>
+      <li><b>Al terminar,</b> escriba la lectura final y toque «Consignar y cerrar».</li>
+    </ol>
+    <h3 data-guia-jefe>Todos los días, gerente o administrador</h3>
+    <ol data-guia-jefe>
+      <li><b>Clientes → Empresas → Cobros de hoy:</b> quién debe lo de ayer. Mándele la cuenta por WhatsApp.</li>
+      <li><b>Cuando paguen,</b> toque «Registrar pago», marque los viajes y ponga la foto si la tiene. Los créditos no se pagan en efectivo.</li>
+      <li><b>Reportes → Cuentas del mes:</b> mire las fotos y confirme las consignaciones que ya vio en el banco. Confirmar es del administrador.</li>
+    </ol>
+    <h3 data-guia-jefe>Al terminar el mes</h3>
+    <ol data-guia-jefe>
+      <li>En <b>Cuentas del mes</b> revise turnos sin cerrar, consignaciones, fotos y la plata que falta.</li>
+      <li>Mire las ventas anuladas, los cambios y el medidor.</li>
+      <li>Toque <b>«Guardar mes en la carpeta»</b>: quedan el Excel y las fotos.</li>
+      <li>El administrador toca <b>«Cerrar mes»</b>. Desde ahí ese mes no cambia. Para corregir una deuda vieja, haga una nota de ajuste.</li>
+    </ol>
+    <div class="dlg__acc dlg__acc--uno"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button></div>
+  </div>
 </dialog>
 
 <!-- Ventana: confirmar -->
@@ -737,11 +797,14 @@
 <script src="js/llenadero/empresa-campo.js"></script>
 <script src="js/llenadero/placas.js"></script>
 <script src="js/llenadero/cuenta.js"></script>
+<script src="js/llenadero/soporte.js"></script>
 <script src="js/llenadero/pago-viajes.js"></script>
 <script src="js/llenadero/empresas.js"></script>
 <script src="js/llenadero/nuevo-cliente.js"></script>
 <script src="js/llenadero/carpeta.js"></script>
 <script src="js/llenadero/pagos-recientes.js"></script>
+<script src="js/parqueadero/excel.js"></script>
+<script src="js/llenadero/mes.js"></script>
 <script src="js/llenadero/informes.js"></script>
 <script src="js/tiquete-termico.js"></script>
 <script src="js/turnos-caja.js"></script>

@@ -1,6 +1,7 @@
 /* Servisol Group · Caja de los turnos: consignar, consignar y cerrar, saldos y verificación (supabase/71).
    Lo usan igual el Llenadero y el Parqueadero. Va después de zona.js y tiquete-termico.js, y antes del app.js de cada página.
-     const caja = TurnosCaja.crear({ punto, sb, abrir, pie, avisar, textoError, alCambiar })
+     const caja = TurnosCaja.crear({ punto, sb, abrir, pie, avisar, textoError, alCambiar, foto })
+   foto (opcional, js/llenadero/soporte.js): pide la foto del comprobante al consignar. El Parqueadero no la usa.
    La página decide cuándo se ve; quién puede y cuánta plata es, lo decide siempre el servidor. */
 (function (raiz) {
   'use strict';
@@ -86,6 +87,7 @@
 
     const fila = (k, acciones = '') => {
       const [tono, txt] = INSIGNIA[k.estado] || INSIGNIA.pendiente;
+      if (o.foto && !k.anulado) acciones = o.foto.boton('consignacion', k.id, k.soporte) + acciones;
       return `<div class="fila fila--caja"><div class="fila__d"><b${k.anulado ? ' class="tachado"' : ''}>${esc(codigo(k))}</b><small>${esc(cuando(k.creado_en))} · ${esc(k.nombre)}${k.medio ? ' · ' + esc(k.medio) : ''}${k.comprobante ? ' ' + esc(k.comprobante) : ''}</small>
           ${k.nota ? `<small>${esc(k.nota)}</small>` : ''}${Number(k.saldo_anterior) ? `<small>${plata(k.saldo_anterior)} son de turnos anteriores</small>` : ''}${k.anulado ? `<small>Anulada: ${esc(k.motivo)}</small>` : k.observacion ? `<small>${esc(k.observacion)}</small>` : ''}</div>
         <div class="fila__v"><b${k.anulado ? ' class="tachado"' : ''}>${plata(k.valor)}</b><span class="badge badge--${tono}">${txt}</span></div>
@@ -97,7 +99,7 @@
        x (cerrar): { titulo, arriba, nota, funcion, datos, tiqueteCierre(turno) } */
     const ventana = (t, x, aviso = '', previo = {}) => {
       const cerrar = !!x, debe = est?.saldo?.total || 0, id = intento || (intento = raiz.crypto.randomUUID()), pend = t ? Number(t.pendiente) : 0;
-      let enDuda = false;
+      let enDuda = false, foto = previo.foto || null, sinFoto = false; // sinFoto: ya se le avisó que falta
       const campo = (cual, rot, todo) => `<label for="tc-${cual}">${rot}</label><input id="tc-${cual}" class="campo campo--num" inputmode="numeric" autocomplete="off" value="${previo[cual] != null ? num(previo[cual]) : ''}">
         <button type="button" class="enlace" data-tc-todo="${cual}">Todo (${plata(todo)})</button>`;
       const { f } = o.abrir(`<h2 id="dlg-t">${cerrar ? x.titulo || 'Consignar y cerrar turno' : 'Consignar plata'}</h2>${x?.arriba || ''}
@@ -110,11 +112,12 @@
         <div id="tc-con-motivo" hidden><label for="tc-motivo">Motivo</label><input id="tc-motivo" class="campo" autocomplete="off" maxlength="150" placeholder="¿Por qué no es el valor completo?" value="${esc(previo.motivo || '')}"></div>
         <div id="tc-destino"><label for="tc-medio">¿A dónde va la plata?</label><select id="tc-medio" class="campo">${MEDIOS.map((m) => `<option${m === previo.medio ? ' selected' : ''}>${m}</option>`).join('')}</select>
           <label for="tc-comp">N.° de comprobante (opcional)</label><input id="tc-comp" class="campo" autocomplete="off" maxlength="60" value="${esc(previo.comprobante || '')}">
-          <label for="tc-nota">Nota (opcional)</label><input id="tc-nota" class="campo" autocomplete="off" maxlength="200" value="${esc(previo.nota || '')}"></div>
+          <label for="tc-nota">Nota (opcional)</label><input id="tc-nota" class="campo" autocomplete="off" maxlength="200" value="${esc(previo.nota || '')}">${o.foto ? `<div id="tc-foto">${o.foto.campo('Foto del comprobante')}</div>` : ''}</div>
         ${x?.nota ? `<p class="nota">${x.nota}</p>` : ''}${o.pie(cerrar ? 'Consignar y cerrar' : 'Consignar')}`, async () => {
         const d = leer(), mal = revisar({ ...d, cerrar, pendiente: pend, saldoDebe: debe });
         if (d.escrito === '' && cerrar && pend !== 0) throw new Error('VALOR_NO_VALIDO');
         if (mal) throw new Error(mal);
+        if (o.foto && !foto && !sinFoto && d.valor + d.saldo > 0) { sinFoto = true; throw new Error('FALTA_FOTO'); }
         let r;
         try {
           r = cerrar ? await rpc(x.funcion, { ...x.datos, p_id: t.id, p_consig: id, p_esperado: pend, p_valor: d.valor, p_saldo: d.saldo, p_medio: d.medio, p_comprobante: d.comprobante, p_nota: d.nota, p_motivo: d.motivo })
@@ -130,13 +133,17 @@
         const lista = [];
         if (r.consignacion) lista.push({ nombre: 'consignación', lista: tiquete(r.consignacion, false) });
         if (cerrar) lista.push({ nombre: 'cierre', lista: x.tiqueteCierre(r.turno) });
-        ver(cerrar ? 'Turno cerrado' : 'Consignación guardada', lista, r.consignacion ? '<p>Imprima el tiquete y grápelo con la plata.</p>' : '');
+        ver(cerrar ? 'Turno cerrado' : 'Consignación guardada', lista, r.consignacion ? `<p>Imprima el tiquete y grápelo con la plata.</p>${!o.foto ? '' : foto ? '<p class="nota" data-tc-foto role="status">Subiendo la foto…</p>' : '<div class="alerta">Falta la foto del comprobante. Súbala desde la lista de consignaciones.</div>'}` : '');
+        if (r.consignacion && foto && o.foto) {
+          const decir = (t) => { const e = $('[data-tc-foto]'); if (e) e.textContent = t; };
+          o.foto.poner('consignacion', r.consignacion.id, foto).then(() => decir('Foto guardada.'), (e) => { const t = `La consignación sí quedó guardada. ${o.foto.mensaje(e)}`; decir(t); o.avisar(t, 'mal'); });
+        }
         if (x?.alTerminar) $('#dlg').addEventListener('close', () => x.alTerminar(r), { once: true });
         return false;
       });
       const leer = () => {
         const n = (s) => { const i = $(s, f); return i ? soloNum(i.value) : ''; };
-        return { escrito: n('#tc-valor'), valor: Number(n('#tc-valor') || 0), saldo: Number(n('#tc-saldo') || 0), medio: $('#tc-medio', f).value, comprobante: $('#tc-comp', f).value.trim(), nota: $('#tc-nota', f).value.trim(), motivo: $('#tc-motivo', f).value.trim() };
+        return { escrito: n('#tc-valor'), valor: Number(n('#tc-valor') || 0), saldo: Number(n('#tc-saldo') || 0), medio: $('#tc-medio', f).value, comprobante: $('#tc-comp', f).value.trim(), nota: $('#tc-nota', f).value.trim(), foto, motivo: $('#tc-motivo', f).value.trim() };
       };
       const pintar = () => {
         const d = leer(), dif = d.valor - pend, hay = cerrar && d.escrito !== '' && dif !== 0;
@@ -148,6 +155,7 @@
       f.addEventListener('click', (e) => { const b = e.target.closest('[data-tc-todo]'); if (b) { $(`#tc-${b.dataset.tcTodo}`, f).value = num(b.dataset.tcTodo === 'valor' ? Math.max(0, pend) : debe); pintar(); } });
       if (cerrar && previo.valor == null && pend <= 0) $('#tc-valor', f).value = '0';
       if (aviso) $('.estado', f).textContent = aviso;
+      if (o.foto) { o.foto.activar($('#tc-foto', f), (b) => { foto = b; }); if (foto) { const m = $('[data-foto-m]', f); m.hidden = false; m.textContent = 'Foto lista.'; } }
       // Si se cierra sin saber si quedó, se vuelve a leer del servidor. Mientras no se pueda leer, el id se conserva: repetirla no la duplica
       f.closest('dialog').addEventListener('close', () => { if (enDuda) o.alCambiar(true).then((ok) => { if (ok) intento = null; }); }, { once: true });
       pintar();

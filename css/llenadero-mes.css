@@ -1,0 +1,77 @@
+/* Servisol Group · Llenadero: cuentas del mes, fotos de los comprobantes, cobros de hoy y guía (después de llenadero-informes.css) */
+.seg--cuatro{grid-template-columns:repeat(4,1fr)}
+@media (max-width:639px){.seg--cuatro{grid-template-columns:1fr 1fr}}
+#valor-bajo[hidden],#valor-no[hidden],#pg-viajes[hidden],#fp-solo[hidden],#mc-estado[hidden]{display:none}
+
+/* Foto del comprobante (las mismas piezas del Parqueadero) */
+.foto-b{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:36px;padding:0 9px;border:0;border-radius:10px;background:var(--fondo);color:var(--pet-t);font:inherit;font-weight:600;font-size:12.5px;white-space:nowrap;cursor:pointer}
+.fila__acc .foto-b{display:inline-flex;width:auto;color:var(--pet-t)}
+.foto-b svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.foto-b--falta,.fila__acc .foto-b--falta{background:var(--amb-f);color:var(--amb)}
+.foto-c{display:flex;flex-direction:column;gap:10px;margin-top:14px;padding:12px;border:1.5px dashed var(--linea);border-radius:14px}
+.foto-c .etq,.foto-c .cap-pista{margin:0}
+.foto-c img{width:100%;max-height:200px;object-fit:contain;border-radius:10px;background:var(--fondo)}
+.foto-c img[hidden],.foto-c__m[hidden]{display:none}
+.foto-c__m{margin:0;font-size:13.5px;color:var(--tinta-suave)}
+.foto-c__b{display:flex;flex-wrap:wrap;gap:8px}
+.dlg__caja .foto-c__b label{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:1 1 130px;margin:0;color:var(--tinta);font-size:13.5px;cursor:pointer}
+.foto-c__b label svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.foto-c__b input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.foto-c__b label:focus-within{box-shadow:0 0 0 2px var(--petroleo)}
+@media (pointer:fine){.foto-c__cam{display:none!important}}
+.foto-g{margin:10px 0}
+.foto-g img{display:block;width:100%;max-height:60vh;object-fit:contain;border-radius:12px;background:var(--fondo)}
+.foto-cambiar summary{cursor:pointer;font-weight:600;color:var(--pet-t);padding:8px 0}
+
+/* Cuentas del mes */
+#mc-cuerpo{display:grid;gap:14px;min-width:0}
+#mc-cuerpo[aria-busy=true]{opacity:.6}
+#mc-cuerpo>*{min-width:0;margin:0}
+.m-filtros{align-items:center}
+.m-guardar{display:grid;gap:4px;min-width:0}
+.m-guardar small{color:var(--tinta-suave);font-size:12.5px;overflow-wrap:anywhere}
+.m-kpis .kpi:last-child{grid-column:1/-1}
+@media (min-width:900px){.m-kpis{grid-template-columns:repeat(4,1fr) 1.5fr}.m-kpis .kpi:last-child{grid-column:auto}}
+.m-tabla,.m-cart{width:100%}
+.m-tabla td,.m-tabla th,.m-cart td,.m-cart th{vertical-align:middle;text-align:left}
+.m-tabla .n,.m-cart .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.m-tabla td small,.m-cart th small{display:block;font-weight:400;font-size:12px;color:var(--tinta-suave);overflow-wrap:anywhere}
+.m-chk{width:34px}
+.m-chk input{width:22px;height:22px;margin:0;accent-color:var(--petroleo)}
+.m-est{white-space:nowrap}.m-est .foto-b{margin-right:8px}
+.m-anulada td b{text-decoration:line-through;color:var(--tinta-suave)}
+.m-conf{margin-top:12px}.m-conf:disabled{opacity:.5}
+.m-ojo{color:var(--amb)}.m-mal{color:var(--mal);font-weight:600}
+.m-rev{display:grid;gap:8px;margin:10px 0 14px;padding:0;list-style:none}
+.m-rev li{display:flex;align-items:center;gap:8px;font-size:14px}
+.m-rev svg{width:19px;height:19px;flex:none}
+.m-rev .ok svg{color:var(--ok)}.m-rev .falta{font-weight:600}.m-rev .falta svg{color:var(--amb)}
+#mc-cuerpo .fila__d small{display:block;white-space:normal;overflow-wrap:anywhere}
+.ver-todo{display:block;white-space:normal!important}
+/* En el celular cada consignación o pago es una tarjeta */
+@media (max-width:639px){
+  .m-tabla,.m-tabla tbody,.m-tabla tfoot{display:block}
+  .m-tabla thead{display:none}
+  .m-tabla tr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:12px 0;border-bottom:1px solid var(--sep)}
+  .m-tabla td,.m-tabla th{display:block;padding:0;border:0}
+  .m-tabla td:empty{display:none}
+  .m-tabla td.n{margin-left:auto}
+  .m-tabla tbody td:nth-child(3){flex:1 0 100%;order:1}
+  .m-tabla tbody .m-est{flex:1 0 100%;order:2;display:flex;align-items:center;justify-content:space-between}
+}
+
+/* Cobros de hoy, saldo a favor */
+.emp-cobros{grid-template-columns:1fr 1fr}
+.emp-tabla td small{font-size:12px;color:var(--tinta-suave)}
+.emp-wa{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.emp-afavor{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.emp-favor{margin-right:6px}
+.emp-ver{flex-wrap:wrap}
+#do-modo{margin-bottom:10px}#do-chips[hidden],#do-rango[hidden]{display:none}
+#do-previa[aria-busy=true]{opacity:.45}
+.rem-acc__3 #do-wa span{white-space:nowrap}
+@media (min-width:640px){.rem-acc__3{grid-template-columns:1.2fr 1.4fr .8fr}}
+
+/* Guía */
+.guia h3{margin:18px 0 6px;font-size:16px}
+.guia ol{display:grid;gap:8px;margin:0;padding-left:22px;font-size:14.5px;line-height:1.45}

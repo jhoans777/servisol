@@ -51,7 +51,7 @@
   /* Todo lo de una empresa en un día: hoja carta */
   const dia = async (g) => {
     const J = await cargar(), W = 216, H = 279, m = 16, p = new J({ unit: 'mm', format: 'letter' });
-    encabezado(p, W, m, 'Resumen de ventas', 'Resumen del día · no es factura');
+    encabezado(p, W, m, 'Resumen de ventas', g.parcial ? 'Resumen parcial del día · no es factura' : 'Resumen del día · no es factura');
     letra(p, 9, SUAVE); p.text('Cliente', m, 38);
     letra(p, 15, TINTA, 'bold'); p.text(corta(p, g.nombre, W - 2 * m), m, 45);
     letra(p, 10, SUAVE); p.text(fechaLarga(g.fecha), m, 51.5);

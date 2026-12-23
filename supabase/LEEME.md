@@ -483,3 +483,21 @@ Archivo `75-parqueadero-descansos-fijo.sql`. Va después del 74. Se puede repeti
 - En **Horarios → Turno fijo** se dice cuántos días descansa en la quincena y qué días puede descansar.
 - Instálelo antes de publicar la página. La página anterior sigue funcionando con él.
 La última consulta debe mostrar `true` en las tres filas.
+
+### Llenadero: comprobantes, control de ventas, saldo a favor y cierre del mes (76)
+Archivo `76-llenadero-control.sql`. Va después del 75. Se puede repetir; no borra ni cambia lo que ya está guardado.
+
+**Cómo instalarlo**
+1. **SQL Editor → New query**: pegue todo el archivo y dele **Run**. La última consulta debe mostrar `true` en las cinco filas.
+2. **Publique la página enseguida.** La página nueva no trabaja sin el 76. La vieja sigue sirviendo, menos cobrar por debajo de la tarifa y autorizar crédito desde la cuenta de un operador, y pagar créditos en efectivo.
+3. Pida a todos que recarguen la página. Lo que tengan sin enviar en el celular no se pierde.
+
+**Qué cambia**
+- **Fotos:** al consignar se pide la foto del comprobante; sin señal queda «Falta la foto» y se sube después. En los pagos de empresas es opcional. Quedan en la carpeta privada `llen-comprobantes`.
+- **Reportes → Cuentas del mes:** efectivo, gastos, consignado y lo que falta, con quién lo tiene. El administrador confirma varias consignaciones a la vez. «Guardar mes en la carpeta» deja el Excel y las fotos en el computador (Chrome o Edge).
+- **Anular:** una venta ya no se borra; queda tachada con motivo, quién y cuándo. Los cambios guardan el antes y el después.
+- **Permisos:** solo gerente y administrador autorizan crédito y cobran menos de la tarifa (con motivo). Una venta hecha sin señal que llega tarde se recibe y queda en **Cambios y permisos**.
+- **Clientes → Empresas:** «Cobros de hoy», «Compras y pagos» (saldo anterior + compras − pagos), WhatsApp, saldo a favor y nota de ajuste.
+- **Cierre del mes:** solo un administrador, desde el mediodía del día 1 siguiente, sin turnos abiertos ni consignaciones por confirmar. En un mes cerrado no cambian ventas, gastos ni pagos. Se puede reabrir con motivo.
+
+Si vuelve a correr el 55, 56, 66, 67, 68 o 71, corra otra vez el 76 al final.

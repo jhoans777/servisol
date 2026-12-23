@@ -1,5 +1,6 @@
 /* Servisol Group · Llenadero: pestaña Reportes, y en Turno el Excel, el WhatsApp y el último turno cerrado.
    - Mes y reportes (solo administrador y gerente): cifras y gráfico de 15 días, 1 mes o 1 año, y Excel mensual, diario y por rango.
+   - Cuentas del mes (solo administrador y gerente): mes.js.
    - Pagos recientes (solo administrador y gerente): pagos-recientes.js.
    - Turnos y facturas (todos): ventas por fecha, turnos anteriores y carga histórica (solo administrador y gerente).
      El operador solo recibe de Supabase el turno abierto y los que él abrió o cerró.
@@ -17,7 +18,7 @@ window.LlenInformes = (() => {
   const COLS_TURNO = 'id,fecha,ini,fin,abierto_en,cerrado_en,operador,reg:resumen->reg,total:resumen->total,desc:resumen->desc,cerro:resumen->>operador';
 
   let ctx = null; // lo pasa app.js: { sb, S, jefe, yo, avisar, ic, hora, badgePago, botonRem, traerTodo, tiene, leerPeriodo, leerDia, leerTurnos, irA, visible }
-  let parte = 'turnos';                       // 'mes' | 'turnos' | 'pagos'
+  let parte = 'turnos';                       // 'mes' | 'cuentas' | 'turnos' | 'pagos'
   let modo = 'mes', mes = '', anio = '', fin15 = ''; // '15d' | 'mes' | 'anio', y en qué período está cada uno
   let medida = 'm3', orden12 = { col: 'periodo', baja: false };
   let est = null, vezEst = 0, deuda = null;   // est: { datos, cargando, error, viejo }
@@ -33,8 +34,8 @@ window.LlenInformes = (() => {
   const otroMes = (m, n) => { const [a, b] = m.split('-').map(Number), d = new Date(Date.UTC(a, b - 1 + n, 1)); return d.toISOString().slice(0, 7); };
 
   /* ---------- Datos frescos para un reporte ---------- */
-  const leerPagos = (p) => ctx.traerTodo('llen_pagos_credito', 'fecha_pago', (q) => q.eq('estado', 'activo').gte('fecha_pago', p.from).lte('fecha_pago', p.to), COLS_PAGO);
-  const errorPagos = (e) => (/42P01|PGRST205|42703/.test(e?.code || '') ? 'Falta ejecutar supabase/55-llenadero-empresas-pagos.sql para ver el recaudo de crédito.' : 'No se pudo consultar el recaudo de crédito.');
+  const leerPagos = (p) => ctx.traerTodo('llen_recaudo', 'fecha_pago', (q) => q.eq('estado', 'activo').gte('fecha_pago', p.from).lte('fecha_pago', p.to), COLS_PAGO);
+  const errorPagos = (e) => (/42P01|PGRST205|42703/.test(e?.code || '') ? 'Falta ejecutar supabase/76-llenadero-control.sql para ver el recaudo de crédito.' : 'No se pudo consultar el recaudo de crédito.');
   // → el reporte ya armado, o null si no hay datos. Siempre intenta leer del servidor antes; si algo no llegó, lo dice en res.aviso
   const VIEJO = 'Sin conexión con el servidor: se usaron los datos que ya estaban en este equipo.';
   const armar = async (f) => {
@@ -347,6 +348,7 @@ window.LlenInformes = (() => {
   const pintar = () => {
     if (parte === 'mes') return pintarMes();
     if (parte === 'pagos') return Pagos.pintar();
+    if (parte === 'cuentas') return window.LlenMes.pintar();
     pintarFacturas(); pintarCierres();
   };
   const irParte = (p) => {
@@ -354,8 +356,9 @@ window.LlenInformes = (() => {
     $$('[data-rep-parte]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.repParte === parte)));
     if ($('#rep-mes')) $('#rep-mes').hidden = parte !== 'mes';
     if ($('#rep-pagos')) $('#rep-pagos').hidden = parte !== 'pagos';
+    if ($('#rep-cuentas')) $('#rep-cuentas').hidden = parte !== 'cuentas';
     $('#rep-turnos').hidden = parte !== 'turnos';
-    if (parte === 'mes') { pintarCarpeta(); abrirMes(); } else if (parte === 'pagos') Pagos.abrir(); else { cargarFacturas(); cargarCierres(); pintarCierres(); }
+    if (parte === 'mes') { pintarCarpeta(); abrirMes(); } else if (parte === 'cuentas') window.LlenMes.abrir(); else if (parte === 'pagos') Pagos.abrir(); else { cargarFacturas(); cargarCierres(); pintarCierres(); }
   };
   const alAbrir = () => irParte(parte);
   const verFacturas = (dia) => { $('#rf-dia').value = dia; parte = 'turnos'; ctx.irA('reportes'); };
@@ -387,8 +390,8 @@ window.LlenInformes = (() => {
     });
 
     // El operador no tiene ni los botones: se quitan de la página
-    if (!ctx.jefe()) { ['#rep-partes', '#rep-mes', '#rep-pagos', '#ch-abrir'].forEach((s) => $(s).remove()); dHis.remove(); return; }
-    parte = 'mes'; Pagos.iniciar(ctx);
+    if (!ctx.jefe()) { ['#rep-partes', '#rep-mes', '#rep-pagos', '#rep-cuentas', '#ch-abrir'].forEach((s) => $(s).remove()); dHis.remove(); return; }
+    parte = 'mes'; Pagos.iniciar(ctx); window.LlenMes.iniciar(ctx);
     $('#rep-partes').hidden = false; $('#ch-abrir').hidden = false;
     $('#rd-dia').value = $('#rr-hasta').value = hoy; $('#rr-desde').value = mes + '-01';
     $('#rep-partes').addEventListener('click', (e) => { const b = e.target.closest('[data-rep-parte]'); if (b) irParte(b.dataset.repParte); });

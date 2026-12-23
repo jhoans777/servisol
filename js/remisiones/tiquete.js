@@ -75,7 +75,7 @@
     letra(9); p.text('Observaciones:', M, y); y += 4.6;
     letra(9, true); p.splitTextToSize(limpio(r.observaciones) || '-', ANCHO).forEach((l) => { p.text(l, M, y); y += 4.6; });
     raya();
-    [['Despachado por', ''], ['Transportado por', ''], [r.recibe_nombre ? 'Recibido por' : 'Recibido por (firma y sello)', [r.recibe_nombre, r.recibe_cedula && `C.C. ${r.recibe_cedula}`].filter(Boolean).join(' · ')]].forEach(([t, quien], i) => {
+    [['Despachado por', ''], ['Transportado por', ''], [o?.firma ? 'Recibido por' : 'Recibido por (firma y sello)', [r.recibe_nombre, r.recibe_cedula && `C.C. ${r.recibe_cedula}`].filter(Boolean).join(' · ')]].forEach(([t, quien], i) => {
       const alto = i === 2 ? 20 : 13;
       if (i === 2 && o?.firma) { try { p.addImage(o.firma, 'JPEG', M + 10, y + 1, 45, 18); } catch (e) { console.warn('[Entregas] firma', e); } }
       y += alto;

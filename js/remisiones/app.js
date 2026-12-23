@@ -766,9 +766,10 @@
   let H = { que: 'remisiones', lista: [], listo: false }, pedidoH = 0;
   /* Lo del jefe. V trae lo que no puede quedar escondido por la fecha: salidas abiertas y lo que está por revisar */
   let V = { abiertas: [], ultimas: [], remisiones: [], revisar_remisiones: [], revisar_salidas: [], km: [], fallas: [], problemas: [], correcciones: [], asignaciones: [], conductores: [], documentos: [] }, vistoEn = null, rep = null, vivo = null, aju = null, asig = null, ven = null, docs = null;
+  // Los documentos (SOAT y demás) no se usan: V.documentos queda vacío
   let pidiendoV = null;
   const cargarVivo = () => (pidiendoV = pidiendoV || (async () => {
-    try { const [a, b, d] = await Promise.all([rpc('rem_vivo'), rpc('rem_vivo_operacion'), todas(() => sb.from('rem_documentos').select('*').eq('anulado', false).order('id'))]); V = { ...V, ...a, ...b, documentos: d.map((x) => ({ ...x, titulo: window.RemDocumentos.titulo(x) })) }; vistoEn = Date.now(); }
+    try { const [a, b] = await Promise.all([rpc('rem_vivo'), rpc('rem_vivo_operacion')]); V = { ...V, ...a, ...b }; vistoEn = Date.now(); }
     catch (e) { console.warn('[Entregas] en vivo', e); if (sinInstalar(e)) fallo(textoError(e)); }
     finally { pidiendoV = null; }
     ponerAlDia(); $('#h-abiertas').innerHTML = abiertasHtml();
@@ -822,7 +823,7 @@
   const comprobante = (r) => {
     const im = (local, ruta, alt) => (local ? `<img class="miniatura" src="${local}" alt="${alt}">` : ruta ? `<img class="miniatura" data-ruta="${esc(ruta)}" alt="${alt}">` : '');
     const mapa = jefe && r.lat != null ? `<a class="enlace" href="https://www.google.com/maps?q=${Number(r.lat)},${Number(r.lng)}" target="_blank" rel="noopener">Ver dónde se entregó${r.ubicacion_precision ? ` (a ${num(r.ubicacion_precision)} m)` : ''}</a>` : '';
-    const p = E.politica(D.ajustes, D.clientes.find((c) => c.id === r.cliente_id)), falta = jefe && r.numero && r.estado === 'vigente' ? [p.firma === 'obligatorio' && !r.firma_url && 'la firma', p.foto === 'obligatorio' && !r.foto_entrega_url && 'la foto', p.gps === 'obligatorio' && r.lat == null && 'la ubicación'].filter(Boolean) : [];
+    const p = E.politica(D.ajustes, D.clientes.find((c) => c.id === r.cliente_id)), falta = jefe && r.numero && r.estado === 'vigente' ? [p.foto === 'obligatorio' && !r.foto_entrega_url && 'la foto', p.gps === 'obligatorio' && r.lat == null && 'la ubicación'].filter(Boolean) : [];
     return `${falta.length ? `<div class="alerta">Falta ${falta.join(' y ')}.</div>` : ''}${im(r.firma, r.firma_url, 'Firma de quien recibió')}${im(r.foto, r.foto_entrega_url, 'Foto de la entrega')}${mapa}`;
   };
   /* --- Correcciones: el conductor pide, el jefe decide --- */

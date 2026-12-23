@@ -517,9 +517,9 @@ Archivos `77-remisiones-en-vivo.sql`, `78-remisiones-operacion.sql` y `79-remisi
 4. Pida a todos que abran la página **con internet** una vez. Desde ahí también abre sin señal.
 
 **Qué revisar en Ajustes**
-- **Topes de kilometraje**, días de aviso de documentos y días para decir que un cliente dejó de pedir. Un vehículo puede tener sus propios topes.
-- **Comprobante de entrega:** firma, foto y ubicación pueden ser obligatorias, opcionales o no pedirse, en general o por cliente.
-- **Documentos:** SOAT, tecnomecánica, pólizas y licencias con su vencimiento.
+- **Topes de kilometraje** y días para decir que un cliente dejó de pedir. Un vehículo puede tener sus propios topes.
+- **Comprobante de entrega:** foto y ubicación pueden ser obligatorias, opcionales o no pedirse, en general o por cliente.
+- **Documentos y firma en la pantalla:** quitados de la página el 23 de diciembre de 2026. Se firma con esfero en el tiquete. Lo guardado en la base no se borró.
 - **Impresora:** ancho del papel, 58 mm (PT-210) u 80 mm.
 - **Ventas → Precios** (solo administrador): precio por servicio y precio especial por cliente. Luego «Poner precio a remisiones ya hechas», si quiere ver ganancia de meses anteriores.
 

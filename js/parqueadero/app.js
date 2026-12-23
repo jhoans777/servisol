@@ -142,6 +142,11 @@
     ABONO_YA_GUARDADO: 'Ese abono ya había quedado guardado con otros datos. Cierre y revise el historial antes de hacer otro.',
     ABONO_NO_EXISTE: 'Ese abono ya no existe.',
     FALTA_QUIEN_RECIBE: 'Elija quién recibe la plata: gerencia o la caja del turno.',
+    // Avisos al celular
+    AVISOS_SIN_INSTALAR: 'Falta instalar los avisos en Supabase (archivo 80 y función avisos).',
+    PERMISO_NEGADO: 'El celular no dio permiso para mostrar avisos. Actívelo en los ajustes del navegador.',
+    CELULAR_NO_VALIDO: 'Este navegador no sirve para recibir avisos. Use Chrome en Android o la pantalla de inicio en iPhone.',
+    AVISO_NO_SALIO: 'No se pudo enviar el aviso de prueba. Intente de nuevo en un momento.',
     DEBE_MENSUALIDAD: 'Esa placa debe meses: primero tiene que pagar. Después sí se puede dejar inactiva.',
     FALTA_FECHA_PAGO: 'Escriba la fecha del próximo pago.',
     ESTA_INACTIVA: 'Esa placa está en Inactivos: reactívela desde allí y conserva sus datos.',
@@ -266,7 +271,7 @@
     try { const c = JSON.parse(localStorage.getItem(claveCache())); if (c?.estadias && c?.mensuales && c?.tarifas) { D = { ...VACIO, ...c }; cargado = true; } } catch {}
     mostrar('app');
     armar(); verVista('placa'); estadoRed();
-    window.MiTurno.mostrar($('#mi-turno'), sb, yo);
+    window.MiTurno.mostrar($('#mi-turno'), sb, yo); iniciarAvisos();
     let ultimo = Date.now();
     await cargar(LISTAS);
     // Con la pantalla oculta no se pide nada; al volver se actualiza enseguida
@@ -313,7 +318,7 @@
     const c = porTipo(abiertas()), n = (x) => cargado ? num(x) : '–';
     $('#franja').innerHTML = [['Adentro', c.todos], ['Diarios', c.diario], ['Mensuales', c.mensual], ...(CREDITOS ? [['Crédito', c.credito]] : [])].map(([t, x]) => `<div><small>${t}</small><b>${n(x)}</b></div>`).join('');
     ({ placa: pintarPlaca, adentro: pintarAdentro, turno: pintarTurno, mensual: pintarMensuales, horario: pintarSemana, tarifas: llenarTarifas, creditos: pintarCreditos })[vista]();
-    recordarCierre();
+    recordarCierre(); pintarCampana();
   };
 
   /* =========================================================
@@ -2864,6 +2869,67 @@
       } catch (err) { ponerEstado(f, textoError(err)); }
       finally { ocupado(b, false); }
     });
+  };
+
+  /* ---------- Avisos de mensualidades: la campana y el aviso diario en este celular (solo jefes) ---------- */
+  const A = window.ParqAvisos, celu = A.celular({ sb: () => sb, rpc });
+  const grupos = () => A.clasificar(D.mensuales, hoyStr(), C.estadoMes);
+  const pintarCampana = () => {
+    const b = $('#campana'), n = jefe && cargado ? A.cuantos(grupos()) : 0;
+    b.hidden = !jefe; $('b', b).hidden = !n; $('b', b).textContent = n > 99 ? '99+' : n;
+    b.setAttribute('aria-label', n ? `Avisos de mensualidades: ${n}` : 'Avisos de mensualidades');
+  };
+  const ventanaAvisos = async () => {
+    if (!jefe) return;
+    const falla = { candado: `Los avisos necesitan la dirección con candado. <a class="enlace" href="${esc('https://' + location.host + location.pathname)}#avisos">Abrir con candado</a>`,
+      inicio: 'En iPhone, toque Compartir → Agregar a inicio, abra Parqueadero desde ese ícono y enciéndalos ahí.',
+      navegador: 'Este navegador no recibe avisos. Use Chrome.', bloqueado: 'Los avisos están bloqueados en este navegador. Permítalos en los ajustes del sitio y recargue.' }[A.impide(window)];
+    const { f, vigente } = abrir(`<h2 id="dlg-t">Avisos</h2><div data-av-lista><p class="vacio">Cargando…</p></div>
+      <div class="av-celu"><label class="marca"><input type="checkbox" data-av-celu disabled><span>Avisarme en este celular</span></label>
+      <p class="nota nota--0">${falla || 'Un aviso al día, a las 7 de la mañana, cuando haya algo por cobrar.'}</p></div>
+      <p class="estado" role="alert"></p><div class="dlg__acc"><button type="button" class="btn btn--claro btn--bloque" data-cerrar>Cerrar</button></div>`, null);
+    const est = $('.estado', f), caja = $('[data-av-celu]', f);
+    let avisados = new Map();
+    const fila = ({ m, s }) => {
+      const u = enlaceWa(m, m.tel_cliente) || enlaceWa(m, m.tel_conductor), ya = avisados.get(m.placa), v = valorMes(m) * Math.max(1, s.meses);
+      const cuando = s.faltan < 0 ? `hace ${plural(-s.faltan, 'día', 'días')}${s.k === 'plazo' ? `, con plazo hasta el ${fechaDia(m.plazo)}` : ''}` : s.faltan ? (s.faltan === 1 ? 'mañana' : `en ${s.faltan} días`) : '';
+      return `<div class="fila av-f"><button type="button" class="av-ver" data-av-ver="${esc(m.placa)}" aria-label="Ver ${esc(C.mostrar(m.placa))}">${chapa(m.placa)}<small>${[esc(m.empresa), cuando, v && plata(v)].filter(Boolean).join(' · ')}</small></button>
+        <span class="av-a">${u ? `<a class="btn btn--chico ${ya ? 'btn--claro' : 'btn--wa'}" href="${esc(u)}" target="_blank" rel="noopener" data-av-avisar="${esc(m.placa)}" aria-label="${ya ? 'Avisar otra vez' : 'Avisar'} por WhatsApp a ${esc(C.mostrar(m.placa))}">${ya ? 'Otra vez' : 'Avisar'}</a>` : '<small>Sin celular</small>'}${ya != null ? `<small>Avisado hoy${ya ? ' · ' + esc(ya.split(' ')[0]) : ''}</small>` : ''}</span></div>`;
+    };
+    const lista = () => {
+      const g = grupos();
+      $('[data-av-lista]', f).innerHTML = [['Deben', g.deben], ['Vencen hoy', g.hoy], [`Vencen en ${A.DIAS} días o menos`, g.pronto]].filter((x) => x[1].length)
+        .map(([t, l]) => `<h3 class="t-sec">${t} <small>${l.length}</small></h3><div class="lista">${l.map(fila).join('')}</div>`).join('') || '<p class="vacio">Nadie debe ni está por vencer.</p>';
+    };
+    f.addEventListener('click', (e) => {
+      const v = e.target.closest('[data-av-ver]'); if (v) return ventanaFicha(v.dataset.avVer);
+      const a = e.target.closest('[data-av-avisar]'); if (!a) return;
+      const pl = a.dataset.avAvisar; if (avisados.has(pl)) return; // el enlace abre WhatsApp solo
+      rpc('parq_avisos_avisado', { p_placa: pl }).then(() => { avisados.set(pl, yo.nombre); if (vigente()) lista(); }).catch((err) => { if (vigente()) est.textContent = `No quedó marcado como avisado: ${textoError(err)}`; });
+    });
+    caja.addEventListener('change', async () => {
+      const si = caja.checked; caja.disabled = true; est.textContent = '';
+      try { await (si ? celu.encender() : celu.apagar()); avisar(si ? 'Avisos encendidos. Le llegó uno de prueba.' : 'Avisos apagados en este celular.', 'ok'); }
+      catch (err) { if (vigente()) est.textContent = textoError(err); }
+      if (vigente()) await leer();
+    });
+    const leer = async () => {
+      const s = await celu.actual();
+      const r = await rpc('parq_avisos_estado', { p_endpoint: s?.endpoint || null });
+      if (!vigente()) return;
+      avisados = new Map(r.avisados.map((x) => [x.placa, x.por])); caja.checked = !!s && r.mio; caja.disabled = !!falla; lista();
+    };
+    const listo = cargar(['mensuales']); // lo que otro jefe haya cobrado
+    try { await listo; if (vigente()) { lista(); await leer(); } }
+    catch (err) { if (vigente()) { lista(); est.textContent = sinInstalar(err) ? ERRORES.AVISOS_SIN_INSTALAR : textoError(err); } }
+  };
+  const iniciarAvisos = () => {
+    // Un empleado en un celular que usaba un jefe: aquí ya no llegan los avisos
+    if (!jefe) return void celu.apagar().catch(() => {});
+    $('#campana').addEventListener('click', ventanaAvisos);
+    const deAviso = () => { if (location.hash !== '#avisos') return; history.replaceState(null, '', location.pathname + location.search); ventanaAvisos(); };
+    navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data === 'ver-avisos') ventanaAvisos(); });
+    window.addEventListener('hashchange', deAviso); deAviso();
   };
 
   /* ---------- Arranque ---------- */

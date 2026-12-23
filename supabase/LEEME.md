@@ -541,3 +541,22 @@ Archivos `77-remisiones-en-vivo.sql`, `78-remisiones-operacion.sql` y `79-remisi
 - Un gasto de una salida se reparte por partes iguales entre las entregas de esa salida. Los demás gastos cuentan en el vehículo, no en los clientes.
 
 Si vuelve a correr el 17, 18 o 72, corra otra vez el 77, 78 y 79.
+
+### Parqueadero: avisos de mensualidades (80 y función `avisos`)
+Archivos `80-parqueadero-avisos.sql` y `functions/avisos/index.ts`. Va después del 59 y del 67; no depende del 77, 78 ni 79. Se puede repetir; no borra datos.
+
+**Cómo instalarlo**
+1. **SQL Editor → New query**: pegue todo el 80 y dele **Run**. La última consulta debe mostrar `true` en las cinco filas.
+2. **Edge Functions → Deploy a new function → Via Editor**. Nombre: `avisos` (exactamente así). Borre el ejemplo, pegue todo `functions/avisos/index.ts` y dele **Deploy**.
+3. En **Edge Functions → avisos → Details** (o Settings), apague **Verify JWT** y guarde. El reloj de la base no tiene sesión; la función revisa por su cuenta quién la llama. Si queda encendido, la prueba llega pero el aviso de la mañana no.
+4. En GitHub → **Settings → Pages**, marque **Enforce HTTPS**. Sin candado el celular no recibe avisos.
+5. Publique la página.
+6. Cada jefe, en su celular: Parqueadero → campana → **Avisarme en este celular**. Debe llegar un aviso de prueba. En iPhone (16.4 o más nuevo), antes: Compartir → **Agregar a inicio**, y encenderlo desde ese ícono.
+
+**Cómo funciona**
+- A las 7:00 a. m. llega un solo aviso si hoy vence alguna placa, si a alguna le faltan 5 días o si a una que debe le toca su aviso de la semana (cada 7 días de vencida). Con plazo vigente no cuenta para el aviso semanal. Si falla, se intenta cada 10 minutos hasta las 7:50.
+- El aviso solo dice cantidades. Las placas, los valores y el botón de WhatsApp están en la campana, que solo ven gerente del parqueadero y administrador.
+- «Avisado hoy» queda al tocar **Avisar**. No comprueba que el mensaje se haya enviado en WhatsApp.
+- Las llaves las crea la función sola y quedan en la base; no hay que copiar ninguna. No borre la fila de `web.parq_avisos_config`: habría que encender los avisos otra vez en cada celular.
+
+**Si no llega el aviso de la mañana:** mire `select status_code, content, error_msg from net._http_response order by id desc limit 5;`. Un 401 es **Verify JWT** encendido; un 404, que falta la función.

@@ -490,3 +490,15 @@ input[type=date].campo,input[type=time].campo{min-width:0;padding:0 10px;-webkit
 .u-cuadro .hs{min-width:calc(92px + var(--n)*30px)}.u-cuadro .hs th:first-child{width:90px}.u-cuadro .hs td{height:28px}
 .u-uno{margin-top:12px}.u-uno[hidden]{display:none}.u-uno summary{cursor:pointer;font-weight:600;min-height:32px;line-height:32px}
 .u-cuadro{margin-bottom:12px}
+
+/* Avisos de mensualidades */
+.campana{position:relative;width:38px;height:38px;border-radius:50%;border:0;display:grid;place-items:center;background:transparent;color:inherit;flex:none}
+.campana[hidden]{display:none}
+.campana svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.campana b{position:absolute;top:0;right:-2px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#c8161d;color:#fff;font:700 11px/18px "Inter",sans-serif;text-align:center}
+.av-f{align-items:center}
+.av-ver{flex:1;min-width:0;display:grid;gap:4px;justify-items:start;text-align:left;background:none;border:0;padding:4px 0;color:inherit}
+.av-ver small,.av-a small{color:var(--tinta-suave);font-size:12.5px;overflow-wrap:anywhere}
+.av-a a{display:inline-flex;align-items:center;text-decoration:none}
+.av-a{flex:none;display:grid;gap:3px;justify-items:end}
+.av-celu{margin-top:16px;padding-top:12px;border-top:1px solid var(--borde)}

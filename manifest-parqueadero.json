@@ -1,0 +1,12 @@
+{
+  "name": "Servisol · Parqueadero",
+  "short_name": "Parqueadero",
+  "lang": "es-CO",
+  "id": "./parqueadero.html",
+  "start_url": "./parqueadero.html",
+  "scope": "./parqueadero.html",
+  "display": "standalone",
+  "background_color": "#0b4f56",
+  "theme_color": "#0b4f56",
+  "icons": [{ "src": "img/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }]
+}

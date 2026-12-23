@@ -352,7 +352,7 @@
   };
   const armar = () => {
     Z.cuenta(yo, yo.rol === 'admin' ? 'Administrador' : yo.rol === 'gerente' ? 'Gerente' : 'Conductor');
-    Z.pestanas(jefe ? [['vivo', 'En vivo'], ['asignar', 'Asignar'], ['historial', 'Historial'], ['ventas', 'Ventas'], ['reportes', 'Reportes'], ['ajustes', 'Ajustes']] : [['viaje', 'Mi día'], ['historial', 'Mis remisiones']], ic);
+    Z.pestanas(jefe ? [['vivo', 'En vivo'], ['asignar', 'Asignar'], ['historial', 'Historial'], ['ventas', 'Ventas'], ['reportes', 'Reportes'], ['ajustes', 'Ajustes']].filter(([x]) => !OCULTAS.includes(x)) : [['viaje', 'Mi día'], ['historial', 'Mis remisiones']], ic);
     $('#app').classList.toggle('app--conductor', !jefe);
     if (jefe) Z.barraAdmin(yo, 'remisiones');
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; if (b.dataset.tab !== primera()) guardia(); irA(b.dataset.tab); });
@@ -361,6 +361,8 @@
     $('#titulo-sub').textContent = Z.hoyLargo();
     eventosViaje(); eventosHistorial(); if (jefe) eventosJefe();
   };
+  // Secciones guardadas por ahora: no salen en el menú, pero todo lo suyo sigue funcionando. Para mostrarlas, saque su nombre de aquí
+  const OCULTAS = ['ventas', 'reportes'];
   const irA = (v) => {
     vista = v;
     $$('.vista').forEach((s) => { s.hidden = s.dataset.vista !== v; });

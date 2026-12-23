@@ -21,7 +21,7 @@ window.LlenCuenta = (() => {
     ls.forEach(([t, tam, negra, c]) => { k.texto(renglones(k, t, der - cw - 4 - x, 1, tam, negra)[0], x, y, tam, negra, c); y += 4.4; });
     k.caja(der - cw, m, cw, ch, { r: 2.5, borde: PET, g: 0.5 });
     k.texto(titulo, bx, m + 7, 11, true, PET, 'center');
-    k.texto(abajo, bx, m + 14.2, 14, true, color, 'center');
+    k.texto(abajo, bx, m + 14.2, abajo.length > 14 ? 11 : 14, true, color, 'center');
     h.y = m + ch + 6;
   };
   // Datos en casillas: filas de [etiqueta, valor, ancho en mm, renglones máximos]
@@ -87,10 +87,11 @@ window.LlenCuenta = (() => {
 
   /* ---------- Los dos documentos ---------- */
   const estado = (h, r) => {
-    encabezado(h, 'ESTADO DE CUENTA', fecha(r.fecha), NEGRO);
-    casillas(h, [[['EMPRESA', r.empresa, A - 50, 2], ['FECHA DE CORTE', fecha(r.fecha), 50]],
-      [['CORREO', r.correo, A - 50], ['DESPACHOS PENDIENTES', String(r.despachos.length), 50]],
-      ...(r.periodo ? [[['VIAJES INCLUIDOS', `Solo los ${r.periodo}`, A]]] : [])]);
+    // De un día o de unas fechas: el papel lleva la fecha de esos viajes, no la de hoy
+    const [d1, d2] = r.rango || [], dias = r.rango && (d1 === d2 ? fecha(d1) : `${fecha(d1)} al ${fecha(d2)}`);
+    encabezado(h, 'ESTADO DE CUENTA', dias || fecha(r.fecha), NEGRO);
+    casillas(h, [[['EMPRESA', r.empresa, A - 50, 2], [dias ? 'FECHA DE LOS VIAJES' : 'FECHA DE CORTE', dias || fecha(r.fecha), 50, 2]],
+      [['CORREO', r.correo, A - 50], ['DESPACHOS PENDIENTES', String(r.despachos.length), 50]]]);
     if (r.despachos.length) {
       tabla(h, 'Resumen por placa', [['PLACA', C1], ['VIAJES', m + 62, 'right'], ['m³', m + 100, 'right'], ['PENDIENTE', C9, 'right']],
         r.placas.map((p) => [p.placa, num(p.viajes), num(p.m3), plata(p.valor)]));

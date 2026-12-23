@@ -333,7 +333,7 @@
     catch { avisar('No se pudo buscar la entrega. Revise la señal.', 'mal'); }
   };
   /* Los avisos al celular (solo jefes): SQL 82 y función "avisos". Usan lo mismo del Parqueadero. */
-  const A = window.ParqAvisos, celu = A.celular({ sb: () => sb, rpc, app: 'remisiones', pagina: 'remisiones.html', sw: 'sw.js', pre: 'rem_avisos_' });
+  const A = window.ParqAvisos, celu = A.celular({ sb: () => sb, rpc, app: 'remisiones', pagina: 'entregas.html', sw: 'sw.js', pre: 'rem_avisos_' });
   const ventanaAvisos = async () => {
     const falla = { candado: 'Los avisos necesitan la dirección que empieza por https.', inicio: 'En iPhone, toque Compartir → Agregar a inicio, abra Entregas desde ese ícono y enciéndalos ahí.',
       navegador: 'Este navegador no recibe avisos. Use Chrome.', bloqueado: 'Los avisos están bloqueados en este navegador. Permítalos en los ajustes del sitio y recargue.' }[A.impide(window)];
@@ -974,5 +974,5 @@
       sb = cliente; yo = p; jefe = j; admin = p.rol === 'admin'; await iniciarApp();
     } });
   // Para abrir sin señal. Solo cubre esta página; las demás siguen igual.
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js', { scope: './remisiones.html' }).catch((e) => console.warn('[Entregas] sin modo sin señal', e));
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js', { scope: './entregas.html' }).catch((e) => console.warn('[Entregas] sin modo sin señal', e));
 })();

@@ -149,11 +149,11 @@ En **SQL Editor**, pegue `16-parqueadero-vehiculos.sql` y dele **Run** (después
 tipo, los objetos a $5.000 el día y el pago con tarjeta. Si repite el 08, 09, 10 u 11, repita también este al final.
 
 ## Remisiones (conductores, vehículos y kilometraje)
-Desde el 23 de diciembre de 2026 en la página se llama **Entregas**. Por dentro (dirección, puesto, tablas y archivos) sigue siendo `remisiones`.
+Desde el 23 de diciembre de 2026 en la página se llama **Entregas**. La dirección es `entregas.html`; la vieja, `remisiones.html`, lleva a ella. Por dentro (puesto, tablas y archivos) sigue siendo `remisiones`.
 1. En **SQL Editor**, pegue `17-remisiones.sql` y dele **Run** (después del 06).
 2. En **Edge Functions → usuarios**, pegue de nuevo `functions/usuarios/index.ts` y dele **Deploy**:
    así se puede dar el puesto **Remisiones** desde Usuarios.
-3. Entre a `remisiones.html` como administrador → **Ajustes**: agregue los vehículos y escriba el último
+3. Entre a `entregas.html` como administrador → **Ajustes**: agregue los vehículos y escriba el último
    número usado del talonario. Sin ese número no se pueden hacer remisiones.
 
 ### Remisiones: clientes nuevos (18)

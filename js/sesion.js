@@ -123,7 +123,7 @@
   const MODULOS = [
     { id: 'llenadero', nombre: 'Llenadero', titulo: 'Llenadero de agua', txt: 'Despachos, placas, lecturas y cierres de turno.', listo: 'llenadero.html' },
     { id: 'parqueadero', nombre: 'Parqueadero', titulo: 'Parqueadero', txt: 'Entradas, salidas y cobro de vehículos de carga.', listo: 'parqueadero.html' },
-    { id: 'remisiones', nombre: 'Entregas', titulo: 'Entregas', txt: 'Salidas de los vehículos, kilometraje y entregas a los clientes.', listo: 'remisiones.html' },
+    { id: 'remisiones', nombre: 'Entregas', titulo: 'Entregas', txt: 'Salidas de los vehículos, kilometraje y entregas a los clientes.', listo: 'entregas.html' },
     { id: 'nomina', nombre: 'Nómina', titulo: 'Nómina de empleados', txt: 'Datos del personal, pagos y novedades.', listo: 'nomina.html' },
     { id: 'servi10', nombre: 'Servi 10', titulo: 'EDS Servi 10', txt: 'Bomberos, turnos y nómina de la estación de servicio.', listo: 'servi10.html' },
   ];

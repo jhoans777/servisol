@@ -37,11 +37,12 @@ test('el servidor acepta lo hecho sin señal: la página manda p_sin_senal y los
 });
 
 test('la copia para abrir sin señal tiene todos los archivos de la página, y solo cubre Remisiones', () => {
-  const html = leer('remisiones.html'), sw = leer('sw.js'), lista = sw.match(/const ARCHIVOS = \[([\s\S]*?)\];/)[1].match(/'[^']+'/g).map((x) => x.slice(1, -1));
+  const html = leer('entregas.html'), sw = leer('sw.js'), lista = sw.match(/const ARCHIVOS = \[([\s\S]*?)\];/)[1].match(/'[^']+'/g).map((x) => x.slice(1, -1));
   for (const f of lista) assert.ok(fs.existsSync(path.join(__dirname, '..', f)), f);
   for (const [, f] of html.matchAll(/(?:src|href)="((?!https?:|index\.html)[^"#]+)"/g)) assert.ok(lista.includes(f), `falta ${f} en sw.js`);
   assert.ok(lista.includes('js/vendor/jspdf-3.0.4.js') && leer('js/remisiones/tiquete.js').includes('js/vendor/jspdf-3.0.4.js'));
-  assert.ok(leer('js/remisiones/app.js').includes("register('sw.js', { scope: './remisiones.html' })"));
+  assert.ok(leer('js/remisiones/app.js').includes("register('sw.js', { scope: './entregas.html' })"));
+  assert.ok(leer('remisiones.html').includes("location.replace('entregas.html' + location.search + location.hash)"), 'la dirección vieja lleva a la nueva');
 });
 
 test('las otras páginas entran igual que antes: el modo sin señal es opcional', () => {

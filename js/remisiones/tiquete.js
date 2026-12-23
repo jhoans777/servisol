@@ -9,7 +9,7 @@
   const W = 80, M = 5, ANCHO = W - 2 * M;
   const TT = window.TiqueteTermico;
   // Quien lee el QR con su cuenta de Servisol ve si la entrega es la misma que está guardada
-  const enlace = (r) => new URL('remisiones.html?v=' + r.id, location.href).href;
+  const enlace = (r) => new URL('entregas.html?v=' + r.id, location.href).href;
   const placaTxt = (p) => String(p).replace(/^([A-Z]{3})(\d{3})$/, '$1-$2');
   const lineasDe = (o) => o?.ajustes?.tiquete_lineas || [];
 

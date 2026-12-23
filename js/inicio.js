@@ -125,10 +125,6 @@
         <a class="recuerda__ir" href="servi10.html#cuadro">Ver cuadro →</a></div>`
         + filas(fila('Bomberos activos', VIVO, V(d.bomberos)));
     },
-    web: (d, per, r) => cifras(per, cifra('Visitas', V(d.visitas), !d.visitas_desde ? 'todavía no se ha contado ninguna' : d.visitas_desde > r.desde ? `se cuentan desde el ${fecha(d.visitas_desde)}` : ''))
-      + filas(
-        fila('Servicios', VIVO, `${V(d.servicios_visibles)} visibles`, plural(d.servicios_ocultos, 'oculto', 'ocultos')),
-        fila('Última publicación', VIVO, d.publicado_en ? fecha(hoyCo(Date.parse(d.publicado_en))) : SIN, d.publicado_en ? horaCo(d.publicado_en) : '')),
     usuarios: (d) => filas(
       fila('Cuentas activas', VIVO, V(d.activas), `${plural(d.admin, 'administrador', 'administradores')} · ${plural(d.gerente, 'gerente', 'gerentes')} · ${plural(d.empleado, 'empleado', 'empleados')}`),
       fila('Cuentas bloqueadas', VIVO, V(d.bloqueadas))),
@@ -139,7 +135,6 @@
     { id: 'parqueadero', ic: 'parqueadero', titulo: 'Parqueadero', href: 'parqueadero.html' },
     { id: 'personal', ic: 'nomina', titulo: 'Empleados y nómina', href: 'nomina.html', ancha: true },
     { id: 'remisiones', ic: 'remisiones', titulo: 'Entregas', href: 'entregas.html' },
-    { id: 'web', ic: 'web', titulo: 'Página web', editar: true },
     { id: 'usuarios', ic: 'usuarios', titulo: 'Usuarios', href: 'usuarios.html' },
   ];
   // r: respuesta de la base, o null mientras carga
@@ -181,7 +176,7 @@
       <div class="tablero">${TARJETAS.map((t) => `
         <article class="tab${t.ancha ? ' tab--ancha' : ''}" aria-labelledby="tab-${t.id}">
           <header><span class="mod__ic">${op.ic(t.ic)}</span><h2 id="tab-${t.id}">${t.titulo}</h2>
-            ${t.editar ? '<button type="button" class="tab__ir" data-mod="editar">Editar →</button>' : `<a class="tab__ir" href="${t.href}" aria-label="Abrir ${t.titulo}">Abrir →</a>`}</header>
+            <a class="tab__ir" href="${t.href}" aria-label="Abrir ${t.titulo}">Abrir →</a></header>
           <div class="tab__cuerpo" data-cuerpo="${t.id}"></div>
         </article>`).join('')}</div>`;
 

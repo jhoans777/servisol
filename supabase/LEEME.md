@@ -580,4 +580,7 @@ Archivos `81-remisiones-facil.sql`, `82-remisiones-avisos.sql` y `functions/avis
 
 **La ubicación** solo se sabe cuando el conductor entrega o avisa un problema. La página no puede seguir un carro en movimiento; para eso se necesita un GPS en el carro.
 
-Si vuelve a correr el 77, 78 o 79, corra otra vez el 81 al final.
+Si vuelve a correr el 77, 78 o 79, corra otra vez el 81 y el 83 al final.
+
+### Entregas: cliente nuevo y Google Maps al asignar (83)
+Archivo `83-remisiones-asignar.sql`. Va después del 82. Se puede repetir; no borra datos. Córralo **antes** de publicar la página: péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las tres filas.

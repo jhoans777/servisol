@@ -30,6 +30,12 @@ globalThis.LlenPagoViajes = (() => {
   // "del 21/12/2026" o "del 18/12/2026 al 21/12/2026"
   const dias = (desde, hasta) => (!desde ? '' : desde === hasta || !hasta ? `del ${fecha(desde)}` : `del ${fecha(desde)} al ${fecha(hasta)}`);
   const diasDe = (l) => { const f = l.map((v) => v.fecha).sort(); return dias(f[0], f[f.length - 1]); };
-  return { rango, grupo, debe, suma, repartir, dias, diasDe };
+  // El resumen por placa de los viajes escogidos, para el estado de cuenta de un día
+  const porPlaca = (l) => {
+    const m = new Map();
+    for (const v of l) { const p = m.get(v.placa) || { placa: v.placa, viajes: 0, m3: 0, valor: 0 }; p.viajes++; p.m3 += Number(v.m3) || 0; p.valor += debe(v); m.set(v.placa, p); }
+    return [...m.values()];
+  };
+  return { rango, grupo, porPlaca, debe, suma, repartir, dias, diasDe };
 })();
 if (typeof module !== 'undefined') module.exports = globalThis.LlenPagoViajes;

@@ -215,13 +215,40 @@ window.LlenEmpresas = (() => {
   const R = window.LlenRemision, dlgDoc = $('#dlg-doc'), fDoc = $('#form-doc'), enviado = $('#do-enviado');
   let doc = null, pdf = null; // pdf: el último archivo hecho; el segundo toque en el celular es inmediato
   const fechaArchivo = (f) => f.split('-').reverse().join('-');
-  const datosEstado = () => ({ tipo: 'estado', empresa: det.empresa, correo: correo(det), fecha: hoyStr(), saldo: n(det.saldo_pendiente),
-    placas: det.placas.filter((p) => p.viajes_pendientes > 0).map((p) => ({ placa: Cap.placaDisplay(p.placa), viajes: p.viajes_pendientes, m3: n(p.m3_pendientes), valor: n(p.pendiente) })),
-    despachos: det.despachos.map((d) => ({ ...d, placa: Cap.placaDisplay(d.placa), valor: n(d.valor), abonado: n(d.abonado), debe: V.debe(d) })) });
+  // Estado de cuenta: toda la deuda, o solo los viajes de un día o de unas fechas (periodo)
+  let ecDia = 'todo', ecDesde = '', ecHasta = '', ecAuto = {}; // ecAuto: el asunto y el mensaje que puso la página, para no pisar lo que la persona escriba
+  const datosEstado = () => {
+    const base = { tipo: 'estado', empresa: det.empresa, correo: correo(det), fecha: hoyStr() };
+    const ds = (l) => l.map((d) => ({ ...d, placa: Cap.placaDisplay(d.placa), valor: n(d.valor), abonado: n(d.abonado), debe: V.debe(d) }));
+    if (ecDia === 'todo') return { ...base, saldo: n(det.saldo_pendiente), despachos: ds(det.despachos),
+      placas: det.placas.filter((p) => p.viajes_pendientes > 0).map((p) => ({ placa: Cap.placaDisplay(p.placa), viajes: p.viajes_pendientes, m3: n(p.m3_pendientes), valor: n(p.pendiente) })) };
+    const l = ds(V.grupo(det.despachos, { tipo: 'fechas', desde: ecDesde, hasta: ecHasta }));
+    return { ...base, saldo: V.suma(l), despachos: l, placas: V.porPlaca(l), periodo: V.dias(ecDesde, ecHasta), rango: [ecDesde, ecHasta] };
+  };
+  const ponerEc = (cual) => { ecDia = cual; if (cual === 'hoy' || cual === 'ayer') [ecDesde, ecHasta] = V.rango(cual, hoyStr()); };
+  const abrirEstado = () => { ponerEc('ayer'); ecDia = 'todo'; abrirDoc(datosEstado()); };
+  // Los botones de fechas y qué queda por fuera (eso solo se dice en pantalla, no en el papel)
+  const pintarEc = () => {
+    const f = doc.tipo === 'estado', vacio = f && !!doc.periodo && !doc.despachos.length, resto = f ? n(det.saldo_pendiente) - doc.saldo : 0, caja = $('#do-resto');
+    $('#do-fechas').hidden = !f || !det.despachos.length;
+    $$('[data-ec-dia]', fDoc).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ecDia === ecDia)));
+    $('#do-rango').hidden = ecDia !== 'otras'; $('#do-desde').value = ecDesde; $('#do-hasta').value = ecHasta;
+    $('#do-desde').max = $('#do-hasta').max = hoyStr();
+    caja.hidden = !(f && doc.periodo);
+    caja.textContent = !f ? '' : vacio ? `No hay viajes por pagar ${doc.periodo}. Escoja otras fechas.`
+      : `${plural(doc.despachos.length, 'viaje', 'viajes')} ${doc.periodo}: ${plata(doc.saldo)}. ${resto > 0 ? `No incluye ${plata(resto)} de otras fechas.` : 'Es todo lo que debe.'}`;
+    $('#do-imprimir').disabled = $('#do-correo').disabled = vacio; $('#do-previa').hidden = vacio;
+  };
+  const ponerTextos = () => {
+    const t = textos(doc), nuevo = { asunto: t.asunto, mensaje: t.mensaje.filter((l) => l != null).join('\n') };
+    for (const k of ['asunto', 'mensaje']) { const c = fDoc.elements[k]; if (c.value === (ecAuto[k] ?? '')) c.value = nuevo[k]; }
+    ecAuto = nuevo;
+  };
+  const cambiarEc = () => { doc = datosEstado(); pdf = null; enviado.hidden = true; decir(fDoc, ''); ponerTextos(); pintarDoc(); };
   const datosPago = (g) => ({ tipo: 'pago', numero: g.numero, empresa: g.empresa, correo: correo(g), fecha: g.fecha_pago, metodo: g.metodo, referencia: g.referencia || '', nota: g.nota || '',
     todo: g.tipo === 'todo', abono: g.tipo === 'abono', dias: V.diasDe(g.detalle || []), placas: g.placas.map(Cap.placaDisplay), valor: n(g.valor_total), saldo: n(g.saldo_despues), registrado: D.fecha(hoyStr(g.registrado_en)),
     despachos: g.detalle.map((d) => ({ ...d, placa: Cap.placaDisplay(d.placa), valor: n(d.valor), pagado: n(d.pagado ?? d.valor), debe: n(d.debe), debia: n(d.pagado ?? d.valor) + n(d.debe) })), anulado: g.estado === 'anulado' ? { motivo: g.motivo_anulacion } : null });
-  const nombreDoc = (r) => `${R.nombreArchivo(r.empresa)}-${r.tipo === 'pago' ? `Pago-${cifra(r.numero)}` : 'EstadoDeCuenta'}-${fechaArchivo(r.fecha)}`;
+  const nombreDoc = (r) => `${R.nombreArchivo(r.empresa)}-${r.tipo === 'pago' ? `Pago-${cifra(r.numero)}` : 'EstadoDeCuenta'}-${r.rango ? [...new Set(r.rango)].map(fechaArchivo).join('-al-') : fechaArchivo(r.fecha)}`;
   const textos = (r) => (r.tipo === 'pago' ? {
     asunto: `Comprobante de pago No. ${cifra(r.numero)}${r.anulado ? ' (ANULADO)' : ''} - Servisol Group | ${r.empresa}`,
     mensaje: ['Buen día,', '', r.anulado ? `El pago No. ${cifra(r.numero)} fue anulado. Motivo: ${r.anulado.motivo}` : 'Confirmamos que recibimos su pago:', '',
@@ -229,20 +256,20 @@ window.LlenEmpresas = (() => {
       `Concepto: ${D.concepto(r)}`, `${r.anulado ? 'Valor anulado' : 'VALOR PAGADO'}: ${plata(r.valor)}`,
       r.anulado || r.saldo > 0 ? null : `PAZ Y SALVO ($ 0) al ${r.registrado}`, '', 'Adjunto encontrará el comprobante en PDF.', '', 'Servisol Group'],
   } : {
-    asunto: `Estado de cuenta - Servisol Group | ${r.empresa} (${D.fecha(r.fecha)})`,
-    mensaje: ['Buen día,', '', 'Compartimos su estado de cuenta de suministro de agua:', '', `Empresa: ${r.empresa}`, `Fecha de corte: ${D.fecha(r.fecha)}`,
+    asunto: `Estado de cuenta - Servisol Group | ${r.empresa} (${r.periodo ? `viajes ${r.periodo}` : D.fecha(r.fecha)})`,
+    mensaje: ['Buen día,', '', 'Compartimos su estado de cuenta de suministro de agua:', '', `Empresa: ${r.empresa}`, r.periodo ? `Viajes incluidos: ${r.periodo}` : `Fecha de corte: ${D.fecha(r.fecha)}`,
       `Despachos pendientes: ${r.despachos.length}`, r.saldo > 0 ? `TOTAL A PAGAR: ${plata(r.saldo)}` : 'Su cuenta está al día.', '', 'Adjunto encontrará el detalle en PDF.', '', 'Servisol Group'],
   });
   const conFirma = () => ({ ...doc, firma: doc.tipo === 'pago' && fDoc.elements.firmar.checked ? window.Firma?.mia() || null : null });
-  const pintarDoc = () => { $('#do-firmar').hidden = doc.tipo !== 'pago' || !window.Firma?.mia(); $('#do-previa').innerHTML = D.svg(conFirma()); };
+  const pintarDoc = () => { $('#do-firmar').hidden = doc.tipo !== 'pago' || !window.Firma?.mia(); $('#do-previa').innerHTML = D.svg(conFirma()); pintarEc(); };
   const abrirDoc = (r, listo = '') => {
-    doc = r; pdf = null; fDoc.reset(); decir(fDoc, ''); enviado.hidden = true;
-    const pago = r.tipo === 'pago', t = textos(r);
+    doc = r; pdf = null; ecAuto = {}; fDoc.reset(); decir(fDoc, ''); enviado.hidden = true;
+    const pago = r.tipo === 'pago';
     $('#do-t').textContent = pago ? `Comprobante de pago No. ${cifra(r.numero)}` : `Estado de cuenta de ${r.empresa}`;
     $('#do-listo').textContent = listo; $('#do-listo').hidden = !listo;
     $('#do-imprimir span').textContent = pago ? 'Imprimir comprobante' : 'Imprimir';
     $('#do-correo span').textContent = pago ? 'Enviar comprobante por correo' : 'Enviar por correo';
-    fDoc.elements.para.value = r.correo; fDoc.elements.asunto.value = t.asunto; fDoc.elements.mensaje.value = t.mensaje.filter((l) => l != null).join('\n');
+    fDoc.elements.para.value = r.correo; fDoc.elements.asunto.value = fDoc.elements.mensaje.value = ''; ponerTextos();
     fDoc.elements.para.removeAttribute('aria-invalid');
     window.LlenComprobantes.preparar().catch(() => {}); // deja lista la librería: compartir exige responder rápido al toque
     pintarDoc(); dlgDoc.showModal(); dlgDoc.scrollTop = 0; $('#do-imprimir').focus({ preventScroll: true });
@@ -299,7 +326,7 @@ window.LlenEmpresas = (() => {
       if (d.empTodos != null) { todos = true; return ctx.repintar(); }
       if (d.empPagar != null) return abrirPago();
       if (d.empPagarDe != null) return pagarDe(d.empPagarDe);
-      if (d.empEstado != null) return abrirDoc(datosEstado());
+      if (d.empEstado != null) return abrirEstado();
       if (d.empComp != null) return comprobante(Number(d.empComp), b);
       if (d.empAnular != null) return abrirAnular(Number(d.empAnular));
     });
@@ -326,6 +353,12 @@ window.LlenEmpresas = (() => {
     });
     fPago.addEventListener('submit', guardarPago); fAn.addEventListener('submit', guardarAnular);
     fDoc.addEventListener('submit', (e) => e.preventDefault());
+    $('#do-fechas').addEventListener('click', (e) => { const b = e.target.closest('[data-ec-dia]'); if (b) { ponerEc(b.dataset.ecDia); cambiarEc(); } });
+    $('#do-fechas').addEventListener('change', (e) => {
+      const v = e.target.value; if (!v || !/^do-(desde|hasta)$/.test(e.target.id)) return pintarEc();
+      if (e.target.id === 'do-desde') { ecDesde = v; if (ecHasta < v) ecHasta = v; } else { ecHasta = v; if (ecDesde > v) ecDesde = v; }
+      cambiarEc();
+    });
     fDoc.addEventListener('input', (e) => { e.target.removeAttribute('aria-invalid'); enviado.hidden = true; decir(fDoc, ''); if (e.target.name === 'firmar') pintarDoc(); });
     $('#do-imprimir').addEventListener('click', imprimir); $('#do-correo').addEventListener('click', enviar);
     $('#do-copiar').addEventListener('click', async (e) => { const b = e.currentTarget; $('span', b).textContent = await R.copiar(b.dataset.correo) ? 'Copiado' : 'No se pudo copiar'; });

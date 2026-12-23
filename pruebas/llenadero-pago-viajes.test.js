@@ -36,3 +36,12 @@ test('un abono cubre primero los viajes más viejos', () => {
   assert.deepEqual(V.repartir(l, 20), { completos: 0, parte: { viaje: l[0], paga: 20, debe: 30 } });
   assert.deepEqual(V.repartir(l, 170), { completos: 3, parte: null });
 });
+
+test('estado de cuenta de un día: solo esos viajes, sumados por placa y sin lo abonado', () => {
+  const P = require('../js/llenadero/pago-viajes.js'), igual = require('node:assert/strict');
+  const l = [{ fecha: '2026-12-21', placa: 'AAA-111', m3: 6, valor: 42000 }, { fecha: '2026-12-22', placa: 'AAA-111', m3: 12, valor: 84000, abonado: 4000 },
+    { fecha: '2026-12-22', placa: 'BBB-222', m3: 6, valor: 42000 }, { fecha: '2026-12-22', placa: 'AAA-111', m3: 12, valor: 84000 }, { fecha: '2026-12-23', placa: 'AAA-111', m3: 12, valor: 84000 }];
+  const dia = P.grupo(l, { tipo: 'fechas', desde: '2026-12-22', hasta: '2026-12-22' });
+  igual.deepEqual(P.porPlaca(dia), [{ placa: 'AAA-111', viajes: 2, m3: 24, valor: 164000 }, { placa: 'BBB-222', viajes: 1, m3: 6, valor: 42000 }]);
+  igual.equal(P.suma(dia), 206000);
+});

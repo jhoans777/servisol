@@ -643,6 +643,19 @@
       </div>
       <div class="rem-vista">
         <label class="marca" id="do-firmar" hidden><input type="checkbox" name="firmar" checked><span>Poner mi firma</span></label>
+        <div id="do-fechas" hidden>
+          <div class="chips" role="group" aria-label="Qué viajes incluir">
+            <button type="button" class="chip" data-ec-dia="todo" aria-pressed="true">Todo lo que debe</button>
+            <button type="button" class="chip" data-ec-dia="ayer" aria-pressed="false">Ayer</button>
+            <button type="button" class="chip" data-ec-dia="hoy" aria-pressed="false">Hoy</button>
+            <button type="button" class="chip" data-ec-dia="otras" aria-pressed="false">Escoger fechas</button>
+          </div>
+          <div class="dos dos--txt" id="do-rango" hidden>
+            <div><label for="do-desde">Desde</label><input type="date" id="do-desde" class="campo"></div>
+            <div><label for="do-hasta">Hasta</label><input type="date" id="do-hasta" class="campo"></div>
+          </div>
+          <p class="pg-queda" id="do-resto" aria-live="polite" hidden></p>
+        </div>
         <div class="rem-previa doc-previa" id="do-previa"></div>
       </div>
     </div>

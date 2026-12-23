@@ -89,7 +89,8 @@ window.LlenCuenta = (() => {
   const estado = (h, r) => {
     encabezado(h, 'ESTADO DE CUENTA', fecha(r.fecha), NEGRO);
     casillas(h, [[['EMPRESA', r.empresa, A - 50, 2], ['FECHA DE CORTE', fecha(r.fecha), 50]],
-      [['CORREO', r.correo, A - 50], ['DESPACHOS PENDIENTES', String(r.despachos.length), 50]]]);
+      [['CORREO', r.correo, A - 50], ['DESPACHOS PENDIENTES', String(r.despachos.length), 50]],
+      ...(r.periodo ? [[['VIAJES INCLUIDOS', `Solo los ${r.periodo}`, A]]] : [])]);
     if (r.despachos.length) {
       tabla(h, 'Resumen por placa', [['PLACA', C1], ['VIAJES', m + 62, 'right'], ['m³', m + 100, 'right'], ['PENDIENTE', C9, 'right']],
         r.placas.map((p) => [p.placa, num(p.viajes), num(p.m3), plata(p.valor)]));

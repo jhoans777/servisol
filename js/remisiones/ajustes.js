@@ -93,8 +93,10 @@
         await K.rpc('rem_guardar_mantenimiento', { p_placa: x.placa, p_cada: cada, p_ultimo_km: ult, p_ultima_fecha: $('#m-fec', f).value || null, p_nota: v(f, '#m-nota') }); await guardado('Mantenimiento guardado.');
       }, true));
     }
-    else if (k === 'cliente') K.abrir(`<h2 id="dlg-t">${x ? 'Cliente' : 'Nuevo cliente'}</h2>${campo('a-nom', 'Nombre', x?.nombre, 'maxlength="80"')}${campo('a-dir', 'Dirección', x?.direccion, 'maxlength="120"')}${campo('a-ciu', 'Ciudad', x ? x.ciudad : 'Cartagena', 'maxlength="60"')}${campo('a-tel', 'Teléfono', x?.telefono, 'maxlength="40" type="tel"')}${x ? `<details><summary class="enlace">Qué se le pide al entregar</summary>${POD.map(([k, t]) => elegir('e-' + k, t, x['pod_' + k] || '', [['', 'Lo de Ajustes'], ...PIDE])).join('')}</details>` : ''}${activo}${K.pie('Guardar')}`, async (f) => {
-      await K.rpc('rem_guardar_cliente', { p_id: x?.id ?? null, p_nombre: v(f, '#a-nom'), p_direccion: v(f, '#a-dir'), p_ciudad: v(f, '#a-ciu'), p_telefono: v(f, '#a-tel'), p_activo: act(f) });
+    else if (k === 'cliente') K.abrir(`<h2 id="dlg-t">${x ? 'Cliente' : 'Nuevo cliente'}</h2>${campo('a-nom', 'Nombre', x?.nombre, 'maxlength="80"')}${campo('a-dir', 'Dirección', x?.direccion, 'maxlength="120"')}${campo('a-ciu', 'Ciudad', x ? x.ciudad : 'Cartagena', 'maxlength="60"')}${campo('a-tel', 'Teléfono', x?.telefono, 'maxlength="40" type="tel"')}${campo('a-map', 'Enlace de Google Maps (opcional)', x?.mapa, 'maxlength="1200" inputmode="url"')}${x ? `<details><summary class="enlace">Qué se le pide al entregar</summary>${POD.map(([k, t]) => elegir('e-' + k, t, x['pod_' + k] || '', [['', 'Lo de Ajustes'], ...PIDE])).join('')}</details>` : ''}${activo}${K.pie('Guardar')}`, async (f) => {
+      const mapa = C.enlaceMapa(v(f, '#a-map')); if (mapa == null) throw new Error('MAPA_NO_VALIDO');
+      const cli = await K.rpc('rem_guardar_cliente', { p_id: x?.id ?? null, p_nombre: v(f, '#a-nom'), p_direccion: v(f, '#a-dir'), p_ciudad: v(f, '#a-ciu'), p_telefono: v(f, '#a-tel'), p_activo: act(f) });
+      if (mapa !== (x?.mapa || '')) await K.rpc('rem_mapa_cliente', { p_id: x?.id ?? cli.id, p_mapa: mapa });
       if (x && POD.some(([k]) => (x['pod_' + k] || '') !== $('#e-' + k, f).value)) await K.rpc('rem_pod_cliente', { p_id: x.id, ...Object.fromEntries(POD.map(([k]) => ['p_' + k, $('#e-' + k, f).value || null])) });
       await guardado('Cliente guardado.');
     }, true);

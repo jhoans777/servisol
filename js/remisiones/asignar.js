@@ -3,7 +3,7 @@
 (() => {
   'use strict';
   const montar = (K) => {
-    const { $, esc, num, hoyStr } = window.Zona, C = window.RemCalculos, caja = $('#asignar');
+    const { $, esc, num, hoyStr, sinTildes } = window.Zona, C = window.RemCalculos, caja = $('#asignar');
     const ESTADO = { pendiente: ['Pendiente', 'co'], en_curso: ['En curso', 'tr'], entregada: ['Entregada', 'ok'], cancelada: ['Cancelada', 'mal'] };
     const dia = (f) => { const n = C.entreDias(hoyStr(), f); return n === 0 ? 'Hoy' : n === 1 ? 'Mañana' : n === -1 ? 'Ayer' : f.split('-').reverse().join('/'); };
     const fila = (a) => `<button type="button" class="fila fila--btn" data-trabajo="${esc(a.id)}"><span class="fila__d"><b>${esc(a.cliente)}</b><small>${esc([dia(a.fecha), a.cantidad ? `${num(a.cantidad)} ${a.unidad}` : '', a.servicio, a.conductor_nombre || 'Quien lleve el carro'].filter(Boolean).join(' · '))}</small></span>
@@ -15,27 +15,39 @@
     };
     const op = (v, t, sel, x = '') => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}${x}>${esc(t)}</option>`;
     const editar = (a) => {
-      const D = K.datos(), V = K.vivo(), id = a?.id || crypto.randomUUID();
+      const D = K.datos(), V = K.vivo(), id = a?.id || crypto.randomUUID(), clientes = D.clientes.filter((c) => c.activo || c.nombre === a?.cliente);
+      const gente = V.conductores.filter((c) => !c.rol || c.rol === 'empleado' || c.id === a?.conductor); // ni gerentes ni administradores
+      const mismo = (x, y) => sinTildes(x).trim() === sinTildes(y).trim(), elegido = (g) => { const v = $('#t-cli', g).value; return v.startsWith('c:') ? D.clientes.find((c) => c.nombre === v.slice(2)) : null; };
       const { f } = K.abrir(`<h2 id="dlg-t">${a ? 'Cambiar entrega' : 'Asignar entrega'}</h2>
-        <label for="t-cli">Cliente</label><select id="t-cli" class="campo"><option value="">Elija el cliente</option>${D.clientes.filter((c) => c.activo || c.nombre === a?.cliente).map((c) => op(c.nombre, c.nombre, a?.cliente)).join('')}</select>
+        <label for="t-cli">Cliente</label><select id="t-cli" class="campo"><option value="">Elija el cliente</option>${op('nuevo', '+ Cliente nuevo', clientes.length ? '' : 'nuevo')}${clientes.map((c) => op('c:' + c.nombre, c.nombre, 'c:' + a?.cliente)).join('')}</select>
+        <div data-cli-nuevo hidden><label for="t-nom">Nombre del cliente</label><input id="t-nom" class="campo" maxlength="80" autocomplete="off">
+          <div class="dos dos--txt"><div><label for="t-tfn">Teléfono (opcional)</label><input id="t-tfn" class="campo" type="tel" maxlength="40" autocomplete="off"></div><div><label for="t-ciu">Ciudad</label><input id="t-ciu" class="campo" maxlength="60" autocomplete="off" value="Cartagena"></div></div>
+          <p class="nota">Queda guardado para la próxima vez.</p></div>
         <label for="t-dir">Obra o dirección</label><input id="t-dir" class="campo" maxlength="120" autocomplete="off" value="${esc(a?.direccion || '')}">
+        <label for="t-map">Enlace de Google Maps (opcional)</label><input id="t-map" class="campo" maxlength="1200" inputmode="url" autocomplete="off" placeholder="Pegue aquí el enlace" value="${esc(a?.mapa || '')}"><p class="nota">En Google Maps: Compartir → Copiar enlace. Es lo que abre «Cómo llegar».</p>
         <div class="dos dos--txt"><div><label for="t-ser">Servicio</label><select id="t-ser" class="campo">${D.servicios.filter((s) => s.activo || s.nombre === a?.servicio).map((s) => op(s.nombre, `${s.nombre} (${s.unidad})`, a?.servicio, ` data-u="${esc(s.unidad)}"`)).join('')}</select></div>
         <div><label for="t-can">Cantidad</label><input id="t-can" class="campo" inputmode="decimal" maxlength="10" autocomplete="off" value="${a?.cantidad ? num(a.cantidad) : ''}"></div></div>
-        <div class="dos dos--txt"><div><label for="t-con">Conductor</label><select id="t-con" class="campo"><option value="">Quien lleve el carro</option>${V.conductores.map((c) => op(c.id, c.nombre, a?.conductor)).join('')}</select></div>
+        <div class="dos dos--txt"><div><label for="t-con">Conductor</label><select id="t-con" class="campo"><option value="">Quien lleve el carro</option>${gente.map((c) => op(c.id, c.nombre, a?.conductor)).join('')}</select></div>
         <div><label for="t-pla">Vehículo</label><select id="t-pla" class="campo"><option value="">Cualquiera</option>${D.vehiculos.filter((v) => v.activo || v.placa === a?.placa).map((v) => op(v.placa, K.placaTxt(v.placa) + (v.en_mantenimiento ? ' (en mantenimiento)' : ''), a?.placa)).join('')}</select></div></div>
+        ${gente.length ? '' : '<p class="nota">Todavía no hay conductores. Se crean en Usuarios, con el puesto Entregas.</p>'}
         <label for="t-fec">Para el día</label><input id="t-fec" class="campo" type="date" value="${esc(a?.fecha || hoyStr())}">
         <label for="t-not">Nota para el conductor (opcional)</label><input id="t-not" class="campo" maxlength="300" autocomplete="off" value="${esc(a?.nota || '')}">
         <label class="marca"><input type="checkbox" id="t-urg"${a?.prioridad === 'alta' ? ' checked' : ''}><span>Es urgente</span></label>
         <label class="marca"><input type="checkbox" id="t-tel"${a?.mostrar_telefono ? ' checked' : ''}><span>Mostrarle el teléfono del cliente</span></label>
         ${a ? '<button type="button" class="enlace enlace--rojo" data-cancelar>Cancelar esta entrega</button>' : ''}${K.pie(a ? 'Guardar' : 'Asignar', 'Cerrar')}`, async (g) => {
         const cant = K.cantidadDe($('#t-can', g).value, $('#t-ser', g).selectedOptions[0]?.dataset.u);
-        if (!$('#t-cli', g).value) throw new Error('FALTA_CLIENTE'); if ($('#t-can', g).value.trim() && !cant) throw new Error('FALTA_CANTIDAD');
-        await K.rpc('rem_guardar_asignacion', { p_id: id, p: { cliente: $('#t-cli', g).value, direccion: $('#t-dir', g).value, ciudad: D.clientes.find((c) => c.nombre === $('#t-cli', g).value)?.ciudad || '', servicio: $('#t-ser', g).value,
+        const nuevo = $('#t-cli', g).value === 'nuevo', escrito = $('#t-nom', g).value.trim(), mapa = C.enlaceMapa($('#t-map', g).value);
+        // Si escriben como nuevo uno que ya está, se usa el de la lista para no repetirlo
+        const c = nuevo ? D.clientes.find((x) => mismo(x.nombre, escrito)) : elegido(g), cliente = c?.nombre || (nuevo ? escrito : '');
+        if (mapa == null) throw new Error('MAPA_NO_VALIDO'); if (cliente.length < 2) throw new Error('FALTA_CLIENTE'); if ($('#t-can', g).value.trim() && !cant) throw new Error('FALTA_CANTIDAD');
+        await K.rpc('rem_guardar_asignacion', { p_id: id, p: { cliente, cliente_nuevo: nuevo, telefono: nuevo ? $('#t-tfn', g).value : '', mapa, direccion: $('#t-dir', g).value, ciudad: nuevo ? $('#t-ciu', g).value : c.ciudad || '', servicio: $('#t-ser', g).value,
           unidad: $('#t-ser', g).selectedOptions[0]?.dataset.u || '', cantidad: cant ? String(cant) : '', conductor: $('#t-con', g).value, placa: $('#t-pla', g).value, fecha: $('#t-fec', g).value, nota: $('#t-not', g).value,
           prioridad: $('#t-urg', g).checked ? 'alta' : 'normal', mostrar_telefono: $('#t-tel', g).checked } });
         K.refrescar(a ? 'Entrega guardada.' : 'Entrega asignada.');
       });
-      $('#t-cli', f).addEventListener('change', (e) => { $('#t-dir', f).value = D.clientes.find((c) => c.nombre === e.target.value)?.direccion || ''; });
+      const verNuevo = () => { $('[data-cli-nuevo]', f).hidden = $('#t-cli', f).value !== 'nuevo'; };
+      $('#t-cli', f).addEventListener('change', () => { const c = elegido(f); $('#t-dir', f).value = c?.direccion || ''; $('#t-map', f).value = c?.mapa || ''; verNuevo(); if (!$('[data-cli-nuevo]', f).hidden) $('#t-nom', f).focus(); });
+      verNuevo();
       $('[data-cancelar]', f)?.addEventListener('click', () => K.pedirMotivo('¿Cancelar esta entrega?', 'Deja de salirle al conductor.', 'Cancelar entrega', async (m) => { await K.rpc('rem_cancelar_asignacion', { p_id: a.id, p_motivo: m }); K.refrescar('Entrega cancelada.'); }));
     };
     const ver = (a) => {

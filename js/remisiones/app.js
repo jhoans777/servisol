@@ -75,6 +75,7 @@
     FECHA_NO_VALIDA: 'La fecha no puede ser de un día que no ha llegado.',
     FALTA_MANTENIMIENTO: 'Escriba cada cuántos km se hace (de 100 a 500.000) y en qué km fue el último.',
     FALTA_QUIEN: 'Elija el conductor o el vehículo.',
+    MAPA_NO_VALIDO: 'Ese no es un enlace de Google Maps. En Google Maps toque Compartir → Copiar enlace y péguelo.',
     TRABAJO_CERRADO: 'Esa entrega ya se hizo o se canceló.',
     FALTA_FALLA: 'Marque qué tiene el carro.',
     CLIENTE_NO_ESTA: 'Ese cliente no está en la lista. Agréguelo en Ajustes.',
@@ -453,10 +454,10 @@
   // Una entrega a la vez: la que escogió, la que ya empezó o la primera de la lista
   const htmlProxima = (m) => {
     const a = m.trabajos.find((x) => x.id === elegida) || m.trabajos.find((x) => x.estado === 'en_curso') || m.trabajos[0]; if (!a) return '';
-    const otras = m.trabajos.filter((x) => x.id !== a.id), dir = donde(a);
+    const otras = m.trabajos.filter((x) => x.id !== a.id), dir = donde(a), mapa = C.enlaceMapa(a.mapa) || (dir ? 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dir) : '');
     return `<article class="tarjeta proxima"><small class="proxima__t">${a.estado === 'en_curso' ? 'Va para' : 'Próxima entrega'}${m.trabajos.length > 1 ? ` · faltan ${m.trabajos.length}` : ''}</small><b class="proxima__c">${esc(a.cliente)}</b>${etqTrabajo(a, m.salida) ? `<div class="chips">${etqTrabajo(a, m.salida)}</div>` : ''}
         ${queLleva(a) ? `<p class="proxima__q">${esc(queLleva(a))}</p>` : ''}${dir ? `<p>${esc(dir)}</p>` : ''}${a.nota ? `<p class="alerta">${esc(a.nota)}</p>` : ''}
-        ${dir || a.telefono ? `<div class="${dir && a.telefono ? 'dos' : ''}">${dir ? `<a class="btn btn--claro btn--bloque btn--alto" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dir)}" target="_blank" rel="noopener" data-voy="${esc(a.id)}">${ic('mapa')}<span>Cómo llegar</span></a>` : ''}
+        ${mapa || a.telefono ? `<div class="${mapa && a.telefono ? 'dos' : ''}">${mapa ? `<a class="btn btn--claro btn--bloque btn--alto" href="${esc(mapa)}" target="_blank" rel="noopener" data-voy="${esc(a.id)}">${ic('mapa')}<span>Cómo llegar</span></a>` : ''}
           ${a.telefono ? `<a class="btn btn--claro btn--bloque btn--alto" href="tel:${esc(a.telefono.replace(/[^0-9+]/g, ''))}" aria-label="Llamar al cliente">${ic('llamar')}<span>Llamar</span></a>` : ''}</div>` : ''}
         <button type="button" class="btn btn--rojo btn--bloque btn--alto" data-trabajo="${esc(a.id)}">${ic('ok')}<span>Ya entregué</span></button></article>
       ${otras.length ? `<div class="tarjeta"><h2 class="t-sigue">Siguen</h2><div class="lista">${otras.map((x) => `<button type="button" class="fila fila--btn" data-elegir="${esc(x.id)}"><span class="fila__d"><b>${esc(x.cliente)}</b><small>${esc([queLleva(x), donde(x)].filter(Boolean).join(' · '))}</small></span>${etqTrabajo(x, m.salida)}${ic('flecha')}</button>`).join('')}</div><p class="nota">¿Va primero para otra? Tóquela.</p></div>` : ''}`;

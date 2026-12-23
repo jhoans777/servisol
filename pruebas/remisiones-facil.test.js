@@ -70,3 +70,10 @@ test('avisos: todo lo que llaman la página y la función existe en el SQL 82, y
   for (const [, x] of sql.matchAll(/perform web\.rem_avisar\(([\s\S]*?)\);/g)) assert.ok(!/conductor|cliente|nota/.test(x), x);
   assert.ok(leer('sw.js').includes("addEventListener('push'"));
 });
+
+test('enlace de Google Maps: saca el enlace de lo que se pega y no acepta otras páginas', () => {
+  assert.equal(C.enlaceMapa('  '), ''); assert.equal(C.enlaceMapa(undefined), '');
+  assert.equal(C.enlaceMapa('Bodega Demo https://maps.app.goo.gl/AbC123?g_st=aw'), 'https://maps.app.goo.gl/AbC123?g_st=aw');
+  for (const x of ['https://www.google.com/maps/place/Demo/@10.3,-75.4,17z', 'https://www.google.com.co/maps?q=10.3,-75.4', 'https://maps.google.com/?q=10.3,-75.4', 'https://goo.gl/maps/abc']) assert.equal(C.enlaceMapa(x), x);
+  for (const x of ['Calle 5', 'javascript:alert(1)', 'https://ejemplo.test/maps', 'https://google.com.ejemplo.test/maps', 'https://maps.app.goo.gl.ejemplo.test/x']) assert.equal(C.enlaceMapa(x), null, x);
+});

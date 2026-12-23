@@ -219,7 +219,13 @@
   const textoKm = (a, s) => ({ menos: `${s.conductor_nombre} anotó ${(-a.km).toLocaleString('es-CO')} km menos que lo último registrado`, salto: `${a.km.toLocaleString('es-CO')} km entre la salida anterior y esta (${s.conductor_nombre})`,
     cero: `${s.conductor_nombre} hizo ${s.entregas} ${s.entregas === 1 ? 'entrega' : 'entregas'} y anotó 0 km`, recorrido: `${s.conductor_nombre} recorrió ${a.km.toLocaleString('es-CO')} km en una salida` }[a.tipo]);
 
-  const api = { kmEscrito, kmRaro, cantidad, cantidadNormal, frecuentes, planDe, camino, ultimoLugar, AJUSTES, conAjustes, normal, diaDe, masDias, entreDias, red, suma, grupo, claveCliente, duracion, codigoProvisional, unidades, recorrido, topes, alertasKm, textoKm, mantenimiento, repetida,
+  // Lo que se pega desde Google Maps, aunque traiga el nombre del lugar: '' si no hay nada, null si no es un enlace de Google Maps. Igual que rem_mapa (SQL 83)
+  const enlaceMapa = (t) => {
+    if (!String(t ?? '').trim()) return '';
+    const e = (String(t).match(/https?:\/\/[^\s"<>]+/i) || [''])[0].replace(/^http:/i, 'https:');
+    return e.length <= 1000 && /^https:\/\/(maps\.app\.goo\.gl\/|goo\.gl\/maps\/|maps\.google\.com(\.[a-z]{2})?[/?]|(www\.)?google\.com(\.[a-z]{2})?\/maps)/i.test(e) ? e : null;
+  };
+  const api = { enlaceMapa, kmEscrito, kmRaro, cantidad, cantidadNormal, frecuentes, planDe, camino, ultimoLugar, AJUSTES, conAjustes, normal, diaDe, masDias, entreDias, red, suma, grupo, claveCliente, duracion, codigoProvisional, unidades, recorrido, topes, alertasKm, textoKm, mantenimiento, repetida,
     vencimiento, VENCE, vigentes, EDADES, edad, cartera, inactivos, rentabilidad, kmPorGalon, ESTADOS, enVivo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.RemCalculos = api;

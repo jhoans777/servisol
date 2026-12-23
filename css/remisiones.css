@@ -100,3 +100,75 @@ textarea.campo{height:auto;min-height:76px;padding:10px 14px;resize:vertical;fon
   .rep-f__a,.kpi,.fila{break-inside:avoid}.panel h2{break-after:avoid}
   .enlace{text-decoration:none}
 }
+/* En vivo */
+.al-dia{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;color:var(--tinta-suave)}
+.al-dia .vieja{color:var(--mal);font-weight:600}
+.alerta--btn{display:block;width:100%;border:0;text-align:left;font-weight:600}
+.v-alertas .fila__d b{white-space:normal}
+.v-alertas .chapa{font-size:12px}
+.v-alertas summary{list-style:none;cursor:pointer;padding-top:12px}
+.punto{width:10px;height:10px;border-radius:50%;background:var(--amb);flex:none}
+.punto--mal{background:var(--mal)}
+.v-cuenta{display:flex;flex-wrap:wrap;gap:8px}
+.v-cuenta .chip{min-height:40px}
+.v-cuenta .chip[aria-pressed=true]{background:var(--petroleo-hondo);color:#fff}
+.v-cuenta .chip[aria-pressed=true] small{color:#cfe9ec}
+.v-tarjetas{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+.v-t{display:flex;flex-direction:column}
+.v-t header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+.v-t .co-l{padding:7px 0;font-size:14px}
+.v-t .co-l small{display:block;font-weight:500;font-size:12.5px;color:var(--tinta-suave)}
+.v-t .co-l b{min-width:0;overflow-wrap:anywhere}
+.v-acc{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:10px}
+.v-acc:empty{display:none}
+.acc .enlace{justify-self:center}
+/* Mi día: entregas asignadas, revisión del carro y comprobante */
+.trabajo{display:grid;gap:8px}
+.trabajo p{margin:0;overflow-wrap:anywhere}
+.trabajo__c{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.trabajo__c b{font:600 18px "Sora",sans-serif;overflow-wrap:anywhere}
+#n-rev .chip{min-height:46px;padding:0 16px;font-size:15px}
+.chip[aria-pressed=true]{background:var(--petroleo-hondo);color:#fff}
+#n-rev .dos .btn{padding:0 8px}
+.comprobante summary{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;cursor:pointer;list-style:none}
+.comprobante summary::-webkit-details-marker{display:none}
+.comprobante summary small{color:var(--tinta-suave);text-align:right}
+.firma__t{display:flex;justify-content:space-between;align-items:center;margin-top:14px}
+.firma{display:block;width:100%;aspect-ratio:5/2;background:#fff;border:1px solid var(--borde);border-radius:14px;touch-action:none;cursor:crosshair}
+.firma.falta{border-color:var(--mal)}
+[data-foto]{margin-top:14px}
+.miniatura{display:block;max-width:100%;max-height:240px;margin:12px auto 0;border-radius:12px;border:1px solid var(--borde);background:#fff}
+@media (max-width:420px){.tabs button{font-size:10.5px;padding-inline:2px;min-width:0}}
+@media (min-width:1024px){.vista[data-vista=asignar]{max-width:680px}}
+a.btn{text-decoration:none}
+[data-falla]{margin-top:14px}
+/* Ventas */
+.seg--cuatro button{font-size:13px;padding:0 4px}
+.kpi--mal{background:var(--mal-f)}.kpi--mal b{color:var(--mal)}
+.grupo summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none}
+.grupo summary::-webkit-details-marker{display:none}
+.grupo[open] summary{padding-bottom:10px;border-bottom:1px solid var(--sep)}
+.grupo .marca{margin:12px 0 6px!important}
+.escoge{width:24px;height:24px;margin:10px 4px 10px 0;accent-color:var(--petroleo);flex:none}
+.fila__b{border:0;background:none;padding:6px 0;text-align:left;color:inherit;font:inherit;min-height:44px}
+.fila__v small{display:block;font:500 12px "Inter",sans-serif;color:var(--tinta-suave)}
+@media (min-width:1024px){.vista[data-vista=ventas]{max-width:760px}}
+/* Reportes: secciones, días y papel */
+.seg--cinco{grid-template-columns:repeat(5,1fr)}
+.seg--cinco button{font-size:13px;padding:0 2px}
+#rep-fechas:empty{display:none}
+.rep-salen{margin-top:14px}
+.chips--fila{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:2px 16px;scrollbar-width:none}
+.chips--fila::-webkit-scrollbar{display:none}
+.chips--fila .chip{flex:none;min-height:44px;padding:0 15px;background:var(--sup)}
+.chips--fila .chip[aria-pressed=true]{background:var(--petroleo-hondo)}
+.dias{display:flex;align-items:flex-end;gap:2px;height:110px;border-bottom:1px solid var(--borde)}
+.dias i{flex:1;min-width:0;background:var(--petroleo);border-radius:4px 4px 0 0}
+.dias__p{display:flex;justify-content:space-between;margin-top:6px;font-size:12px;color:var(--tinta-suave)}
+.menos{color:var(--mal)}
+.mayus::first-letter{text-transform:uppercase}
+.fila__d b.mayus{white-space:normal}
+.papel-cab img{height:40px;width:auto;display:block;margin-bottom:8px}
+@media screen{.solo-papel{display:none!important}}
+@media (min-width:1024px){.chips--fila{margin:0;padding:2px 0;flex-wrap:wrap}}
+@media print{.fila__d b,.fila__d small{white-space:normal!important}.dias i{-webkit-print-color-adjust:exact;print-color-adjust:exact}.rep-sec{break-inside:auto}#rep-abiertas,#sesion{display:none!important}}

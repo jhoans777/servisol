@@ -1,0 +1,11 @@
+{
+  "name": "Servisol · Remisiones",
+  "short_name": "Remisiones",
+  "lang": "es-CO",
+  "start_url": "./remisiones.html",
+  "scope": "./remisiones.html",
+  "display": "standalone",
+  "background_color": "#0b4f56",
+  "theme_color": "#0b4f56",
+  "icons": [{ "src": "img/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }]
+}

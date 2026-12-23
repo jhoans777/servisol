@@ -87,6 +87,7 @@ window.Zona = (() => {
      o.puede      (perfil, jefe, tiene) → ¿entra? Por defecto: jefe o tiene el puesto
      o.cache      prefijo en este equipo ('parq_'): guarda el perfil para entrar sin señal y se borra al salir
      o.alEntrar   (sb, perfil, jefe) → arranca la app
+     o.sinSenal   true: sin internet entra con la última cuenta de este equipo aunque la sesión se haya vencido (pide o.cache)
      o.antesDeSalir  → false para no cerrar la sesión
      o.alSalir    se llama después de cerrar la sesión (borrar lo guardado)
      o.salirA     página a la que va al salir (si no, recarga) */
@@ -112,6 +113,17 @@ window.Zona = (() => {
       const tiene = (p.apps || []).includes(o.app), jefe = p.rol === 'admin' || (p.rol === 'gerente' && tiene);
       if (!(o.puede ? o.puede(p, jefe, tiene) : jefe || tiene)) { mostrar('sinpermiso'); return; }
       await o.alEntrar(sb, p, jefe);
+    };
+    // Solo con o.sinSenal. No da ningún permiso en el servidor: deja ver y guardar en el celular lo de la última cuenta.
+    const entrarSinSenal = async () => {
+      try {
+        if (localStorage.getItem('llen_recordar') === '0' && !sessionStorage.getItem('llen_viva')) return false;
+        const s = JSON.parse(localStorage.getItem(`sb-${new URL(CFG.url).hostname.split('.')[0]}-auth-token`));
+        const p = s?.user?.id && JSON.parse(localStorage.getItem(o.cache + 'perfil_' + s.user.id));
+        const tiene = !!p && (p.apps || []).includes(o.app), jefe = !!p && (p.rol === 'admin' || (p.rol === 'gerente' && tiene));
+        if (!p?.activo || !(jefe || tiene)) return false;
+        await o.alEntrar(sb, p, jefe); return true;
+      } catch (e) { console.warn(`[${o.etiqueta}] Sin señal:`, e); return false; }
     };
     $('#en-usuario').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#en-clave').focus(); } });
     form.addEventListener('submit', async (e) => {
@@ -154,7 +166,11 @@ window.Zona = (() => {
         sb = await cliente();
         // Sin "mantener la sesión": dura solo mientras el navegador esté abierto
         if (localStorage.getItem('llen_recordar') === '0' && !sessionStorage.getItem('llen_viva')) await sb.auth.signOut({ scope: 'local' }).catch(() => {});
-        const { data } = await sb.auth.getSession();
+        if (o.sinSenal && !navigator.onLine && await entrarSinSenal()) return;
+        const pide = sb.auth.getSession();
+        const { data } = await (o.sinSenal ? Promise.race([pide, new Promise((ok) => setTimeout(() => ok({ data: {}, lento: true }), 8000))]) : pide);
+        // Hay barras de señal pero no internet: la sesión no se pudo renovar, y sigue guardada en el equipo
+        if (o.sinSenal && !data.session && await entrarSinSenal()) return;
         if (data.session) { sessionStorage.setItem('llen_viva', '1'); return await conSesion(data.session.user); }
       } catch (err) { console.warn(`[${o.etiqueta}] Sin conexión al iniciar:`, err); }
       mostrar('entrar');

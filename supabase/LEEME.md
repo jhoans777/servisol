@@ -501,3 +501,43 @@ Archivo `76-llenadero-control.sql`. Va después del 75. Se puede repetir; no bor
 - **Cierre del mes:** solo un administrador, desde el mediodía del día 1 siguiente, sin turnos abiertos ni consignaciones por confirmar. En un mes cerrado no cambian ventas, gastos ni pagos. Se puede reabrir con motivo.
 
 Si vuelve a correr el 55, 56, 66, 67, 68 o 71, corra otra vez el 76 al final.
+
+### Remisiones: en vivo, operación, ventas y reportes (77, 78 y 79)
+Archivos `77-remisiones-en-vivo.sql`, `78-remisiones-operacion.sql` y `79-remisiones-ventas.sql`. Van después del 72, **en ese orden**. Se pueden repetir; no borran remisiones, salidas ni facturas.
+
+**Antes de instalar**
+- Haga una copia de la base (Supabase → Database → Backups) o, si su plan no la tiene, exporte `rem_remisiones`, `rem_salidas` y `rem_clientes` a CSV.
+- Escoja una hora sin carros en ruta y pida a los conductores que envíen lo pendiente.
+
+**Cómo instalarlo**
+1. **SQL Editor → New query**: pegue el 77 completo y dele **Run**. Haga lo mismo con el 78 y luego con el 79. En cada uno, la última consulta debe mostrar `true` en todas las filas. Si alguna sale `false`, no siga.
+2. **Storage**: debe aparecer la carpeta `rem-evidencias`, **privada**. La crea el 78; no hay que hacerla a mano.
+3. **Publique la página enseguida.** La página nueva no trabaja sin los tres archivos, y la vieja no puede facturar después del 79.
+4. Pida a todos que abran la página **con internet** una vez. Desde ahí también abre sin señal.
+
+**Qué revisar en Ajustes**
+- **Topes de kilometraje**, días de aviso de documentos y días para decir que un cliente dejó de pedir. Un vehículo puede tener sus propios topes.
+- **Comprobante de entrega:** firma, foto y ubicación pueden ser obligatorias, opcionales o no pedirse, en general o por cliente.
+- **Documentos:** SOAT, tecnomecánica, pólizas y licencias con su vencimiento.
+- **Impresora:** ancho del papel, 58 mm (PT-210) u 80 mm.
+- **Ventas → Precios** (solo administrador): precio por servicio y precio especial por cliente. Luego «Poner precio a remisiones ya hechas», si quiere ver ganancia de meses anteriores.
+
+**Quién ve qué** (lo hace cumplir la base, no la pantalla)
+
+| Dato | Conductor | Gerente | Administrador |
+|---|---|---|---|
+| Sus salidas, remisiones y entregas asignadas | Las suyas | Todas | Todas |
+| Teléfono del cliente | Solo si el jefe lo permite en esa entrega | Sí | Sí |
+| `rem_facturas`, `rem_facturacion`, `rem_documentos` | No | Sí, sin valores | Sí |
+| `rem_tarifas`, `rem_remisiones_finanzas`, `rem_gastos` | No | No | Sí |
+| `rem_auditoria` | No | Sí, menos los cambios de plata | Sí |
+
+- Todas las tablas tienen RLS y nadie escribe directo en ellas: solo por funciones que revisan el permiso.
+- **`rem-evidencias`:** el conductor sube la firma y la foto de sus entregas y la foto de sus fallas, y solo ve las suyas. `documentos/` es de gerentes y administradores. `gastos/` es solo del administrador. Nadie puede cambiar ni borrar un archivo ya subido desde la página.
+- La factura ya no se guarda en `rem_remisiones`, porque el conductor puede leer esa tabla. Las columnas viejas quedan vacías.
+
+**Cómo se calcula**
+- Cada remisión guarda el precio que estaba vigente el día de la entrega. Cambiar una tarifa no cambia lo ya hecho; recalcular pide motivo y queda en la auditoría.
+- Un gasto de una salida se reparte por partes iguales entre las entregas de esa salida. Los demás gastos cuentan en el vehículo, no en los clientes.
+
+Si vuelve a correr el 17, 18 o 72, corra otra vez el 77, 78 y 79.

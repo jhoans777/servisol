@@ -4,9 +4,12 @@
      { t: 'texto', c: true (centrado), g: true (letra grande), n: true (negrilla) }
      { raya: true }                      línea punteada
      { a: 'Efectivo', b: '$ 20.000' }    dato a la izquierda y valor a la derecha
+     { qr: 'https://…' }                 código QR (necesita js/qr.js; en texto plano no sale)
    Plantillas:
      consignacion(d)  la que se grapa con la plata (lleva el código CON-LLEN-… o CON-PARQ-…)
      cierre(d)        el cierre del turno
+     remision(d)      la remisión del conductor (js/remisiones/tiquete.js)
+   sencillo(lista) quita tildes, ñ, ³ y ° para las impresoras que los cambian por símbolos raros.
    Con copia: true sale la marca *** COPIA ***. No son factura de venta.
    Cualquier otra página (por ejemplo Remisiones) puede usar texto(), html() e imprimir() con su propia lista. */
 (function (raiz) {
@@ -160,6 +163,44 @@
     ];
   };
 
+  /* La remisión que se le entrega al cliente.
+     d: { numero, provisional, fecha, salida, cliente, direccion, ciudad, conductor, placa, km, items: [{ servicio, cantidad, unidad }],
+          observaciones, recibe, cedula, firmada, lineas (encabezado de Ajustes), qr, copia, anulada } */
+  const remision = (d) => [
+    { t: EMPRESA.nombre.toUpperCase(), c: true, g: true, n: true },
+    ...(d.lineas?.length ? d.lineas : [0, 1, 4].map((i) => EMPRESA.lineas?.[i]).filter(Boolean)).map((t) => ({ t, c: true })),
+    { raya: true },
+    ...(d.copia ? [{ t: '*** COPIA ***', c: true, g: true, n: true }] : []),
+    { t: 'REMISIÓN', c: true, n: true },
+    { t: d.numero ? `No. ${d.numero}` : d.provisional, c: true, g: true, n: true },
+    ...(d.numero && d.provisional ? [{ t: `Provisional ${d.provisional}`, c: true }] : []),
+    ...(d.numero ? [] : [{ t: 'Número provisional: el oficial se asigna al enviarse.', c: true }]),
+    ...(d.anulada ? [{ t: '*** ANULADA ***', c: true, g: true, n: true }] : []),
+    { raya: true },
+    { a: 'Fecha', b: fecha(d.fecha) },
+    { a: 'Hora de entrega', b: hora(d.fecha) },
+    ...(d.salida ? [{ a: 'Hora de salida', b: hora(d.salida) }] : []),
+    { t: 'Cliente:' }, { t: d.cliente, n: true },
+    ...(d.direccion || d.ciudad ? [{ t: `Obra: ${[d.direccion, d.ciudad].filter(Boolean).join(', ')}` }] : []),
+    { a: 'Conductor', b: d.conductor },
+    { a: 'Placa', b: d.placa },
+    ...(d.km != null ? [{ a: 'Km al salir', b: num(d.km) }] : []),
+    { raya: true },
+    ...d.items.map((i) => ({ a: i.servicio, b: `${num(i.cantidad)} ${i.unidad}`, n: true })),
+    { raya: true },
+    ...(d.observaciones ? [{ t: `Obs: ${d.observaciones}` }, { raya: true }] : []),
+    ...(d.firmada ? [{ t: 'Firmada en el celular', c: true }] : [{ t: ' ' }, { t: ' ' }, { t: '____________________________' }, { t: 'Recibe (firma)' }]),
+    { t: `Nombre: ${d.recibe || '____________________'}` },
+    { t: `C.C.: ${d.cedula || '______________________'}` },
+    ...(d.qr ? [{ qr: d.qr }] : []),
+    ...pie(),
+  ];
+
+  // Sin tildes ni signos raros: "Señor, 5 m³ · 30 °C" → "Senor, 5 m3 - 30 oC"
+  const CAMBIOS = { '³': '3', '²': '2', '°': 'o', 'º': 'o', 'ª': 'a', '·': '-', '–': '-', '—': '-', '−': '-', '“': '"', '”': '"', '‘': "'", '’': "'", '…': '...' };
+  const plano = (t) => String(t ?? '').replace(/[³²°ºª·–—−“”‘’…]/g, (c) => CAMBIOS[c]).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e\n]/g, ' ');
+  const sencillo = (lista) => lista.map((r) => ({ ...r, ...(r.t != null ? { t: plano(r.t) } : {}), ...(r.a != null ? { a: plano(r.a), b: plano(r.b) } : {}) }));
+
   /* ---------- Texto plano (pruebas y una impresora sencilla) ---------- */
   const partir = (t, w) => {
     const out = []; let l = '';
@@ -174,6 +215,7 @@
   };
   const texto = (lista, ancho = anchoDe(mmActual)) => lista.flatMap((r) => {
     if (r.raya) return ['-'.repeat(ancho)];
+    if (r.qr) return [];
     if (r.a != null) {
       const a = String(r.a), b = String(r.b ?? ''), hueco = ancho - a.length - b.length;
       return hueco >= 1 ? [a + ' '.repeat(hueco) + b] : [...partir(a, ancho), ...partir(b, ancho).map((x) => ' '.repeat(Math.max(0, ancho - x.length)) + x)];
@@ -195,7 +237,7 @@
     estilo();
     return `<div class="recibo"${mmActual >= 80 ? ' style="max-width:360px"' : ''}>${lista.map((r) => {
       const k = `${r.c ? ' r-c' : ''}${r.g ? ' r-g' : ''}${r.n ? ' r-n' : ''}`;
-      return r.raya ? '<hr>' : r.a != null ? `<div class="r-dos${k}"><span>${esc(r.a)}</span><span>${esc(r.b)}</span></div>` : `<div class="${k.trim()}">${String(r.t).trim() ? esc(r.t) : '&nbsp;'}</div>`;
+      return r.raya ? '<hr>' : r.qr ? `<div class="r-qr" style="width:104px;margin:8px auto">${(nodo ? require('./qr.js') : raiz.ServisolQR).svg(r.qr)}</div>` : r.a != null ? `<div class="r-dos${k}"><span>${esc(r.a)}</span><span>${esc(r.b)}</span></div>` : `<div class="${k.trim()}">${String(r.t).trim() ? esc(r.t) : '&nbsp;'}</div>`;
     }).join('')}</div>`;
   };
   const imprimir = (lista, { anchoMm = mmActual } = {}) => {
@@ -210,7 +252,7 @@
     setTimeout(() => { fr.contentWindow.focus(); fr.contentWindow.print(); setTimeout(() => fr.remove(), 60000); }, 100);
   };
 
-  const api = { ANCHO_MM, LETRAS, anchoDe, ancho, lugarDe, consignacion, cierre, diferencia, texto, html, imprimir, numero, plata };
+  const api = { ANCHO_MM, LETRAS, anchoDe, ancho, lugarDe, consignacion, cierre, remision, sencillo, diferencia, texto, html, imprimir, numero, plata };
   if (nodo) module.exports = api;
   else raiz.TiqueteTermico = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -9,6 +9,7 @@
 <script src="js/tema.js"></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Remisiones">
+<link rel="manifest" href="manifest.json">
 <link rel="icon" href="img/favicon.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -84,9 +85,12 @@
       <nav class="pestanas" id="pestanas-arriba" aria-label="Secciones"></nav>
     </div>
     <div class="alerta alerta--mal" id="falla" role="alert" hidden></div>
+    <button type="button" class="alerta alerta--mal alerta--btn" id="sesion" hidden>Su sesión se venció. Toque aquí para entrar otra vez. Lo guardado en este celular no se pierde.</button>
 
     <main id="vistas">
+      <section class="vista" data-vista="vivo" aria-label="En vivo" hidden><div id="vivo" class="pila"></div></section>
       <section class="vista" data-vista="viaje" aria-label="Mi día"><div id="viaje"></div></section>
+      <section class="vista" data-vista="asignar" aria-label="Asignaciones" hidden><div id="asignar" class="pila"></div></section>
       <section class="vista" data-vista="historial" aria-label="Remisiones y salidas" hidden>
         <h2 class="t-grande" id="h-recientes" hidden>Mis remisiones recientes</h2>
         <div id="h-abiertas"></div>
@@ -101,6 +105,7 @@
         </div>
         <div class="tarjeta lista" id="historial"></div>
       </section>
+      <section class="vista" data-vista="ventas" aria-label="Ventas" hidden><div id="ventas" class="pila"></div></section>
       <section class="vista" data-vista="reportes" aria-label="Reportes" hidden><div id="reportes" class="pila"></div></section>
       <section class="vista" data-vista="ajustes" aria-label="Ajustes" hidden><div id="ajustes" class="vista__g"></div></section>
     </main>
@@ -114,12 +119,24 @@
 
 <div class="aviso" id="aviso" role="status" aria-live="polite" hidden></div>
 
+<script src="js/vendor/supabase-2.120.0.js"></script>
 <script src="js/supabase.js"></script>
 <script src="js/zona.js"></script>
 <script src="js/empresa.js"></script>
-<script src="js/remisiones/tiquete.js"></script>
+<script src="js/qr.js"></script>
+<script src="js/tiquete-termico.js"></script>
+<script src="js/impresora.js"></script>
 <script src="js/parqueadero/excel.js"></script>
+<script src="js/remisiones/calculos.js"></script>
+<script src="js/remisiones/cola.js"></script>
+<script src="js/remisiones/tiquete.js"></script>
+<script src="js/remisiones/evidencia.js"></script>
 <script src="js/remisiones/reportes.js"></script>
+<script src="js/remisiones/vivo.js"></script>
+<script src="js/remisiones/asignar.js"></script>
+<script src="js/remisiones/documentos.js"></script>
+<script src="js/remisiones/ventas.js"></script>
+<script src="js/remisiones/ajustes.js"></script>
 <script src="js/remisiones/app.js"></script>
 </body>
 </html>

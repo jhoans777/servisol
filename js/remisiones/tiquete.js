@@ -1,17 +1,34 @@
-/* Servisol Group · Remisiones: el tiquete en PDF de 80 mm, para enviar o imprimir.
-   Lleva los mismos campos de la remisión de papel. No es factura electrónica de la DIAN.
-   Aquí solo se arma el archivo; los datos y los botones están en app.js. */
+/* Servisol Group · Remisiones: el tiquete para imprimir (58 u 80 mm) y el PDF o la imagen para enviar.
+   Todo funciona sin señal: las librerías están en js/vendor. No es factura electrónica de la DIAN.
+   o: { ajustes, copia, km }. Los datos y los botones están en app.js. */
 (() => {
   'use strict';
-  const LIB = 'https://cdn.jsdelivr.net/npm/jspdf@3.0.4/dist/jspdf.umd.min.js';
+  const LIB = 'js/vendor/jspdf-3.0.4.js';
   const TZ = { timeZone: 'America/Bogota' };
   const EMPRESA = window.SERVISOL_EMPRESA.lineas; // js/empresa.js
   const W = 80, M = 5, ANCHO = W - 2 * M;
+  const TT = window.TiqueteTermico;
+  // Quien lee el QR con su cuenta de Servisol ve si la remisión es la misma que está guardada
+  const enlace = (r) => new URL('remisiones.html?v=' + r.id, location.href).href;
+  const placaTxt = (p) => String(p).replace(/^([A-Z]{3})(\d{3})$/, '$1-$2');
+  const lineasDe = (o) => o?.ajustes?.tiquete_lineas || [];
+
+  /* ---------- Tiquete térmico ---------- */
+  const lista = (r, o = {}) => {
+    const l = TT.remision({ numero: r.numero, provisional: r.codigo_provisional, fecha: r.entregado_en, salida: r.salio_en, cliente: r.cliente, direccion: r.direccion, ciudad: r.ciudad,
+      conductor: r.conductor_nombre, placa: placaTxt(r.placa), km: o.km, items: r.items, observaciones: r.observaciones, recibe: r.recibe_nombre, cedula: r.recibe_cedula, firmada: !!r.firma_url,
+      lineas: lineasDe(o), qr: o.ajustes?.tiquete_qr === false ? '' : enlace(r), copia: o.copia, anulada: r.estado === 'anulada' });
+    return o.ajustes?.tiquete_ascii ? TT.sencillo(l) : l;
+  };
+  const imprimir = (r, o = {}) => window.ServisolImpresora.imprimir(lista(r, o), { anchoMm: o.ajustes?.papel_mm || 58 });
+
+  /* ---------- PDF de 80 mm ---------- */
   // La letra del PDF solo tiene los caracteres del español
-  const limpio = (t) => String(t ?? '').replace(/[   ]/g, ' ').replace(/[–—−]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[^\n -~¡-ÿ]/g, '');
+  const limpio = (t) => String(t ?? '').replace(/[\u00a0\u202f\u2009]/g, ' ').replace(/[–—−]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[^\n -~¡-ÿ]/g, '');
   const fecha = (t) => { const [a, m, d] = new Date(t).toLocaleDateString('en-CA', TZ).split('-'); return `${d}-${m}-${a}`; };
   const hora = (t) => limpio(new Date(t).toLocaleTimeString('es-CO', { ...TZ, hour: 'numeric', minute: '2-digit' }));
   const num = (n) => Number(n || 0).toLocaleString('es-CO');
+  const titulo = (r) => (r.numero ? `No. ${r.numero}` : r.codigo_provisional || 'por enviar');
 
   let lib = null;
   const cargar = () => (lib = lib || new Promise((ok, mal) => {
@@ -22,7 +39,7 @@
     document.head.appendChild(s);
   }));
 
-  const dibujar = (p, r) => {
+  const dibujar = (p, r, o) => {
     let y = 9;
     const letra = (t, negra) => { p.setFont('courier', negra ? 'bold' : 'normal'); p.setFontSize(t); p.setTextColor(0); };
     const centro = (t, tam, negra, alto) => { letra(tam, negra); p.splitTextToSize(limpio(t), ANCHO).forEach((l) => { p.text(l, W / 2, y, { align: 'center' }); y += alto; }); };
@@ -35,13 +52,16 @@
       p.splitTextToSize(limpio(b) || '-', W - M - x).forEach((l) => { p.text(l, W - M, y, { align: 'right' }); y += 4.6; });
     };
     centro('Servisol Group', 16, true, 6);
-    EMPRESA.forEach((l) => centro(l, 8.5, false, 3.9));
+    (lineasDe(o).length ? lineasDe(o) : EMPRESA).forEach((l) => centro(l, 8.5, false, 3.9));
     y += 2; raya();
-    centro(`REMISIÓN No. ${r.numero}`, 14, true, 6);
+    centro(`REMISIÓN ${titulo(r)}`, 14, true, 6);
+    if (!r.numero) centro('Número provisional: el oficial se asigna al enviarse.', 8.5, false, 3.9);
+    else if (r.codigo_provisional) centro(`Provisional ${r.codigo_provisional}`, 8.5, false, 3.9);
     if (r.estado === 'anulada') centro('ANULADA', 18, true, 7);
-    raya();
+    y += 1; raya();
     fila('Fecha', fecha(r.entregado_en)); fila('Ciudad', r.ciudad); fila('Señor(es)', r.cliente); fila('Dirección', r.direccion);
-    fila('Teléfono', r.telefono); fila('Transportador', r.transportador); fila('Conductor', r.conductor_nombre); fila('Placa', String(r.placa).replace(/^([A-Z]{3})(\d{3})$/, '$1-$2'));
+    if (r.telefono) fila('Teléfono', r.telefono);
+    fila('Transportador', r.transportador); fila('Conductor', r.conductor_nombre); fila('Placa', placaTxt(r.placa));
     raya();
     letra(8.5); p.text('Descripción', M, y); p.text('Cantidad', W - M, y, { align: 'right' }); y += 5;
     r.items.forEach((i) => {
@@ -50,25 +70,44 @@
       p.text(c, W - M, y, { align: 'right' });
       ls.forEach((l) => { p.text(l, M, y); y += 4.8; });
     });
-    y += 1; fila('Hora entrega', hora(r.entregado_en)); fila('Hora salida', hora(r.salio_en));
+    y += 1; fila('Hora entrega', hora(r.entregado_en)); if (r.salio_en) fila('Hora salida', hora(r.salio_en));
     raya();
     letra(9); p.text('Observaciones:', M, y); y += 4.6;
     letra(9, true); p.splitTextToSize(limpio(r.observaciones) || '-', ANCHO).forEach((l) => { p.text(l, M, y); y += 4.6; });
     raya();
-    ['Despachado por', 'Transportado por', 'Recibido por (firma y sello)'].forEach((t, i) => {
-      y += i === 2 ? 20 : 13;
+    [['Despachado por', ''], ['Transportado por', ''], [r.recibe_nombre ? 'Recibido por' : 'Recibido por (firma y sello)', [r.recibe_nombre, r.recibe_cedula && `C.C. ${r.recibe_cedula}`].filter(Boolean).join(' · ')]].forEach(([t, quien], i) => {
+      const alto = i === 2 ? 20 : 13;
+      if (i === 2 && o?.firma) { try { p.addImage(o.firma, 'JPEG', M + 10, y + 1, 45, 18); } catch (e) { console.warn('[Remisiones] firma', e); } }
+      y += alto;
       p.setLineWidth(0.3); p.line(M, y, W - M, y);
       letra(8.5); p.text(t, M, y + 4); y += 6;
+      if (quien) { letra(9, true); p.splitTextToSize(limpio(quien), ANCHO).forEach((l) => { p.text(l, M, y + 2); y += 4.6; }); }
     });
+    if (o?.ajustes?.tiquete_qr !== false) {
+      const m = window.ServisolQR.matriz(enlace(r)), e = 24 / m.length, x0 = (W - 24) / 2; y += 4; p.setFillColor(0);
+      m.forEach((f, j) => f.forEach((n, i) => { if (n) p.rect(x0 + i * e, y + j * e, e + 0.02, e + 0.02, 'F'); })); y += 28;
+    }
     return y + 5;
   };
-
-  const hacer = async (r) => {
+  const nombre = (r) => `Remision-${r.numero || r.codigo_provisional || 'por-enviar'}`;
+  const hacer = async (r, o = {}) => {
     const J = await cargar();
-    const alto = dibujar(new J({ unit: 'mm', format: [W, 900] }), r); // una pasada para medir el largo
+    const alto = dibujar(new J({ unit: 'mm', format: [W, 900] }), r, o); // una pasada para medir el largo
     const p = new J({ unit: 'mm', format: [W, Math.max(alto, W + 1)] });
-    dibujar(p, r);
-    return new File([p.output('blob')], `Remision-${r.numero}.pdf`, { type: 'application/pdf' });
+    dibujar(p, r, o);
+    return new File([p.output('blob')], `${nombre(r)}.pdf`, { type: 'application/pdf' });
   };
-  window.RemTiquete = { hacer };
+
+  /* ---------- Imagen: respaldo para WhatsApp cuando el celular no comparte PDF ---------- */
+  const imagen = async (r, o = {}) => {
+    const ls = lista(r, o), mm = o.ajustes?.papel_mm || 58, w = TT.anchoDe(mm), E = 2, L = 9.65, H = 21, M0 = 14, qr = ls.find((x) => x.qr)?.qr;
+    const reng = ls.flatMap((x) => (x.qr ? [] : TT.texto([x], w).split('\n').map((t) => ({ t, n: x.n })))), lado = qr ? 130 : 0;
+    const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = (w * L + M0 * 2) * E; c.height = (reng.length * H + M0 * 2 + (qr ? lado + 14 : 0)) * E;
+    g.scale(E, E); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000'; g.textBaseline = 'top';
+    reng.forEach((x, i) => { g.font = `${x.n ? 700 : 400} 16px Consolas, "Roboto Mono", monospace`; [...x.t].forEach((l, j) => g.fillText(l, M0 + j * L, M0 + i * H)); });
+    if (qr) { const m = window.ServisolQR.matriz(qr), e = lado / m.length, x0 = (w * L + M0 * 2 - lado) / 2, y0 = reng.length * H + M0 + 7; m.forEach((f, j) => f.forEach((n, i) => { if (n) g.fillRect(x0 + i * e, y0 + j * e, e + 0.3, e + 0.3); })); }
+    const b = await new Promise((ok) => c.toBlob(ok, 'image/png'));
+    return new File([b], `${nombre(r)}.png`, { type: 'image/png' });
+  };
+  window.RemTiquete = { lista, imprimir, hacer, imagen, titulo };
 })();

@@ -226,7 +226,7 @@ const leer = (f) => require('node:fs').readFileSync(require('node:path').join(__
 test('Horarios ya no ofrece permiso, vacaciones, falta ni detalle', () => {
   const app = leer('js/parqueadero/app.js'), html = leer('parqueadero.html');
   const paleta = app.slice(app.indexOf('const pintarPaleta'), app.indexOf('const COLS_R'));
-  assert.deepEqual([...paleta.matchAll(/\bb\('(\w+)'/g)].map((x) => x[1]), ['D', 'N', 'C1', 'C2', 'C4', 'L', 'borrar']);
+  assert.deepEqual([...paleta.matchAll(/\bb\('(\w+)'/g)].map((x) => x[1]), ['D', 'N', 'C2', 'C4', 'L', 'borrar']);
   assert(!/data-rango|Vacaciones o permisos/.test(html + app)); assert(!/value="(vacaciones|permiso)"|name="falto/.test(app));
 });
 test('los días viejos de vacaciones, permiso, incapacidad y falta se siguen leyendo', () => {

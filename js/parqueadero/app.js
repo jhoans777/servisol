@@ -1271,7 +1271,7 @@
     const faltaH = ['D', 'N', ...(s.personas.some((p) => p.celador) ? ['C1'] : [])].filter((c) => !T.horarioDe(s.horarios, c));
     const b = (v, icono, n, dice) => `<button type="button" data-pincel="${v}" aria-pressed="${pincel === v}" aria-label="${esc(dice)}" title="${esc(dice)}">${icono}${n ? `<span>${n}</span>` : ''}</button>`;
     const e = (x) => `<em aria-hidden="true">${x}</em>`, dice = (c) => { const x = T.CODIGOS[c]; return `${x.nombre}${x.inicia ? `, ${textoHoras(x)}` : ''}`; };
-    const botones = b('D', e('☀️'), 'Día', dice('D')) + b('N', e('🌙'), 'Noche', dice('N')) + b('C1', pol('C1'), '', dice('C1')) + b('C2', pol('C2'), '', dice('C2')) + b('C4', pol('C4'), '', dice('C4')) + b('L', e('🛌'), 'Descanso', dice('L'));
+    const botones = b('D', e('☀️'), 'Día', dice('D')) + b('N', e('🌙'), 'Noche', dice('N')) + b('C2', pol('C2'), '', dice('C2')) + b('C4', pol('C4'), '', dice('C4')) + b('L', e('🛌'), 'Descanso', dice('L'));
     const x = T.CODIGOS[pincel];
     poner(el, `<div class="tarjeta pincel"><div class="pincel__l" role="group" aria-label="Qué poner">${botones}${b('borrar', e('🧽'), 'Borrar', 'Borrar: deja la casilla vacía')}</div>
       <p class="nota pincel__q" aria-live="polite">${x ? `Tocando para asignar: <b>${esc(x.nombre)}${x.inicia ? ` (${doce(x.inicia)}–${doce(x.termina)})` : ''}</b>` : pincel === 'borrar' ? 'Tocando para <b>borrar</b> la casilla' : 'Escoja un turno y toque las casillas'}</p></div>
@@ -1357,7 +1357,7 @@
       + (leyenda ? `<div class="ley">${leyenda}</div>` : '')
       + (jefe && !s.horarios.length ? '<div class="tarjeta"><div class="paso"><b>Primero, los turnos de las 24 horas</b></div><p class="nota nota--0">Para usar la paleta, cree los de 12 horas: Día y Noche. Después puede cambiarlos en Editar turnos.</p><div class="sem-acc sem-acc--2"><button type="button" class="btn btn--pet" data-preparar="2">2 turnos de 12 horas</button><button type="button" class="btn btn--claro" data-preparar="3">3 turnos de 8 horas</button></div></div>' : '')
       + (jefe && filas.length ? `<div class="res-movil"><h2 class="t-sec">Resumen de ${nombreMes(mes)}</h2><div class="tarjeta hs-caja"><table class="res"><thead><tr><th></th>${COLS.map(([, t, n]) => `<th scope="col" title="${n}">${t}</th>`).join('')}</tr></thead><tbody>${filas.map((p) => `<tr><th scope="row">${esc(conEmoji(p))}</th>${res.get(p.id).map((v, i) => `<td${esTotal(i) ? ' class="rs--t"' : ''}>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
-        <p class="nota nota--0">Un día queda en OK con 1 persona de día y 2 de noche: una en el parqueadero y otra en la bomba. Los sábados, domingos, festivos, 24 y 31 de diciembre va también una de día en la bomba (☀️). En cada puesto va una sola persona a la vez, sea empleado o celador: si hay dos, el día sale en rojo con «Dos». Toque el Estado del día para llenar o cambiar los puestos. Las cuentas son de ${nombreMes(mes)}; cada turno suma completo en el día en que empieza, y quien hace dos turnos el mismo día suma 2. 👮 P es el celador del parqueadero y 👮 ⛽ el de la bomba (Servi 10).${usados.has('X') ? ' Los turnos de otra duración también suman en Turnos.' : ''}</p>` : '')
+        <p class="nota nota--0">Un día queda en OK con 1 persona de día y 2 de noche: una en el parqueadero y otra en la bomba. Los sábados, domingos, festivos, 24 y 31 de diciembre va también una de día en la bomba (☀️). En cada puesto va una sola persona a la vez, sea empleado o celador: si hay dos, el día sale en rojo con «Dos». Toque el Estado del día para llenar o cambiar los puestos. Las cuentas son de ${nombreMes(mes)}; cada turno suma completo en el día en que empieza, y quien hace dos turnos el mismo día suma 2. 👮 ⛽ es el celador de la bomba (Servi 10).${usados.has('C1') || usados.has('C3') ? ' 👮 P es un celador en el parqueadero: ya no se pone, solo sale en los días que lo tenían.' : ''}${usados.has('X') ? ' Los turnos de otra duración también suman en Turnos.' : ''}</p>` : '')
       + (jefe && !s.personas.some((p) => p.celador) ? '<p class="nota nota--0">Para agendar celadores, créelos en <a href="usuarios.html">Usuarios</a> con el puesto Celador.</p>' : ''));
 
     // Jefe: quién está disponible hoy. Los demás: su semana, día por día
@@ -1380,7 +1380,7 @@
         .filter((p) => p.activa || dias.some((d) => idx.get(T.clave(p.id, d)))).sort((x, y) => (y.empleado - x.empleado) || x.nombre.localeCompare(y.nombre));
       const cuenta = (a) => a.dia < hoy || gente.find((p) => p.id === a.persona)?.activa !== false;
       const qui = modoH === 'quincena' ? quiH.q : 0;
-      bajarExcel(window.ParqExcelTurnos.hojas({ mes, qui, titulo: `Parqueadero · Turnos de ${nombreMes(mes)}`, agenda: semana.agenda, horarios: semana.horarios, textoHoras, cuenta,
+      bajarExcel(window.ParqExcelTurnos.hojas({ mes, qui, titulo: `Parqueadero · Turnos de ${nombreMes(mes)}`, agenda: semana.agenda, cuenta,
         gente: gente.map((p) => ({ id: p.id, nombre: p.nombre, fijo: p.activa && fijoDe(p.id) ? nombreFijo(fijoDe(p.id)) : '' })) }), `Turnos parqueadero ${qui ? `${qui === 1 ? '1 al 15' : `16 al ${dias.length}`} ` : ''}${nombreMes(mes).replace(' de ', ' ')}.xlsx`);
     } catch (e) { avisar(textoLectura(e), 'mal'); } finally { b.disabled = false; }
   };
@@ -1491,11 +1491,11 @@
         const sems = await Promise.all([...new Set(ds.map(lunesDe))].map((x) => rpc('parq_semana', { p_dia: x })));
         const ag = sems.flatMap((s) => s.agenda);
         dobles = new Set(ag.filter((a) => a.persona === p.id && a.orden === 2).map((a) => a.dia));
-        // El celador va a la bomba; si ya hay alguien, al parqueadero. Si no cabe en ninguno, no se guarda
+        // El celador va a la bomba. Si ya hay alguien en ese puesto, no se guarda
         const mal = [];
         for (const d of ds) {
           const x = (puesto) => ({ persona: p.id, dia: d, tipo: 'turno', como, puesto, inicia: h.inicia, termina: h.termina });
-          const l = como === 'celador' ? ['bomba', 'parqueadero'] : [null], libre = l.find((y) => !yaHay(x(y), ag).length);
+          const l = como === 'celador' ? ['bomba'] : [null], libre = l.find((y) => !yaHay(x(y), ag).length);
           if (libre === undefined) mal.push(`${fechaLarga(d)}: ya hay alguien (${yaHay(x(l[0]), ag).join(' y ')}).`); else puestoEn[d] = libre;
         }
         if (mal.length) { $('#v-aviso').innerHTML = `<div class="alerta alerta--mal"><p><b>No se guardó: en cada puesto va una sola persona a la vez.</b></p>${mal.slice(0, 5).map((y) => `<p>${esc(y)}</p>`).join('')}${mal.length > 5 ? `<p>Y ${plural(mal.length - 5, 'día más', 'días más')}.</p>` : ''}</div>`; return false; }
@@ -1538,7 +1538,7 @@
     // Los turnos que puede tener cada quien según su puesto
     const opciones = (p) => [
       ...(p.empleado ? semana.horarios.filter((h) => !/^celador/i.test(h.nombre)).map((h) => ({ h, como: 'empleado', puesto: null, t: `Parqueadero · ${h.nombre}` })) : []),
-      ...(p.celador ? [...['C1', 'C2'], ...DE_DIA].map((c) => ({ h: T.horarioDe(semana.horarios, c), como: 'celador', puesto: T.CODIGOS[c].puesto, t: T.CODIGOS[c].nombre })).filter((o) => o.h) : []),
+      ...(p.celador ? ['C2', 'C4', ...['C1', 'C3'].filter((c) => fijoDe(p.id) && codigoFijo(fijoDe(p.id)) === c)].map((c) => ({ h: T.horarioDe(semana.horarios, c), como: 'celador', puesto: T.CODIGOS[c].puesto, t: T.CODIGOS[c].nombre })).filter((o) => o.h) : []),
     ];
     const v = (o) => `${o.como}|${o.puesto || ''}|${o.h ? o.h.id : o.horario_id}`;
     const salen = (x, desde, n) => { const r = []; for (let d = desde; r.length < n; d = masDias(d, 1)) if (R.fijoDescansa(x, d)) r.push(d); return r; };

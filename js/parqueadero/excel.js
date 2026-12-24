@@ -5,7 +5,7 @@
    Colores (opcional): una casilla puede ser { v: valor, fondo: '#rrggbb', letra: '#rrggbb', negrita: true, centro: true };
    una columna puede traer fondo y letra para su encabezado; 'arriba' son filas que van entre el título y la tabla.
    Presentación (opcional): 'encoge' achica el texto de la casilla para que quepa y 'ajusta' lo parte en renglones; en la hoja,
-   'alto' es la altura de los renglones, 'fijaNombre' deja quieta la primera columna e 'imprime' la pone acostada y a lo ancho de una página. */
+   'alto' es la altura de los renglones (una fila puede traer la suya en fila.alto), 'fijaNombre' deja quieta la primera columna e 'imprime' la pone acostada y a lo ancho de una página. */
 (function (raiz) {
   'use strict';
   const xml = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -65,7 +65,7 @@
     out.push(`<row r="${arranca}"${alto}>${columnas.map((c, i) => `<c r="${col(i)}${arranca}" t="inlineStr" s="${c.fondo || c.letra ? C.estilo(c, 'texto', true) : ESTILO.cab}"><is><t xml:space="preserve">${xml(c.t)}</t></is></c>`).join('')}</row>`);
     filas.forEach((f, n) => {
       const r = arranca + 1 + n;
-      out.push(`<row r="${r}"${alto}>${f.map((v, i) => casilla(v, columnas[i]?.tipo || 'texto', `${col(i)}${r}`, C)).join('')}</row>`);
+      out.push(`<row r="${r}"${f.alto ? ` ht="${f.alto}" customHeight="1"` : alto}>${f.map((v, i) => casilla(v, columnas[i]?.tipo || 'texto', `${col(i)}${r}`, C)).join('')}</row>`);
     });
     const ult = arranca + filas.length;
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

@@ -23,10 +23,10 @@ test('cada noche pide uno en el parqueadero y uno en la bomba', () => {
   for (const d of dias) assert.deepEqual(p.filter((x) => x.dia === d && x.noche).map((x) => x.puesto || x.como).sort(), ['bomba', 'empleado']);
   assert.equal(p.filter((x) => x.como === 'celador' && !x.persona).length, 7);
 });
-test('si ya hay un celador en el parqueadero, esa noche solo falta la bomba; de día no cubre al empleado', () => {
+test('si ya hay un celador en el parqueadero, esa noche solo falta la bomba; de día tampoco se pone un empleado con él', () => {
   const agenda = [{ ...turno('x', dias[0], N, 'celador'), puesto: 'parqueadero' }, { ...turno('y', dias[1], D, 'celador'), puesto: 'parqueadero' }];
   const p = R.proponer({ ...base, agenda, personas: [c('x'), c('y')] });
-  assert.deepEqual(p.filter((x) => x.dia === dias[0]).map((x) => x.puesto || x.horario.id), ['D', 'bomba']); assert.equal(p.filter((x) => x.dia === dias[1]).length, 3);
+  assert.deepEqual(p.filter((x) => x.dia === dias[0]).map((x) => x.puesto || x.horario.id), ['D', 'bomba']); assert.equal(p.filter((x) => x.dia === dias[1]).length, 2);
 });
 test('no toca vacaciones ni lo ya puesto', () => {
   const agenda = [...dias.map((dia) => ({ persona: 'a', dia, tipo: 'vacaciones', como: 'empleado' })), turno('b', dias[0], D)];
@@ -208,6 +208,17 @@ test('5 personas, varios meses seguidos: todo cubierto, el fijo alterna y los de
   }
   assert.deepEqual(libres, [...Array(90)].map((_, i) => mas('2027-01-01', i)).filter((d) => R.fijoDescansa(fijos[0], d))); assert.equal(libres.length, 13);
   for (const m of ['2027-01', '2027-02', '2027-03']) { const h = {}; ag.filter((a) => a.dia.startsWith(m)).forEach((a) => { h[a.persona] = (h[a.persona] || 0) + 1; }); assert(dif(h, ids6.slice(0, 4)) <= 1, JSON.stringify(h)); }
+});
+
+test('la asignación nunca deja dos personas en el mismo puesto, tampoco con turnos ya puestos', () => {
+  const gente = [e('pedro'), ...ids6.slice(0, 4).map(dos)], ds = QUI('2027-01', 1), H8 = { id: 'M', nombre: 'Mañana', inicia: '06:00', termina: '14:00' };
+  const ya = [{ ...turno('a', '2027-01-04', N, 'celador'), puesto: 'parqueadero' }, { ...turno('b', '2027-01-05', D, 'celador'), puesto: 'parqueadero' }, turno('c', '2027-01-06', D), turno('d', '2027-01-07', H8)];
+  for (const [agenda, horarios] of [[[], [D, N]], [ya, [D, N]], [[], [H8, D, N]]]) {
+    const p = R.proponer({ ...base, horarios, libres: 2, dias: ds, personas: gente, fijos: conFijo(6), agenda, especial: T.especial });
+    const va = [...agenda, ...p.filter((x) => x.persona).map((x) => ({ ...turno(x.persona, x.dia, x.horario, x.como), puesto: x.puesto }))];
+    for (const d of ds) assert.deepEqual(T.sobran(va, d), [], d);
+    if (!agenda.length) for (const d of ds) assert.deepEqual(T.faltan(va, d), [], d);
+  }
 });
 
 /* ---------- La pantalla solo ofrece turnos, Descanso y Borrar; lo viejo se sigue leyendo ---------- */

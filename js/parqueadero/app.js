@@ -120,6 +120,8 @@
     PERSONA_NO_VALIDA: 'Esa persona ya no tiene ese puesto. Revíselo en Usuarios.',
     PUESTO_NO_VALIDO: 'El celador es del parqueadero o de la bomba.',
     DOS_TURNOS: 'Hay alguien puesto dos veces el mismo día. Cámbielo antes de guardar.',
+    DOS_JUNTOS: 'En cada puesto va una sola persona a la vez. Cámbielo antes de guardar.',
+    DOS_FIJOS: 'Otra persona ya tiene turno fijo en ese mismo puesto y hora. Quíteselo primero.',
     TRES_TURNOS: 'Una persona puede tener máximo dos turnos el mismo día.',
     FALTA_PERSONA: 'Elija la persona.',
     FALTA_DIA_DESCANSO: 'Elija si empieza descansando sábado o domingo.',
@@ -1117,6 +1119,8 @@
   let cola = Promise.resolve(), enCola = 0; // lo agendado se guarda en orden
   const pend = new Map(), escrita = {}; // pend: casillas pintadas que el servidor aún no confirma; escrita: cuántas veces se guardó en esa semana
   const { masDias, lunesDe } = T;
+  // El horario arranca el 1 de enero de 2027: antes de ese día se abre ahí (diciembre se puede ver con la flecha)
+  const arranque = () => { const h = hoyStr(); return h < '2027-01-01' ? '2027-01-01' : h; };
   const qDe = (d) => ({ mes: d.slice(0, 7), q: Number(d.slice(8)) <= 15 ? 1 : 2 });
   const diasQ = () => T.diasDe(quiH.mes).filter((d) => qDe(d).q === quiH.q);
   const mesVisible = () => modoH === 'mes' ? mesH : modoH === 'quincena' ? quiH.mes : semDia ? masDias(semDia, 3).slice(0, 7) : hoyStr().slice(0, 7);
@@ -1189,16 +1193,11 @@
   const conEmoji = (p) => (esCel(p) ? '👮 ' : '') + p.nombre;
   const NO_VIENE = { libre: 'de descanso', permiso: 'de permiso', vacaciones: 'de vacaciones', incapacidad: 'con incapacidad' };
   const ausente = (persona, dia, agenda = semana.agenda) => NO_VIENE[agenda.find((a) => a.persona === persona && a.dia === dia)?.tipo] || '';
-  // Quién más del mismo puesto ya está a esas horas (un empleado y un celador sí van juntos)
-  const choque = (persona, dia, h, como, agenda = semana.agenda) => !h ? [] : agenda.filter((a) => a.dia === dia && a.persona !== persona && a.tipo === 'turno' && !a.falto && a.como === como
-    && semana.personas.find((p) => p.id === a.persona)?.activa !== false && R.cruza(R.rango(a, dia), R.rango(h, dia)))
-    .map((a) => semana.personas.find((p) => p.id === a.persona)?.nombre || a.persona_nombre || 'Otra persona');
-  // Lo que hay que avisar antes de poner a trabajar a alguien
-  const avisosDe = (p, dia, q, como, agenda = semana.agenda) => {
-    const h = semana.horarios.find((x) => x.id === q); if (!h) return [];
-    const fuera = ausente(p.id, dia, agenda), otros = choque(p.id, dia, h, como, agenda);
-    return [...(fuera ? [`${p.nombre} está ${fuera} ese día.`] : []), ...(otros.length ? [`${otros.join(' y ')} ya ${otros.length > 1 ? 'están' : 'está'} en ${h.nombre} ese día: quedarían ${otros.length + 1} ${como === 'celador' ? 'celadores' : 'empleados'} en el mismo horario.`] : [])];
-  };
+  // En cada puesto va una sola persona a la vez (empleado o celador). Quien ya no trabaja aquí no cuenta de hoy en adelante
+  const cuentaT = (a) => a.dia < hoyStr() || semana.personas.find((p) => p.id === a.persona)?.activa !== false;
+  const enPuesto = (l) => (l === 'bomba' ? 'la bomba' : 'el parqueadero');
+  const yaHay = (a, agenda = semana.agenda) => [...new Set(T.juntos(agenda, a, cuentaT).map((b) => semana.personas.find((p) => p.id === b.persona)?.nombre || b.persona_nombre || 'Otra persona'))];
+  const diceSobra = (x) => `${x.personas.map((id) => semana.personas.find((p) => p.id === id)?.nombre || 'otra persona').join(' y ')} están juntos en ${enPuesto(x.lugar)} ${x.noche ? 'de noche' : 'de día'}`;
   const cajaAvisos = (l) => l.length ? `<div class="alerta">${l.map((x) => `<p>⚠️ ${esc(x)}</p>`).join('')}</div>` : '';
   /* Modo pincel: un toque pone el turno escogido. Se ve de una vez y se guarda detrás; si el servidor lo rechaza, la casilla
      vuelve a lo último guardado. Si ya tiene lo mismo no pasa nada: para dejarla vacía está Borrar. */
@@ -1221,6 +1220,8 @@
         a = { persona: id, dia, como, tipo: 'turno', horario_id: h.id, horario: h.nombre, inicia: h.inicia, termina: h.termina, puesto, falto: false, nota: antes?.tipo === 'turno' ? antes.nota : '' };
       }
     }
+    const otros = a ? yaHay(a) : [];
+    if (otros.length) return no(`${otros.join(' y ')} ya ${otros.length > 1 ? 'están' : 'está'} en ${enPuesto(T.lugar(a))} a esa hora, y solo va una persona. Borre ese turno primero, o cámbielo en Estado del día.`);
     const pone = pincel, mio = { a }, l = lunesDe(dia);
     pend.set(k, mio); pintarSemana();
     agendar(id, dia, q, como, a?.nota || '', false, puesto).then((s) => {
@@ -1318,8 +1319,8 @@
       if (jefe) res.get(p.id).forEach((v, i) => celdas.set(`${p.id}|r${i}`, [esTotal(i) ? 'rs rs--t' : 'rs', v]));
     }
     if (jefe) for (const d of dias) {
-      const f = T.faltan(s.agenda, d, cuenta), que = f.length ? 'Falta ' + f.map((c) => T.CODIGOS[c].nombre).join(', ') : textoCompleto(d), van = `${T.puestosDe(d).length - f.length}/${T.puestosDe(d).length}`;
-      celdas.set(`e|${d}`, [f.length ? 'falta' : 'bien', `<button type="button" data-dia="${d}" aria-label="${esc(fechaLarga(d))}: ${que}" title="${que}">${!f.length ? 'OK' : `<span class="cor">${van}</span><span class="lar">${largo ? van : f.map((c) => POL[c] ? pol(c) : `<span>${T.CODIGOS[c].nombre}</span>`).join('')}</span>`}</button>`]);
+      const f = T.faltan(s.agenda, d, cuenta), que = f.length ? 'Falta ' + f.map((c) => T.CODIGOS[c].nombre).join(', ') : textoCompleto(d), van = `${T.puestosDe(d).length - f.length}/${T.puestosDe(d).length}`, sob = T.sobran(s.agenda, d, cuenta), dos = sob.map(diceSobra).join('. ');
+      celdas.set(`e|${d}`, [f.length || dos ? 'falta' : 'bien', `<button type="button" data-dia="${d}" aria-label="${esc(`${fechaLarga(d)}: ${dos ? `${dos}. ` : ''}${dos && !f.length ? 'Solo va una persona' : que}`)}" title="${esc(dos || que)}">${dos ? (largo ? 'Dos' : 'Dos juntos') : !f.length ? 'OK' : `<span class="cor">${van}</span><span class="lar">${largo ? van : f.map((c) => POL[c] ? pol(c) : `<span>${T.CODIGOS[c].nombre}</span>`).join('')}</span>`}</button>`]);
     }
     const clave = JSON.stringify([jefe, modoH, dias[0], hoy, hayNov, filas.map((p) => [p.id, p.nombre, p.activa, p.empleado, p.celador, fijoDe(p.id) && nombreFijo(fijoDe(p.id))])]), caja = $('#sem-cuadro');
     if (cuadroH.clave === clave) {
@@ -1354,7 +1355,7 @@
       + (leyenda ? `<div class="ley">${leyenda}</div>` : '')
       + (jefe && !s.horarios.length ? '<div class="tarjeta"><div class="paso"><b>Primero, los turnos de las 24 horas</b></div><p class="nota nota--0">Para usar la paleta, cree los de 12 horas: Día y Noche. Después puede cambiarlos en Editar turnos.</p><div class="sem-acc sem-acc--2"><button type="button" class="btn btn--pet" data-preparar="2">2 turnos de 12 horas</button><button type="button" class="btn btn--claro" data-preparar="3">3 turnos de 8 horas</button></div></div>' : '')
       + (jefe && filas.length ? `<div class="res-movil"><h2 class="t-sec">Resumen de ${nombreMes(mes)}</h2><div class="tarjeta hs-caja"><table class="res"><thead><tr><th></th>${COLS.map(([, t, n]) => `<th scope="col" title="${n}">${t}</th>`).join('')}</tr></thead><tbody>${filas.map((p) => `<tr><th scope="row">${esc(conEmoji(p))}</th>${res.get(p.id).map((v, i) => `<td${esTotal(i) ? ' class="rs--t"' : ''}>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
-        <p class="nota nota--0">Un día queda en OK con 1 persona de día y 2 de noche: una en el parqueadero y otra en la bomba. Los sábados, domingos, festivos, 24 y 31 de diciembre va también una de día en la bomba (☀️). Toque el Estado del día para llenar los puestos. Las cuentas son de ${nombreMes(mes)}; cada turno suma completo en el día en que empieza, y quien hace dos turnos el mismo día suma 2. 👮 P es el celador del parqueadero y 👮 ⛽ el de la bomba (Servi 10).${usados.has('X') ? ' Los turnos de otra duración también suman en Turnos.' : ''}</p>` : '')
+        <p class="nota nota--0">Un día queda en OK con 1 persona de día y 2 de noche: una en el parqueadero y otra en la bomba. Los sábados, domingos, festivos, 24 y 31 de diciembre va también una de día en la bomba (☀️). En cada puesto va una sola persona a la vez, sea empleado o celador: si hay dos, el día sale en rojo con «Dos». Toque el Estado del día para llenar o cambiar los puestos. Las cuentas son de ${nombreMes(mes)}; cada turno suma completo en el día en que empieza, y quien hace dos turnos el mismo día suma 2. 👮 P es el celador del parqueadero y 👮 ⛽ el de la bomba (Servi 10).${usados.has('X') ? ' Los turnos de otra duración también suman en Turnos.' : ''}</p>` : '')
       + (jefe && !s.personas.some((p) => p.celador) ? '<p class="nota nota--0">Para agendar celadores, créelos en <a href="usuarios.html">Usuarios</a> con el puesto Celador.</p>' : ''));
 
     // Jefe: quién está disponible hoy. Los demás: su semana, día por día
@@ -1484,19 +1485,27 @@
       if (!ds.length || ds.length > 62) throw new Error('RANGO_NO_VALIDO');
       const nota = $('#v-nota').value, como = p.empleado ? 'empleado' : 'celador';
       const h = semana.horarios.find((x) => x.id === q);
-      if (h && !visto) { // puede abarcar semanas que no están en pantalla
+      if (h) { // puede abarcar semanas que no están en pantalla
         const sems = await Promise.all([...new Set(ds.map(lunesDe))].map((x) => rpc('parq_semana', { p_dia: x })));
         const ag = sems.flatMap((s) => s.agenda);
         dobles = new Set(ag.filter((a) => a.persona === p.id && a.orden === 2).map((a) => a.dia));
-        const av = ds.map((d) => [d, avisosDe(p, d, q, como, ag)]).filter(([, l2]) => l2.length);
-        if (av.length) {
+        // El celador va a la bomba; si ya hay alguien, al parqueadero. Si no cabe en ninguno, no se guarda
+        const mal = [];
+        for (const d of ds) {
+          const x = (puesto) => ({ persona: p.id, dia: d, tipo: 'turno', como, puesto, inicia: h.inicia, termina: h.termina });
+          const l = como === 'celador' ? ['bomba', 'parqueadero'] : [null], libre = l.find((y) => !yaHay(x(y), ag).length);
+          if (libre === undefined) mal.push(`${fechaLarga(d)}: ya hay alguien (${yaHay(x(l[0]), ag).join(' y ')}).`); else puestoEn[d] = libre;
+        }
+        if (mal.length) { $('#v-aviso').innerHTML = `<div class="alerta alerta--mal"><p><b>No se guardó: en cada puesto va una sola persona a la vez.</b></p>${mal.slice(0, 5).map((y) => `<p>${esc(y)}</p>`).join('')}${mal.length > 5 ? `<p>Y ${plural(mal.length - 5, 'día más', 'días más')}.</p>` : ''}</div>`; return false; }
+        const av = ds.filter((d) => ausente(p.id, d, ag)).map((d) => [d, [`${p.nombre} está ${ausente(p.id, d, ag)} ese día.`]]);
+        if (av.length && !visto) {
           visto = true;
           $('#v-aviso').innerHTML = cajaAvisos([...av.slice(0, 4).map(([d, l2]) => `${fechaLarga(d)}: ${l2.join(' ')}`), ...(av.length > 4 ? [`Y en ${plural(av.length - 4, 'día más', 'días más')}.`] : [])]);
           $('button[type=submit]', f).textContent = 'Guardar igual';
           return false;
         }
       }
-      try { for (const d of ds) { if (h && dobles.has(d)) await segundo(p.id, d, ''); await agendar(p.id, d, q, como, nota); } }
+      try { for (const d of ds) { if (h && dobles.has(d)) await segundo(p.id, d, ''); await agendar(p.id, d, q, como, nota, false, puestoEn[d] || null); } }
       finally { await cola; pintarSemana(); }
       avisar(`${p.nombre}: ${plural(ds.length, 'día guardado', 'días guardados')}.`, 'ok');
     });
@@ -1507,6 +1516,7 @@
       for (let d = a, i = 0; d <= b && i < 400; d = masDias(d, 1), i++) if (si[(new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7]) r.push(d);
       return r;
     };
+    const puestoEn = {};
     let visto = false, dobles = new Set(); // visto: ya se le mostró la advertencia; dobles: días en que tenía dos turnos
     const ver = () => { visto = false; $('button[type=submit]', f).textContent = 'Guardar'; const n = lista().length; $('#v-aviso').innerHTML = n > 62 ? `<div class="alerta alerta--mal">${ERRORES.RANGO_NO_VALIDO}</div>` : n ? `<div class="alerta alerta--info">${plural(n, 'día', 'días')}. Reemplaza lo que ya tenga agendado en esas fechas.</div>` : ''; };
     f.addEventListener('input', ver);
@@ -1536,7 +1546,7 @@
       ${ya.length ? `<div class="lista">${ya.map((p) => `<div class="fila"><div class="fila__d"><b>📌 ${esc(conEmoji(p))}</b><small>${esc(nombreFijo(fijoDe(p.id)))} · ${fijoDe(p.id).alterna ? `próximo descanso: ${corta(salen(fijoDe(p.id), hoy > fijoDe(p.id).desde ? hoy : fijoDe(p.id).desde, 1)[0])}` : 'tiene los descansos de antes: ábralo y guárdelo otra vez'}</small></div><div class="fila__acc"><button type="button" data-f-editar="${esc(p.id)}" aria-label="Cambiar el turno fijo de ${esc(p.nombre)}">${ic('lapiz')}</button></div></div>`).join('')}</div>` : ''}
       <label for="f-quien">Persona</label><select id="f-quien" class="campo"><option value="">Elija…</option>${gente.map((p) => `<option value="${esc(p.id)}">${esc(conEmoji(p))}</option>`).join('')}</select>
       <div data-f-resto hidden><label for="f-turno">Turno</label><select id="f-turno" class="campo"></select>
-        <label for="f-desde">Desde</label><input id="f-desde" class="campo" type="date" min="${hoy}" max="${masDias(hoy, 55)}" value="${hoy}">
+        <label for="f-desde">Desde</label><input id="f-desde" class="campo" type="date" min="${hoy}" max="${masDias(hoy, 55)}" value="${arranque()}">
         <div data-f-des><label for="f-primero">¿Cómo empieza a descansar?</label><select id="f-primero" class="campo"></select></div></div>
       <div id="f-aviso" aria-live="polite"></div>${pie('Guardar')}`, async () => {
       const p = quien(), q = $('#f-turno').value, desde = $('#f-desde').value;
@@ -1544,6 +1554,11 @@
       if (!desde) throw new Error('FECHA_FIJO');
       if (q === '') throw new Error('FALTA_HORARIO');
       const [como, puesto, id] = q.split('|');
+      if (q !== '-') { // dos fijos en el mismo puesto se juntarían casi todos los días
+        const h = semana.horarios.find((y) => y.id === id), en = (o, y) => ({ ...y, tipo: 'turno', persona: o, dia: desde });
+        const mio = { ...en(p.id, h), como, puesto: puesto || null };
+        if (gente.some((o) => { const y = o.id !== p.id && fijoDe(o.id), hy = y && semana.horarios.find((z) => z.id === y.horario_id); return hy && T.juntos([{ ...en(o.id, hy), como: y.como, puesto: y.puesto }], mio).length; })) throw new Error('DOS_FIJOS');
+      }
       await cola;
       try {
         fijos = await rpc('parq_fijo_guardar', q === '-' ? { p_persona: p.id, p_horario: null, p_como: null, p_puesto: null, p_desde: desde, p_primero: null }
@@ -1565,11 +1580,11 @@
       $('[data-f-des]', f).hidden = q === '-' || !desde;
       if (!p || !q || !desde) { $('#f-aviso').innerHTML = ''; return; }
       if (q === '-') { $('#f-aviso').innerHTML = '<div class="alerta">Se quitan del horario los turnos y descansos fijos desde esa fecha. Lo que se cambió a mano se queda.</div>'; return; }
-      const h = semana.horarios.find((x) => x.id === id), x = { descansos: [primero()], desde }, mio = (a) => a.como === como && (como !== 'celador' || R.puestoDe(a) === puesto);
+      const h = semana.horarios.find((x) => x.id === id), x = { descansos: [primero()], desde }, mio = (a) => T.lugar(a) === T.lugar({ como, puesto });
       // Quién más está en ese puesto a esa hora, en los días que se ven
       const otros = {};
       for (const a of semana.agenda) if (a.dia >= desde && a.persona !== p.id && !R.fijoDescansa(x, a.dia) && T.trabaja(a) && mio(a) && gente.some((x) => x.id === a.persona) && R.cruza(R.rango(a, a.dia), R.rango(h, a.dia))) otros[a.persona] = (otros[a.persona] || 0) + 1;
-      for (const [o, n] of Object.entries(otros)) av.push(`${gente.find((x) => x.id === o).nombre} ya está en ese turno ${plural(n, 'día', 'días')} de los que se ven. No se le quita: cámbielo en el cuadro.`);
+      for (const [o, n] of Object.entries(otros)) av.push(`${gente.find((x) => x.id === o).nombre} ya está en ese puesto ${plural(n, 'día', 'días')} de los que se ven, y solo va una persona. Después de guardar, use Asignación automática con «Volver a repartir todo».`);
       $('#f-aviso').innerHTML = `<div class="alerta alerta--info">Se llenan las próximas 8 semanas y después sigue solo. Reemplaza los turnos y descansos que ${esc(p.nombre)} ya tenga. <b>Descansaría:</b> ${salen(x, desde, 4).map(corta).join(', ')}, y así sigue. Esos días hay que poner a otra persona.</div>${cajaAvisos(av)}`;
     };
     const llenar = () => {
@@ -1587,24 +1602,25 @@
     });
   };
 
-  /* Un día completo: los puestos de T.puestosDe. Si ese día ya hay un celador de más en el parqueadero, también sale. Un puesto por renglón, todos en la misma ventana.
+  /* Un día completo: los puestos de T.puestosDe. Si ese día hay alguien más, también sale, para poder quitarlo. Un puesto por renglón, todos en la misma ventana.
      Los descansos se ponen con la paleta; otros turnos, tocando el nombre. */
   const ventanaDia = (dia) => {
     const pide = T.puestosDe(dia), sinCrear = pide.filter((c) => !T.horarioDe(semana.horarios, c));
     if (sinCrear.length) return avisar(`Primero cree los turnos de 12 horas (${sinCrear.map((c) => T.CODIGOS[c].nombre).join(', ')}) con el botón Crear ahora.`, 'mal');
     const activa = (a) => semana.personas.find((p) => p.id === a.persona)?.activa !== false;
     const en = (c) => semana.agenda.filter((a) => a.dia === dia && T.trabaja(a) && (dia < hoyStr() || activa(a)) && T.codigo(a) === c).map((a) => a.persona);
-    const puestos = [...pide, ...['C1', 'C3'].filter((c) => en(c).length)];
+    const puestos = [...pide, ...['C1', 'C3', 'C4'].filter((c) => !pide.includes(c) && en(c).length)].flatMap((c) => (en(c).length ? en(c) : ['']).map((id) => [c, id]));
     const nom = (id) => semana.personas.find((p) => p.id === id)?.nombre || 'Otra persona';
     const tiene = (id, c) => { const a = agendado(id, dia), k = T.codigo(a); if (yaPagado(id, dia)) return ' · 🔒 pagado'; return !k || k === c || doble(id, dia) ? '' : ` · ${k === 'F' ? 'No vino' : k === 'X' ? a.horario : k === 'I' ? 'Incapacidad' : T.CODIGOS[k].nombre}`; };
-    const fila = (c) => {
-      const x = T.CODIGOS[c], [ya = '', ...mas] = en(c), l = semana.personas.filter((p) => p.id === ya || (p.activa && p[x.como]));
-      return `<div class="fila"><div class="fila__d"><b>${POL[c] ? pol(c) + ' ' : ''}${esc(x.nombre)}</b><small>${textoHoras(x)}${mas.length ? ` · También: ${esc(mas.map(nom).join(', '))}` : ''}</small></div>
+    const fila = ([c, ya]) => {
+      const x = T.CODIGOS[c], l = semana.personas.filter((p) => p.id === ya || (p.activa && p[x.como]));
+      return `<div class="fila"><div class="fila__d"><b>${POL[c] ? pol(c) + ' ' : ''}${esc(x.nombre)}</b><small>${textoHoras(x)}</small></div>
         <select class="campo" data-cupo="${c}" data-antes="${esc(ya)}" aria-label="${esc(x.nombre)}"><option value="">Nadie</option>${l.map((p) => `<option value="${esc(p.id)}"${p.id === ya ? ' selected' : ''}>${esc(p.nombre + tiene(p.id, c))}</option>`).join('')}</select></div>`;
     };
     const elegidos = () => $$('[data-cupo]', dlg);
     const actuales = (id) => semana.agenda.filter((a) => a.persona === id && a.dia === dia && T.trabaja(a)).map(T.codigo);
     const { f } = abrir(`<h2 id="dlg-t">${fechaLarga(dia)}</h2><div id="y-aviso" aria-live="polite"></div><div class="lista">${puestos.map(fila).join('')}</div>${pie('Guardar')}`, async () => {
+      if (sobra().length) throw new Error('DOS_JUNTOS');
       const sel = elegidos(), cambios = sel.filter((x) => x.value !== x.dataset.antes);
       // Cómo debe quedar cada persona que entra o sale: uno o dos turnos (el mismo en dos puestos es un doble turno)
       const gente = [...new Set(cambios.flatMap((x) => [x.dataset.antes, x.value]).filter(Boolean))].map((id) => {
@@ -1621,17 +1637,22 @@
         }
       } finally { await cola; pintarSemana(); }
     });
-    const ver = () => {
+    // Cómo quedaría el día con lo escogido
+    const quedaria = () => {
       const sel = elegidos(), ids = sel.map((x) => x.value).filter(Boolean), antes = sel.map((x) => x.dataset.antes);
-      // Cómo quedaría el día con lo escogido
       const queda = [...semana.antes, ...semana.agenda].filter((a) => a.dia !== dia || (!ids.includes(a.persona) && !antes.includes(a.persona)));
-      const misma = T.tramo(T.CODIGOS.N)[0], noche = sel.filter((x) => x.value && T.tramo(T.CODIGOS[x.dataset.cupo])[0] === misma).map((x) => x.value);
       for (const x of sel) if (x.value) { const c = T.CODIGOS[x.dataset.cupo]; queda.push({ persona: x.value, dia, como: c.como, puesto: c.puesto || null, tipo: 'turno', falto: false, inicia: c.inicia, termina: c.termina }); }
+      return queda;
+    };
+    const sobra = () => T.sobran(quedaria(), dia, cuentaT);
+    const ver = () => {
+      const sel = elegidos(), ids = sel.map((x) => x.value).filter(Boolean), queda = quedaria(), sob = sobra();
+      const misma = T.tramo(T.CODIGOS.N)[0], noche = sel.filter((x) => x.value && T.tramo(T.CODIGOS[x.dataset.cupo])[0] === misma).map((x) => x.value);
       const faltan = T.faltan(queda, dia, (a) => a.dia < hoyStr() || activa(a));
       const rep = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
       const av = sel.filter((x) => x.value && x.value !== x.dataset.antes && ausente(x.value, dia)).map((x) => `${nom(x.value)} está ${ausente(x.value, dia)} ese día.`);
       rep.forEach((id) => av.push(`${nom(id)} hace dos turnos ese día: cuentan 2.${noche.filter((x) => x === id).length !== 1 ? ' Son a la misma hora.' : ' Son 24 horas seguidas.'}`));
-      $('#y-aviso').innerHTML = (faltan.length ? `<div class="alerta"><b>${pide.length - faltan.length} de ${pide.length}.</b> Falta: ${faltan.map((c) => T.CODIGOS[c].nombre).join(', ')}.</div>` : `<div class="alerta alerta--ok"><b>${textoCompleto(dia)}.</b></div>`) + cajaAvisos(av);
+      $('#y-aviso').innerHTML = (sob.length ? `<div class="alerta alerta--mal">${sob.map((x) => `<p>${esc(diceSobra(x))}. Solo va una persona: ponga «Nadie» en uno de los dos.</p>`).join('')}</div>` : faltan.length ? `<div class="alerta"><b>${pide.length - faltan.length} de ${pide.length}.</b> Falta: ${faltan.map((c) => T.CODIGOS[c].nombre).join(', ')}.</div>` : `<div class="alerta alerta--ok"><b>${textoCompleto(dia)}.</b></div>`) + cajaAvisos(av);
       $('button[type=submit]', f).textContent = av.length ? 'Guardar igual' : 'Guardar';
     };
     f.addEventListener('change', ver); ver();
@@ -1704,6 +1725,12 @@
       $('#u-aviso').innerHTML = (!plan.length && !des.length ? `<div class="alerta alerta--ok">${esQ ? 'Esta quincena' : 'Esta semana'} ya está cubierta.${sueltos.length ? ' Para cambiarla, marque «Volver a repartir todo».' : ''}</div>`
         : faltan.length ? `<div class="alerta"><p><b>No alcanza la gente: ${plural(faltan.length, 'turno queda', 'turnos quedan')} sin cubrir.</b></p>${Object.entries(porPuesto).map(([t, l]) => `<p>${esc(t)}: ${l.join(', ')}</p>`).join('')}<p>Para cubrirlos hace falta otra persona esos días.</p></div>` : '<div class="alerta alerta--ok">Todo queda cubierto.</div>')
         + (rep.length ? `<div class="alerta alerta--mal">${rep.map((x) => `<p>${esc(x)}</p>`).join('')}</div>` : '') + cajaAvisos(cansados);
+      // Lo que ya estaba puesto (y lo propuesto) no puede dejar dos personas juntas ni horas sin nadie
+      const va = [...agenda, ...plan.filter((e) => e.persona).map((e) => ({ ...e.horario, persona: e.persona, dia: e.dia, tipo: 'turno', como: e.como, puesto: e.puesto || null }))];
+      const jun = dias.filter((d) => d >= hoy).flatMap((d) => T.sobran(va, d, cuentaT).map((x) => `${fechaLarga(d)}: ${diceSobra(x)}.`));
+      const solos = dias.filter((d) => d > hoy && !plan.some((e) => e.dia === d && !e.persona) && T.faltan(va, d, cuentaT).length);
+      if (jun.length) $('#u-aviso').insertAdjacentHTML('beforeend', `<div class="alerta alerta--mal"><p><b>Solo va una persona en cada puesto.</b>${!deNuevo && sueltos.length ? ' Marque «Volver a repartir todo».' : ' Cámbielo en Estado del día.'}</p>${jun.slice(0, 6).map((x) => `<p>${esc(x)}</p>`).join('')}</div>`);
+      if (solos.length) $('#u-aviso').insertAdjacentHTML('beforeend', `<div class="alerta"><p>Quedan horas sin nadie: ${solos.map((d) => esc(fechaLarga(d))).join(', ')}. Revise los turnos de otra duración.</p></div>`);
       const celda = (x, d) => {
         const c = x.mios.filter((y) => y.dia === d).map((y) => y.c), a = agenda.find((y) => y.persona === x.p.id && y.dia === d && y.tipo !== 'turno'), k = c[0] || (a ? T.codigo(a) : x.L.includes(d) ? 'L' : '');
         return `<td class="${k ? 'c-' + k : ''}">${k ? c.length > 1 ? c.map(letraDe).join('') : letraDe(k) : ''}</td>`;
@@ -1780,7 +1807,7 @@
   };
   const eventosHorario = () => {
     if (jefe) {
-      modoH = 'quincena'; quiH = qDe(hoyStr());
+      modoH = 'quincena'; quiH = qDe(arranque());
       // En PC también se pinta arrastrando
       const caja = $('#sem-cuadro'); let arrastra = false, ult = null;
       const pinta = (x) => {

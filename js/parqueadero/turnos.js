@@ -4,7 +4,7 @@
      C1 celador con puesto "parqueadero"   C2 celador con puesto "bomba" (el que lee Servi 10)
      C3 y C4: los mismos, de 6 a. m. a 6 p. m.
      Cada día se necesitan D, N y C2: de noche, uno en el parqueadero y uno en la bomba. Sábados, domingos y festivos, también C4.
-     C1 y C3 son un celador de más en el parqueadero: nunca hacen falta, pero C1 sirve para cubrir la noche.
+     En cada puesto (parqueadero o bomba) va una sola persona a la vez, sea empleado o celador: C1 reemplaza a N, y C3 a D.
      L  libre
      Solo para leer lo ya guardado (la página ya no los pone): V vacaciones · P permiso · I incapacidad ·
      F  el turno que tenía, marcado "falto" (Nómina no lo cuenta)
@@ -98,9 +98,30 @@
       .map((a) => { const s = cerca.find(([d]) => d === a.dia)[1]; return { a, r: tramo(a).map((x) => x + s) }; }).sort((x, y) => x.r[0] - y.r[0]);
     return puestosDe(dia).filter((c) => {
       const x = CODIGOS[c], [ini, fin] = tramo(x); let hasta = ini;
-      for (const { a, r } of t) if (((a.como === x.como && (!x.puesto || (a.puesto || 'parqueadero') === x.puesto)) || (c === 'N' && codigo(a) === 'C1')) && r[0] <= hasta) hasta = Math.max(hasta, r[1]);
+      for (const { a, r } of t) if (((a.como === x.como && (!x.puesto || (a.puesto || 'parqueadero') === x.puesto)) || (c === 'N' && codigo(a) === 'C1') || (c === 'D' && codigo(a) === 'C3')) && r[0] <= hasta) hasta = Math.max(hasta, r[1]);
       return hasta < fin;
     });
+  };
+
+  /* Una sola persona por puesto a la vez. lugar: dónde está. juntos: los turnos de otras personas en el mismo puesto que se cruzan con ese.
+     Antes del 23 de diciembre de 2026 sí iban empleado y celador juntos: ahí solo cuenta el mismo turno repetido */
+  const lugar = (a) => (a.como === 'celador' ? a.puesto || 'parqueadero' : 'parqueadero');
+  const DESDE = '2026-12-23', corre = (a) => { const b = Math.round(Date.parse(a.dia + 'T00:00:00Z') / 6e4); return tramo(a).map((x) => x + b); };
+  const juntos = (agenda, a, cuenta = () => true) => {
+    if (!trabaja(a)) return [];
+    const [i, f] = corre(a), c = codigo(a);
+    return agenda.filter((b) => b.persona !== a.persona && trabaja(b) && cuenta(b) && Math.abs(Date.parse(b.dia) - Date.parse(a.dia)) <= 864e5
+      && (a.dia < DESDE ? b.dia === a.dia && TURNOS.includes(c) && codigo(b) === c : lugar(b) === lugar(a) && corre(b)[0] < f && i < corre(b)[1]));
+  };
+  // Los que sobran ese día: [{ lugar, noche, personas }], uno por puesto y jornada
+  const sobran = (agenda, dia, cuenta = () => true) => {
+    const m = new Map(); if (dia < DESDE) return [];
+    for (const a of agenda) if (a.dia === dia && trabaja(a) && cuenta(a)) {
+      const l = juntos(agenda, a, cuenta); if (!l.length) continue;
+      const noche = tramo(a)[1] > 1440, k = lugar(a) + noche, x = m.get(k) || { lugar: lugar(a), noche, personas: [] };
+      x.personas = [...new Set([...x.personas, a.persona, ...l.map((b) => b.persona)])]; m.set(k, x);
+    }
+    return [...m.values()];
   };
 
   const MUCHAS = 'Más de 3 noches seguidas';
@@ -110,9 +131,8 @@
     const m = new Map(), idx = indice(agenda), poner = (k, t) => m.set(k, [...(m.get(k) || []), t]);
     const l = agenda.filter((a) => trabaja(a) && dias.includes(a.dia) && cuenta(a));
     for (const a of l) {
-      const c = codigo(a);
-      const otros = TURNOS.includes(c) ? l.filter((b) => b !== a && b.dia === a.dia && codigo(b) === c) : [];
-      if (otros.length) poner(clave(a.persona, a.dia), `${CODIGOS[c].nombre} repetido: también ${otros.map((b) => nombre(b.persona)).join(' y ')}`);
+      const otros = [...new Set(juntos(agenda, a, cuenta).map((b) => nombre(b.persona)))];
+      if (otros.length) poner(clave(a.persona, a.dia), `Hay más de una persona en ${lugar(a) === 'bomba' ? 'la bomba' : 'el parqueadero'} a la misma hora: también ${otros.join(' y ')}`);
       const k = clave(a.persona, a.dia), par = todos(idx.get(k)).filter(trabaja).map(tramo);
       if (par.length === 2 && !m.get(k)?.includes(MISMA_HORA) && par[0][0] < par[1][1] && par[1][0] < par[0][1]) poner(k, MISMA_HORA);
       const v = todos(idx.get(clave(a.persona, masDias(a.dia, -1)))).find((x) => trabaja(x) && tramo(x)[1] - 1440 >= tramo(a)[0]);
@@ -126,6 +146,6 @@
     return m;
   };
 
-  const api = { CODIGOS, PUESTOS, TURNOS, DE_DIA, puestosDe, especial, festivo, codigo, trabaja, horas, clave, indice, todos, tramo, horarioDe, resumen, faltan, avisos, masDias, lunesDe, diasDe, semanasDe };
+  const api = { CODIGOS, PUESTOS, TURNOS, DE_DIA, puestosDe, especial, festivo, codigo, trabaja, horas, clave, indice, todos, tramo, horarioDe, resumen, faltan, lugar, juntos, sobran, avisos, masDias, lunesDe, diasDe, semanasDe };
   if (typeof module !== 'undefined') module.exports = api; else window.ParqTurnos = api;
 })();

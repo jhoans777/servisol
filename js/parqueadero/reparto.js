@@ -4,6 +4,7 @@
    - No pone a quien ese día ya tiene algo (turno, libre, permiso, vacaciones o incapacidad).
    - Primero, que todo quede cubierto: uno de día en el parqueadero; de noche, uno en el parqueadero y uno en la bomba.
      Los sábados, domingos y festivos (especial), también uno de día en la bomba.
+   - En cada puesto va una sola persona a la vez, sea empleado o celador: no se propone nada que se cruce con quien ya está ahí.
    - Nunca: menos de 12 horas entre turno y turno (nada de 24 horas seguidas) ni más de 3 noches seguidas, sumando las de celador.
      Si por eso no alcanza la gente, queda sin cubrir lo que menos pesa: el de la bomba de día.
    - Los descansos pedidos (libres) y no pasar de 6 días seguidos se cumplen siempre que alcance la gente; si no, se trabaja más.
@@ -104,14 +105,14 @@
     for (const p of activas) for (const d of dias) if (cerrado(p.id, d)) ocupado.add(p.id + d);
 
     const espacios = [];
-    // La noche del parqueadero también la cubre quien ya esté puesto ahí como celador
+    // El parqueadero también lo cubre quien ya esté puesto ahí como celador
     for (const dia of dias) for (const [como, puesto] of [['empleado', null], ['celador', 'bomba']]) {
-      const mismo = (a) => (a.como === como && (!puesto || puestoDe(a) === puesto)) || (!puesto && a.como === 'celador' && puestoDe(a) === 'parqueadero' && deNoche(a));
+      const mismo = (a) => (a.como === como && (!puesto || puestoDe(a) === puesto)) || (!puesto && a.como === 'celador' && puestoDe(a) === 'parqueadero');
       const tramos = puestos.filter(mismo).map((a) => a.r);
-      const hs = [...turnosDe(horarios, como)].sort((x, y) => enMin(x.inicia) - enMin(y.inicia)), deDia = puesto && especial(dia) && horarios.find((h) => h.inicia === '06:00' && h.termina === '18:00');
+      const hs = [...turnosDe(horarios, como)].sort((x, y) => enMin(x.inicia) - enMin(y.inicia) || tam(rango(y, dia)) - tam(rango(x, dia))), deDia = puesto && especial(dia) && horarios.find((h) => h.inicia === '06:00' && h.termina === '18:00');
       for (const h of como === 'celador' ? [...(deDia ? [deDia] : []), ...hs.slice(0, 1)] : hs) {
         const r = rango(h, dia), t2 = tramos.concat(espacios.filter(mismo).map((e) => e.r));
-        if (r[0] > ahora && huecos(r[0], r[1], t2).length) espacios.push({ dia, como, horario: h, r, noche: deNoche(h), ...(puesto ? { puesto } : {}) });
+        if (r[0] > ahora && !t2.some((x) => cruza(x, r))) espacios.push({ dia, como, horario: h, r, noche: deNoche(h), ...(puesto ? { puesto } : {}) });
       }
     }
 

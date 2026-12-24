@@ -30,7 +30,7 @@ test('puestos sin cubrir', () => {
 test('avisos: puesto repetido y salir a las 6 para entrar a las 6', () => {
   const dias = T.diasDe('2026-12'), n = (x) => x.toUpperCase();
   const m = T.avisos([t('a', '01', 'D'), t('b', '01', 'D'), t('c', '01', 'C1'), t('d', '01', 'C2'), t('c', '02', 'D'), t('e', '05', 'N'), t('e', '06', 'N'), t('e', '07', 'D', { falto: true })], dias, n);
-  assert.match(m.get('a|2026-12-01')[0], /Día repetido: también B/);
+  assert.match(m.get('a|2026-12-01')[0], /más de una persona en el parqueadero.*también B/);
   assert.match(m.get('c|2026-12-02')[0], /Sin descanso/);
   assert.match(m.get('c|2026-12-01')[0], /Sin descanso/);
   assert.equal(m.size, 4); // ni C1 con C2, ni noche tras noche, ni la falta
@@ -61,10 +61,22 @@ test('dos turnos el mismo día cuentan 2, y una falta en uno no borra el otro', 
 test('sábados, domingos, festivos, 24 y 31 de diciembre: también uno de día en la bomba', () => {
   assert.deepEqual(['2026-12-20', '2026-12-24', '2026-12-25', '2026-12-26', '2027-01-11'].map((d) => T.puestosDe(d).length), [3, 4, 4, 4, 4]); // antes del 23 de diciembre no se pedía
   const dc = (puesto) => ({ ...t('a', '26', 'D'), como: 'celador', puesto });
-  assert.deepEqual([dc('parqueadero'), dc('bomba')].map(T.codigo), ['C3', 'C4']); assert.deepEqual(T.faltan([dc('parqueadero')], '2026-12-26'), ['D', 'C4', 'N', 'C2']);
+  assert.deepEqual([dc('parqueadero'), dc('bomba')].map(T.codigo), ['C3', 'C4']); assert.deepEqual(T.faltan([dc('parqueadero')], '2026-12-26'), ['C4', 'N', 'C2']); // solo va uno: el celador del parqueadero reemplaza al empleado
   assert.equal(T.resumen(T.indice([dc('bomba')]), 'a', T.diasDe('2026-12')).C, 1);
 });
 test('avisa la cuarta noche seguida', () => {
   const m = T.avisos(['01', '02', '03', '04'].map((d) => t('a', d, 'N')), T.diasDe('2026-12'), String);
   assert.deepEqual([...m], [['a|2026-12-04', ['Más de 3 noches seguidas']]]);
+});
+test('en cada puesto va una sola persona a la vez, sea empleado o celador', () => {
+  const dc = (p, puesto) => ({ ...t(p, '26', 'D'), como: 'celador', puesto }), junta = (...l) => T.sobran(l, '2026-12-26').map((x) => [x.lugar, x.noche, x.personas.sort().join('')]);
+  assert.deepEqual(junta(t('a', '26', 'D'), t('b', '26', 'D')), [['parqueadero', false, 'ab']]);
+  assert.deepEqual(junta(t('a', '26', 'N'), t('b', '26', 'C1')), [['parqueadero', true, 'ab']]);
+  assert.deepEqual(junta(t('a', '26', 'D'), dc('b', 'parqueadero')), [['parqueadero', false, 'ab']]);
+  assert.deepEqual(junta(t('a', '26', 'C2'), t('b', '26', 'C2')), [['bomba', true, 'ab']]);
+  assert.deepEqual(junta(dc('a', 'bomba'), dc('b', 'bomba')), [['bomba', false, 'ab']]);
+  assert.deepEqual(junta(t('a', '26', 'D'), t('b', '26', 'M')), [['parqueadero', false, 'ab']]); // de otra duración, pero se cruzan
+  assert.deepEqual(junta(t('a', '26', 'D'), dc('b', 'bomba'), t('c', '26', 'N'), t('d', '26', 'C2'), t('e', '25', 'N')), []); // el día completo
+  assert.deepEqual(junta(t('a', '26', 'D'), t('b', '26', 'D', { falto: true })), []);
+  assert.deepEqual(T.sobran([t('a', '10', 'N'), t('b', '10', 'C1')], '2026-12-10'), []); // antes sí iban juntos
 });

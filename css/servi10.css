@@ -363,12 +363,14 @@ html:not([data-tema="oscuro"]) .s10 .adm__tab:not([aria-current]):hover{backgrou
 .quien button[aria-checked="true"]{background:var(--c);color:#fff;box-shadow:0 8px 18px -10px var(--c)}
 .quien button[aria-checked="true"] i{background:#fff}
 .quien button[aria-checked="true"] small{color:rgba(255,255,255,.85)}
-.horas-env{padding:0;overflow:auto;max-height:calc(100dvh - var(--adm) - 150px)}
+/* Los 15 o 16 días siempre caben a lo ancho: el cuadro no se corre para los lados ni por dentro */
+.horas-env{padding:0;container-type:inline-size}
 /* Mapa de calor por horas: filas = horas de 4 a. m. a 10 p. m., columnas = días */
-.hm{--hm-h:26px;display:grid;grid-template-columns:86px repeat(var(--n),minmax(40px,1fr));min-width:max-content;gap:2px;padding:0 4px 4px 0;background:var(--sup)}
-.hm-esq{position:sticky;left:0;top:0;z-index:4;background:var(--sup);display:flex;align-items:flex-end;padding:6px 8px;font:700 12px "Barlow Condensed",sans-serif;text-transform:uppercase;color:var(--tinta-suave);box-shadow:inset -1px -2px 0 var(--borde)}
-.hm-esq--pie{top:auto;align-items:center;font-size:11px}
-.hm-dia{position:sticky;top:0;z-index:3;border:0;font:inherit;color:inherit;background:var(--sup);text-align:center;padding:5px 2px 4px;box-shadow:inset 0 -2px 0 var(--s10-rojo);cursor:pointer}
+.hm{--hm-h:clamp(20px,calc((100dvh - var(--adm) - 168px) / 18 - 2px),28px);--hm-arriba:calc(var(--adm) + 73px);
+  display:grid;grid-template-columns:86px repeat(var(--n),minmax(0,1fr));gap:2px;padding:0 4px 4px 0;background:var(--sup);border-radius:inherit}
+.hm-esq{position:sticky;top:var(--hm-arriba);z-index:4;min-width:0;background:var(--sup);display:flex;align-items:flex-end;padding:6px 8px;font:700 12px "Barlow Condensed",sans-serif;text-transform:uppercase;color:var(--tinta-suave);box-shadow:inset -1px -2px 0 var(--borde)}
+.hm-esq--pie{position:static;align-items:center;font-size:11px}
+.hm-dia{position:sticky;top:var(--hm-arriba);z-index:3;min-width:0;overflow:hidden;border:0;font:inherit;color:inherit;background:var(--sup);text-align:center;padding:5px 2px 4px;box-shadow:inset 0 -2px 0 var(--s10-rojo);cursor:pointer}
 .hm-dia small{display:block;font:600 10px Inter,sans-serif;text-transform:uppercase;color:var(--tinta-suave)}
 .hm-dia b{display:block;font:700 18px/1 "Barlow Condensed",sans-serif}
 .hm-dia i{display:inline-block;font:700 9px Inter,sans-serif;font-style:normal;background:var(--s10-rojo);color:#fff;border-radius:4px;padding:0 3px;margin-top:1px}
@@ -377,9 +379,10 @@ html:not([data-tema="oscuro"]) .s10 .adm__tab:not([aria-current]):hover{backgrou
 .hm-dia.dom i{background:#fff;color:var(--s10-rojo)}
 .hm-dia.hoy{box-shadow:inset 0 -4px 0 var(--s10-rojo-hondo)}
 @media (hover:hover){.hm-dia:not(.dom):hover{background:var(--tinte)}}
-.hm-h{position:sticky;left:0;z-index:2;background:var(--sup);display:flex;align-items:center;justify-content:flex-end;padding:0 8px;height:var(--hm-h);font-size:11px;font-weight:600;color:var(--tinta-suave);white-space:nowrap;box-shadow:inset -1px 0 0 var(--borde)}
+.hm-h{background:var(--sup);display:flex;align-items:center;justify-content:flex-end;padding:0 8px;height:var(--hm-h);font-size:11px;font-weight:600;color:var(--tinta-suave);white-space:nowrap;box-shadow:inset -1px 0 0 var(--borde)}
 .hm-h.solo-ok{color:#64748b}
-.hm-c{height:var(--hm-h);border:0;border-radius:5px;padding:0;font:700 16px/1 "Barlow Condensed",sans-serif;cursor:pointer;display:grid;place-items:center;
+.hm-h .corta{display:none}
+.hm-c{height:var(--hm-h);min-width:0;border:0;border-radius:5px;padding:0;font:700 16px/1 "Barlow Condensed",sans-serif;cursor:pointer;display:grid;place-items:center;
   transition:transform 120ms var(--ease-out),box-shadow 120ms ease}
 .hm-c:active{transform:scale(.94)}
 @media (hover:hover){.hm-c:hover{box-shadow:0 0 0 2px var(--tinta);z-index:1}}
@@ -393,9 +396,29 @@ html:not([data-tema="oscuro"]) .s10 .adm__tab:not([aria-current]):hover{backgrou
 .cuadre.s10-exceso{border-color:#b91c1c;background:#fff1f2}
 .s10-exceso summary,.avisos .s10-exceso,#hm-pop .s10-exceso{color:#b91c1c;font-weight:700}
 .hm-c--nada{background:var(--sep);cursor:default}
-.hm-nov{display:flex;flex-direction:column;gap:3px;padding:4px 2px;background:var(--sobre);border-radius:5px;min-height:26px}
+.hm-nov{min-width:0;display:flex;flex-direction:column;gap:3px;padding:4px 2px;background:var(--sobre);border-radius:5px;min-height:26px}
 .hm-nov span{display:flex;gap:3px;align-items:center;font-size:10px;font-weight:600;background:var(--c);color:var(--tx);border-radius:5px;padding:2px 3px;white-space:nowrap;overflow:hidden}
 .hm-nov b{font:800 9.5px Inter,sans-serif}
+/* Columnas angostas (tableta): el nombre va debajo de la novedad */
+@container (max-width:1180px){
+  .hm-nov span{flex-direction:column;align-items:stretch;gap:0;font:600 11.5px/1.15 "Barlow Condensed",sans-serif;text-align:center}
+}
+/* Celular: la hora va corta y las novedades de lado */
+@container (max-width:700px){
+  .hm{grid-template-columns:34px repeat(var(--n),minmax(0,1fr));gap:1px;padding-right:2px}
+  .hm-esq{padding:4px 2px;font-size:10px}
+  .hm-esq--pie span{writing-mode:vertical-rl;transform:rotate(180deg)}
+  .hm-h{padding:0 3px;font-size:9.5px}
+  .hm-h .larga{display:none}.hm-h .corta{display:inline}
+  .hm-dia{padding:5px 0 4px}
+  .hm-dia small{font:600 10px "Barlow Condensed",sans-serif}
+  .hm-dia b{font-size:15px}
+  .hm-dia i{padding:0 2px}
+  .hm-c{border-radius:3px;font-size:14px}
+  .hm-nov{align-items:center;padding:3px 0}
+  .hm-nov span{writing-mode:vertical-rl;flex-direction:row;gap:3px;padding:3px 1px;font-size:11px;line-height:1.1;border-radius:4px}
+  .hm-nov b{font:800 9px Inter,sans-serif}
+}
 .hm-ley{display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 0 8px;font-size:12px;color:var(--tinta-suave)}
 .hm-ley span{display:inline-flex;align-items:center;gap:6px}
 .hm-ley i{display:inline-grid;place-items:center;min-width:24px;height:20px;border-radius:5px;font:700 13px/1 "Barlow Condensed",sans-serif;font-style:normal;padding:0 4px}

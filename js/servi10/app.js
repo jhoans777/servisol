@@ -741,6 +741,7 @@
   const sufijo = (h) => (h < 12 || h === 24 ? 'a. m.' : h === 12 ? 'm.' : 'p. m.');
   const n12 = (h) => h % 12 || 12;
   const franjaTxt = (h) => sufijo(h) === sufijo(h + 1) ? `${n12(h)}–${n12(h + 1)} ${sufijo(h)}` : `${n12(h)} ${sufijo(h)}–${n12(h + 1)} ${sufijo(h + 1)}`;
+  const franjaCorta = (h) => `${n12(h)} ${h === 12 ? 'm' : h < 12 ? 'am' : 'pm'}`; // en celular: la hora en que empieza
   // Quién cubre cada hora de un día: completa (cuenta) o solo una parte (se nombra, no cuenta)
   const quienesHora = (lista, f, h) => {
     const a = h * 60, z = a + 60, out = [];
@@ -773,7 +774,7 @@
       const fe = festivo(f), w = diaSem(f);
       return `<button type="button" class="hm-dia${w === 0 || fe ? ' dom' : ''}${f === hoy ? ' hoy' : ''}" data-dia-h="${f}"${fe ? ` title="${esc(fe)}"` : ''}><small>${DIAS[w]}</small><b>${+f.slice(8)}</b>${fe ? '<i>F</i>' : ''}</button>`;
     }).join('');
-    const filas = horas.map((h) => `<div class="hm-h${h < SOLO_HASTA ? ' solo-ok' : ''}">${franjaTxt(h)}</div>` + dias.map((f) => {
+    const filas = horas.map((h) => `<div class="hm-h${h < SOLO_HASTA ? ' solo-ok' : ''}"><span class="larga">${franjaTxt(h)}</span><span class="corta">${franjaCorta(h)}</span></div>` + dias.map((f) => {
       const qs = quienesHora(lista, f, h), n = ocupacion(qs, h);
       const mio = quien && qs.some((x) => x.b.id === quien);
       const cls = algo(f) ? nivel(n, h, diaSem(f) === 0) : 'nada';
@@ -785,7 +786,7 @@
     }).join('');
     const hz = $('#horas');
     hz.style.setProperty('--n', dias.length);
-    hz.innerHTML = `<div class="hm-esq">Hora</div>${cab}${filas}<div class="hm-esq hm-esq--pie">Novedades</div>${pie}`;
+    hz.innerHTML = `<div class="hm-esq">Hora</div>${cab}${filas}<div class="hm-esq hm-esq--pie"><span>Novedades</span></div>${pie}`;
     $('#hm-ley').innerHTML = `<span><i class="hm-c--cero">0</i>Sin cobertura</span><span><i class="hm-c--solo">1</i>Solo</span><span><i class="hm-c--solo-ok">1</i>Solo de 4 a 6 a. m. o en domingo (permitido)</span><span><i class="hm-c--ideal">2</i>Ideal</span><span><i class="hm-c--mas">3</i>Refuerzo</span><span><i class="hm-c--exceso">4+</i>Exceso de capacidad</span>`;
     cerrarPop();
   };
@@ -954,12 +955,31 @@
         ...lista.map((b) => { const r = resumenBombero(b, dias); return [b.nombre, ...dias.map((f) => pinta(celdas[llave(b.id, f)])), r.total, r.noc, r.domfest, r.DES, r.VAC, r.INC, r.NR, r.PER]; }),
       ],
     };
+    // El mismo cuadro por horas de la pantalla: cuántos bomberos hay en cada hora, con sus colores, y abajo las novedades
+    const NIVEL = { cero: ['#d9261c', '#ffffff'], solo: ['#f5b301', '#3b2a00'], 'solo-ok': ['#c7d2de', '#1e293b'], ideal: ['#22a352', '#ffffff'], mas: ['#1d6fd8', '#ffffff'], exceso: ['#7f1d1d', '#ffffff'], nada: ['#eceff1', '#1e293b'] };
+    const color = (n, v) => ({ v, fondo: NIVEL[n][0], letra: NIVEL[n][1], negrita: true });
+    const gente = dias.map((f) => lista.some((b) => segmentos(b, f).length));
+    const novs = dias.map((f) => lista.map((b) => [b, NOVEDADES[celdas[llave(b.id, f)]?.novedad], celdas[llave(b.id, f)]?.novedad]).filter((x) => x[1]));
+    const ley = [['cero', '0', 'Sin nadie'], ['solo', '1', 'Uno solo'], ['solo-ok', '1', 'Uno solo (permitido)'], ['ideal', '2', 'Ideal'], ['mas', '3', 'Refuerzo'], ['exceso', '4+', 'Exceso']];
+    const leyH = [0, 1].map((r) => { const f = ['']; ley.slice(r * 3, r * 3 + 3).forEach(([n, v, t], i) => { f[1 + i * 5] = color(n, v); f[2 + i * 5] = t; }); return f; });
+    const porHoras = {
+      nombre: 'Por horas', titulo: `EDS Servi 10 · Bomberos por hora · ${$('#q-nombre').textContent} de ${q.anio}`, arriba: leyH, alto: 21, fijaNombre: true, imprime: true,
+      columnas: [{ t: 'Hora', ancho: 19 }, ...dias.map((f) => ({ t: `${DIAS[diaSem(f)]} ${+f.slice(8)}${festivo(f) ? ' F' : ''}`, tipo: 'num', ancho: 8.5, ...(diaSem(f) === 0 || festivo(f) ? ROJO : { fondo: '#1f2937', letra: '#ffffff' }) }))],
+      filas: [
+        ...Array.from({ length: H_FIN - H_INI }, (_, i) => H_INI + i).map((h) => [franjaTxt(h), ...dias.map((f, i) => {
+          if (!gente[i]) return color('nada', '');
+          const n = ocupacion(quienesHora(lista, f, h), h);
+          return color(nivel(n, h, diaSem(f) === 0), n);
+        })]), [],
+        ...Array.from({ length: Math.max(0, ...novs.map((x) => x.length)) }, (_, r) => [r ? '' : 'Novedades', ...novs.map((x) => (x[r] ? { v: `${x[r][2]} ${nombreCorto(x[r][0])}`, fondo: x[r][1].c, letra: x[r][1].tx, negrita: true, encoge: true } : ''))]),
+      ],
+    };
     const tabla = {
       nombre: 'Turnos', columnas: [{ t: 'Código', ancho: 8 }, { t: 'Nombre', ancho: 18 }, { t: 'Horario', ancho: 36 }, { t: 'Horas', tipo: 'num', ancho: 8 }],
       filas: [...leyT.map((t) => [{ v: t.codigo, fondo: t.color, letra: t.tx, negrita: true }, t.nombre, textoTramos(t.tramos), Number(t.horas)]), [],
         ...Object.entries(NOVEDADES).map(([k, n]) => [{ v: k, fondo: n.c, letra: n.tx, negrita: true }, n.t])],
     };
-    const bytes = X.libro([cuadro, tabla]);
+    const bytes = X.libro([cuadro, porHoras, tabla]);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     a.download = `servi10-cuadro-${q.anio}-${String(q.mes).padStart(2, '0')}-Q${q.n}.xlsx`;
@@ -999,7 +1019,6 @@
     hm.addEventListener('pointerover', (ev) => { if (ev.pointerType !== 'mouse') return; const c = ev.target.closest('.hm-c'); if (c && c !== popDe && !popFijo) abrirPop(c); });
     hm.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse' && !popFijo) cerrarPop(); });
     document.addEventListener('pointerdown', (ev) => { if (popDe && !ev.target.closest('.hm-c, #hm-pop')) cerrarPop(); });
-    $('#horas-env').addEventListener('scroll', cerrarPop, { passive: true });
     window.addEventListener('scroll', cerrarPop, { passive: true });
     $('[data-copiar]').addEventListener('click', copiarAnterior);
     $('[data-auto]').addEventListener('click', asignacionAutomatica);

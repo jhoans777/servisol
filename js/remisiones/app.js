@@ -582,7 +582,7 @@
   const vecesDe = (r) => Math.max(r.impresiones_count || 0, veces()[r.id] || 0);
   const imprimirRem = async (r) => {
     const n = vecesDe(r), s = [...mio().salidas, mio().salida].find((x) => x?.id === r.salida_id);
-    try { await window.RemTiquete.imprimir(r, { ajustes: ajustes(), copia: n > 0, km: s?.km_inicial }); }
+    try { if (await window.RemTiquete.imprimir(r, { ajustes: ajustes(), copia: n > 0, km: s?.km_inicial }) !== 'puente' && window.ServisolImpresora.hayPuente()) return; } // en la app: canceló, no cuenta como impreso
     catch (e) { console.warn('[Entregas] imprimir', e); return avisar('No se pudo imprimir. Use Compartir.', 'mal'); }
     try { localStorage.setItem(claveVeces(), JSON.stringify({ ...Object.fromEntries(Object.entries(veces()).slice(-200)), [r.id]: n + 1 })); } catch {}
     await Q.poner('impresion', { remision: r.id, veces: n + 1 }, true); enviar();
@@ -962,6 +962,7 @@
   };
 
   /* ---------- Arranque ---------- */
+  if (window.ServisolAndroid?.elegir) { const b = $('#elegir-impresora'); b.hidden = false; b.addEventListener('click', () => window.ServisolAndroid.elegir().catch((e) => avisar(e.message, 'mal'))); }
   $('#sesion').addEventListener('click', () => { mostrar('entrar'); $('#en-clave').focus(); });
   Z.sesion({ etiqueta: 'Entregas', app: 'remisiones', cache: 'rem_', sinSenal: true,
     // Con entregas por enviar no se cierra la sesión: se quedarían en el celular sin que nadie las vea

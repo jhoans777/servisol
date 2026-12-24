@@ -20,7 +20,7 @@ const ARCHIVOS_PARQUEADERO = ['parqueadero.html', 'manifest-parqueadero.json', '
   'js/parqueadero/respaldo.js', 'js/parqueadero/recibo.js', 'js/impresora.js', 'js/parqueadero/avisos.js', 'js/parqueadero/app.js', ...COMUNES];
 // Al cambiar una lista se sube el número de su copia
 const PAGINAS = {
-  'entregas.html': { copia: 'servisol-remisiones-2', archivos: ARCHIVOS },
+  'entregas.html': { copia: 'servisol-remisiones-3', archivos: ARCHIVOS },
   'llenadero.html': { copia: 'servisol-llenadero-1', archivos: ARCHIVOS_LLENADERO },
   'parqueadero.html': { copia: 'servisol-parqueadero-2', archivos: ARCHIVOS_PARQUEADERO },
 };

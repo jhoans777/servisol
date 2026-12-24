@@ -613,3 +613,10 @@ Archivo `86-sin-senal.sql`. Va después del 85. Se puede repetir; no borra datos
 - Mientras falte el 86, la página no pierde nada: lo hecho sin señal en Parqueadero se queda guardado en ese equipo hasta que se instale.
 
 Si vuelve a correr el 71, corra otra vez el 84 y el 86 al final.
+
+### Parqueadero: el turno fijo descansa un sábado y el siguiente un domingo (87)
+Archivo `87-parqueadero-descanso-alternado.sql`. Va después del 86. Se puede repetir; no cambia ni borra lo que ya está en el horario. Córralo **antes** de publicar la página, y publíquela enseguida (la página anterior ya no podrá guardar turnos fijos): péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las tres filas.
+- Quien tiene turno fijo descansa **un solo día por semana**: un fin de semana el sábado y el siguiente el domingo, sin importar la quincena ni el mes. Reemplaza los descansos del 73 y el 75.
+- Los días ya puestos siguen con los descansos de antes. Para cambiarlos: **Horarios → 📌 Turno fijo**, abra a la persona y guárdelo otra vez. Después, **Asignación automática** con «Volver a repartir todo», para cubrir sus días de descanso.
+
+Si vuelve a correr el 73 o el 75, corra otra vez el 87 al final.

@@ -86,16 +86,17 @@ test('en el mes, todos terminan con las mismas horas', () => {
   const h = seguidas(17, gente); assert(dif(h, ['a', 'b', 'c', 'd']) <= 24 && dif(h, ['x', 'y', 'z']) <= 24, JSON.stringify(h)); // cuatro meses seguidos no se van corriendo
 });
 test('el fijo hace su turno y trabaja más; los demás quedan iguales entre sí', () => {
-  const fijos = [{ persona: 'pedro', horario_id: 'D', como: 'empleado', puesto: null, descansos: [3], desde: dias[0] }];
+  const fijos = [{ persona: 'pedro', horario_id: 'D', como: 'empleado', puesto: null, descansos: [6], desde: dias[0] }];
   const gente = [e('pedro'), e('a'), e('b'), c('x'), c('y'), c('z')];
   const p = R.proponer({ ...base, personas: gente, fijos }), suyos = p.filter((x) => x.persona === 'pedro');
-  assert.deepEqual(suyos.map((x) => x.dia), dias.filter((_, i) => i !== 2)); assert(suyos.every((x) => x.horario === D));
+  assert.deepEqual(suyos.map((x) => x.dia), dias.filter((_, i) => i !== 5)); // solo descansa el sábado
+  assert(suyos.every((x) => x.horario === D));
   const h = seguidas(4, gente, { fijos }); assert.equal(h.a, h.b); assert(h.pedro > h.a, JSON.stringify(h));
-  assert.deepEqual(R.descansos({ ...base, personas: gente, plan: p, hoy: dias[0], fijos }).filter((x) => x.persona === 'pedro').map((x) => x.dia), [dias[2]]);
+  assert.deepEqual(R.descansos({ ...base, personas: gente, plan: p, hoy: dias[0], fijos }).filter((x) => x.persona === 'pedro').map((x) => x.dia), [dias[5]]);
 });
 test('al fijo no se le ponen otros turnos aunque falte gente', () => {
-  const fijos = [{ persona: 'pedro', horario_id: 'D', como: 'empleado', puesto: null, descansos: [3], desde: dias[0] }];
-  assert(R.proponer({ ...base, personas: [e('pedro')], fijos }).every((x) => x.persona !== 'pedro' || (x.horario === D && x.dia !== dias[2])));
+  const fijos = [{ persona: 'pedro', horario_id: 'D', como: 'empleado', puesto: null, descansos: [6], desde: dias[0] }];
+  assert(R.proponer({ ...base, personas: [e('pedro')], fijos }).every((x) => x.persona !== 'pedro' || (x.horario === D && x.dia !== dias[5])));
 });
 test('quien tiene los dos puestos ayuda a emparejar', () => {
   const h = seguidas(4, [e('a'), e('b'), e('c'), { ...e('m'), celador: true }, { ...e('n'), celador: true }, c('x')]);
@@ -126,10 +127,11 @@ const quincenas = (lista, personas, fijos) => {
   return { ag, r };
 };
 test('quincena: todo cubierto, mismas horas, y el fijo solo en lo suyo', () => {
-  const { ag, r } = quincenas([['2027-01', 1], ['2027-01', 2], ['2027-02', 1], ['2027-02', 2]], equipo, fijoP([6, 7]));
+  const { ag, r } = quincenas([['2027-01', 1], ['2027-01', 2], ['2027-02', 1], ['2027-02', 2]], equipo, fijoP([6]));
   for (const { ds, p, des } of r) {
     const k = cuenta(p); assert(dif(Object.fromEntries(ids6.map((i) => [i, k[i]])), ids6) <= 2, JSON.stringify(k)); // hasta 2: una quincena compensa la otra
-    assert(p.filter((x) => x.persona === 'pedro').every((x) => x.horario === D && x.como === 'empleado' && ![0, 6].includes(new Date(x.dia + 'T12:00:00Z').getUTCDay())));
+    assert(p.filter((x) => x.persona === 'pedro').every((x) => x.horario === D && x.como === 'empleado'));
+    assert.deepEqual(des.filter((x) => x.persona === 'pedro').map((x) => x.dia), ds.filter((d) => R.fijoDescansa(fijoP([6])[0], d)));
     for (const q of equipo) { const libre = des.filter((x) => x.persona === q.id).length; assert(libre >= 2, q.id); assert.equal(libre + (k[q.id] || 0), ds.length); }
   }
   for (const m of ['2027-01', '2027-02']) { const h = {}; ag.filter((a) => a.dia.startsWith(m)).forEach((a) => { h[a.persona] = (h[a.persona] || 0) + 1; }); assert(dif(h, ids6) <= 1, JSON.stringify(h)); }
@@ -159,7 +161,7 @@ test('lo cerrado no se toca', () => {
 
 /* ---------- Reglas del 22 de diciembre: cubrir todo, 3 noches, celadores de día y descansos del fijo ---------- */
 const T = require('../js/parqueadero/turnos.js');
-const conFijo = (cuantos, descansos = [6, 7]) => [{ persona: 'pedro', horario_id: 'D', como: 'empleado', puesto: null, descansos, cuantos, desde: '2026-01-01' }];
+const conFijo = (primero) => [{ persona: 'pedro', horario_id: 'D', como: 'empleado', puesto: null, descansos: [primero], desde: '2027-01-01' }];
 const quin = (personas, fijos, agenda = []) => R.proponer({ ...base, libres: 2, dias: QUI('2027-01', 1), personas, fijos, agenda, especial: T.especial });
 const limpio = (p) => {
   for (const id of new Set(p.map((x) => x.persona).filter(Boolean))) {
@@ -168,8 +170,8 @@ const limpio = (p) => {
     for (const d of n) assert(![1, 2, 3].every((k) => n.has(mas(d, k))), id);
   }
 };
-test('5 personas, el fijo con 2 descansos: todo cubierto y todos descansan', () => {
-  for (const [fijo, turnosFijo] of [[conFijo(2), 13], [conFijo(0), 15]]) {
+test('5 personas, el fijo alternando sábado y domingo: todo cubierto y todos descansan', () => {
+  for (const [fijo, turnosFijo] of [[conFijo(6), 13], [conFijo(7), 13]]) {
     const p = quin([e('pedro'), ...ids6.slice(0, 4).map(dos)], fijo), k = cuenta(p); limpio(p);
     assert.equal(p.length, 51); assert(p.every((x) => x.persona)); // 15 días × 3 y 6 días con uno más
     assert.equal(k.pedro, turnosFijo); assert(ids6.slice(0, 4).every((i) => k[i] <= 10), JSON.stringify(k));
@@ -182,10 +184,49 @@ test('las noches de la quincena anterior cuentan para las 3 seguidas', () => {
   const p = quin([dos('a'), dos('b'), dos('c'), dos('d'), dos('f')], [], antes);
   assert(!p.some((x) => x.persona === 'a' && x.dia === '2027-01-01'));
 });
-test('descansos del fijo: los que se piden, en los días que puede y repartidos', () => {
-  const l = (f, mes, q) => QUI(mes, q).filter((d) => R.fijoDescansa(f, d));
-  assert.deepEqual(l({ descansos: [6, 7], cuantos: 2 }, '2027-01', 1), ['2027-01-03', '2027-01-10']); assert.equal(l({ descansos: [6, 7], cuantos: 0 }, '2027-01', 1).length, 0);
-  assert.equal(l({ descansos: [7], cuantos: 4 }, '2027-01', 1).length, 2); assert.equal(l({ descansos: [6, 7], cuantos: null }, '2027-01', 1).length, 4); assert.equal(l({ descansos: [6, 7] }, '2027-01', 1).length, 4);
-  for (const n of [1, 2, 3, 4]) assert.equal(l({ descansos: [1, 2, 3, 4, 5, 6, 7], cuantos: n }, '2027-02', 2).length, n);
-  const p = quin([e('pedro'), ...ids6.map(dos)], conFijo(2)); assert.equal(p.filter((x) => x.persona === 'pedro').length, 13);
+test('el fijo descansa un solo día por semana y alterna sábado y domingo, sin importar quincena, mes ni año', () => {
+  const semana = (d) => Math.floor((Date.parse(d + 'T00:00:00Z') / 864e5 + 3) / 7), dia = (d) => new Date(d + 'T12:00:00Z').getUTCDay();
+  for (const primero of [6, 7]) for (const desde of ['2026-12-28', '2026-12-31', '2027-01-02', '2027-01-03']) {
+    const f = { descansos: [primero], desde }, l = [...Array(800)].map((_, i) => mas(desde, i)).filter((d) => R.fijoDescansa(f, d));
+    assert(l.every((d) => [0, 6].includes(dia(d))));
+    for (let i = 1; i < l.length; i++) { assert.equal(semana(l[i]) - semana(l[i - 1]), 1, l[i]); assert.notEqual(dia(l[i]), dia(l[i - 1]), l[i]); }
+    if (desde < '2027-01-02') assert.equal(l[0], primero === 6 ? '2027-01-02' : '2027-01-03');
+  }
+});
+test('turnos fijos guardados con la regla de antes también alternan', () => {
+  const l = (descansos, cuantos) => QUI('2027-01', 1).filter((d) => R.fijoDescansa({ descansos, cuantos, desde: '2027-01-01' }, d));
+  for (const [d, c] of [[[6, 7], 2], [[6, 7], null], [[6, 7], 0], [[3], null], [[1, 2, 3, 4, 5, 6, 7], 4], [[6], null]]) assert.deepEqual(l(d, c), ['2027-01-02', '2027-01-10']);
+  assert.deepEqual(l([7], null), ['2027-01-03', '2027-01-09']);
+});
+test('5 personas, varios meses seguidos: todo cubierto, el fijo alterna y los demás quedan parejos', () => {
+  const gente = [e('pedro'), ...ids6.slice(0, 4).map(dos)], fijos = conFijo(6), ag = [], libres = [];
+  for (const [mes, q] of [['2027-01', 1], ['2027-01', 2], ['2027-02', 1], ['2027-02', 2], ['2027-03', 1], ['2027-03', 2]]) {
+    const ds = QUI(mes, q), agenda = ag.filter((a) => a.dia >= mas(ds[0], -35)), p = R.proponer({ ...base, libres: 2, dias: ds, agenda, personas: gente, fijos, especial: T.especial });
+    limpio(p); assert(p.every((x) => x.persona), `${mes} ${q}`);
+    libres.push(...R.descansos({ dias: ds, personas: gente, agenda, plan: p, hoy: ds[0], libres: 2, fijos, todos: true }).filter((x) => x.persona === 'pedro').map((x) => x.dia));
+    p.forEach((x) => ag.push({ ...turno(x.persona, x.dia, x.horario, x.como), puesto: x.puesto }));
+  }
+  assert.deepEqual(libres, [...Array(90)].map((_, i) => mas('2027-01-01', i)).filter((d) => R.fijoDescansa(fijos[0], d))); assert.equal(libres.length, 13);
+  for (const m of ['2027-01', '2027-02', '2027-03']) { const h = {}; ag.filter((a) => a.dia.startsWith(m)).forEach((a) => { h[a.persona] = (h[a.persona] || 0) + 1; }); assert(dif(h, ids6.slice(0, 4)) <= 1, JSON.stringify(h)); }
+});
+
+/* ---------- La pantalla solo ofrece turnos, Descanso y Borrar; lo viejo se sigue leyendo ---------- */
+const leer = (f) => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', f), 'utf8');
+test('Horarios ya no ofrece permiso, vacaciones, falta ni detalle', () => {
+  const app = leer('js/parqueadero/app.js'), html = leer('parqueadero.html');
+  const paleta = app.slice(app.indexOf('const pintarPaleta'), app.indexOf('const COLS_R'));
+  assert.deepEqual([...paleta.matchAll(/\bb\('(\w+)'/g)].map((x) => x[1]), ['D', 'N', 'C1', 'C2', 'C4', 'L', 'borrar']);
+  assert(!/data-rango|Vacaciones o permisos/.test(html + app)); assert(!/value="(vacaciones|permiso)"|name="falto/.test(app));
+});
+test('los días viejos de vacaciones, permiso, incapacidad y falta se siguen leyendo', () => {
+  const a = [['vacaciones', 'V'], ['permiso', 'P'], ['incapacidad', 'I']].map(([tipo, c], i) => [{ persona: 'a', dia: dias[i], tipo, como: 'empleado' }, c]);
+  a.push([{ ...turno('a', dias[3], D), falto: true }, 'F']);
+  for (const [x, c] of a) assert.equal(T.codigo(x), c);
+  const r = T.resumen(T.indice(a.map((x) => x[0])), 'a', dias); assert.equal(r.novedades, 4); assert.equal(r.turnos, 0);
+});
+test('el SQL 87 no borra nada al instalarse y la página lo llama con los mismos datos', () => {
+  const sql = leer('supabase/87-parqueadero-descanso-alternado.sql'), app = leer('js/parqueadero/app.js');
+  const firma = sql.match(/function web\.parq_fijo_guardar\((p_persona[^)]*)\)/)[1].split(',').map((x) => x.trim().split(' ')[0]).sort();
+  for (const m of app.matchAll(/\{ (p_persona: p\.id, p_horario: (?:null|id)[^}]*) \}/g)) assert.deepEqual([...m[1].matchAll(/\b(p_\w+):/g)].map((x) => x[1]).sort(), firma);
+  assert(!/drop table|truncate|delete from web\.parq_agenda/i.test(sql.replace(/create or replace function[\s\S]*?\$\$;/g, '')));
 });

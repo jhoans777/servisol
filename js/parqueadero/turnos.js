@@ -5,7 +5,8 @@
      C3 y C4: los mismos, de 6 a. m. a 6 p. m.
      Cada día se necesitan D, N y C2: de noche, uno en el parqueadero y uno en la bomba. Sábados, domingos y festivos, también C4.
      C1 y C3 son un celador de más en el parqueadero: nunca hacen falta, pero C1 sirve para cubrir la noche.
-     L  libre · V vacaciones · P permiso · I incapacidad (solo lo ya guardado)
+     L  libre
+     Solo para leer lo ya guardado (la página ya no los pone): V vacaciones · P permiso · I incapacidad ·
      F  el turno que tenía, marcado "falto" (Nómina no lo cuenta)
      X  cualquier otro turno (los viejos de otra duración)
    Una persona puede tener dos turnos distintos el mismo día (columna "orden": 1 y 2): cuentan como 2.

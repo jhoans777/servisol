@@ -10,7 +10,8 @@
    - Todos quedan con los mismos turnos: lo que una semana no se puede partir exacto se compensa en las siguientes del mismo mes.
      Los días de vacaciones, permiso o incapacidad no se recuperan.
    - Todos rotan: se reparten parejo el día, la noche, cada puesto de celador y los domingos, contando lo que hicieron antes.
-   - Quien tiene turno fijo hace el suyo (trabaja más) y no entra en ese reparto ni rota. */
+   - Quien tiene turno fijo hace el suyo (trabaja más) y no entra en ese reparto ni rota.
+     Descansa un solo día por semana: un fin de semana el sábado y el siguiente el domingo. */
 (() => {
   'use strict';
   const DESCANSO = 720; // minutos entre turnos
@@ -39,16 +40,13 @@
   // Azar con semilla: con los mismos datos siempre propone lo mismo
   const azar = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-  /* ¿El fijo descansa ese día? cuantos: descansos en la quincena, repartidos parejo entre los días que puede; vacío = todos esos días.
-     Es la misma cuenta de web.parq_fijo_descansa (archivo 75) */
+  /* ¿El fijo descansa ese día? Un solo día por semana: el fin de semana de la semana de "desde" descansa el día de descansos (6 = sábado, 7 = domingo),
+     el siguiente el otro, y así sigue sin importar la quincena ni el mes. Con días de antes (varios, o entre semana) empieza en sábado, si no era solo domingo.
+     Es la misma cuenta de web.parq_fijo_descansa (archivo 87) */
   const fijoDescansa = (f, dia) => {
-    if (f.cuantos === 0 || !f.descansos.includes(diaSem(dia))) return false;
-    if (f.cuantos == null) return true;
-    const mes = dia.slice(0, 8), una = Number(dia.slice(8)) <= 15, fin = una ? 15 : new Date(Date.UTC(Number(dia.slice(0, 4)), Number(dia.slice(5, 7)), 0)).getUTCDate(), l = [];
-    for (let i = una ? 1 : 16; i <= fin; i++) { const d = mes + String(i).padStart(2, '0'); if (f.descansos.includes(diaSem(d))) l.push(d); }
-    const n = Math.min(f.cuantos, l.length);
-    for (let k = 0; k < n; k++) if (l[Math.floor((2 * k + 1) * l.length / (2 * n))] === dia) return true;
-    return false;
+    const s = diaSem(dia); if (s < 6) return false;
+    const lunes = (d) => numDia(d) - diaSem(d), primero = f.descansos.includes(7) && !f.descansos.includes(6) ? 7 : 6;
+    return s === ((lunes(dia) - lunes(f.desde)) / 7 % 2 ? 13 - primero : primero);
   };
   const NOCHES = 3; // noches seguidas, máximo
   const FUERA = ['vacaciones', 'permiso', 'incapacidad'];
@@ -94,7 +92,7 @@
   };
 
   /* dias: los 7 de la semana o los de la quincena. agenda: esa semana y las de alrededor. ahora: minutos seguidos (los turnos que ya empezaron no se tocan).
-     fijos: { persona, horario_id, como, puesto, descansos (1 = lunes), desde }. cerrado(persona, dia): días que no se pueden tocar. especial(dia): sábado, domingo o festivo.
+     fijos: { persona, horario_id, como, puesto, descansos (ver fijoDescansa), desde }. cerrado(persona, dia): días que no se pueden tocar. especial(dia): sábado, domingo o festivo.
      Devuelve los espacios por cubrir: { dia, como, horario, persona } (persona null si no alcanza la gente) */
   const proponer = ({ dias, horarios, personas, agenda, ahora, libres = 1, fijos = [], cerrado = () => false, especial = () => false }) => {
     const activas = personas.filter((p) => p.activa), activa = new Set(activas.map((p) => p.id));
@@ -155,10 +153,12 @@
     const seguidos = (m, n) => { for (let i = 1; i < n && m; i++) m &= m >>> 1; let c = 0; for (; m; m &= m - 1) c++; return c; }; // cuántas veces hay n días seguidos
     const mio = Object.fromEntries(activas.map((p) => [p.id, { dias: enBits(de(p.id).dias), noches: enBits(de(p.id).noches) }]));
     const PESO = { dia: 3, noche: 3, parqueadero: 3, bomba: 3, domingo: 2 };
+    // Quien termina la quincena con dos noches seguidas solo puede hacer una más: si son varios, el fin de semana que sigue no alcanza la gente
+    const cierre = larga ? bit(numDia(dias[dias.length - 1])) : 0, ultimas = cierre | (cierre >>> 1);
     const costo = (id, ks) => {
-      const c = { ...de(id).cl }, v = antes[id]; let h = arranca[id], m = mio[id].dias;
-      for (const k of ks) { const x = info[k]; h += x.t; m |= x.b; c[x.clase]++; if (x.dom) c.domingo++; }
-      let t = 100 * h * h;
+      const c = { ...de(id).cl }, v = antes[id]; let h = arranca[id], m = mio[id].dias, n = mio[id].noches;
+      for (const k of ks) { const x = info[k]; h += x.t; m |= x.b; n |= x.n; c[x.clase]++; if (x.dom) c.domingo++; }
+      let t = 100 * h * h + (cierre && (n & ultimas) === ultimas ? 150 : 0);
       for (const k of CLASES) t += PESO[k] * (c[k] + (v ? v[k] : 0)) ** 2;
       const demas = de(id).n + ks.length - tope; // descansos que se le quitan
       return t + (ks.length ? (demas > 0 ? 1e4 * demas * demas : 0) + 3e4 * seguidos(m, 7) : 0);
@@ -258,7 +258,7 @@
         for (const d of dias) if (d >= hoy && vacio(d) && !cerrado(p.id, d)) r.push({ persona: p.id, dia: d, como: p.empleado ? 'empleado' : 'celador' });
         continue;
       }
-      if (fijoEse(f, dias[dias.length - 1])) { // el fijo descansa en sus días de siempre
+      if (fijoEse(f, dias[dias.length - 1])) { // el fijo, un día por semana
         for (const d of dias) if (d >= hoy && fijoEse(f, d) && fijoDescansa(f, d) && vacio(d)) { r.push({ persona: p.id, dia: d, como: f.como }); porDia[d] = (porDia[d] || 0) + 1; }
         continue;
       }

@@ -96,10 +96,10 @@ input[type=date].campo,input[type=time].campo{min-width:0;padding:0 10px;-webkit
 @media (max-height:480px){#sem-pincel{position:static}}
 #sem-pincel .alerta{margin-top:8px}
 .pincel{padding:6px;box-shadow:0 0 0 1px var(--borde),0 8px 18px -12px rgba(11,40,45,.45)}
-.pincel__l{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.pincel__l{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .pincel__l button{display:flex;align-items:center;justify-content:center;gap:4px;height:36px;padding:0 4px;border:0;border-radius:9px;background:var(--fondo);color:var(--tinta);font:600 12px "Inter",sans-serif;white-space:nowrap;touch-action:manipulation;-webkit-user-select:none;user-select:none}
 .pincel__l em{font-style:normal;font-size:13px}
-@media (max-width:479px){.pincel__l button{flex-direction:column;height:42px;font-size:10.5px;line-height:1.1;gap:2px;padding:0 1px}.pincel__l em{font-size:13px;line-height:1.1}}
+@media (max-width:479px){.pincel__l{grid-template-columns:repeat(4,minmax(0,1fr))}.pincel__l button{flex-direction:column;height:42px;font-size:10.5px;line-height:1.1;gap:2px;padding:0 1px}.pincel__l em{font-size:13px;line-height:1.1}}
 @media (max-width:339px){.pincel__l button{font-size:10px}}
 @media (max-width:339px){.rep__t tbody th{min-width:0}.rep__t td,.rep__t th{padding-left:1px;padding-right:1px}}
 .pincel__l button[aria-pressed=true]{background:var(--tinte);box-shadow:inset 0 0 0 2px var(--pet-t)}
@@ -154,7 +154,7 @@ input[type=date].campo,input[type=time].campo{min-width:0;padding:0 10px;-webkit
   .hs th:first-child{width:150px}.hs th[scope=row]{font-size:12.5px}
   .hs{min-width:calc(150px + var(--n)*var(--w))}.hs--mes{--w:24px}
   .hs--jefe{min-width:calc(130px + var(--n)*var(--w) + 216px)}.hs--mes th:first-child{width:130px}
-  .hs .rs{display:table-cell;width:26px}.hs thead .rs:nth-last-child(3){width:44px}.hs thead .rs:last-child{width:52px}
+  .hs .rs{display:table-cell;width:26px}.hs thead .rs--turnos{width:44px}.hs thead .rs--nov{width:52px}
   .hs td.rs{background:none;font-size:12.5px;font-variant-numeric:tabular-nums}
   .hs td.rs--t{background:var(--fondo);color:var(--tinta);font-weight:700}
   .res-movil{display:none}

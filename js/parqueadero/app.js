@@ -122,10 +122,10 @@
     DOS_TURNOS: 'Hay alguien puesto dos veces el mismo día. Cámbielo antes de guardar.',
     TRES_TURNOS: 'Una persona puede tener máximo dos turnos el mismo día.',
     FALTA_PERSONA: 'Elija la persona.',
-    FALTA_DIA_DESCANSO: 'Elija qué día descansa (al menos uno).',
+    FALTA_DIA_DESCANSO: 'Elija si empieza descansando sábado o domingo.',
     FECHA_FIJO: 'Elija una fecha de hoy en adelante, máximo 8 semanas.',
     HORARIO_CAMBIO: 'El horario cambió mientras lo revisaba. Cierre esta ventana y vuelva a intentarlo: no se guardó nada.',
-    FALTA_75: 'Falta instalar los descansos del turno fijo en Supabase (archivo 75).',
+    FALTA_87: 'Falta instalar el descanso alternado del turno fijo en Supabase (archivo 87).',
     FALTA_74: 'Falta instalar el horario por quincena en Supabase (archivo 74).',
     FALTA_73: 'Falta instalar el turno fijo en Supabase (archivo 73).',
     RANGO_NO_VALIDO: 'Revise las fechas. Se pueden agendar hasta 62 días a la vez.',
@@ -1113,7 +1113,7 @@
   const T = window.ParqTurnos;
   let semDia = null, modoH = 'semana', mesH = null, quiH = null; // semDia null = esta semana; mesH: AAAA-MM cuando se ve el mes; quiH: { mes, q: 1 | 2 } cuando se ve la quincena (así abren los jefes)
   let sems = {}, ultSem = null, semana = null, errSem = ''; // sems: lunes → lo último que respondió parq_semana; semana: lo que se ve, ya armado
-  let pincel = null; // código de la paleta, 'borrar', 'detalle' o null (todavía no se ha escogido)
+  let pincel = null; // código de la paleta, 'borrar' o null (todavía no se ha escogido)
   let cola = Promise.resolve(), enCola = 0; // lo agendado se guarda en orden
   const pend = new Map(), escrita = {}; // pend: casillas pintadas que el servidor aún no confirma; escrita: cuántas veces se guardó en esa semana
   const { masDias, lunesDe } = T;
@@ -1123,7 +1123,7 @@
   const elLunes = () => lunesDe(modoH === 'mes' ? mesH + '-01' : modoH === 'quincena' ? diasQ()[0] : semDia || hoyStr());
   const diasVista = () => modoH === 'mes' ? T.diasDe(mesH) : modoH === 'quincena' ? diasQ() : [...Array(7)].map((_, i) => masDias(elLunes(), i));
   const nombreMes = (m) => new Date(m + '-01T12:00:00-05:00').toLocaleDateString('es-CO', { ...TZ, month: 'long', year: 'numeric' });
-  // Al armar el horario solo se ofrece Descanso; permisos y vacaciones van por su botón. Incapacidad: solo para lo ya guardado
+  // Al armar el horario solo se ofrece Descanso. Permiso, vacaciones e incapacidad (y la falta) son solo para leer lo ya guardado
   const TIPOS = { libre: 'Descanso', permiso: 'Permiso', vacaciones: 'Vacaciones', incapacidad: 'Incapacidad' };
   const doce = (t) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'a. m.' : 'p. m.'}`; };
   const duracion = (s) => { const m = Math.round(s / 60); return `${num(Math.floor(m / 60))} h${m % 60 ? ` ${m % 60} min` : ''}`; };
@@ -1144,7 +1144,8 @@
     pend.forEach((x) => { if (x.a) agenda.push(x.a); });
     semana = { lunes: l, horarios: ultSem.horarios, personas, agenda, antes: [], horas: sems[l].horas, pagado: Object.values(sems).flatMap((s) => s.pagado || []) };
   };
-  // Turnos fijos: { persona, horario_id, como, puesto, descansos (1 = lunes), cuantos (en la quincena; null = todos esos días), desde }. null = no se han podido leer
+  // Turnos fijos: { persona, horario_id, como, puesto, descansos ([6] o [7]: qué descansa el primer fin de semana; de ahí alterna), alterna, desde }. null = no se han podido leer
+  // Sin "alterna": se guardó antes del archivo 87 y sus días ya puestos siguen con los descansos de antes
   let fijos = null;
   const cargarFijos = async () => { try { fijos = await rpc('parq_fijos_lista'); } catch (e) { throw Z.sinInstalar(e) ? new Error('FALTA_73') : e; } };
   const fijoDe = (id) => fijos?.find((f) => f.persona === id);
@@ -1186,7 +1187,6 @@
   const R = window.ParqReparto;
   const esCel = (p) => !!p?.celador && !p.empleado;
   const conEmoji = (p) => (esCel(p) ? '👮 ' : '') + p.nombre;
-  const turnosDe = (como) => como === 'celador' ? semana.horarios : R.turnosDe(semana.horarios, como);
   const NO_VIENE = { libre: 'de descanso', permiso: 'de permiso', vacaciones: 'de vacaciones', incapacidad: 'con incapacidad' };
   const ausente = (persona, dia, agenda = semana.agenda) => NO_VIENE[agenda.find((a) => a.persona === persona && a.dia === dia)?.tipo] || '';
   // Quién más del mismo puesto ya está a esas horas (un empleado y un celador sí van juntos)
@@ -1200,35 +1200,30 @@
     return [...(fuera ? [`${p.nombre} está ${fuera} ese día.`] : []), ...(otros.length ? [`${otros.join(' y ')} ya ${otros.length > 1 ? 'están' : 'está'} en ${h.nombre} ese día: quedarían ${otros.length + 1} ${como === 'celador' ? 'celadores' : 'empleados'} en el mismo horario.`] : [])];
   };
   const cajaAvisos = (l) => l.length ? `<div class="alerta">${l.map((x) => `<p>⚠️ ${esc(x)}</p>`).join('')}</div>` : '';
-  const queDe = (a) => !a ? '' : a.tipo === 'turno' ? a.horario_id : a.tipo;
   /* Modo pincel: un toque pone el turno escogido. Se ve de una vez y se guarda detrás; si el servidor lo rechaza, la casilla
      vuelve a lo último guardado. Si ya tiene lo mismo no pasa nada: para dejarla vacía está Borrar. */
   const pintarCasilla = (id, dia) => {
     const p = semana?.personas.find((x) => x.id === id); if (!p) return;
     const antes = agendado(id, dia), k = T.clave(id, dia), no = (t) => avisar(t, 'mal');
     if (yaPagado(id, dia)) return no(ERRORES.DIA_PAGADO);
-    if (pincel !== 'borrar' && doble(id, dia)) return T.codigo(antes) === pincel ? undefined : no(`${p.nombre} tiene dos turnos ese día. Cámbielo en Detalle, o use Borrar primero.`);
+    if (pincel !== 'borrar' && doble(id, dia)) return T.codigo(antes) === pincel ? undefined : no(`${p.nombre} tiene dos turnos ese día. Use Borrar primero.`);
     if (T.codigo(antes) === (pincel === 'borrar' ? '' : pincel)) return;
     const c = T.CODIGOS[pincel];
-    let q = '', como = antes?.como || 'empleado', puesto = null, falto = false, a = null;
+    let q = '', como = antes?.como || 'empleado', puesto = null, a = null;
     if (pincel !== 'borrar') {
       if (!p.activa) return no(`${p.nombre} ya no trabaja aquí: solo se puede borrar lo que tenía.`);
       if (!p[como]) como = p.empleado ? 'empleado' : 'celador';
-      if (pincel === 'F') { // la falta se marca sobre el turno que le tocaba, igual que siempre
-        if (antes?.tipo !== 'turno') return no(`Primero ponga el turno que le tocaba a ${p.nombre} (Día, Noche o Celador) y después márquele la falta.`);
-        if (dia > hoyStr()) return no('La falta solo se marca hoy o en días pasados.');
-        ({ horario_id: q, como, puesto } = antes); falto = true; a = { ...antes, falto };
-      } else if (c.tipo) { q = c.tipo; a = { persona: id, dia, como, tipo: q, horario_id: null, horario: '', falto, nota: '' }; }
+      if (c.tipo) { q = c.tipo; a = { persona: id, dia, como, tipo: q, horario_id: null, horario: '', falto: false, nota: '' }; }
       else {
         if (!p[c.como]) return no(c.como === 'celador' ? `${p.nombre} no tiene el puesto Celador. Póngaselo en Usuarios.` : `${p.nombre} es solo celador: no tiene el puesto Parqueadero.`);
         const h = T.horarioDe(semana.horarios, pincel); if (!h) return no(`Falta crear el turno ${c.nombre} de 12 horas. Use el botón de arriba.`);
         q = h.id; como = c.como; puesto = c.puesto || null;
-        a = { persona: id, dia, como, tipo: 'turno', horario_id: h.id, horario: h.nombre, inicia: h.inicia, termina: h.termina, puesto, falto, nota: antes?.tipo === 'turno' ? antes.nota : '' };
+        a = { persona: id, dia, como, tipo: 'turno', horario_id: h.id, horario: h.nombre, inicia: h.inicia, termina: h.termina, puesto, falto: false, nota: antes?.tipo === 'turno' ? antes.nota : '' };
       }
     }
     const pone = pincel, mio = { a }, l = lunesDe(dia);
     pend.set(k, mio); pintarSemana();
-    agendar(id, dia, q, como, a?.nota || '', falto, puesto).then((s) => {
+    agendar(id, dia, q, como, a?.nota || '', false, puesto).then((s) => {
       if (pend.get(k) !== mio) return;
       pend.delete(k);
       const g = T.codigo(s.agenda.find((x) => x.persona === id && x.dia === dia));
@@ -1273,15 +1268,15 @@
     const faltaH = ['D', 'N', ...(s.personas.some((p) => p.celador) ? ['C1'] : [])].filter((c) => !T.horarioDe(s.horarios, c));
     const b = (v, icono, n, dice) => `<button type="button" data-pincel="${v}" aria-pressed="${pincel === v}" aria-label="${esc(dice)}" title="${esc(dice)}">${icono}${n ? `<span>${n}</span>` : ''}</button>`;
     const e = (x) => `<em aria-hidden="true">${x}</em>`, dice = (c) => { const x = T.CODIGOS[c]; return `${x.nombre}${x.inicia ? `, ${textoHoras(x)}` : ''}`; };
-    // Para varios días seguidos de vacaciones o permiso está el botón por fechas
-    const botones = b('D', e('☀️'), 'Día', dice('D')) + b('N', e('🌙'), 'Noche', dice('N')) + b('C1', pol('C1'), '', dice('C1')) + b('C2', pol('C2'), '', dice('C2')) + b('C4', pol('C4'), '', dice('C4')) + b('L', e('🛌'), 'Descanso', dice('L')) + b('V', e('🏖️'), 'Vacac.', dice('V')) + b('P', e('📝'), 'Permiso', dice('P')) + b('F', e('❌'), 'Falta', dice('F'));
+    const botones = b('D', e('☀️'), 'Día', dice('D')) + b('N', e('🌙'), 'Noche', dice('N')) + b('C1', pol('C1'), '', dice('C1')) + b('C2', pol('C2'), '', dice('C2')) + b('C4', pol('C4'), '', dice('C4')) + b('L', e('🛌'), 'Descanso', dice('L'));
     const x = T.CODIGOS[pincel];
-    poner(el, `<div class="tarjeta pincel"><div class="pincel__l" role="group" aria-label="Qué poner">${botones}${b('borrar', e('🧽'), 'Borrar', 'Borrar: deja la casilla vacía')}${b('detalle', e('✏️'), 'Detalle', 'Detalle: abre la casilla para poner nota u otro turno')}</div>
-      <p class="nota pincel__q" aria-live="polite">${x ? `Tocando para asignar: <b>${esc(x.nombre)}${x.inicia ? ` (${doce(x.inicia)}–${doce(x.termina)})` : ''}</b>` : pincel === 'borrar' ? 'Tocando para <b>borrar</b> la casilla' : pincel === 'detalle' ? 'Toque una casilla para ver su <b>detalle</b>' : 'Escoja un turno y toque las casillas'}</p></div>
+    poner(el, `<div class="tarjeta pincel"><div class="pincel__l" role="group" aria-label="Qué poner">${botones}${b('borrar', e('🧽'), 'Borrar', 'Borrar: deja la casilla vacía')}</div>
+      <p class="nota pincel__q" aria-live="polite">${x ? `Tocando para asignar: <b>${esc(x.nombre)}${x.inicia ? ` (${doce(x.inicia)}–${doce(x.termina)})` : ''}</b>` : pincel === 'borrar' ? 'Tocando para <b>borrar</b> la casilla' : 'Escoja un turno y toque las casillas'}</p></div>
       ${faltaH.length ? `<div class="alerta">Para usar ${faltaH.map((c) => c === 'C1' ? 'los celadores' : T.CODIGOS[c].nombre).join(', ')} falta crear ${faltaH.length > 1 ? 'los turnos' : 'el turno'} de 12 horas. <button type="button" class="enlace" data-crear-doce="${faltaH}">Crear ahora</button></div>` : ''}`);
   };
 
   // Columnas del resumen del mes: [clave, título, explicación]
+  // La última solo sale si alguien tiene de esas en el mes (ya no se ponen, pero lo guardado se sigue leyendo)
   const COLS_R = [['D', 'D', 'Turnos de día'], ['N', 'N', 'Turnos de noche'], ['C', '👮', 'Turnos de celador'], ['turnos', 'Turnos', 'Total de turnos trabajados'], ['L', 'L', 'Descansos'], ['nov', 'V·P·F', 'Vacaciones, permisos y faltas']];
   const esTotal = (i) => COLS_R[i][0] === 'turnos';
   let cuadroH = { clave: '', vista: '', celdas: new Map() };
@@ -1302,10 +1297,11 @@
     const idx = T.indice(s.agenda), av = jefe ? T.avisos(s.agenda, dias, nom, cuenta) : new Map();
     const diasMes = T.diasDe(mes), listo = jefe && mesListo();
     const filas = [...s.personas.filter((p) => p.empleado), ...s.personas.filter((p) => !p.empleado)];
+    const hayNov = listo && filas.some((p) => T.resumen(idx, p.id, diasMes).novedades), COLS = hayNov ? COLS_R : COLS_R.slice(0, -1);
     const res = new Map(jefe ? filas.map((p) => {
-      if (!listo) return [p.id, COLS_R.map(() => '…')];
+      if (!listo) return [p.id, COLS.map(() => '…')];
       const r = T.resumen(idx, p.id, diasMes);
-      return [p.id, COLS_R.map(([k]) => k === 'nov' ? `${r.V}·${r.P}·${r.F}${r.I ? ` +${r.I} inc.` : ''}` : String(r[k]))];
+      return [p.id, COLS.map(([k]) => k === 'nov' ? `${r.V}·${r.P}·${r.F}${r.I ? ` +${r.I} inc.` : ''}` : String(r[k]))];
     }) : []);
 
     // Cada casilla: [clase, contenido]. Al cambiar algo solo se toca la que cambió
@@ -1325,7 +1321,7 @@
       const f = T.faltan(s.agenda, d, cuenta), que = f.length ? 'Falta ' + f.map((c) => T.CODIGOS[c].nombre).join(', ') : textoCompleto(d), van = `${T.puestosDe(d).length - f.length}/${T.puestosDe(d).length}`;
       celdas.set(`e|${d}`, [f.length ? 'falta' : 'bien', `<button type="button" data-dia="${d}" aria-label="${esc(fechaLarga(d))}: ${que}" title="${que}">${!f.length ? 'OK' : `<span class="cor">${van}</span><span class="lar">${largo ? van : f.map((c) => POL[c] ? pol(c) : `<span>${T.CODIGOS[c].nombre}</span>`).join('')}</span>`}</button>`]);
     }
-    const clave = JSON.stringify([jefe, modoH, dias[0], hoy, filas.map((p) => [p.id, p.nombre, p.activa, p.empleado, p.celador, fijoDe(p.id) && nombreFijo(fijoDe(p.id))])]), caja = $('#sem-cuadro');
+    const clave = JSON.stringify([jefe, modoH, dias[0], hoy, hayNov, filas.map((p) => [p.id, p.nombre, p.activa, p.empleado, p.celador, fijoDe(p.id) && nombreFijo(fijoDe(p.id))])]), caja = $('#sem-cuadro');
     if (cuadroH.clave === clave) {
       const foco = document.activeElement?.dataset?.celda;
       $$('td[data-k]', caja).forEach((x) => {
@@ -1337,12 +1333,12 @@
     } else {
       const td = (k) => `<td data-k="${esc(k)}" class="${celdas.get(k)[0]}">${celdas.get(k)[1]}</td>`;
       const doble = (p) => (p.empleado && p.celador ? '<small>y celador</small>' : '') + (jefe && p.activa && fijoDe(p.id) ? `<small class="fijo">📌 ${esc(nombreFijo(fijoDe(p.id)))}</small>` : ''); // tiene los dos puestos: recibe D, N, C1 y C2
-      const fila = (p) => `<tr${p.id === yo.id ? ' class="yo"' : ''}><th scope="row" title="${esc(p.nombre)}">${jefe && p.activa ? `<button type="button" data-persona="${esc(p.id)}" aria-label="Agendar varios días a ${esc(p.nombre)}">${esc(conEmoji(p))}${doble(p)}</button>` : esc(conEmoji(p))}</th>${dias.map((d) => td(T.clave(p.id, d))).join('')}${jefe ? COLS_R.map((_, i) => td(`${p.id}|r${i}`)).join('') : ''}</tr>`;
+      const fila = (p) => `<tr${p.id === yo.id ? ' class="yo"' : ''}><th scope="row" title="${esc(p.nombre)}">${jefe && p.activa ? `<button type="button" data-persona="${esc(p.id)}" aria-label="Agendar varios días a ${esc(p.nombre)}">${esc(conEmoji(p))}${doble(p)}</button>` : esc(conEmoji(p))}</th>${dias.map((d) => td(T.clave(p.id, d))).join('')}${jefe ? COLS.map((_, i) => td(`${p.id}|r${i}`)).join('') : ''}</tr>`;
       const dondeIba = cuadroH.vista === modoH + dias[0] ? $('.hs-rueda', caja)?.scrollLeft : null;
       escrito.delete(caja);
-      caja.innerHTML = !filas.length ? '<p class="vacio">No hay empleados ni celadores para agendar.</p>' : `<div class="tarjeta hs-caja"><div class="hs-rueda"><table class="hs hs--${modoH}${jefe ? ' hs--jefe' : ''}" style="--n:${dias.length}"><thead><tr><th class="hs__v"></th>${dias.map((d) => `<th scope="col" class="${d === hoy ? 'hoy' : ''}${letra(d) === 6 ? ' dom' : ''}">${LET[letra(d)]}<br>${Number(d.slice(8))}</th>`).join('')}${jefe ? COLS_R.map(([, t, n]) => `<th scope="col" class="rs" title="${n} en ${nombreMes(mes)}">${t}</th>`).join('') : ''}</tr></thead>
+      caja.innerHTML = !filas.length ? '<p class="vacio">No hay empleados ni celadores para agendar.</p>' : `<div class="tarjeta hs-caja"><div class="hs-rueda"><table class="hs hs--${modoH}${jefe ? ' hs--jefe' : ''}" style="--n:${dias.length}"><thead><tr><th class="hs__v"></th>${dias.map((d) => `<th scope="col" class="${d === hoy ? 'hoy' : ''}${letra(d) === 6 ? ' dom' : ''}">${LET[letra(d)]}<br>${Number(d.slice(8))}</th>`).join('')}${jefe ? COLS.map(([k, t, n]) => `<th scope="col" class="rs rs--${k}" title="${n} en ${nombreMes(mes)}">${t}</th>`).join('') : ''}</tr></thead>
         <tbody>${filas.map(fila).join('')}</tbody>
-        ${jefe ? `<tfoot><tr><th scope="row">Estado del día</th>${dias.map((d) => td(`e|${d}`)).join('')}${COLS_R.map(() => '<td class="rs"></td>').join('')}</tr></tfoot>` : ''}</table></div></div>`;
+        ${jefe ? `<tfoot><tr><th scope="row">Estado del día</th>${dias.map((d) => td(`e|${d}`)).join('')}${COLS.map(() => '<td class="rs"></td>').join('')}</tr></tfoot>` : ''}</table></div></div>`;
       const rueda = $('.hs-rueda', caja), h = rueda && $('thead .hoy', rueda);
       if (rueda) rueda.scrollLeft = dondeIba ?? (largo && h ? Math.max(0, h.offsetLeft - 160) : 0); // en el mes, abre donde está hoy
     }
@@ -1357,8 +1353,8 @@
     poner($('#sem-resumen'), (lav.length ? `<details class="alerta hor-av"${$('#sem-resumen .hor-av')?.open ? ' open' : ''}><summary>${plural(lav.length, 'aviso', 'avisos')} del horario</summary>${lav.slice(0, 30).map(([d, t]) => `<p>${esc(fechaLarga(d))} · ${esc(t)}</p>`).join('')}${lav.length > 30 ? `<p>Y ${lav.length - 30} más.</p>` : ''}</details>` : '')
       + (leyenda ? `<div class="ley">${leyenda}</div>` : '')
       + (jefe && !s.horarios.length ? '<div class="tarjeta"><div class="paso"><b>Primero, los turnos de las 24 horas</b></div><p class="nota nota--0">Para usar la paleta, cree los de 12 horas: Día y Noche. Después puede cambiarlos en Editar turnos.</p><div class="sem-acc sem-acc--2"><button type="button" class="btn btn--pet" data-preparar="2">2 turnos de 12 horas</button><button type="button" class="btn btn--claro" data-preparar="3">3 turnos de 8 horas</button></div></div>' : '')
-      + (jefe && filas.length ? `<div class="res-movil"><h2 class="t-sec">Resumen de ${nombreMes(mes)}</h2><div class="tarjeta hs-caja"><table class="res"><thead><tr><th></th>${COLS_R.map(([, t, n]) => `<th scope="col" title="${n}">${t}</th>`).join('')}</tr></thead><tbody>${filas.map((p) => `<tr><th scope="row">${esc(conEmoji(p))}</th>${res.get(p.id).map((v, i) => `<td${esTotal(i) ? ' class="rs--t"' : ''}>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
-        <p class="nota nota--0">Un día queda en OK con 1 persona de día y 2 de noche: una en el parqueadero y otra en la bomba. Los sábados, domingos, festivos, 24 y 31 de diciembre va también una de día en la bomba (☀️). Toque el Estado del día para llenar los puestos. Las cuentas son de ${nombreMes(mes)}; cada turno suma completo en el día en que empieza, y quien hace dos turnos el mismo día suma 2 (se pone en Detalle). 👮 P es el celador del parqueadero y 👮 ⛽ el de la bomba (Servi 10).${usados.has('X') ? ' Los turnos de otra duración también suman en Turnos.' : ''}</p>` : '')
+      + (jefe && filas.length ? `<div class="res-movil"><h2 class="t-sec">Resumen de ${nombreMes(mes)}</h2><div class="tarjeta hs-caja"><table class="res"><thead><tr><th></th>${COLS.map(([, t, n]) => `<th scope="col" title="${n}">${t}</th>`).join('')}</tr></thead><tbody>${filas.map((p) => `<tr><th scope="row">${esc(conEmoji(p))}</th>${res.get(p.id).map((v, i) => `<td${esTotal(i) ? ' class="rs--t"' : ''}>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
+        <p class="nota nota--0">Un día queda en OK con 1 persona de día y 2 de noche: una en el parqueadero y otra en la bomba. Los sábados, domingos, festivos, 24 y 31 de diciembre va también una de día en la bomba (☀️). Toque el Estado del día para llenar los puestos. Las cuentas son de ${nombreMes(mes)}; cada turno suma completo en el día en que empieza, y quien hace dos turnos el mismo día suma 2. 👮 P es el celador del parqueadero y 👮 ⛽ el de la bomba (Servi 10).${usados.has('X') ? ' Los turnos de otra duración también suman en Turnos.' : ''}</p>` : '')
       + (jefe && !s.personas.some((p) => p.celador) ? '<p class="nota nota--0">Para agendar celadores, créelos en <a href="usuarios.html">Usuarios</a> con el puesto Celador.</p>' : ''));
 
     // Jefe: quién está disponible hoy. Los demás: su semana, día por día
@@ -1470,83 +1466,16 @@
     await cargarSemana();
   };
 
-  const ventanaCelda = (id, d) => {
-    const p = semana?.personas?.find((x) => x.id === id), a = semana?.agenda?.find((x) => x.persona === id && x.dia === d);
-    if (!p) return;
-    const a2 = doble(id, d), c2 = a2 ? T.codigo({ ...a2, falto: false }) : ''; // el segundo turno de ese día
-    if (yaPagado(id, d)) return abrir(`<h2 id="dlg-t">${esc(conEmoji(p))}</h2><p>${fechaLarga(d)}</p><div class="alerta alerta--info">🔒 ${ERRORES.DIA_PAGADO}</div>
-      <p>${esc([a, a2].filter(Boolean).map(diceDe).join(' y ') || diceDe())}${a?.nota ? `\nNota: ${esc(a.nota)}` : ''}</p><div class="dlg__acc dlg__acc--uno"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button></div>`);
-    const puede2 = T.TURNOS.filter((c) => c === c2 || (p[T.CODIGOS[c].como] && T.horarioDe(semana.horarios, c)));
-    const op = (v, t, sub) => `<label class="op"><input type="radio" name="que" value="${esc(v)}"${(a ? (a.tipo === 'turno' ? a.horario_id : a.tipo) : '') === v ? ' checked' : ''}><span><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`;
-    const viejo = a?.tipo === 'turno' && !semana.horarios.some((h) => h.id === a.horario_id);
-    // Puesto del celador: el que tenía; si no, el que falte esa noche
-    const otroParq = semana.agenda.some((x) => x.dia === d && x.persona !== id && x.como === 'celador' && x.tipo === 'turno' && !x.falto && R.puestoDe(x) === 'parqueadero');
-    const puesto0 = a?.como === 'celador' && a.tipo === 'turno' ? R.puestoDe(a) : otroParq ? 'bomba' : 'parqueadero';
-    const { f } = abrir(`<h2 id="dlg-t">${esc(conEmoji(p))}</h2><p>${fechaLarga(d)}</p>
-      ${p.empleado && p.celador ? `<div class="seg" role="group" aria-label="Trabaja como"><button type="button" data-como="empleado" aria-pressed="${a?.como !== 'celador'}">Empleado</button><button type="button" data-como="celador" aria-pressed="${a?.como === 'celador'}">👮 Celador</button></div>` : ''}
-      <div class="seg" role="group" aria-label="Puesto del celador" data-puestos hidden>${R.PUESTOS.map((x) => `<button type="button" data-puesto="${x}" aria-pressed="${x === puesto0}">${x === 'bomba' ? `${enTexto('C2')} Bomba` : `${enTexto('C1')} Parqueadero`}</button>`).join('')}</div>
-      <div class="ops">${semana.horarios.map((h) => op(h.id, h.nombre, `${doce(h.inicia)} a ${doce(h.termina)}`)).join('')}${viejo ? op(a.horario_id, a.horario, 'Turno ya quitado') : ''}${op('libre', TIPOS.libre)}${a && TIPOS[a.tipo] && a.tipo !== 'libre' ? op(a.tipo, TIPOS[a.tipo]) : ''}</div>
-      <div id="a-aviso" aria-live="polite"></div>
-      ${a ? '<button type="button" class="enlace" data-quitar-dia>Quitar lo que tiene este día</button>' : ''}
-      <label class="op op--x" data-falto hidden><input type="checkbox" name="falto"${a?.falto ? ' checked' : ''}><span><b>No vino</b><small>No se le cuenta el turno</small></span></label>
-      ${puede2.length ? `<div data-doble hidden><label for="a-doble">Segundo turno ese día <small class="opc">(doble turno: cuenta 2)</small></label><select id="a-doble" class="campo"><option value="">No hace otro turno</option>${c2 === 'X' ? `<option value="X" selected>${esc(a2.horario)}</option>` : ''}${puede2.map((c) => `<option value="${c}"${c === c2 ? ' selected' : ''}>${POL[c] ? enTexto(c) + ' ' : ''}${T.CODIGOS[c].nombre} · ${textoHoras(T.CODIGOS[c])}</option>`).join('')}</select>
-        <label class="op op--x" data-falto2 hidden><input type="checkbox" name="falto2"${a2?.falto ? ' checked' : ''}><span><b>No vino al segundo turno</b></span></label></div>` : ''}
-      <label for="a-nota">Nota <small class="opc">(opcional)</small></label><input id="a-nota" class="campo" autocomplete="off" maxlength="80" value="${esc(a?.nota)}">
-      ${pie('Guardar')}`, async (fm) => {
-      const que = new FormData(fm).get('que'), como = comoDe();
-      if (!que) throw new Error('FALTA_HORARIO');
-      const puesto = $('[data-puesto][aria-pressed="true"]', fm)?.dataset.puesto || null, otro = otroDe(), falto2 = !!otro && !$('[data-falto2]', fm).hidden && $('[name=falto2]', fm).checked;
-      if (otro && otro !== 'X' && otro === codigoDe()) throw new Error('TURNO_REPETIDO');
-      const cambia = otro !== c2 || falto2 !== !!a2?.falto;
-      try {
-        if (a2 && !TIPOS[que] && otro !== c2) await segundo(id, d, ''); // primero se libera, por si se están cambiando entre ellos
-        await agendar(id, d, que, como, $('#a-nota').value, !$('[data-falto]', fm).hidden && $('[name=falto]', fm).checked, puesto);
-        if (otro && otro !== 'X' && cambia) await segundo(id, d, otro, falto2);
-      } finally { await cola; pintarSemana(); }
-    });
-    // Código del turno principal escogido, y el del segundo
-    const codigoDe = () => { const h = semana.horarios.find((x) => x.id === new FormData(f).get('que')); return h ? T.codigo({ tipo: 'turno', falto: false, como: comoDe(), puesto: $('[data-puesto][aria-pressed="true"]', f)?.dataset.puesto, inicia: h.inicia, termina: h.termina }) : ''; };
-    const otroDe = () => { const x = $('[data-doble]', f); return x && !x.hidden ? $('#a-doble').value : ''; };
-    const comoDe = () => $('[data-como][aria-pressed="true"]', f)?.dataset.como || (p.empleado ? 'empleado' : 'celador');
-    const ver = () => {
-      // El empleado no ve los turnos propios del celador
-      const como = comoDe(), si = new Set(turnosDe(como).map((h) => h.id));
-      $$('[name=que]', f).forEach((x) => {
-        const no = semana.horarios.some((h) => h.id === x.value) && !si.has(x.value) && !(a?.horario_id === x.value && a.como === como);
-        x.closest('label').hidden = no; if (no) x.checked = false;
-      });
-      const q = new FormData(f).get('que');
-      $('[data-puestos]', f).hidden = como !== 'celador' || !q || !!TIPOS[q];
-      $('[data-falto]', f).hidden = !q || !!TIPOS[q] || d > hoyStr();
-      if ($('[data-doble]', f)) { $('[data-doble]', f).hidden = !q || !!TIPOS[q]; $('[data-falto2]', f).hidden = !otroDe() || d > hoyStr(); }
-      const av = q && q !== queDe(a) ? avisosDe(p, d, q, como) : [];
-      const h1 = semana.horarios.find((x) => x.id === q), x2 = T.CODIGOS[otroDe()];
-      if (h1 && x2) { const [a1, b1] = T.tramo(h1), [i2, f2] = T.tramo(x2); if (a1 < f2 && i2 < b1) av.push('Los dos turnos son a la misma hora.'); }
-      $('#a-aviso').innerHTML = cajaAvisos(av);
-      $('button[type=submit]', f).textContent = av.length ? 'Guardar igual' : 'Guardar';
-    };
-    f.addEventListener('change', ver); ver();
-    f.addEventListener('click', async (e) => {
-      const b = e.target.closest('[data-como]'); if (b) { $$('[data-como]', f).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); return ver(); }
-      const pu = e.target.closest('[data-puesto]'); if (pu) { $$('[data-puesto]', f).forEach((x) => x.setAttribute('aria-pressed', String(x === pu))); return ver(); }
-      const x = e.target.closest('[data-quitar-dia]'); if (!x || x.disabled) return;
-      ocupado(x, true); x.disabled = true;
-      try { await agendar(id, d, '', comoDe()); dlg.close(); } catch (err) { $('.estado', f).textContent = textoError(err); x.disabled = false; ocupado(x, false); }
-      await cola; pintarSemana();
-    });
-  };
-
-  /* Varios días de una vez: turno, descanso, permiso o vacaciones */
-  const ventanaRango = (id = '') => {
+  /* Varios días de una vez, al tocar el nombre: turno o descanso */
+  const ventanaRango = (id) => {
     const gente = semana?.personas?.filter((p) => p.activa) || [];
     if (!gente.length) return avisar('No hay empleados ni celadores para agendar.', 'mal');
-    const hoy = hoyStr(), LET = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-    const desde = id ? diasVista()[0] : hoy;
-    const { f } = abrir(`<h2 id="dlg-t">${id ? 'Agendar varios días' : 'Vacaciones o permisos'}</h2>
-      <label for="v-quien">Persona</label><select id="v-quien" class="campo">${id ? '' : '<option value="">Elija…</option>'}${gente.map((p) => `<option value="${esc(p.id)}"${p.id === id ? ' selected' : ''}>${esc(conEmoji(p))}</option>`).join('')}</select>
-      <label for="v-que">Qué poner</label><select id="v-que" class="campo">${id ? '<option value="-">Elija…</option>' : ''}<option value="vacaciones">Vacaciones</option><option value="permiso">Permiso</option><option value="libre">Descanso</option>${semana.horarios.map((h) => `<option value="${esc(h.id)}">${esc(h.nombre)} · ${doce(h.inicia)} a ${doce(h.termina)}</option>`).join('')}<option value="">Quitar lo que tenga</option></select>
-      <div class="dos"><div><label for="v-desde">Desde</label><input id="v-desde" class="campo" type="date" value="${desde}"></div><div><label for="v-hasta">Hasta</label><input id="v-hasta" class="campo" type="date" value="${id ? diasVista().at(-1) : desde}"></div></div>
-      <div class="dias7" role="group" aria-label="Días de la semana"${id ? '' : ' hidden'}>${LET.map((t, i) => `<button type="button" data-d7="${i}" aria-pressed="true">${t}</button>`).join('')}</div>
+    const LET = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    const { f } = abrir(`<h2 id="dlg-t">Agendar varios días</h2>
+      <label for="v-quien">Persona</label><select id="v-quien" class="campo">${gente.map((p) => `<option value="${esc(p.id)}"${p.id === id ? ' selected' : ''}>${esc(conEmoji(p))}</option>`).join('')}</select>
+      <label for="v-que">Qué poner</label><select id="v-que" class="campo"><option value="-">Elija…</option><option value="libre">Descanso</option>${semana.horarios.map((h) => `<option value="${esc(h.id)}">${esc(h.nombre)} · ${doce(h.inicia)} a ${doce(h.termina)}</option>`).join('')}<option value="">Quitar lo que tenga</option></select>
+      <div class="dos"><div><label for="v-desde">Desde</label><input id="v-desde" class="campo" type="date" value="${diasVista()[0]}"></div><div><label for="v-hasta">Hasta</label><input id="v-hasta" class="campo" type="date" value="${diasVista().at(-1)}"></div></div>
+      <div class="dias7" role="group" aria-label="Días de la semana">${LET.map((t, i) => `<button type="button" data-d7="${i}" aria-pressed="true">${t}</button>`).join('')}</div>
       <label for="v-nota">Nota <small class="opc">(opcional)</small></label><input id="v-nota" class="campo" autocomplete="off" maxlength="80">
       <div id="v-aviso" aria-live="polite"></div>${pie('Guardar')}`, async () => {
       const p = gente.find((x) => x.id === $('#v-quien').value), q = $('#v-que').value, ds = lista();
@@ -1585,80 +1514,81 @@
     ver();
   };
 
-  /* Turno fijo: siempre el mismo turno menos el día de descanso. El servidor llena 8 semanas y sigue solo cada noche (archivo 73) */
+  /* Turno fijo: siempre el mismo turno y un solo descanso por semana: un fin de semana el sábado y el siguiente el domingo (R.fijoDescansa).
+     El servidor llena 8 semanas y sigue solo cada noche (archivos 73 y 87) */
   const ventanaFijo = async (b) => {
     if (b.disabled) return;
     if (!semana?.horarios.length) return avisar('Primero cree los turnos en Editar turnos.', 'mal');
     b.disabled = true;
     try { await cola; await cargarFijos(); } catch (e) { return avisar(textoError(e), 'mal'); } finally { b.disabled = false; }
-    const gente = semana.personas.filter((p) => p.activa), hoy = hoyStr(), D7 = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'], LET3 = D7.map((x) => x.toLowerCase()), LARGO = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+    const gente = semana.personas.filter((p) => p.activa), hoy = hoyStr();
     if (!gente.length) return avisar('No hay empleados ni celadores para agendar.', 'mal');
     // Los turnos que puede tener cada quien según su puesto
     const opciones = (p) => [
       ...(p.empleado ? semana.horarios.filter((h) => !/^celador/i.test(h.nombre)).map((h) => ({ h, como: 'empleado', puesto: null, t: `Parqueadero · ${h.nombre}` })) : []),
       ...(p.celador ? [...['C1', 'C2'], ...DE_DIA].map((c) => ({ h: T.horarioDe(semana.horarios, c), como: 'celador', puesto: T.CODIGOS[c].puesto, t: T.CODIGOS[c].nombre })).filter((o) => o.h) : []),
     ];
-    const v = (o) => `${o.como}|${o.puesto || ''}|${o.h ? o.h.id : o.horario_id}`, dias = (l) => [...l].sort().map((n) => LARGO[n - 1]).join(', ').replace(/, ([^,]*)$/, ' o $1');
-    const comoDescansa = (x) => x.cuantos === 0 ? 'no descansa' : x.cuantos == null ? `descansa ${dias(x.descansos).replace(' o ', ' y ')}` : `${plural(x.cuantos, 'descanso', 'descansos')} por quincena, ${x.descansos.length > 6 ? 'cualquier día' : dias(x.descansos)}`;
+    const v = (o) => `${o.como}|${o.puesto || ''}|${o.h ? o.h.id : o.horario_id}`;
+    const salen = (x, desde, n) => { const r = []; for (let d = desde; r.length < n; d = masDias(d, 1)) if (R.fijoDescansa(x, d)) r.push(d); return r; };
+    const corta = (d) => new Date(d + 'T12:00:00-05:00').toLocaleDateString('es-CO', { ...TZ, weekday: 'long', day: 'numeric', month: 'short' }).replace(/,|\.| de(?= )/g, '');
     const ya = gente.filter((p) => fijoDe(p.id));
-    const { f } = abrir(`<h2 id="dlg-t">Turno fijo</h2><p>Siempre le toca el mismo turno, menos sus días de descanso.</p>
-      ${ya.length ? `<div class="lista">${ya.map((p) => `<div class="fila"><div class="fila__d"><b>📌 ${esc(conEmoji(p))}</b><small>${esc(nombreFijo(fijoDe(p.id)))} · ${comoDescansa(fijoDe(p.id))}</small></div><div class="fila__acc"><button type="button" data-f-editar="${esc(p.id)}" aria-label="Cambiar el turno fijo de ${esc(p.nombre)}">${ic('lapiz')}</button></div></div>`).join('')}</div>` : ''}
+    const { f } = abrir(`<h2 id="dlg-t">Turno fijo</h2><p>Siempre le toca el mismo turno. Descansa un día por semana: un fin de semana el sábado y el siguiente el domingo.</p>
+      ${ya.length ? `<div class="lista">${ya.map((p) => `<div class="fila"><div class="fila__d"><b>📌 ${esc(conEmoji(p))}</b><small>${esc(nombreFijo(fijoDe(p.id)))} · ${fijoDe(p.id).alterna ? `próximo descanso: ${corta(salen(fijoDe(p.id), hoy > fijoDe(p.id).desde ? hoy : fijoDe(p.id).desde, 1)[0])}` : 'tiene los descansos de antes: ábralo y guárdelo otra vez'}</small></div><div class="fila__acc"><button type="button" data-f-editar="${esc(p.id)}" aria-label="Cambiar el turno fijo de ${esc(p.nombre)}">${ic('lapiz')}</button></div></div>`).join('')}</div>` : ''}
       <label for="f-quien">Persona</label><select id="f-quien" class="campo"><option value="">Elija…</option>${gente.map((p) => `<option value="${esc(p.id)}">${esc(conEmoji(p))}</option>`).join('')}</select>
       <div data-f-resto hidden><label for="f-turno">Turno</label><select id="f-turno" class="campo"></select>
-        <div data-f-des><label for="f-cuantos">¿Cuántos días descansa en la quincena?</label><select id="f-cuantos" class="campo">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}"${n === 2 ? ' selected' : ''}>${n ? plural(n, 'día', 'días') : 'No descansa'}</option>`).join('')}<option value="">Todos los días que marque</option></select>
-        <span class="etq" id="f-des">¿Qué días puede descansar?</span><div class="dias7" role="group" aria-labelledby="f-des">${D7.map((t, i) => `<button type="button" data-d7="${i + 1}" aria-pressed="false">${t}</button>`).join('')}</div></div>
-        <label for="f-desde">Desde</label><input id="f-desde" class="campo" type="date" min="${hoy}" max="${masDias(hoy, 55)}" value="${hoy}"></div>
+        <label for="f-desde">Desde</label><input id="f-desde" class="campo" type="date" min="${hoy}" max="${masDias(hoy, 55)}" value="${hoy}">
+        <div data-f-des><label for="f-primero">¿Cómo empieza a descansar?</label><select id="f-primero" class="campo"></select></div></div>
       <div id="f-aviso" aria-live="polite"></div>${pie('Guardar')}`, async () => {
-      const p = quien(), q = $('#f-turno').value, des = descansa(), desde = $('#f-desde').value;
+      const p = quien(), q = $('#f-turno').value, desde = $('#f-desde').value;
       if (!p) throw new Error('FALTA_PERSONA');
       if (!desde) throw new Error('FECHA_FIJO');
       if (q === '') throw new Error('FALTA_HORARIO');
-      if (q !== '-' && cuantos() !== 0 && (!des.length || (des.length > 6 && cuantos() === null))) throw new Error('FALTA_DIA_DESCANSO');
       const [como, puesto, id] = q.split('|');
       await cola;
       try {
-        fijos = await rpc('parq_fijo_guardar', q === '-' ? { p_persona: p.id, p_horario: null, p_como: null, p_puesto: null, p_descansos: null, p_desde: desde }
-          : { p_persona: p.id, p_horario: id, p_como: como, p_puesto: puesto || null, p_descansos: des, p_desde: desde, p_cuantos: cuantos() });
-      } catch (e) { throw Z.sinInstalar(e) ? new Error('FALTA_75') : e; }
+        fijos = await rpc('parq_fijo_guardar', q === '-' ? { p_persona: p.id, p_horario: null, p_como: null, p_puesto: null, p_desde: desde, p_primero: null }
+          : { p_persona: p.id, p_horario: id, p_como: como, p_puesto: puesto || null, p_desde: desde, p_primero: primero() });
+      } catch (e) { throw Z.sinInstalar(e) ? new Error('FALTA_87') : e; }
       sems = {}; repCambio(); await cargarSemana();
-      avisar(q === '-' ? `${p.nombre} ya no tiene turno fijo.` : `${p.nombre} queda con turno fijo: ${comoDescansa(fijoDe(p.id))}.`, 'ok');
+      avisar(q === '-' ? `${p.nombre} ya no tiene turno fijo.` : `${p.nombre} queda con turno fijo. Primer descanso: ${corta(salen(fijoDe(p.id), desde, 1)[0])}.`, 'ok');
     });
-    const cuantos = () => ($('#f-cuantos').value === '' ? null : Number($('#f-cuantos').value));
-    const quien = () => gente.find((p) => p.id === $('#f-quien').value), descansa = () => $$('[data-d7][aria-pressed=true]', f).map((x) => Number(x.dataset.d7));
+    const quien = () => gente.find((p) => p.id === $('#f-quien').value), primero = () => Number($('#f-primero').value);
+    // Las dos maneras de empezar, con sus fechas. Si ya venía alternando, queda escogida la que sigue su orden
+    const opcionesDescanso = () => {
+      const desde = $('#f-desde').value, x = fijoDe($('#f-quien').value); if (!desde) return;
+      const va = x && !R.fijoDescansa(x, masDias(lunesDe(desde), 5)) ? 7 : 6;
+      $('#f-primero').innerHTML = [6, 7].map((n) => { const [a, c] = salen({ descansos: [n], desde }, desde, 2); return `<option value="${n}"${n === va ? ' selected' : ''}>${corta(a).replace(/^./, (y) => y.toUpperCase())}, luego ${corta(c)}</option>`; }).join('');
+    };
     const ver = () => {
-      const p = quien(), q = $('#f-turno').value, des = descansa(), desde = $('#f-desde').value, [como, puesto, id] = q.split('|'), av = [];
+      const p = quien(), q = $('#f-turno').value, desde = $('#f-desde').value, [como, puesto, id] = q.split('|'), av = [];
       $('button[type=submit]', f).textContent = q === '-' ? 'Quitar turno fijo' : 'Guardar';
-      $('[data-f-des]', f).hidden = q === '-'; $('.dias7', f).hidden = $('#f-des').hidden = cuantos() === 0;
+      $('[data-f-des]', f).hidden = q === '-' || !desde;
       if (!p || !q || !desde) { $('#f-aviso').innerHTML = ''; return; }
       if (q === '-') { $('#f-aviso').innerHTML = '<div class="alerta">Se quitan del horario los turnos y descansos fijos desde esa fecha. Lo que se cambió a mano se queda.</div>'; return; }
-      const h = semana.horarios.find((x) => x.id === id), isodia = (d) => letra(d) + 1, mio = (a) => a.como === como && (como !== 'celador' || R.puestoDe(a) === puesto);
+      const h = semana.horarios.find((x) => x.id === id), x = { descansos: [primero()], desde }, mio = (a) => a.como === como && (como !== 'celador' || R.puestoDe(a) === puesto);
       // Quién más está en ese puesto a esa hora, en los días que se ven
       const otros = {};
-      for (const a of semana.agenda) if (a.dia >= desde && a.persona !== p.id && !(cuantos() === null && des.includes(isodia(a.dia))) && T.trabaja(a) && mio(a) && gente.some((x) => x.id === a.persona) && R.cruza(R.rango(a, a.dia), R.rango(h, a.dia))) otros[a.persona] = (otros[a.persona] || 0) + 1;
+      for (const a of semana.agenda) if (a.dia >= desde && a.persona !== p.id && !R.fijoDescansa(x, a.dia) && T.trabaja(a) && mio(a) && gente.some((x) => x.id === a.persona) && R.cruza(R.rango(a, a.dia), R.rango(h, a.dia))) otros[a.persona] = (otros[a.persona] || 0) + 1;
       for (const [o, n] of Object.entries(otros)) av.push(`${gente.find((x) => x.id === o).nombre} ya está en ese turno ${plural(n, 'día', 'días')} de los que se ven. No se le quita: cámbielo en el cuadro.`);
-      const x = { descansos: des, cuantos: cuantos() }, q1 = qDe(desde), sig = qDe(masDias(T.diasDe(q1.mes).filter((d) => qDe(d).q === q1.q).at(-1), 1));
-      const salen = des.length && x.cuantos !== 0 ? [q1, sig].map((y) => T.diasDe(y.mes).filter((d) => qDe(d).q === y.q && d >= desde && R.fijoDescansa(x, d))).flat() : [];
-      $('#f-aviso').innerHTML = `<div class="alerta alerta--info">Se llenan las próximas 8 semanas y después sigue solo. Reemplaza los turnos y descansos que ${esc(p.nombre)} ya tenga; conserva vacaciones y permisos.${salen.length ? ` <b>Descansaría:</b> ${salen.map((d) => `${LET3[letra(d)]} ${Number(d.slice(8))} de ${nombreMes(d.slice(0, 7)).split(' ')[0]}`).join(', ')}. Esos días hay que poner a otra persona.` : ''}</div>${cajaAvisos(av)}`;
+      $('#f-aviso').innerHTML = `<div class="alerta alerta--info">Se llenan las próximas 8 semanas y después sigue solo. Reemplaza los turnos y descansos que ${esc(p.nombre)} ya tenga. <b>Descansaría:</b> ${salen(x, desde, 4).map(corta).join(', ')}, y así sigue. Esos días hay que poner a otra persona.</div>${cajaAvisos(av)}`;
     };
     const llenar = () => {
       const p = quien(); $('[data-f-resto]', f).hidden = !p;
       if (!p) return ver();
       const x = fijoDe(p.id), l = opciones(p), val = x ? v(x) : l.length === 1 ? v(l[0]) : '';
       $('#f-turno').innerHTML = `${val ? '' : '<option value="">Elija…</option>'}${l.map((o) => `<option value="${esc(v(o))}"${v(o) === val ? ' selected' : ''}>${esc(o.t)} · ${doce(o.h.inicia)} a ${doce(o.h.termina)}</option>`).join('')}${x ? '<option value="-">Quitar el turno fijo</option>' : ''}`;
-      $$('[data-d7]', f).forEach((k) => k.setAttribute('aria-pressed', String(x ? x.descansos.includes(Number(k.dataset.d7)) : Number(k.dataset.d7) > 5)));
-      $('#f-cuantos').value = x ? String(x.cuantos ?? '') : '2';
+      opcionesDescanso();
       ver();
     };
-    f.addEventListener('change', (e) => { if (e.target.id === 'f-quien') llenar(); else ver(); });
+    f.addEventListener('change', (e) => { if (e.target.id === 'f-quien') return llenar(); if (e.target.id === 'f-desde') opcionesDescanso(); ver(); });
     f.addEventListener('click', (e) => {
-      const d = e.target.closest('[data-d7]'), ed = e.target.closest('[data-f-editar]');
-      if (d) { d.setAttribute('aria-pressed', String(d.getAttribute('aria-pressed') !== 'true')); ver(); }
+      const ed = e.target.closest('[data-f-editar]');
       if (ed) { $('#f-quien').value = ed.dataset.fEditar; llenar(); $('#f-turno').focus(); }
     });
   };
 
   /* Un día completo: los puestos de T.puestosDe. Si ese día ya hay un celador de más en el parqueadero, también sale. Un puesto por renglón, todos en la misma ventana.
-     Otros turnos, descansos y notas se ponen con la paleta o en Detalle. */
+     Los descansos se ponen con la paleta; otros turnos, tocando el nombre. */
   const ventanaDia = (dia) => {
     const pide = T.puestosDe(dia), sinCrear = pide.filter((c) => !T.horarioDe(semana.horarios, c));
     if (sinCrear.length) return avisar(`Primero cree los turnos de 12 horas (${sinCrear.map((c) => T.CODIGOS[c].nombre).join(', ')}) con el botón Crear ahora.`, 'mal');
@@ -1735,9 +1665,9 @@
     const calcular = () => { agenda = deNuevo ? completa.filter((a) => !suelto(a)) : completa; plan = R.proponer({ dias, horarios: s.horarios, personas: s.personas, agenda, ahora, libres, fijos: fijos || [], cerrado, especial: T.especial }); };
     calcular();
     const hora = (h) => `${doce(h.inicia)} a ${doce(h.termina)}`, periodo = esQ ? 'la quincena' : 'la semana';
-    const { f } = abrir(`<h2 id="dlg-t">Asignación automática</h2><p><b>${esQ ? 'Quincena' : 'Semana'} del ${esc($('#sem-t').textContent)}.</b> Todos rotan y quedan con los mismos turnos en el mes; quien tiene turno fijo hace el suyo. Nadie hace 24 horas seguidas ni más de 3 noches seguidas. Nada se guarda hasta que usted lo confirme.</p>
-      <label for="u-libres">Descansos de cada persona, si alcanza la gente</label><select id="u-libres" class="campo">${OPC.map((n) => `<option value="${n}"${n === libres ? ' selected' : ''}>${plural(n, 'día', 'días')}${esQ ? ' en la quincena' : ' en la semana'}</option>`).join('')}</select>
-      ${sueltos.length ? `<label class="op op--x"><input type="checkbox" id="u-nuevo"><span><b>Volver a repartir todo</b><small>Cambia los turnos y descansos que ya están puestos. Conserva vacaciones, permisos y turnos fijos.</small></span></label>` : ''}
+    const { f } = abrir(`<h2 id="dlg-t">Asignación automática</h2><p><b>${esQ ? 'Quincena' : 'Semana'} del ${esc($('#sem-t').textContent)}.</b> Todos rotan y quedan con los mismos turnos en el mes; quien tiene turno fijo hace el suyo y descansa un día por semana: un sábado y el siguiente fin de semana el domingo. Nadie hace 24 horas seguidas ni más de 3 noches seguidas. Nada se guarda hasta que usted lo confirme.</p>
+      <label for="u-libres">Descansos de quienes rotan, si alcanza la gente</label><select id="u-libres" class="campo">${OPC.map((n) => `<option value="${n}"${n === libres ? ' selected' : ''}>${plural(n, 'día', 'días')}${esQ ? ' en la quincena' : ' en la semana'}</option>`).join('')}</select>
+      ${sueltos.length ? `<label class="op op--x"><input type="checkbox" id="u-nuevo"><span><b>Volver a repartir todo</b><small>Cambia los turnos y descansos que ya están puestos. Conserva los turnos fijos.</small></span></label>` : ''}
       <div id="u-aviso" aria-live="polite"></div><div id="u-suma"></div><details class="u-uno"${esQ ? '' : ' open'}><summary>Cambiar turnos uno por uno</summary><div id="u-plan"></div></details>${pie('Guardar horario')}`, async () => {
       const van = plan.filter((e) => e.persona), des = faltaDescanso();
       if (!van.length && !des.length) throw new Error('FALTA_HORARIO');
@@ -1753,7 +1683,8 @@
     const repetidos = () => [...new Set(plan.filter((e) => e.persona && plan.some((x) => x !== e && x.dia === e.dia && x.persona === e.persona)).map((e) => `${nom(e.persona).nombre} está dos veces el ${fechaLarga(e.dia).toLowerCase()}.`))];
     const codPlan = (e) => T.codigo({ ...e.horario, tipo: 'turno', como: e.como, puesto: e.puesto });
     const pintarSuma = () => {
-      const des = faltaDescanso(), faltan = plan.filter((e) => !e.persona), rep = repetidos(), cansados = [], mesS = (esQ ? dias[0] : dias[3]).slice(0, 7);
+      const des = faltaDescanso(), faltan = plan.filter((e) => !e.persona), rep = repetidos(), mesS = (esQ ? dias[0] : dias[3]).slice(0, 7);
+      const cansados = orden.filter((p) => fijoDe(p.id) && !fijoDe(p.id).alterna).map((p) => `${p.nombre} todavía tiene puestos los descansos de antes. Abra «Turno fijo» y guárdelo otra vez.`);
       const filas = orden.map((p) => {
         const t = [...agenda.filter((a) => a.persona === p.id && a.tipo === 'turno' && !a.falto).map((a) => ({ dia: a.dia, r: R.rango(a, a.dia), c: T.codigo(a) })), ...plan.filter((e) => e.persona === p.id).map((e) => ({ dia: e.dia, r: e.r, c: codPlan(e), nuevo: true }))];
         const mios = t.filter((x) => dias.includes(x.dia)), nuevos = mios.filter((x) => x.nuevo), n = (c) => mios.filter((x) => x.c === c).length, trabaja = new Set(t.map((x) => x.dia));
@@ -1840,7 +1771,7 @@
     const van = (semana?.agenda || []).filter((a) => a.dia >= hoy && dias.includes(a.dia) && (a.tipo === 'libre' || (a.tipo === 'turno' && R.rango(a, a.dia)[0] > ahora)));
     const t = van.filter((a) => a.tipo === 'turno').length, cual = esQ ? 'Esa quincena' : 'Esa semana';
     if (!van.length) return avisar(dias.at(-1) < hoy ? `${cual} ya pasó: no se puede borrar.` : `${cual} no tiene nada que borrar.`, 'mal');
-    abrir(`<h2 id="dlg-t">¿Borrar el horario?</h2><p>${esQ ? 'Quincena' : 'Semana'} del ${esc($('#sem-t').textContent)}. Se quitan <b>${plural(t, 'turno', 'turnos')} y ${plural(van.length - t, 'descanso', 'descansos')}</b> para volver a hacerla.</p><p>Se conservan ${dias[0] <= hoy ? 'las vacaciones, los permisos y los turnos que ya empezaron' : 'las vacaciones y los permisos'}.${fijos?.length ? ' Los turnos fijos se vuelven a poner solos.' : ''}</p>${pie('Borrar horario')}`, async () => {
+    abrir(`<h2 id="dlg-t">¿Borrar el horario?</h2><p>${esQ ? 'Quincena' : 'Semana'} del ${esc($('#sem-t').textContent)}. Se quitan <b>${plural(t, 'turno', 'turnos')} y ${plural(van.length - t, 'descanso', 'descansos')}</b> para volver a hacerla.</p><p>${dias[0] <= hoy ? 'Se conservan los turnos que ya empezaron.' : ''}${fijos?.length ? ' Los turnos fijos se vuelven a poner solos.' : ''}</p>${pie('Borrar horario')}`, async () => {
       await cola;
       if (esQ) (await rpc74('parq_borrar_dias', { p_desde: dias[0], p_hasta: dias.at(-1) })).forEach(recibirSem);
       else { recibirSem(await rpc('parq_borrar_semana', { p_dia: l })); if (fijos?.length) recibirSem(await rpc('parq_fijos_semana', { p_dia: l })); }
@@ -1850,7 +1781,7 @@
   const eventosHorario = () => {
     if (jefe) {
       modoH = 'quincena'; quiH = qDe(hoyStr());
-      // En PC también se pinta arrastrando. Clic derecho (o dejar oprimido en el celular) abre el detalle
+      // En PC también se pinta arrastrando
       const caja = $('#sem-cuadro'); let arrastra = false, ult = null;
       const pinta = (x) => {
         if (!x) return;
@@ -1860,11 +1791,10 @@
       };
       caja.addEventListener('pointerdown', (e) => {
         const x = e.target.closest('[data-celda]');
-        if (x && e.pointerType === 'mouse' && e.button === 0 && pincel !== null && pincel !== 'detalle') { arrastra = true; ult = null; pinta(x); }
+        if (x && e.pointerType === 'mouse' && e.button === 0 && pincel !== null) { arrastra = true; ult = null; pinta(x); }
       });
       caja.addEventListener('pointerover', (e) => { if (arrastra && e.buttons === 1) pinta(e.target.closest('[data-celda]')); else arrastra = false; });
       document.addEventListener('pointerup', () => { arrastra = false; });
-      caja.addEventListener('contextmenu', (e) => { const x = e.target.closest('[data-celda]'); if (x) { e.preventDefault(); ventanaCelda(...x.dataset.celda.split('|')); } });
       $('#sem-quincena').hidden = false;
       $('#sem-quincena').addEventListener('toggle', () => { if ($('#sem-quincena').open) { rep ||= repDeHoy(); cargarRep(); } });
       $('#sem-quincena').addEventListener('change', (e) => { if (e.target.id === 'rep-mes' && /^20\d{2}-\d{2}$/.test(e.target.value)) irRep({ ...rep, mes: e.target.value }); });
@@ -1875,19 +1805,18 @@
       });
     }
     document.addEventListener('click', (e) => {
-      const x = e.target.closest('[data-celda],[data-persona],[data-dia],[data-pincel],[data-rango],[data-turno-fijo],[data-auto],[data-modo],[data-crear-doce],[data-excel-horario],[data-preparar],[data-copiar-semana],[data-borrar-semana],[data-editar-horarios],[data-rep],#sem-ant,#sem-sig'); if (!x) return;
+      const x = e.target.closest('[data-celda],[data-persona],[data-dia],[data-pincel],[data-turno-fijo],[data-auto],[data-modo],[data-crear-doce],[data-excel-horario],[data-preparar],[data-copiar-semana],[data-borrar-semana],[data-editar-horarios],[data-rep],#sem-ant,#sem-sig'); if (!x) return;
       if (x.id === 'sem-ant') return moverSemana(-1);
       if (x.id === 'sem-sig') return moverSemana(1);
       if (!jefe) return;
       if (x.dataset.celda) {
         const [id, d] = x.dataset.celda.split('|');
-        return pincel === null || pincel === 'detalle' ? ventanaCelda(id, d) : pintarCasilla(id, d); // en PC ya se pintó al oprimir: repetirla no cambia nada
+        return pincel === null ? avisar('Primero escoja arriba qué va a poner.', 'mal') : pintarCasilla(id, d); // en PC ya se pintó al oprimir: repetirla no cambia nada
       }
       if (x.dataset.rep) return tocarRep(x);
       if (x.dataset.persona) return ventanaRango(x.dataset.persona);
       if (x.dataset.dia) return ventanaDia(x.dataset.dia);
       if ('pincel' in x.dataset) { pincel = x.dataset.pincel; pintarPaleta(); $(`[data-pincel="${pincel}"]`)?.focus({ preventScroll: true }); return; }
-      if ('rango' in x.dataset) return ventanaRango();
       if ('turnoFijo' in x.dataset) return ventanaFijo(x);
       if ('auto' in x.dataset) return ventanaAuto(x);
       if (x.dataset.modo) return verModo(x.dataset.modo);
@@ -1896,7 +1825,7 @@
       if (x.dataset.preparar) return prepararTurnos(x.dataset.preparar, x);
       if ('editarHorarios' in x.dataset) return ventanaHorarios();
       if ('borrarSemana' in x.dataset) return ventanaBorrar();
-      abrir(`<h2 id="dlg-t">¿Copiar la semana anterior?</h2><p>Llena solo los días vacíos. No copia permisos ni vacaciones.</p>${pie('Copiar')}`, async () => { await cola; recibirSem(await rpc('parq_copiar_semana', { p_dia: elLunes() })); pintarSemana(); avisar('Semana copiada.', 'ok'); }, true);
+      abrir(`<h2 id="dlg-t">¿Copiar la semana anterior?</h2><p>Llena solo los días vacíos.</p>${pie('Copiar')}`, async () => { await cola; recibirSem(await rpc('parq_copiar_semana', { p_dia: elLunes() })); pintarSemana(); avisar('Semana copiada.', 'ok'); }, true);
     });
   };
 

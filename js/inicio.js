@@ -113,7 +113,7 @@
         fila('En turno ahora', VIVO, e ? num(e.total) : SIN),
         ...(e ? [['Llenadero', e.llenadero, 'han despachado hoy'], ['Parqueadero', e.parqueadero, 'con celadores'], ['En ruta', e.ruta, ''], ['Servi 10', e.servi10, 'programados']]
           .map(([t, n, x]) => `<div class="ren ren--sub"><dt>${t}${x ? ` <small>${x}</small>` : ''}</dt><dd>${num(n)}</dd></div>`) : []),
-        fila('Empleados', VIVO, d.ok ? num(d.nomina + d.bomberos) : SIN, d.ok ? `${num(d.nomina)} en nómina general · ${plural(d.bomberos, 'bombero', 'bomberos')} de Servi 10` : ''))}</div>
+        fila('Empleados', VIVO, d.ok ? num(d.nomina + d.bomberos) : SIN, d.ok ? `${num(d.nomina)} en nómina general · ${num(d.bomberos)} en Servi 10` : ''))}</div>
       <div>${filas(
         fila('Total a pagar', QNA, V(q.total, plata), q.ok ? `Nómina general · ya pagado ${plata(q.pagado)}${q.sin_valor ? ` · <b>${plural(q.sin_valor, 'persona', 'personas')} sin valor todavía</b>` : ''}` : ''),
         fila('Total Servi 10', QNA, hay(q.bomberos_total) ? plata(q.bomberos_total) : SIN, q.ok && !hay(q.bomberos_total) ? 'Aparece al cerrar la quincena de Servi 10' : ''),

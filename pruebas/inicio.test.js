@@ -35,7 +35,7 @@ test('cargando, cero y sin datos se distinguen', () => {
 });
 test('si falla la nómina, el personal se sigue viendo (y al revés)', () => {
   const a = datos(); a.nomina = { ok: false };
-  assert.match(I.cuerpo('personal', a, 'Hoy'), /5 en nómina general · 2 bomberos/);
+  assert.match(I.cuerpo('personal', a, 'Hoy'), /5 en nómina general · 2 en Servi 10/);
   const b = datos(); b.personal = { ok: false };
   assert.match(I.cuerpo('personal', b, 'Hoy'), /\$ 900\.000/);
 });

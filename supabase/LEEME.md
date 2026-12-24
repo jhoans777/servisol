@@ -593,3 +593,13 @@ Archivo `84-gerentes-sin-turno.sql`. Va después del 83. Se puede repetir; no bo
 - Los totales dicen cuánto recibió cada administrador o gerente, por nombre: Llenadero (Reportes y Excel), Parqueadero (cierre del día y Excel del mes) e Inicio.
 
 Si vuelve a correr el 66, 67, 68, 71 o 76, corra otra vez el 84 al final.
+
+### Servi 10: bombero y gerente (85)
+Archivo `85-servi10-gerente.sql`. Va después del 84. Se puede repetir. Córralo **antes** de publicar la página: péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las seis filas.
+- **Bombero**: entra en el cuadro; sueldo, recargos y horas extra. **Gerente**: sueldo fijo, sin horas; no entra en el cuadro ni en la asignación automática. Vacaciones, incapacidades y permisos se registran igual, en Personal.
+- Se cambia en **Personal → Editar ficha → Tipo de empleado**. Para pasar a gerente no puede haber turnos trabajados en una quincena sin cerrar.
+- El tipo no da permiso de entrar: el acceso sigue siendo el puesto Servi 10 en Usuarios.
+- La primera vez, el gerente de Servi 10 de Usuarios que ya tiene ficha aquí (misma cédula) queda como gerente, y se le quitan los días «no remunerado» y descansos pintados a mano en el cuadro. Los días quitados quedan en `web.s10_auditoria` (`pasar_a_gerente`).
+- **Nómina general**: quien tiene ficha en Servi 10 con su cédula no sale en ella. Sus pagos viejos no se borran, pero tampoco se ven en esa lista: si alguien ya tiene pagos en la general, revíselos antes de crearle la ficha en Servi 10.
+
+Si vuelve a correr el 34 o el 66, corra otra vez el 85 al final.

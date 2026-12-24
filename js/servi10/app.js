@@ -2,6 +2,7 @@
    (supabase/34 a 37-servi10-*.sql)
    - Entran el administrador y el gerente con el puesto "servi10" (Usuarios).
    - Los bomberos NO están en la Nómina general: tienen su propia ficha aquí (web.s10_bomberos).
+   - Dos tipos de empleado: bombero y gerente (js/servi10/personal.js). El gerente gana sueldo fijo y no entra en el cuadro.
    - Todo cambio pasa por funciones del servidor (supabase/34-servi10-personal.sql), que revisan
      el permiso y anotan quién cambió qué.
    - Nada se guarda en el celular: son salarios y cuentas. */
@@ -35,7 +36,9 @@
     FALTA_RETIRO: 'Elija el último día que trabajó.',
     RETIRO_ANTES: 'La fecha de retiro no puede ser antes de la fecha de ingreso.',
     CEDULA_NO_VALIDA: 'La cédula no es válida (de 5 a 12 números).',
-    CEDULA_REPETIDA: 'Ya hay un bombero con esa cédula.',
+    CEDULA_REPETIDA: 'Ya hay un empleado con esa cédula.',
+    TURNOS_SIN_CERRAR: 'Tiene turnos trabajados en una quincena sin cerrar. Cierre primero esa quincena en Nómina y luego cámbielo a gerente.',
+    ES_GERENTE: 'El gerente no lleva turnos en el cuadro. Actualice la página.',
     TELEFONO_NO_VALIDO: 'El celular no es válido.',
     CUENTA_NO_VALIDA: 'El número de cuenta no es válido.',
     PAGO_NO_VALIDO: 'Revise el medio de pago.',
@@ -76,6 +79,8 @@
     RANGO_LARGO: 'Elija un rango de máximo 62 días.',
   };
   const textoError = Z.errores(ERRORES, { etiqueta: 'Servi 10', instalar: 'Falta instalar Servi 10 en Supabase (archivo 34).' });
+  const { TIPOS, esGerente, casillaNomina } = window.S10Personal;
+  const paraTurnos = () => window.S10Personal.paraTurnos(bomberos);
   const rpc = (nombre, datos) => Z.rpc(sb, nombre, datos, 15000);
   const { abrir, pie } = Z.ventana(textoError);
   const fallo = (t) => { const f = $('#falla'); f.textContent = t; f.hidden = !t; };
@@ -180,23 +185,23 @@
   const pintarBomberos = () => {
     const act = bomberos.filter((b) => b.activo);
     pintarPersonal(act);
-    const nomina = act.reduce((t, b) => t + Number(b.salario), 0);
+    const nomina = act.reduce((t, b) => t + Number(b.salario), 0), jefes = act.filter(esGerente).length;
     const incompletos = act.filter((b) => faltas(b).length).length;
     $('#b-kpis').innerHTML = `
-      <div class="kpi kpi--os"><small>Bomberos activos</small><b>${cargado ? num(act.length) : '–'}</b><em>${cargado ? plural(bomberos.length - act.length, 'retirado', 'retirados') : ''}</em></div>
+      <div class="kpi kpi--os"><small>Bomberos activos</small><b>${cargado ? num(act.length - jefes) : '–'}</b><em>${cargado ? (jefes ? `+ ${plural(jefes, 'gerente', 'gerentes')} · ` : '') + plural(bomberos.length - act.length, 'retirado', 'retirados') : ''}</em></div>
       <div class="kpi kpi--rojo"><small>Salarios básicos al mes</small><b>${cargado ? plata(nomina) : '–'}</b><em>sin recargos ni descuentos</em></div>
       <div class="kpi"><small>Fichas por completar</small><b>${cargado ? num(incompletos) : '–'}</b><em>${incompletos ? 'les falta algún dato' : 'todo en orden'}</em></div>`;
     const q = sinTildes($('#b-buscar').value.trim());
     const ls = bomberos.filter((b) => (filtro === 'retirados' ? !b.activo : b.activo) && (!q || [b.nombre, b.cedula].some((c) => sinTildes(c).includes(q))));
     $('#bomberos').innerHTML = !cargado ? '<p class="vacio">Cargando…</p>'
-      : ls.map(filaBombero).join('') || `<p class="vacio">${q ? 'Nadie coincide con la búsqueda.' : filtro === 'retirados' ? 'No hay bomberos retirados.' : 'Aún no hay bomberos. Toque "Agregar bombero".'}</p>`;
+      : ls.map(filaBombero).join('') || `<p class="vacio">${q ? 'Nadie coincide con la búsqueda.' : filtro === 'retirados' ? 'No hay empleados retirados.' : 'Aún no hay empleados. Toque "Agregar empleado".'}</p>`;
   };
   const filaBombero = (b) => {
     const f = faltas(b);
     const sub = [b.cedula ? 'C.C. ' + b.cedula : 'Sin cédula', b.cargo !== 'Bombero' ? b.cargo : '', b.medio_pago, b.activo && turnoFijoDe(b) ? 'Fijo en turno ' + turnoFijoDe(b).codigo : ''].filter(Boolean).join(' · ');
     return `<button type="button" class="fila fila--btn${b.activo ? '' : ' retirado'}" data-bombero="${esc(b.id)}">
       <span class="av-b" aria-hidden="true">${esc((b.nombre.trim()[0] || '?').toUpperCase())}</span>
-      <span class="fila__d"><b>${esc(b.nombre)}</b><small>${esc(sub)}</small>${estadoPersona(b)}
+      <span class="fila__d"><b>${esc(b.nombre)}</b><small>${esc(sub)}</small>${esGerente(b) ? '<span class="badge badge--ok">Gerente</span> ' : ''}${estadoPersona(b)}
         ${f.length ? `<span class="faltas">${f.map((x) => `<span class="badge badge--mal">${esc(x)}</span>`).join('')}</span>` : ''}</span>
       <span class="fila__v"><b>${b.salario ? plata(b.salario) : '–'}</b><small>${b.activo ? 'al mes' : 'retirado ' + esc(b.retiro || '')}</small></span>
       ${ic('flecha')}</button>`;
@@ -204,8 +209,11 @@
 
   const campo = (id, t, v, extra = '') => `<div><label for="${id}">${t}</label><input id="${id}" class="campo" autocomplete="off" value="${esc(v ?? '')}" ${extra}></div>`;
   const fichaBombero = (b) => {
-    const x = b || { cargo: 'Bombero', medio_pago: 'Efectivo', auxilio_transporte: true, activo: true };
-    const { f } = abrir(`<h2 id="dlg-t">${b ? esc(b.nombre) : 'Nuevo bombero'}</h2>
+    const x = b || { tipo: 'bombero', cargo: 'Bombero', medio_pago: 'Efectivo', auxilio_transporte: true, activo: true };
+    const { f } = abrir(`<h2 id="dlg-t">${b ? esc(b.nombre) : 'Nuevo empleado'}</h2>
+      <label for="f-tipo">Tipo de empleado</label>
+      <select id="f-tipo" class="campo">${Object.entries(TIPOS).map(([k, t]) => `<option value="${k}"${k === (x.tipo || 'bombero') ? ' selected' : ''}>${t}</option>`).join('')}</select>
+      <p class="ayuda" id="f-tipo-nota"></p>
       <h3 class="sec">Datos personales</h3>
       ${campo('f-nombre', 'Nombre completo', x.nombre, 'maxlength="80" autocapitalize="words"')}
       <div class="g2">
@@ -233,24 +241,32 @@
       <label for="f-nota">Nota <small>(opcional)</small></label>
       <textarea id="f-nota" class="campo" maxlength="300" rows="2">${esc(x.nota)}</textarea>
       ${b && !b.activo ? campo('f-retiro', 'Fecha de retiro', x.retiro, `type="date" max="${Z.hoyStr()}"`) : ''}
-      ${b?.activo ? `<button type="button" class="btn btn--claro f-estado" data-fijo>${turnoFijoDe(b) ? 'Turno fijo: ' + esc(turnoFijoDe(b).codigo) + ' · cambiar' : 'Poner turno fijo'}</button>` : ''}
+      ${b?.activo && !esGerente(b) ? `<button type="button" class="btn btn--claro f-estado" data-fijo>${turnoFijoDe(b) ? 'Turno fijo: ' + esc(turnoFijoDe(b).codigo) + ' · cambiar' : 'Poner turno fijo'}</button>` : ''}
       ${b ? (b.activo ? '<button type="button" class="btn btn--claro f-estado" data-retirar>Retirar empleado</button>' : '<button type="button" class="btn btn--claro f-estado" data-reactivar>Volver a activar</button>') : ''}
       ${pie(b ? 'Guardar cambios' : 'Agregar')}
       ${b ? '<button type="button" class="enlace enlace--rojo borrar" data-borrar>Borrar esta ficha (si se creó por error)</button>' : ''}`, async (g) => {
       const v = (id) => $(id, g).value.trim();
       const id = await rpc('s10_guardar_bombero', { p: {
-        id: b?.id ?? null, nombre: v('#f-nombre'), cedula: v('#f-cedula'), telefono: v('#f-tel'), cargo: v('#f-cargo'),
+        id: b?.id ?? null, nombre: v('#f-nombre'), cedula: v('#f-cedula'), telefono: v('#f-tel'), tipo: v('#f-tipo'), cargo: v('#f-cargo'),
         fecha_ingreso: v('#f-ingreso'), salario: soloNum(v('#f-salario')), medio_pago: v('#f-medio'),
         numero_cuenta: v('#f-medio') === 'Efectivo' ? '' : v('#f-cuenta'), auxilio_transporte: $('#f-aux', g).checked,
         eps: v('#f-eps'), pension: v('#f-pension'), nota: v('#f-nota'),
         activo: b ? b.activo : true, retiro: $('#f-retiro', g) ? v('#f-retiro') || b.retiro : '',
       } });
       await cargar();
-      avisar(b ? 'Cambios guardados.' : 'Bombero agregado.', 'ok');
+      if (b && (b.tipo || 'bombero') !== v('#f-tipo')) await Promise.all([cargarCuadro(), cargarVac()]); // al pasar a gerente se le quitan los turnos que venían
+      avisar(b ? 'Cambios guardados.' : 'Empleado agregado.', 'ok');
       resaltar(`[data-bombero="${id}"]`);
     });
     const medio = () => { $('[data-cuenta-caja]', f).hidden = $('#f-medio', f).value === 'Efectivo'; };
     $('#f-medio', f).addEventListener('change', medio); medio();
+    const tipo = () => {
+      const g = $('#f-tipo', f).value === 'gerente', c = $('#f-cargo', f);
+      $('#f-tipo-nota', f).textContent = g ? `Sueldo fijo, sin horas extra ni recargos. No entra en el cuadro de turnos.${b && !esGerente(b) ? ' Al guardar se le quitan los turnos y descansos que tenga puestos de hoy en adelante.' : ''}`
+        : 'Entra en el cuadro de turnos. Se le pagan sueldo, recargos y horas extra.';
+      if (Object.values(TIPOS).includes(c.value.trim())) c.value = TIPOS[g ? 'gerente' : 'bombero']; // un cargo escrito a mano no se toca
+    };
+    $('#f-tipo', f).addEventListener('change', tipo); tipo();
     $('[data-retirar]', f)?.addEventListener('click', () => retirar(b));
     $('[data-fijo]', f)?.addEventListener('click', () => ponerFijo(b));
     $('[data-reactivar]', f)?.addEventListener('click', () => reactivar(b));
@@ -583,7 +599,7 @@
   };
 
   /* ---------- Pintar ---------- */
-  const bomberosCuadro = (dias) => bomberos.filter((b) => b.activo || dias.some((f) => celdas[llave(b.id, f)]));
+  const bomberosCuadro = (dias) => window.S10Personal.enCuadro(bomberos, dias, (id, f) => celdas[llave(id, f)]);
   const textoCelda = (c) => {
     if (!c) return { txt: '', st: '' };
     if (c.novedad) { const n = NOVEDADES[c.novedad]; return { txt: c.novedad, st: `--c:${n.c};--tx:${n.tx}` }; }
@@ -620,7 +636,7 @@
     }).join('');
     const filas = lista.map((b) => {
       const r = resumenBombero(b, dias);
-      return `<tr><th class="nom" scope="row"><span>${esc(b.nombre)}</span>${b.activo ? (turnoFijoDe(b) ? `<small>fijo ${esc(turnoFijoDe(b).codigo)}</small>` : '') : '<small>retirado</small>'}</th>
+      return `<tr><th class="nom" scope="row"><span>${esc(b.nombre)}</span>${b.activo ? (esGerente(b) ? '<small>gerente</small>' : turnoFijoDe(b) ? `<small>fijo ${esc(turnoFijoDe(b).codigo)}</small>` : '') : '<small>retirado</small>'}</th>
         ${dias.map((f) => { const c = celdas[llave(b.id, f)], x = textoCelda(c); return `<td class="cel${esDomFest(f) ? ' dom' : ''}${pendientes.has(llave(b.id, f)) ? ' pend' : ''}" data-b="${b.id}" data-f="${f}"><span style="${x.st}">${esc(x.txt)}</span></td>`; }).join('')}
         <td class="tot"><b>${numH(r.total)}</b></td><td class="tot">${numH(r.noc)}</td><td class="tot">${numH(r.domfest)}</td><td class="tot">${r.DES}</td></tr>`;
     }).join('');
@@ -641,7 +657,7 @@
   const nomTurno = (c) => 'Turno ' + (turnos.find((t) => t.id === c.turno_id)?.codigo || '?');
   const diaTxt = (f) => `${DIAS[diaSem(f)]} ${+f.slice(8)}`;
   const pintarAvisos = (lista, dias) => {
-    const A = window.S10Asignar, av = [], act = lista.filter((b) => b.activo);
+    const A = window.S10Asignar, av = [], act = window.S10Personal.paraTurnos(lista);
     const res = new Map(act.map((b) => [b.id, resumenBombero(b, dias)]));
     const vacias = act.reduce((t, b) => t + res.get(b.id).vacias, 0);
     if (vacias) av.push(`Faltan <b>${plural(vacias, 'casilla', 'casillas')}</b> por llenar.`);
@@ -701,7 +717,7 @@
     $$('[data-vista-c]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.vistaC === modoC)));
   };
   const pintarQuien = (lista) => {
-    const act = lista.filter((b) => b.activo);
+    const act = window.S10Personal.paraTurnos(lista);
     if (quien && !act.some((b) => b.id === quien)) quien = null;
     const { dias } = rangoQ();
     $('#q-quien').innerHTML = act.map((b) => {
@@ -804,7 +820,7 @@
   // Copia día por día corriendo el patrón: el día 1 de esta quincena toma lo del día 1 de la anterior, etc.
   const copiarAnterior = () => {
     const { dias } = rangoQ(), ant = rangoQ(moverQ(q, -1)).dias;
-    const lista = bomberos.filter((b) => b.activo);
+    const lista = paraTurnos();
     const ocupadas = lista.reduce((t, b) => t + dias.filter((f) => celdas[llave(b.id, f)]).length, 0);
     abrir(`<h2 id="dlg-t">¿Copiar la quincena anterior?</h2>
       <p>Cada bombero queda con los mismos turnos y descansos que tuvo en la quincena anterior, día por día (el día 1 de esta copia el primer día de aquella).${ocupadas ? `\n\nOjo: ya hay ${plural(ocupadas, 'casilla llena', 'casillas llenas')} en esta quincena. Solo se llenan las vacías.` : ''}</p>
@@ -862,7 +878,7 @@
   const asignacionAutomatica = () => {
     const A = window.S10Asignar; if (!A) return avisar('No se pudo cargar la asignación automática.', 'mal');
     if (cerrada()) return avisar('Esta quincena ya está cerrada en la nómina: no se puede cambiar.', 'mal');
-    const { dias } = rangoQ(), lista = bomberos.filter((b) => b.activo);
+    const { dias } = rangoQ(), lista = paraTurnos();
     if (!lista.length) return avisar('Primero agregue los bomberos en la pestaña "Bomberos".', 'mal');
     if (!A.usables(turnos).length) return avisar('Agregue al menos un turno en la pestaña "Turnos".', 'mal');
     const enContrato = (b, f) => (!b.fecha_ingreso || f >= b.fecha_ingreso) && (!b.retiro || f <= b.retiro);
@@ -1209,7 +1225,7 @@
     const acciones=ajustes.filter(x=>x.bombero_id===b.id);
     const {f}=abrir(`<h2 id="dlg-t">${esc(b.nombre)}</h2>
       <div class="pa-tools">${estadoPersona(b)} <button type="button" class="enlace" data-perfil>Editar ficha</button></div>
-      ${b.activo ? `<button type="button" class="btn btn--claro f-estado" data-fijo>${turnoFijoDe(b) ? 'Turno fijo: ' + esc(turnoFijoDe(b).codigo) + ' · cambiar' : 'Poner turno fijo'}</button>` : ''}
+      ${esGerente(b) ? '<p class="vac-nota">Gerente: sueldo fijo, no entra en el cuadro de turnos.</p>' : b.activo ? `<button type="button" class="btn btn--claro f-estado" data-fijo>${turnoFijoDe(b) ? 'Turno fijo: ' + esc(turnoFijoDe(b).codigo) + ' · cambiar' : 'Poner turno fijo'}</button>` : ''}
       <h3 class="sec">Registrar novedad</h3>
       <div class="pa-actions">${Object.entries(tiposPersonal).map(([k,n])=>`<button type="button" data-tipo="${k}" style="--marca:${NOVEDADES[k].c}">${n}</button>`).join('')}</div>
       <h3 class="sec">Vacaciones · días hábiles</h3>
@@ -1217,8 +1233,8 @@
       <p class="vac-nota">15 días hábiles por año. No se descuentan domingos ni festivos. Ajustes incluidos · ${d1(s.ajuste)} días.</p>
       <button type="button" class="enlace" data-ajuste>Ajustar saldo</button>
       ${acciones.map(x=>`<p>${fechaCorta(x.creado_en.slice(0,10))} · ${esc(x.creado_por_nombre||'')} · ${d1(x.dias)} días · ${esc(x.motivo)} <button type="button" class="enlace" data-quitar="${x.id}">Quitar ajuste</button></p>`).join('')}
-      <h3 class="sec">Resumen · ${fechaCorta(rangoQ().desde)} a ${fechaCorta(rangoQ().hasta)}</h3>
-      <p>${cuadroCargado?`${numH(r.total)} h programadas · ${numH(r.noc)} h nocturnas · ${numH(r.domfest)} h dominicales y festivas · ${r.DES} descansos`:'Cuadro sin cargar'}</p>
+      ${esGerente(b)?'':`<h3 class="sec">Resumen · ${fechaCorta(rangoQ().desde)} a ${fechaCorta(rangoQ().hasta)}</h3>
+      <p>${cuadroCargado?`${numH(r.total)} h programadas · ${numH(r.noc)} h nocturnas · ${numH(r.domfest)} h dominicales y festivas · ${r.DES} descansos`:'Cuadro sin cargar'}</p>`}
       <div class="pa-tools"><h3 class="sec">Historial</h3><button type="button" class="enlace" data-exportar>Exportar a Excel</button></div>
       ${lista.map((a,i)=>`<article class="pa-record">${etiquetaAus(a)} · ${estadoAus(a)}
         <p>${fechaCorta(a.desde)} – ${fechaCorta(a.hasta)} · ${duracion(a)} días · ${habilesAus(a)} hábiles</p>
@@ -1261,7 +1277,7 @@
     if (guardando || pendientes.size) throw new Error('AUS_CAMBIO');
     await rpc('s10_ausencia',{p});
     const ok=await Promise.all([cargarVac(),cargarCuadro(),cargarNom()]);
-    avisar(ok.includes(false)?'Guardado. Actualice la vista para comprobar el cuadro.':p.cancelar?'Novedad cancelada. Revise las fechas liberadas.':'Novedad guardada. Revise el cuadro y ejecute Asignación automática para redistribuir turnos.',ok.includes(false)?'mal':'ok');
+    avisar(ok.includes(false)?'Guardado. Actualice la vista para comprobar el cuadro.':p.cancelar?'Novedad cancelada. Revise las fechas liberadas.':esGerente(bomberos.find(b=>b.id===p.bombero_id))?'Novedad guardada.':'Novedad guardada. Revise el cuadro y ejecute Asignación automática para redistribuir turnos.',ok.includes(false)?'mal':'ok');
   };
 
   // Simulación sobre una copia: no guardar turnos ni modificar la quincena visible.
@@ -1271,7 +1287,7 @@
     const periodo=f=>({anio:+f.slice(0,4),mes:+f.slice(5,7),n:+f.slice(8)<=15?1:2});
     const datos=await paginas(()=>sb.from('s10_cuadro').select('bombero_id,fecha,novedad,turno_id,tramos')
       .gte('fecha',sumarDias(rangoQ(periodo(inicio)).desde,-35)).lte('fecha',rangoQ(periodo(fin)).hasta).order('fecha').order('bombero_id'));
-    const copia=new Map(), personas=bomberos.filter(b=>b.activo), informes=[];
+    const copia=new Map(), personas=paraTurnos(), informes=[];
     let reemplazos=0, riesgo=false;
     for (const c of datos) {
       if (c.bombero_id===a.bombero_id && previa && incluir(previa,c.fecha)) continue;
@@ -1281,6 +1297,7 @@
       }
       copia.set(llave(c.bombero_id,c.fecha),c);
     }
+    if (esGerente(bomberos.find(b=>b.id===a.bombero_id))) return {reemplazos,riesgo,html:'<p class="pa-ok">El gerente no entra en el cuadro: los turnos no cambian.</p>'};
     for (let f=a.desde;f<=a.hasta;f=sumarDias(f,1)) copia.set(llave(a.bombero_id,f),{novedad:a.tipo});
     const get=(id,f)=>copia.get(llave(id,f));
     for (let x=periodo(inicio);rangoQ(x).desde<=fin;x=moverQ(x,1)) {
@@ -1371,7 +1388,7 @@
         const v=await preverAus(a,previa);
         if (s!==sec)return;
         revision={a,clave:JSON.stringify(a),reemplazos:v.reemplazos};
-        out.innerHTML=v.html+`<p class="ayuda">Simulación al reasignar. Solo se guardará la ausencia. ${previa?'Los días liberados quedan vacíos.':''}</p>`+
+        out.innerHTML=v.html+`<p class="ayuda">${esGerente(b)?'':'Simulación al reasignar. '}Solo se guardará la ausencia. ${previa?'Los días liberados quedan vacíos.':''}</p>`+
           (v.reemplazos||v.riesgo?`<label class="marca"><input id="pa-confirmar" type="checkbox"><span>${v.reemplazos?`Confirmo reemplazar ${plural(v.reemplazos,'casilla','casillas')} de turno o descanso. `:''}${v.riesgo?'Registrar aun con alertas de programación.':''}</span></label>`:'');
       } catch(e) {out.textContent=textoError(e);}
     };
@@ -1463,7 +1480,8 @@
      - Horas extra: por semana de lunes a domingo, lo que pase de la jornada semanal. La semana se paga
        en la quincena donde cae su domingo.
      - Recargo nocturno sobre las horas ordinarias de noche; dominical o festivo sobre toda hora en esos días.
-     - Salud y pensión sobre lo devengado sin el auxilio de transporte. */
+     - Salud y pensión sobre lo devengado sin el auxilio de transporte.
+     El gerente se liquida igual, pero sin horas: ni recargos ni extras. De sus casillas solo cuentan las ausencias. */
   const liquidar = (b) => {
     const { desde, hasta, dias } = rangoQ();
     const v = vigentes(desde);
@@ -1471,16 +1489,17 @@
     const ini = b.fecha_ingreso && b.fecha_ingreso > desde ? b.fecha_ingreso : desde;
     const fin = b.retiro && b.retiro < hasta ? b.retiro : hasta;
     if (ini > fin) return null; // no trabajó en esta quincena
+    const casilla = (f) => casillaNomina(b, celdas[llave(b.id, f)]);
     const S = Number(b.salario) || 0, pct = (k) => Number(v[k]) / 100;
     const reales = dias.filter((f) => f >= ini && f <= fin);
     const n = { VAC: 0, INC: 0, NR: 0, PER: 0, DES: 0, turnos: 0, vacias: 0 };
     reales.forEach((f) => {
-      const c = celdas[llave(b.id, f)];
-      if (!c) { n.vacias++; return; }
+      const c = casilla(f);
+      if (!c) { if (!esGerente(b)) n.vacias++; return; }
       if (c.novedad) { if (+f.slice(8) !== 31) n[c.novedad]++; } else n.turnos++;
     });
     const contratados = Math.min(15, diasCom(ini, fin));
-    const todoNR = reales.length && reales.every((f) => celdas[llave(b.id, f)]?.novedad === 'NR');
+    const todoNR = reales.length && reales.every((f) => casilla(f)?.novedad === 'NR');
     const pagados = todoNR ? 0 : Math.max(0, contratados - n.NR);
     const diaVal = S / 30, horaVal = S / (Number(v.jornada_semanal) * 30 / 6);
     const diaInc = Math.min(diaVal, Math.max(diaVal * 2 / 3, Number(v.smmlv) / 30));
@@ -1494,13 +1513,13 @@
       for (let i = 6; i >= 0; i--) {
         const f = sumarDias(dom, -i);
         if ((b.fecha_ingreso && f < b.fecha_ingreso) || (b.retiro && f > b.retiro)) continue; // la semana puede empezar en la quincena anterior
-        const c = celdas[llave(b.id, f)]; if (!c?.tramos) continue;
+        const c = casilla(f); if (!c?.tramos) continue;
         pedazos(c).forEach((p, k) => { acum += 0.25; if (acum > jornada + 1e-9) extra.add(f + '|' + k); });
       }
     });
     const revisar = new Set(reales); extra.forEach((k) => revisar.add(k.split('|')[0]));
     revisar.forEach((f) => {
-      const c = celdas[llave(b.id, f)]; if (!c?.tramos) return;
+      const c = casilla(f); if (!c?.tramos) return;
       const enQ = f >= desde && f <= hasta;
       pedazos(c).forEach((p, k) => {
         const ex = extra.has(f + '|' + k);
@@ -1510,7 +1529,7 @@
     });
 
     const r = {
-      bombero_id: b.id, nombre: b.nombre, cedula: b.cedula, cargo: b.cargo, medio_pago: b.medio_pago, numero_cuenta: b.numero_cuenta,
+      bombero_id: b.id, tipo: b.tipo || 'bombero', nombre: b.nombre, cedula: b.cedula, cargo: b.cargo, medio_pago: b.medio_pago, numero_cuenta: b.numero_cuenta,
       salario: S, dias: pagados, dias_trabajo: trabajo, vac, inc, nr: n.NR, per: n.PER, des: n.DES, turnos: n.turnos, vacias: n.vacias,
       horas: h.total, h_noc: h.noc, h_df: h.df, h_ex_d: h.exD, h_ex_n: h.exN,
       sueldo: peso(diaVal * trabajo), vacaciones: peso(diaVal * vac), incapacidad: peso(diaInc * inc),
@@ -1553,7 +1572,7 @@
       : '';
     $('[data-n-cerrar]').hidden = cer;
     $('#n-kpis').innerHTML = `
-      <div class="kpi kpi--rojo"><small>Total a pagar</small><b>${plata(tot('neto'))}</b><em>${plural(ls.length, 'bombero', 'bomberos')}</em></div>
+      <div class="kpi kpi--rojo"><small>Total a pagar</small><b>${plata(tot('neto'))}</b><em>${plural(ls.length, 'empleado', 'empleados')}</em></div>
       <div class="kpi kpi--os"><small>Devengado</small><b>${plata(tot('devengado'))}</b><em>+ ${plata(tot('aux'))} de auxilio</em></div>
       <div class="kpi"><small>Recargos y extras</small><b>${plata(tot('rec_noc') + tot('rec_df') + tot('ex_d') + tot('ex_n'))}</b><em>${numH(tot('h_ex_d') + tot('h_ex_n'))} h extra</em></div>
       <div class="kpi"><small>Descuentos</small><b>${plata(tot('total_desc'))}</b><em>salud, pensión y otros</em></div>`;
@@ -1570,9 +1589,9 @@
     $('#n-avisos').innerHTML = av.length ? `<div class="cuadre cuadre--amb"><div><b>Antes de cerrar</b>${av.map((x) => `<p>${x}</p>`).join('')}</div></div>` : '';
     $('#nomina').innerHTML = ls.map((r) => `<button type="button" class="fila fila--btn" data-nom="${esc(r.bombero_id)}">
         <span class="av-b" aria-hidden="true">${esc((r.nombre.trim()[0] || '?').toUpperCase())}</span>
-        <span class="fila__d"><b>${esc(r.nombre)}</b><small>${plural(r.dias, 'día', 'días')} · ${numH(r.horas)} h${r.h_ex_d + r.h_ex_n ? ` · ${numH(r.h_ex_d + r.h_ex_n)} extra` : ''}${r.h_df ? ` · ${numH(r.h_df)} dom/fest` : ''}${r.otros_desc ? ' · descuentos ' + plata(r.otros_desc) : ''}</small></span>
+        <span class="fila__d"><b>${esc(r.nombre)}</b><small>${esGerente(r) ? 'Gerente · ' : ''}${plural(r.dias, 'día', 'días')}${esGerente(r) ? '' : ` · ${numH(r.horas)} h`}${r.h_ex_d + r.h_ex_n ? ` · ${numH(r.h_ex_d + r.h_ex_n)} extra` : ''}${r.h_df ? ` · ${numH(r.h_df)} dom/fest` : ''}${r.otros_desc ? ' · descuentos ' + plata(r.otros_desc) : ''}</small></span>
         <span class="fila__v"><b>${plata(r.neto)}</b><small>${esc(r.medio_pago || '')}</small></span>
-        ${ic('flecha')}</button>`).join('') || '<p class="vacio">No hay bomberos en esta quincena.</p>';
+        ${ic('flecha')}</button>`).join('') || '<p class="vacio">No hay empleados en esta quincena.</p>';
   };
 
   const lineasComprobante = (r) => {
@@ -1598,9 +1617,9 @@
     const { pagos, desc } = lineasComprobante(r), cer = cerrada();
     const tabla = (ls) => ls.map(([t, d, v]) => `<tr><td>${esc(t)}${d ? `<small>${esc(d)}</small>` : ''}</td><td>${plata(v)}</td></tr>`).join('');
     const { f } = abrir(`<h2 id="dlg-t">${esc(r.nombre)}</h2>
-      <p>${esc($('#n-nombre').textContent)} de ${q.anio} · Salario ${plata(r.salario)} · Hora ordinaria ${plata(peso(r.hora))}</p>
+      <p>${esc($('#n-nombre').textContent)} de ${q.anio} · Salario ${plata(r.salario)}${esGerente(r) ? '' : ` · Hora ordinaria ${plata(peso(r.hora))}`}</p>
       <div class="n-dias">
-        <span><b>${r.turnos}</b>turnos</span><span><b>${r.des}</b>descansos</span>${r.vac ? `<span><b>${r.vac}</b>vacaciones</span>` : ''}${r.inc ? `<span><b>${r.inc}</b>incapacidad</span>` : ''}${r.per ? `<span><b>${r.per}</b>permisos</span>` : ''}${r.nr ? `<span><b>${r.nr}</b>no remun.</span>` : ''}
+        ${esGerente(r) ? `<span><b>${r.dias}</b>días pagados</span>` : `<span><b>${r.turnos}</b>turnos</span><span><b>${r.des}</b>descansos</span>`}${r.vac ? `<span><b>${r.vac}</b>vacaciones</span>` : ''}${r.inc ? `<span><b>${r.inc}</b>incapacidad</span>` : ''}${r.per ? `<span><b>${r.per}</b>permisos</span>` : ''}${r.nr ? `<span><b>${r.nr}</b>no remun.</span>` : ''}
       </div>
       <table class="n-tabla"><tbody>
         <tr class="n-sec"><th colspan="2">Pagos</th></tr>${tabla(pagos)}
@@ -1659,7 +1678,7 @@
     if (!ls.length) return avisar('No hay nada que cerrar en esta quincena.', 'mal');
     const vacias = ls.reduce((t, r) => t + r.vacias, 0);
     abrir(`<h2 id="dlg-t">¿Cerrar la ${esc($('#n-nombre').textContent.toLowerCase())}?</h2>
-      <p>Total a pagar: <b>${plata(ls.reduce((t, r) => t + r.neto, 0))}</b> a ${plural(ls.length, 'bombero', 'bomberos')}.</p>
+      <p>Total a pagar: <b>${plata(ls.reduce((t, r) => t + r.neto, 0))}</b> a ${plural(ls.length, 'empleado', 'empleados')}.</p>
       <p>Al cerrarla, el cuadro y la nómina de esta quincena quedan como están y ya no se pueden cambiar. Solo el administrador puede reabrirla.</p>
       ${vacias ? `<p class="alerta">Ojo: el cuadro tiene ${plural(vacias, 'casilla vacía', 'casillas vacías')}.</p>` : ''}
       ${pie('Cerrar quincena')}`, async () => {
@@ -1697,7 +1716,7 @@
       <div class="g"><table><tr><th colspan="2">Pagos</th></tr>${filas(pagos)}<tr class="t"><td>Total pagos</td><td>${plata(r.total_pagos)}</td></tr></table>
         <table><tr><th colspan="2">Descuentos</th></tr>${filas(desc)}<tr class="t"><td>Total descuentos</td><td>${plata(r.total_desc)}</td></tr></table></div>
       <div class="neto"><span>Neto a pagar</span><span>${plata(r.neto)}</span></div>
-      <div class="f"><div>Firma del bombero</div><div>Entregó</div></div></section>`; }).join('')}</body></html>`;
+      <div class="f"><div>Firma del ${esGerente(r) ? 'gerente' : 'bombero'}</div><div>Entregó</div></div></section>`; }).join('')}</body></html>`;
     const w = window.open('', '_blank');
     if (!w) return avisar('El navegador bloqueó la ventana. Permita ventanas emergentes para imprimir.', 'mal');
     w.document.write(html); w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
@@ -1710,7 +1729,7 @@
     const $c = (t, ancho = 13) => ({ t, tipo: 'plata', ancho }), h = (t) => ({ t, tipo: 'num', ancho: 9 });
     const hoja = {
       nombre: 'Nómina', titulo: `EDS Servi 10 · Nómina ${$('#n-nombre').textContent} de ${q.anio}${cerrada() ? ' (cerrada)' : ' (sin cerrar)'}`,
-      columnas: [{ t: 'Bombero', ancho: 24 }, { t: 'Cédula', ancho: 12 }, $c('Salario'), h('Días'), h('Horas'), h('H. noct.'), h('H. dom/fest'), h('H. extra diur.'), h('H. extra noct.'),
+      columnas: [{ t: 'Empleado', ancho: 24 }, { t: 'Cédula', ancho: 12 }, $c('Salario'), h('Días'), h('Horas'), h('H. noct.'), h('H. dom/fest'), h('H. extra diur.'), h('H. extra noct.'),
         $c('Sueldo'), $c('Vacaciones'), $c('Incapacidad'), $c('Rec. nocturno'), $c('Dominical/fest.'), $c('Extra diurna'), $c('Extra nocturna'), $c('Aux. transporte'), $c('Otros pagos'),
         $c('Salud'), $c('Pensión'), $c('Otros descuentos'), $c('Neto a pagar', 14), { t: 'Medio de pago', ancho: 13 }, { t: 'Cuenta', ancho: 16 }],
       filas: ls.map((r) => [r.nombre, r.cedula || '', r.salario, r.dias, r.horas, r.h_noc, r.h_df, r.h_ex_d, r.h_ex_n,
@@ -1718,7 +1737,7 @@
     };
     const T = (k) => ls.reduce((t, r) => t + Number(r[k] || 0), 0);
     hoja.filas.push([], ['TOTAL', '', '', '', T('horas'), T('h_noc'), T('h_df'), T('h_ex_d'), T('h_ex_n'), T('sueldo'), T('vacaciones'), T('incapacidad'), T('rec_noc'), T('rec_df'), T('ex_d'), T('ex_n'), T('aux'), T('otros_pagos'), T('salud'), T('pension'), T('otros_desc'), T('neto')]);
-    const nov = { nombre: 'Novedades', columnas: [{ t: 'Bombero', ancho: 24 }, { t: 'Tipo', ancho: 11 }, { t: 'Concepto', ancho: 24 }, $c('Valor')],
+    const nov = { nombre: 'Novedades', columnas: [{ t: 'Empleado', ancho: 24 }, { t: 'Tipo', ancho: 11 }, { t: 'Concepto', ancho: 24 }, $c('Valor')],
       filas: ls.flatMap((r) => r.novedades.map((x) => [r.nombre, x.tipo === 'pago' ? 'Pago' : 'Descuento', x.concepto, x.valor])) };
     const bytes = X.libro(nov.filas.length ? [hoja, nov] : [hoja]);
     const a = document.createElement('a');

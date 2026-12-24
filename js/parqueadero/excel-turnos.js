@@ -1,13 +1,14 @@
-/* Servisol Group · Parqueadero: el Excel de turnos, para mostrárselo a los empleados: cada cuadro dice el puesto y de qué hora a qué hora es.
+/* Servisol Group · Parqueadero: el Excel de turnos, para mostrárselo a los empleados: la hoja del horario tiene un día por columna y cada cuadro dice
+   el nombre, el puesto y de qué hora a qué hora es; los descansos van en amarillo (el formato que usa la empresa).
    Solo hay dos puestos: Parqueadero y Celador (el de la bomba). Un celador que estaba en el parqueadero (diciembre de 2026) sale como Parqueadero.
-   Por quincena: el horario, «Día por día» (quién está en cada puesto) y el resumen. Por mes: lo mismo con las dos quincenas y el mes completo.
+   Por quincena: el horario, «Día por día» (quién está en cada puesto) y el resumen. Por mes: un horario por quincena, y lo demás del mes completo.
    Solo arma las hojas; excel.js hace el archivo.
    Se cuentan turnos, no horas: cada uno va completo al día en que empieza, igual que en el cuadro de la página (turnos.js). */
 (function (raiz) {
   'use strict';
   const nodo = typeof module !== 'undefined' && module.exports;
   const T = nodo ? require('./turnos.js') : raiz.ParqTurnos;
-  const LET = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'], LARGO = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'], ROJO = { fondo: '#fde8e8', letra: '#7a1016' };
+  const LARGO = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'], ROJO = { fondo: '#fde8e8', letra: '#7a1016' };
   const N = '#16252b';
   // código → [texto del cuadro, nombre de la novedad, fondo, letra]. A los turnos se les pone la hora debajo
   const COD = {
@@ -26,10 +27,9 @@
      qui: 1 o 2 para una sola quincena; 0 para el mes */
   const hojas = ({ mes, qui = 0, titulo, gente, agenda, cuenta }) => {
     const idx = T.indice(agenda), todos = T.diasDe(mes), fin = todos.length;
-    const texto = (x) => { const c = cod(x); return c === 'X' ? `${T.lugar(x) === 'bomba' ? 'Celador' : 'Parqueadero'}\n${horas(x)}` : COD[c][0] + (T.trabaja(x) ? `\n${horas(x)}` : ''); };
+    const texto = (x, sep = '\n', hs = horas) => { const c = cod(x); return (c === 'X' ? (T.lugar(x) === 'bomba' ? 'Celador' : 'Parqueadero') : COD[c][0]) + (T.trabaja(x) ? sep + hs(x) : ''); };
     const de = (p, d) => T.todos(idx.get(T.clave(p.id, d)));
-    const casilla = (l) => { if (!l.length) return ''; const c = COD[cod(l[0])]; return { v: l.map(texto).join('\n'), fondo: c[2], letra: c[3], negrita: cod(l[0]) !== 'L', ajusta: true }; };
-    const quien = (p) => (p.fijo ? `${p.nombre} (fijo)` : p.nombre), n = (t, ancho = 9) => ({ t, tipo: 'decimal', ancho }), num = (v, negrita) => ({ v, centro: true, negrita });
+    const n = (t, ancho = 9) => ({ t, tipo: 'decimal', ancho }), num = (v, negrita) => ({ v, centro: true, negrita });
     const NOV = [['V', 'Vacaciones', 11], ['P', 'Permisos', 10], ['F', 'Faltas', 9], ['I', 'Incapacidad', 12]];
     const hoja = (nombre, sub, x) => ({ nombre, titulo: `${titulo} · ${sub}`, imprime: true, ...x, columnas: x.columnas.map((c) => ({ fondo: '#0b5d63', letra: '#ffffff', ...c })) }); // con color quedan centrados
     // Las novedades solo salen si alguien las tuvo
@@ -38,17 +38,19 @@
     // Los puestos que se piden esos días y los que alguien tenga
     const puestos = (dias) => ['D', 'C4', 'N', 'C2'].filter((c) => dias.some((d) => T.puestosDe(d).includes(c)) || agenda.some((a) => dias.includes(a.dia) && cod(a) === c));
 
+    // El horario: un día por columna; en cada cuadro el nombre, el puesto y la hora
     const cuadro = (nombre, sub, dias) => {
-      const nov = novedades(dias);
-      const arriba = [['Cada cuadro dice el puesto y la hora. El turno de 6 pm termina a las 6 am del día siguiente.'], [{ v: 'Domingo o festivo', ...ROJO, negrita: true }]];
-      return hoja(nombre, sub, {
-        arriba, alto: 36, fijaNombre: true,
-        columnas: [{ t: 'Nombre', ancho: 24 }, ...dias.map((d) => ({ t: `${LET[letra(d)]} ${Number(d.slice(8))}`, ancho: 13.5, ...(domFest(d) ? ROJO : {}) })), n('Turnos'), n('Descansos', 11), ...nov.map(([, t, w]) => n(t, w))],
-        filas: [...gente.map((p) => {
-          const r = T.resumen(idx, p.id, dias);
-          return Object.assign([{ v: quien(p), negrita: true, encoge: true }, ...dias.map((d) => casilla(de(p, d))), num(r.turnos, true), num(r.L), ...nov.map(([c]) => num(r[c]))], dias.some((d) => de(p, d).length > 1) ? { alto: 66 } : {}); // dos turnos el mismo día: cuatro renglones
-        }), [{ v: '¿Todo cubierto?', negrita: true, encoge: true }, ...dias.map((d) => { const f = T.faltan(agenda, d, cuenta).length; return f ? { v: `${f > 1 ? 'Faltan' : 'Falta'} ${f}`, ...ROJO, negrita: true } : { v: 'Sí', centro: true, letra: '#1d7a49', negrita: true }; })]],
-      });
+      const reloj = (t) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; }, hs = (h) => `${reloj(h.inicia)} A ${reloj(h.termina)}`;
+      const casilla = (p, d) => {
+        const l = de(p, d), c = l.length ? cod(l[0]) : '', color = c === 'L' ? { fondo: '#ffff00' } : 'VPFI'.includes(c) && c ? { fondo: COD[c][2], letra: COD[c][3] } : {};
+        const dice = !l.length ? 'Sin turno' : c === 'L' ? 'Descanso' : l.map((x) => texto(x, '\n', hs)).join('\n');
+        return { v: `${p.nombre}\n${dice}`.toUpperCase(), ajusta: true, borde: true, centro: false, ...color };
+      };
+      const ancho = Math.max(19, ...gente.map((p) => p.nombre.length * 1.25 + 1)); // que el nombre quepa en un renglón
+      return { nombre, titulo: `${titulo} · ${sub}`, imprime: true, alto: 18,
+        columnas: dias.map((d) => ({ t: LARGO[letra(d)].toUpperCase(), ancho, fondo: '#8ea9db', letra: '#000000', borde: true })),
+        filas: [dias.map((d) => ({ v: d.split('-').reverse().join('/'), borde: true, centro: true, negrita: true })),
+          ...gente.map((p) => Object.assign(dias.map((d) => casilla(p, d)), dias.some((d) => de(p, d).length > 1) ? { alto: 78 } : { alto: 48 }))] }; // dos turnos el mismo día: cinco renglones
     };
 
     // Un renglón por día: quién está en cada puesto y quién descansa
@@ -62,7 +64,7 @@
           const nota = (c, f) => con(c).map((p) => `${p.nombre} (${f(p, c)})`);
           return [{ v: `${LARGO[letra(d)]} ${Number(d.slice(8))}`, negrita: true, ajusta: true, ...(domFest(d) ? { ...ROJO, centro: false } : {}) },
             ...PU.map((c) => { const l = con(c).map((p) => p.nombre); return falta.includes(c) ? { v: [...l, 'FALTA'].join(', '), ...ROJO, negrita: true, ajusta: true } : { v: l.join(', '), centro: true, ajusta: true }; }),
-            ...(otros ? [{ v: nota('X', (p) => de(p, d).filter((a) => cod(a) === 'X').map((a) => texto(a).replace('\n', ' ')).join(' y ')).join(', '), ajusta: true }] : []),
+            ...(otros ? [{ v: nota('X', (p) => de(p, d).filter((a) => cod(a) === 'X').map((a) => texto(a, ' ')).join(' y ')).join(', '), ajusta: true }] : []),
             { v: con('L').map((p) => p.nombre).join(', '), ajusta: true },
             ...(fuera ? [{ v: ['V', 'P', 'F', 'I'].flatMap((c) => nota(c, () => COD[c][1].toLowerCase())).join(', '), ajusta: true }] : [])];
         }),
@@ -82,7 +84,7 @@
 
     const Q = [['1 al 15', todos.slice(0, 15)], [`16 al ${fin}`, todos.slice(15)]];
     if (qui) { const [s, d] = Q[qui - 1]; return [cuadro('Horario', s, d), porDia(s, d), resumen(s, d)]; }
-    return [...Q.map(([s, d]) => cuadro(s, s, d)), porDia('mes completo', todos), resumen('mes completo', todos), cuadro('Mes', 'mes completo', todos)];
+    return [...Q.map(([s, d]) => cuadro(s, s, d)), porDia('mes completo', todos), resumen('mes completo', todos)];
   };
 
   const api = { hojas, festivo, domFest };

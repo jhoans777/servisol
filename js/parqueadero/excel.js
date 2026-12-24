@@ -4,6 +4,7 @@
    Fechas: 'AAAA-MM-DD' (fecha) o milisegundos ya pasados a la hora de Colombia (fechahora).
    Colores (opcional): una casilla puede ser { v: valor, fondo: '#rrggbb', letra: '#rrggbb', negrita: true, centro: true };
    una columna puede traer fondo y letra para su encabezado; 'arriba' son filas que van entre el título y la tabla.
+   'borde' le pone líneas negras alrededor a la casilla o al encabezado.
    Presentación (opcional): 'encoge' achica el texto de la casilla para que quepa y 'ajusta' lo parte en renglones; en la hoja,
    'alto' es la altura de los renglones (una fila puede traer la suya en fila.alto), 'fijaNombre' deja quieta la primera columna e 'imprime' la pone acostada y a lo ancho de una página. */
 (function (raiz) {
@@ -30,10 +31,10 @@
     const estilo = (o, tipo, cab) => {
       const fondo = valido(o.fondo) ? hexA(o.fondo) : '', letra = valido(o.letra) ? hexA(o.letra) : '';
       const negrita = !!(o.negrita || cab), centro = !!(o.centro ?? (cab || fondo));
-      const fmt = cab ? 0 : FORMATO[tipo] ?? 0, aj = (o.encoge ? ' shrinkToFit="1"' : '') + (o.ajusta ? ' wrapText="1"' : ''), k = [fondo, letra, negrita, centro, fmt].join('|') + aj;
+      const fmt = cab ? 0 : FORMATO[tipo] ?? 0, aj = (o.encoge ? ' shrinkToFit="1"' : '') + (o.ajusta ? ' wrapText="1"' : ''), borde = o.borde ? 2 : fondo ? 1 : 0, k = [fondo, letra, negrita, centro, fmt, borde].join('|') + aj;
       if (!mapa.has(k)) {
         const fill = fondo ? pedir(fills, 3, fondo) : 0, font = letra || negrita ? pedir(fonts, 3, `${letra}|${negrita}`) : 0;
-        xfs.push(`<xf numFmtId="${fmt}" fontId="${font}" fillId="${fill}" borderId="${fondo ? 1 : 0}" xfId="0"${fmt ? ' applyNumberFormat="1"' : ''}${font ? ' applyFont="1"' : ''}${fill ? ' applyFill="1"' : ''}${fondo ? ' applyBorder="1"' : ''}${centro || aj ? ` applyAlignment="1"><alignment${centro ? ' horizontal="center"' : ''} vertical="center"${aj}/></xf>` : '/>'}`);
+        xfs.push(`<xf numFmtId="${fmt}" fontId="${font}" fillId="${fill}" borderId="${borde}" xfId="0"${fmt ? ' applyNumberFormat="1"' : ''}${font ? ' applyFont="1"' : ''}${fill ? ' applyFill="1"' : ''}${borde ? ' applyBorder="1"' : ''}${centro || aj ? ` applyAlignment="1"><alignment${centro ? ' horizontal="center"' : ''} vertical="center"${aj}/></xf>` : '/>'}`);
         mapa.set(k, 7 + xfs.length - 1);
       }
       return mapa.get(k);
@@ -48,7 +49,7 @@
 
   const casilla = (v, tipo, ref, C) => {
     const o = v && typeof v === 'object' ? v : null, x = o ? o.v : v;
-    const s = o && (o.fondo || o.letra || o.negrita || o.centro || o.encoge || o.ajusta) ? C.estilo(o, tipo) : null;
+    const s = o && (o.fondo || o.letra || o.negrita || o.centro || o.encoge || o.ajusta || o.borde) ? C.estilo(o, tipo) : null;
     if (x === null || x === undefined || x === '') return s === null ? '' : `<c r="${ref}" s="${s}"/>`;
     if (tipo !== 'texto' && !Number.isNaN(tipo.startsWith('fecha') ? serial(x, tipo) : Number(x)))
       return `<c r="${ref}" s="${s ?? ESTILO[tipo]}"><v>${tipo.startsWith('fecha') ? serial(x, tipo) : Number(x)}</v></c>`;
@@ -80,7 +81,7 @@ ${h.imprime ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>\n' : ''}<sheetVie
 <numFmts count="3"><numFmt numFmtId="164" formatCode="&quot;$&quot;\\ #,##0"/><numFmt numFmtId="165" formatCode="d/mm/yyyy"/><numFmt numFmtId="166" formatCode="d/mm/yyyy\\ h:mm"/></numFmts>
 <fonts count="${3 + x.nFonts}"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font>${x.fonts}</fonts>
 <fills count="${3 + x.nFills}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B5D63"/><bgColor indexed="64"/></patternFill></fill>${x.fills}</fills>
-<borders count="${x.nXfs ? 2 : 1}"><border><left/><right/><top/><bottom/><diagonal/></border>${x.nXfs ? '<border><left style="thin"><color rgb="FFFFFFFF"/></left><right style="thin"><color rgb="FFFFFFFF"/></right><top style="thin"><color rgb="FFFFFFFF"/></top><bottom style="thin"><color rgb="FFFFFFFF"/></bottom><diagonal/></border>' : ''}</borders>
+<borders count="${x.nXfs ? 3 : 1}"><border><left/><right/><top/><bottom/><diagonal/></border>${x.nXfs ? '<border><left style="thin"><color rgb="FFFFFFFF"/></left><right style="thin"><color rgb="FFFFFFFF"/></right><top style="thin"><color rgb="FFFFFFFF"/></top><bottom style="thin"><color rgb="FFFFFFFF"/></bottom><diagonal/></border><border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border>' : ''}</borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
 <cellXfs count="${7 + x.nXfs}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="1" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>${x.xfs}</cellXfs>
 </styleSheet>`;

@@ -4,8 +4,9 @@
    - Los datos viven en tablas de Supabase (esquema web, tablas llen_*), protegidas
      con reglas RLS: ver supabase/04-llenadero.sql. Ocultar botones aquí es solo
      comodidad; la seguridad real está en Supabase.
-   - Sin señal: cada cambio queda en una cola en este celular y se sube solo
-     cuando vuelve la conexión.
+   - Sin señal: abre con la última copia y se siguen registrando despachos, gastos y
+     placas nuevas. Quedan guardados en este equipo (js/sin-senal.js) y suben solos
+     cuando vuelve la conexión. Lo demás (turno, consignar, pagos, informes) pide internet.
    - Las reglas del medidor, el cuadre y los reportes vienen de la app anterior
      (js/llenadero/medidor.js y reportes.js). */
 (() => {
@@ -15,7 +16,8 @@
   const esEntero = (v) => /^\d+$/.test(String(v ?? ''));
   const plata = (n) => '$ ' + M.num(n);
   const hora = (ts) => new Date(ts).toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: 'numeric', minute: '2-digit' });
-  const nuevoId = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const SS = window.SinSenal, Q = SS.crear('llenadero');
+  const nuevoId = (p) => p + SS.uuid();
   const sinGuion = (p) => String(p || '').replace(/-/g, '');
 
   const IC = {
@@ -37,7 +39,8 @@
   let filas = { placas: [], turnos: [], despachos: [], gastos: [], config: {} };
   // Correos de clientes y placas de contado: se piden solo cuando se necesitan y quedan en memoria (cargarClientes)
   let extra = { listo: false, contado: [], contadoOk: null, clientes: [], clientesOk: null };
-  let cola = [], rechazados = [];
+  // Lo que falta por subir, y lo que el servidor no recibió (sigue guardado hasta que se resuelva)
+  const cola = () => Q.lista().filter((op) => !op.error), retenidos = () => Q.lista().filter((op) => op.error);
   let S = null;              // estado en el formato de la app anterior (lo usan medidor.js y reportes.js)
   let vista = 'despacho';
   const ui = { modo: null, medio: localStorage.getItem('llen_medio') === 'Transferencia' ? 'Transferencia' : 'Efectivo',
@@ -51,19 +54,40 @@
     d.addEventListener('close', () => ok(d.returnValue === 'si'), { once: true });
   });
   const ocupado = (b, si) => (si ? b.setAttribute('aria-busy', 'true') : b.removeAttribute('aria-busy'));
+  // Con registros sin subir no se cierra la sesión: se quedarían en este equipo sin que nadie los vea
   const salir = async () => {
-    if (!cola.length) return true;
-    return preguntar('Hay cambios sin subir', `Este celular tiene ${cola.length} cambio(s) que todavía no llegan al servidor. Si cierra la sesión se pierden.`, 'Cerrar de todos modos');
+    if (!yo) return true;
+    await Q.releer().catch(() => {});
+    if (cola().length && navigator.onLine) { await vaciar(); if (cola().length) await vaciar(); }
+    const n = Q.lista().length;
+    if (n) avisar(retenidos().length ? 'No se puede cerrar la sesión: hay registros que el servidor no recibió. Resuélvalos en el aviso de arriba.'
+      : `No se puede cerrar la sesión: hay ${n === 1 ? '1 registro' : n + ' registros'} por enviar. Busque señal y toque «Enviar ahora».`, 'mal');
+    return !n;
   };
 
   /* ---------- Datos ---------- */
-  const leerCola = () => {
-    try { cola = JSON.parse(localStorage.getItem(clave('cola'))) || []; } catch { cola = []; }
-    try { rechazados = JSON.parse(localStorage.getItem(clave('rechazados'))) || []; } catch { rechazados = []; }
+  // Lo que dejó la versión anterior de la página en localStorage pasa a la cola nueva; se borra de allá solo cuando ya quedó guardado
+  const pasarLoViejo = async () => {
+    for (const [n, hacer] of [['cola', (op) => ({ ...op, sinRed: true })], ['rechazados', (x) => ({ t: x.d?.placa ? 'desp' : 'gasto', nuevo: true, d: x.d, error: 'No se pudo guardar' })]]) {
+      let l = []; try { l = JSON.parse(localStorage.getItem(clave(n))) || []; } catch {}
+      for (const x of l) await Q.poner(hacer(x));
+      localStorage.removeItem(clave(n));
+    }
   };
-  const guardarCola = () => {
-    localStorage.setItem(clave('cola'), JSON.stringify(cola));
-    localStorage.setItem(clave('rechazados'), JSON.stringify(rechazados));
+  // La foto para abrir sin señal. De los clientes solo va el nombre: sin correos ni teléfonos
+  let lecturaFoto = null, lecturaEn = 0;
+  const guardarFoto = () => {
+    if (!filas.desde) return;
+    const ab = filas.turnos.find((t) => !t.cerrado_en)?.id, ventana = (l) => l.filter((x) => x.fecha >= filas.desde || x.turno_id === ab || x.id === ab);
+    return Q.guardarFoto({ filas: { ...filas, turnos: ventana(filas.turnos), despachos: ventana(filas.despachos), gastos: ventana(filas.gastos) },
+      contado: extra.contado.map(({ correo, ...x }) => x), clientes: extra.clientes.map((c) => ({ nombre: c.nombre })), lectura: TC.estado()?.lectura ?? lecturaFoto, lecturaEn });
+  };
+  const ponerFoto = async () => {
+    let c = (await Q.foto())?.d;
+    if (!c) { try { const v = JSON.parse(localStorage.getItem(clave('cache'))); if (v) { delete v.contado; delete v.contadoOk; c = { filas: v }; } } catch {} }
+    if (!c?.filas) return;
+    filas = c.filas; extra = { ...extra, contado: c.contado || [], clientes: c.clientes || [] };
+    lecturaFoto = c.lectura ?? null; lecturaEn = c.lecturaEn || 0;
   };
 
   /* ---------- Lectura (cuida el tráfico de Supabase) ----------
@@ -144,13 +168,14 @@
   const cargar = (completa = false) => cargando ? (completa ? cargando.then(() => cargar(true)) : cargando) : (cargando = (async () => {
     try {
       await (completa ? leerCompleta() : leerLiviana());
-      const ab = filas.turnos.find((t) => !t.cerrado_en)?.id, ventana = (l) => l.filter((x) => x.fecha >= filas.desde || x.turno_id === ab || x.id === ab);
-      try { localStorage.setItem(clave('cache'), JSON.stringify({ ...filas, turnos: ventana(filas.turnos), despachos: ventana(filas.despachos), gastos: ventana(filas.gastos) })); } catch {}
+      caida = vencida = false;
+      guardarFoto()?.then(() => localStorage.removeItem(clave('cache')));
       return true;
     } catch (e) {
+      if (esRed(e)) caida = true; else if (SS.sesionVencida(e)) vencida = true;
       if (!esRed(e)) console.warn('[Llenadero] No se pudieron leer los datos:', e);
       return false;
-    } finally { cargando = null; }
+    } finally { cargando = null; estadoRed(); }
   })());
   /* Clientes (supabase/45) y placas de contado (supabase/44): NO van en la lectura de cada 20 s.
      Se traen una vez al abrir Clientes, Generar factura o al despachar una placa de contado, y otra vez al guardar.
@@ -164,7 +189,7 @@
       try {
         const [contado, clientes] = await Promise.all([opcional(traerTodo('llenadero_placas_contado', 'placa_normalizada')), opcional(traerTodo('llen_clientes', 'nombre_norm'))]);
         extra = { listo: true, contado: contado || [], contadoOk: !!contado, clientes: (clientes || []).filter((c) => c.activo !== false), clientesOk: !!clientes };
-        construir();
+        guardarFoto(); construir();
         return true;
       } catch { return false; } finally { pidiendo = null; }
     })());
@@ -230,7 +255,7 @@
     const placas = new Map(filas.placas.map((r) => [r.placa, mapPlaca(r)]));
     const turnos = filas.turnos.map((t) => ({ ...t }));
     const nombres = { ...(filas.config.nombres || {}) };
-    for (const op of cola) {
+    for (const op of SS.ordenar(cola())) {
       if (op.t === 'desp') desp.set(op.d.id, { ...mapDesp(op.d), numero: desp.get(op.d.id)?.numero ?? null, pago: desp.get(op.d.id)?.pago ?? null, abonado: desp.get(op.d.id)?.abonado ?? 0, pend: true });
       else if (op.t === 'despBorrar' || op.t === 'despAnular') desp.delete(op.id);
       else if (op.t === 'gasto') gas.set(op.d.id, { ...mapGasto(op.d), pend: true });
@@ -264,7 +289,14 @@
 
   /* ---------- Cola: subir cambios ---------- */
   const esRed = (e) => !navigator.onLine || (!e?.code && /fetch|network|load failed|timeout|aborted/i.test(String(e?.message || e)));
-  const encolar = (...ops) => { cola.push(...ops); guardarCola(); construir(); pintar(); return vaciar(); };
+  let caida = false, vencida = false; // caida: hay barras de señal pero el servidor no contesta. vencida: hay que entrar otra vez
+  const encolar = (...ops) => {
+    const x = { origen: esAdmin && !S.turno?.mio ? 'administracion' : 'turno', sinRed: !navigator.onLine || caida };
+    const guardado = Promise.all(ops.map((op) => Q.poner({ ...x, ...op }))).catch((e) => { console.warn('[Llenadero]', e); avisar('Este equipo no pudo guardar el registro. No cierre la página hasta que se envíe.', 'mal'); });
+    construir(); pintar(); estadoRed();
+    return guardado.then(() => vaciar());
+  };
+  const conLimite = (p) => Promise.race([p, new Promise((_, mal) => setTimeout(() => mal(new Error('timeout')), 25000))]);
   const filaDesp = (d) => {
     const { id, turno_id, creado_en, fecha, placa, empresa, conductor, vale, autorizada, ini, fin, m3, modo, medio, valor, operador, editado_por, actualizado_en, motivo_valor = '' } = d;
     return { id, turno_id, creado_en, fecha, placa, empresa, conductor, vale, autorizada, ini, fin, m3, modo, medio, valor, operador, editado_por, actualizado_en, motivo_valor };
@@ -279,6 +311,7 @@
     else if (op.t === 'despAnular') return Z.rpc(sb, 'llen_anular_despacho', { p_id: op.id, p_motivo: op.motivo }, 20000);
     else if (op.t === 'gasto') r = await sb.from('llen_gastos').insert(op.d);
     else if (op.t === 'gastoBorrar') r = await sb.from('llen_gastos').delete().eq('id', op.id);
+    else if (op.t === 'placa' && op.nueva) r = await sb.from('llen_placas').insert({ ...op.d, actualizado_en: new Date().toISOString() }); // si ya la registraron en otro equipo, queda como está allá
     else if (op.t === 'placa') r = await sb.from('llen_placas').upsert({ ...op.d, actualizado_en: new Date().toISOString() });
     else if (op.t === 'placaBorrar') r = await sb.from('llen_placas').delete().eq('placa', op.placa);
     else if (op.t === 'turno') r = await sb.from('llen_turnos').update(op.cambios).eq('id', op.id);
@@ -287,63 +320,99 @@
       if (error) throw error;
       r = await sb.from('llen_config').update({ valor: { ...(data?.valor || {}), [op.placa]: op.nombre }, actualizado_en: new Date().toISOString() }).eq('clave', 'nombres');
     }
-    if (r?.error && !(r.error.code === '23505' && (op.t === 'desp' || op.t === 'gasto'))) throw r.error; // 23505: ya había llegado
+    if (r?.error && !(r.error.code === '23505' && (op.t === 'desp' || op.t === 'gasto' || op.nueva))) throw r.error; // 23505: ya había llegado
   };
   const describir = (op) => op.t === 'desp' ? `el despacho de ${op.d.placa} (${op.d.m3} m³)` : op.t === 'gasto' ? `el gasto "${op.d.concepto}"`
     : op.t === 'placa' ? `la placa ${op.d.placa}` : op.t === 'despBorrar' || op.t === 'despAnular' ? 'la anulación de un despacho' : op.t === 'gastoBorrar' ? 'el borrado de un gasto'
     : op.t === 'placaBorrar' ? `el borrado de la placa ${op.placa}` : op.t === 'turno' ? 'la lectura del turno' : 'un cambio';
-  let vaciando = false;
-  const vaciar = async () => {
-    if (vaciando || !sb) return;
-    if (!cola.length) return estadoRed();
-    if (!navigator.onLine) return estadoRed();
-    vaciando = true; estadoRed();
-    let rechazo = false;
-    try {
-      while (cola.length) {
-        const op = cola[0];
-        try { await enviar(op); }
-        catch (e) {
-          if (esRed(e)) break;
-          console.warn('[Llenadero] Rechazado:', op, e);
-          if (op.t === 'desp' || op.t === 'gasto') rechazados.push({ cuando: Date.now(), que: describir(op), d: op.d });
-          avisar(`No se pudo guardar ${describir(op)}. ${/DESPACHO_PAGADO/.test(e.message) ? 'Ya está incluido en un pago de la empresa: un gerente debe anular ese pago primero.' : /TURNO_|SIN_TURNO|SOLO_JEFE|MES_CERRADO|DESPACHO_ANULADO|FALTA_MOTIVO/.test(e.message) ? textoCaja(e) : /cerrado/.test(e.message) || e.code === '42501' ? 'El turno ya estaba cerrado o no tiene permiso.' : 'Revise los datos.'}`, 'mal');
-          rechazo = true;
+  const porQueRechazo = (e) => /DESPACHO_PAGADO/.test(e.message) ? 'Ya está incluido en un pago de la empresa: un gerente debe anular ese pago primero.'
+    : /TURNO_|SIN_TURNO|SOLO_JEFE|MES_CERRADO|DESPACHO_ANULADO|FALTA_MOTIVO/.test(e.message) ? textoCaja(e) : /cerrado/.test(e.message) || e.code === '42501' ? 'El turno ya estaba cerrado o no tiene permiso.' : 'Revise los datos.';
+  /* El servidor contestó que no. Lo hecho sin señal pasa a la bandeja de revisión del administrador (supabase/86); si no se puede, se queda aquí.
+     Lo que se rechaza en el momento, con internet, también se queda hasta que la persona lo corrija. */
+  const retener = async (op, e) => {
+    console.warn('[Llenadero] Rechazado:', op.t, e);
+    const que = describir(op), txt = porQueRechazo(e);
+    if (op.sinRed && !['nombre', 'placaBorrar', 'despBorrar'].includes(op.t)) {
+      const d = op.d || { ...op.cambios, id: op.id };
+      try {
+        await conLimite(Z.rpc(sb, 'llen_a_revision', { p_op: { id: op.k, tipo: op.t === 'desp' && !op.nuevo ? 'despCorregir' : op.t, hecho: op.hecho, origen: op.origen, turno: d.turno_id || d.turnoId || null, placa: d.placa || '', datos: { ...d, ...(op.motivo ? { motivo: op.motivo } : {}) } }, p_error: String(e.message || '').slice(0, 200) }));
+        await Q.quitar(op.k);
+        return avisar(`El servidor no aceptó ${que}. ${txt} Quedó en revisión del administrador.`, 'mal');
+      } catch (e2) { if (!SS.rechazo(e2)) throw e2; } // sin red: se intenta después. Sin el 86: se queda en este equipo
+    } else if (!['desp', 'gasto', 'placa'].includes(op.t)) { await Q.quitar(op.k); return avisar(`No se pudo guardar ${que}. ${txt}`, 'mal'); }
+    await Q.cambiar(op.k, { error: txt });
+    avisar(`No se pudo guardar ${que}. ${txt}`, 'mal');
+  };
+  let vaciando = null, otra = false;
+  const vaciar = () => {
+    if (vaciando) { otra = true; return vaciando; }
+    if (!sb || !cola().length || !navigator.onLine) { estadoRed(); return Promise.resolve(); }
+    let cambio = false;
+    vaciando = (async () => {
+      estadoRed();
+      await Q.solo(async () => {
+        await Q.releer(); // otra pestaña pudo haber enviado algo
+        for (let op; (op = SS.siguiente(Q.lista()));) {
+          try {
+            try { await conLimite(enviar(op)); await Q.quitar(op.k); }
+            catch (e) { if (!SS.rechazo(e)) throw e; await retener(op, e); }
+            caida = vencida = false; cambio = true; estadoRed();
+          } catch (e) {
+            if (SS.sesionVencida(e)) vencida = true; else caida = true;
+            await Q.cambiar(op.k, { sinRed: true }); break;
+          }
         }
-        cola.shift(); guardarCola();
-      }
-    } finally { vaciando = false; }
-    if (await cargar()) { cajaEn = anulados.en = 0; construir(); pintar(); } // la caja se vuelve a pedir de una vez, sin esperar 20 s
-    estadoRed();
-    if (rechazo) pintar();
+      });
+      if (cambio && await cargar()) { cajaEn = anulados.en = 0; } // la caja se vuelve a pedir de una vez, sin esperar 20 s
+      if (cambio) { construir(); pintar(); }
+    })().catch((e) => console.warn('[Llenadero] envío:', e)).finally(() => { vaciando = null; estadoRed(); if (otra) { otra = false; if (!caida && !vencida) vaciar(); } });
+    return vaciando;
   };
   const estadoRed = () => {
-    const b = $('#red'); if (!b) return;
-    const est = !navigator.onLine ? 'sin' : cola.length ? 'pendiente' : 'ok';
+    const b = $('#red'); if (!b || !yo) return;
+    const n = cola().length, sin = !navigator.onLine || caida, est = sin ? 'sin' : n ? 'pendiente' : 'ok';
     b.dataset.estado = est;
-    $('span', b).textContent = est === 'sin' ? (cola.length ? `Sin señal · ${cola.length} por subir` : 'Sin señal')
-      : est === 'pendiente' ? `Subiendo ${cola.length}…` : 'En línea';
-    b.title = est === 'sin' ? 'Los despachos se guardan en este celular y se suben cuando vuelva la señal.' : 'Toque para actualizar';
+    $('span', b).textContent = est === 'sin' ? 'Sin señal' : est === 'pendiente' ? `Subiendo ${n}…` : 'En línea';
+    b.title = est === 'sin' ? 'Los despachos se guardan en este equipo y se suben cuando vuelva la señal.' : 'Toque para actualizar';
+    const r = retenidos(), demora = sin || cola().some((op) => op.sinRed || Date.now() - op.n > 5000); // con buena señal no aparece y desaparece en cada despacho
+    SS.franja($('#sin-senal'), { sinRed: sin, n: demora ? n : 0, vencida, ajenas: Q.ajenas(), texto: 'Sin internet — puede seguir registrando despachos, gastos y placas.',
+      retenidos: r.map((op) => `${describir(op)}: ${op.error}`), soltar: r.some((op) => !op.sinRed) });
   };
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-ss-enviar],[data-ss-entrar],[data-ss-reintentar],[data-ss-soltar]'); if (!b) return;
+    if ('ssEntrar' in b.dataset) { mostrar('entrar'); return $('#en-usuario').focus(); }
+    if ('ssSoltar' in b.dataset) { // solo lo que se rechazó en el momento, con la persona al frente; lo hecho sin señal no se puede soltar
+      if (!(await preguntar('¿Ya lo corrigió?', 'Se quitan de esta lista los registros que el servidor no aceptó. Si todavía no los volvió a anotar, no los quite.', 'Sí, quitar'))) return;
+      for (const op of retenidos().filter((x) => !x.sinRed)) await Q.quitar(op.k);
+      return estadoRed();
+    }
+    if ('ssReintentar' in b.dataset) for (const op of retenidos()) await Q.cambiar(op.k, { error: null });
+    if (!navigator.onLine) { estadoRed(); return avisar('Todavía no hay internet. Lo guardado se envía solo cuando vuelva.', 'mal'); }
+    ocupado(b, true); await vaciar(); ocupado(b, false);
+    if (!Q.lista().length) avisar('Todo quedó enviado.', 'ok'); else if (caida) avisar('El servidor no contestó. Lo guardado sigue en este equipo.', 'mal');
+  });
   window.addEventListener('online', () => { estadoRed(); vaciar(); });
   window.addEventListener('offline', estadoRed);
 
   /* ---------- Arranque de la app ---------- */
   const iniciarApp = async () => {
-    leerCola();
-    try { const c = JSON.parse(localStorage.getItem(clave('cache'))); if (c) { delete c.contado; delete c.contadoOk; filas = c; } } catch {}
+    await Q.abrir(yo.id); await pasarLoViejo();
+    for (const op of retenidos().filter((x) => x.sinRed)) await Q.cambiar(op.k, { error: null }); // al abrir se intenta otra vez
+    await ponerFoto();
     construir();
     mostrar('app');
     armarInterfaz();
     irA('despacho'); // siempre se abre en Despacho, también el administrador
+    estadoRed(); // la franja sale de una vez, sin esperar al servidor
     window.MiTurno.mostrar($('#mi-turno'), sb, yo);
-    if (await cargar(true)) construir();
+    if (navigator.onLine && await cargar(true)) { construir(); cargarClientes(); if (esAdmin) porRevisar.cargar(); }
     pintar(); estadoRed(); vaciar();
     const revisarVence = () => { if (navigator.onLine && vencido() && !$('#dlg').open && Date.now() - estadoEn > 60000) leerEstado().then(() => releer()); };
     leerEstado(); // también cierra lo que ya venció
     setInterval(() => { if (!document.hidden) revisarVence(); }, 20000);
-    setInterval(() => { if (!document.hidden && !vaciando && !cola.length && navigator.onLine) cargar().then((ok) => { if (ok) { construir(); pintarSinTocarFormulario(); } }); }, 20000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) vaciar(); });
+    setInterval(() => { if (!document.hidden && !vaciando && !cola().length && navigator.onLine) cargar().then((ok) => { if (ok) { construir(); pintarSinTocarFormulario(); } }); }, 20000);
+    setInterval(() => { if (!document.hidden && cola().length) vaciar(); }, 30000); // hay barras pero no hubo internet: se vuelve a intentar
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { vaciar(); if (esAdmin && navigator.onLine) porRevisar.cargar(); } });
   };
 
   // Por importancia en el día: Despacho va primero y es la que abre
@@ -399,7 +468,7 @@
   const puede = () => !!S.turno && (esAdmin || (S.turno.mio && !vencido()));
   const porQueNo = () => !S.turno ? 'Primero abra su turno.' : !S.turno.mio ? `El turno abierto es de ${S.turno.operador || 'otra persona'}: solo esa persona registra.` : 'Su turno terminó a las 12:00 de la noche. Consigne, ciérrelo y abra el nuevo.';
   // La dice el servidor (el empleado no ve los turnos de otros); si después hubo un despacho aquí, la de ese
-  const ultimaLectura = () => { const a = TC.estado()?.lectura, u = S.disp.filter((d) => d.fin > 0).at(-1); return a == null || (u && u.ts > estadoEn) ? M.lastReading(S) : a; };
+  const ultimaLectura = () => { const a = TC.estado()?.lectura ?? lecturaFoto, u = S.disp.filter((d) => d.fin > 0).at(-1); return a == null || (u && u.ts > lecturaEn) ? M.lastReading(S) : a; };
   document.addEventListener('input', (e) => { if (e.target.id === 'abrir-ini') e.target.dataset.tocado = '1'; });
   const pintarMedidor = () => {
     const el = $('#medidor');
@@ -569,8 +638,7 @@
     // Empresa: se llena sola con el nombre recordado o la empresa de la placa
     if (!ui.empTocado && document.activeElement !== $('#emp')) $('#emp').value = S.nombres[placa] || (p ? p.empresa : '');
 
-    const pend = rechazados.length ? `<div class="alerta alerta--mal"><b>No se pudieron guardar ${rechazados.length} registro(s):</b> ${rechazados.map((x) => esc(x.que)).join('; ')}. Vuelva a anotarlos si hace falta. <button type="button" class="enlace" data-descartar-rech>Entendido</button></div>` : '';
-    $('#editando').innerHTML = pend + (ui.editId ? '<div class="alerta alerta--info"><b>Corrigiendo un despacho.</b> <button type="button" class="enlace" data-cancelar-edicion>Cancelar</button></div>' : '') + ultimoHtml();
+    $('#editando').innerHTML = (ui.editId ? '<div class="alerta alerta--info"><b>Corrigiendo un despacho.</b> <button type="button" class="enlace" data-cancelar-edicion>Cancelar</button></div>' : '') + ultimoHtml();
     $('#guardar span').textContent = ui.editId ? 'Guardar cambios' : 'Guardar despacho';
   };
 
@@ -654,7 +722,7 @@
   };
   const pintarAnulados = () => {
     const ya = new Set(anulados.lista.map((a) => a.id)), l = [...(anulados.turno === S.turno?.id ? anulados.lista : []).map((a) => ({ d: mapDesp(a.despacho), motivo: a.motivo, quien: a.anulo, cuando: Date.parse(a.anulado_en) })),
-      ...cola.filter((o) => o.t === 'despAnular' && o.d.turnoId === S.turno?.id && !ya.has(o.id)).map((o) => ({ ...o, pend: true }))];
+      ...cola().filter((o) => o.t === 'despAnular' && o.d.turnoId === S.turno?.id && !ya.has(o.id)).map((o) => ({ ...o, pend: true }))];
     $('#t-anulados').innerHTML = !l.length ? '' : `<h2 class="t-sec">Anulados <small>no cuentan en la caja</small></h2><div class="tarjeta lista">${l.map(({ d, motivo, quien, cuando, pend }) => `<div class="fila"><span class="chapa tachado">${esc(d.placa)}</span><div class="fila__d"><b class="tachado">${esc(d.ec || d.emp)}</b><small>${hora(d.ts)}${d.numero ? ` · No. ${String(d.numero).padStart(4, '0')}` : ''} · ${esc(d.operador)}</small><small class="ver-todo">${esc(motivo)} · anuló ${esc(quien)} a las ${hora(cuando)}${pend ? ' · <span class="pendiente">por subir</span>' : ''}</small></div><div class="fila__v"><b class="tachado">${d.m3} m³</b><small>${plata(d.valor)}</small></div></div>`).join('')}</div>`;
   };
 
@@ -703,7 +771,6 @@
     $('#guardar-imprimir').addEventListener('click', () => { const id = guardarDespacho(); if (id) LlenRemision.abrir(id); });
     $('#editando').addEventListener('click', (e) => {
       if (e.target.closest('[data-cancelar-edicion]')) { limpiarFormulario(); pintarDespacho(); }
-      if (e.target.closest('[data-descartar-rech]')) { rechazados = []; guardarCola(); pintarDespacho(); }
     });
     document.addEventListener('click', (e) => { if (e.target.closest('[data-nueva-placa]')) abrirPlaca(null, $('#placa').value); });
   };
@@ -741,7 +808,7 @@
     if (vista === 'turno' && navigator.onLine && Date.now() - estadoEn > 20000) { estadoEn = Date.now(); leerEstado(); }
     if (!S.turno) return;
     pintarAnulados();
-    if (vista === 'turno' && navigator.onLine && !cola.length && (anulados.turno !== S.turno.id || Date.now() - anulados.en > 20000)) cargarAnulados();
+    if (vista === 'turno' && navigator.onLine && !cola().length && (anulados.turno !== S.turno.id || Date.now() - anulados.en > 20000)) cargarAnulados();
     if (!$('#t-caja').hidden) {
       pintarCaja();
       if (vista === 'turno' && !cajaCargando && (caja?.turno !== S.turno.id || Date.now() - cajaEn > 20000)) cargarCaja();
@@ -805,7 +872,7 @@
   document.addEventListener('soporte-puesto', (e) => { const k = e.detail.tipo === 'consignacion' && caja?.consignaciones?.find((x) => x.id === e.detail.id); if (k) k.soporte = e.detail.ruta; });
   let estadoEn = 0;
   // Saldo de la persona y cierre de lo vencido (respaldo del reloj de Supabase)
-  const leerEstado = async () => { estadoEn = Date.now(); await TC.cargar(); if (vista === 'turno') pintarSaldo(); if (!S.turno || S.turno.admin) pintarMedidor(); };
+  const leerEstado = async () => { const antes = TC.estado(), en = estadoEn = Date.now(); await TC.cargar(); if (TC.estado() !== antes) lecturaEn = en; if (vista === 'turno') pintarSaldo(); if (!S.turno || S.turno.admin) pintarMedidor(); };
   const pintarSaldo = () => {
     const e = TC.estado(), c = S.turno?.mio && caja?.turno === S.turno.id && !caja.error ? caja.pendiente : null;
     $('#t-saldo').innerHTML = e?.sinInstalar ? `<div class="alerta alerta--mal">${esc(textoCaja({ code: 'PGRST202' }))}</div>` : TC.bloqueSaldo(c);
@@ -837,14 +904,15 @@
     $('#caja-kpis').innerHTML = kpi('Por consignar', menos(c.pendiente), 'De este turno', true) + kpi('Efectivo esperado', menos(c.debe), 'Efectivo menos gastos')
       + kpi('Consignado', plata(c.consignado), `${n} ${n === 1 ? 'consignación' : 'consignaciones'}`) + (S.turno.base ? kpi('Base', plata(S.turno.base), 'Se queda en la caja') : '')
       + (c.administracion ? kpi('Cobró administración', plata(c.administracion), 'No está en esta caja') : '');
-    nota.hidden = !cola.length; nota.textContent = cola.length ? `Hay ${cola.length} cambio(s) por subir: la caja se actualiza cuando suban.` : '';
+    nota.hidden = !cola().length; nota.textContent = cola().length ? `Hay ${cola().length} cambio(s) por subir: la caja se actualiza cuando suban.` : '';
     $('#consigs').innerHTML = c.consignaciones.map(filaConsig).join('');
-    b.disabled = c.pendiente <= 0 && !cola.length && !TC.estado()?.saldo?.total;
+    b.disabled = c.pendiente <= 0 && !cola().length && !TC.estado()?.saldo?.total;
   };
   // Antes de consignar o cerrar: con señal y sin cambios por subir
   const listoParaCaja = async (que) => {
     if (!navigator.onLine) { avisar(`Para ${que} necesita conexión.`, 'mal'); return false; }
-    if (cola.length) { await vaciar(); if (cola.length) { avisar('Todavía hay cambios por subir. Espere la señal e intente de nuevo.', 'mal'); return false; } }
+    if (cola().length) { await vaciar(); if (cola().length) await vaciar(); }
+    if (Q.lista().length) { avisar(retenidos().length ? 'Hay registros que el servidor no recibió. Resuélvalos primero en el aviso de arriba.' : 'Todavía hay cambios por subir. Espere la señal e intente de nuevo.', 'mal'); return false; }
     return true;
   };
   const turnoCaja = async () => { // el turno con su caja recién leída
@@ -919,8 +987,8 @@
       const b = e.target.closest('[data-borrar-gasto]'); if (!b) return;
       const id = b.dataset.borrarGasto, g = S.gastos.find((x) => x.id === id);
       if (!(await preguntar('¿Eliminar este gasto?', `${g?.desc || ''} · ${plata(g?.valor || 0)}`, 'Eliminar'))) return;
-      const enCola = cola.some((o) => o.t === 'gasto' && o.d.id === id);
-      if (enCola) { cola = cola.filter((o) => !(o.t === 'gasto' && o.d.id === id)); guardarCola(); construir(); pintar(); }
+      const enCola = !vaciando && cola().find((o) => o.t === 'gasto' && o.d.id === id);
+      if (enCola) { await Q.quitar(enCola.k); construir(); pintar(); estadoRed(); }
       else encolar({ t: 'gastoBorrar', id });
     });
     $('#t-despachos').addEventListener('click', (e) => {
@@ -970,7 +1038,7 @@
       recargar: async (credito) => { if (await (credito ? cargar() : cargarClientes(true))) { construir(); pintarSinTocarFormulario(); window.LlenPlacas.alActualizar(); } },
     });
     if (esAdmin) window.LlenNuevo.iniciar({
-      sb: () => sb, S: () => S, avisar, cargarClientes, guardarPlaca: (d) => encolar({ t: 'placa', d }),
+      sb: () => sb, S: () => S, avisar, cargarClientes, guardarPlaca: (d) => encolar({ t: 'placa', nueva: !placaDe(d.placa), d }),
       // Después de crear una empresa: placas, precios y empresas de una vez (si había una lectura en camino, se espera)
       recargar: async () => { if (cargando) await cargando; await Promise.all([cargar(), cargarClientes(true)]); construir(); pintar(); },
     });
@@ -991,7 +1059,8 @@
       if (vol && Number(vol) > 100) return ponerEstado(formPlaca, 'Los m³ habituales deben ser 100 o menos.');
       const empresa = campoEmp.resolver(); if (empresa == null) return ponerEstado(formPlaca, ''); // falta decidir si es la empresa parecida
       if (!esAdmin && fpModo === 'credito' && M.normEmpresa(empresa || 'Particular') !== M.normEmpresa(placaDe(placa)?.empresa || '')) return ponerEstado(formPlaca, 'Solo un gerente o un administrador cambia la empresa de una placa a crédito.');
-      encolar({ t: 'placa', d: { placa, empresa: empresa || 'Particular', color: $('#fp-color').value.trim(), vol: vol ? Number(vol) : null, modo: fpModo,
+      if (placaEditando && !navigator.onLine) return ponerEstado(formPlaca, 'Para cambiar una placa que ya existe necesita internet. Sin señal solo se registran placas nuevas.');
+      encolar({ t: 'placa', nueva: !placaEditando, d: { placa, empresa: empresa || 'Particular', color: $('#fp-color').value.trim(), vol: vol ? Number(vol) : null, modo: fpModo,
         ...(placaEditando ? {} : { tarifa_m3: LlenPrecios.SIN_PRECIO }) } }); // al editar no se toca la tarifa vieja de la placa
       dlgPlaca.close();
       avisar(placaEditando ? 'Placa actualizada.' : `Placa ${placa} registrada.`, 'ok');
@@ -1009,6 +1078,10 @@
   /* =========================================================
      4 · REPORTES (la pestaña, y el Excel y WhatsApp del turno, están en informes.js)
      ========================================================= */
+  // Lo que se hizo sin señal y el servidor no pudo guardar: lo revisa un administrador o un gerente
+  const porRevisar = SS.bandeja({ punto: 'llenadero', rpc: (n, d) => Z.rpc(sb, n, d, 20000), abrir, pie, textoError: textoCaja, el: $('#por-revisar') });
+  SS.bloquear(() => navigator.onLine, '[data-tab="reportes"],#cerrar-turno,#t-consignar,#t-revisar,[data-tc-saldo],#t-xlsx,#rs-xlsx,[data-rd-xlsx],[data-cuenta="empresas"],[data-ver-precios],[data-ver-tarifas],[data-precio],#fp-borrar,'
+    + '[data-emp-pagar],[data-emp-pagar-de],[data-emp-anular],[data-emp-anular-ant],#form-pago,#form-anular,#form-cli,#form-cap,#form-tarifas,#form-precio,#form-historico,#mc-guardar,#ch-abrir,[data-m-cerrar],[data-m-confirmar],[data-m-reabrir],[data-cap-nueva],[data-cap-reactivar],[data-vehiculo]', avisar);
   const eventosReportes = () => LlenInformes.iniciar({
     sb: () => sb, S: () => S, jefe: () => esAdmin, yo: () => yo, avisar, ic, preguntar, alConfirmar: () => leerEstado(), hora, badgePago, botonRem, traerTodo, tiene, leerPeriodo, leerDia, leerTurnos, irA, visible: () => vista === 'reportes',
     tieneCierre: (id) => !!S?.cierres.find((c) => c.turnoId === id)?.resumen?.caja, imprimirCierre: (id, copia) => imprimirCierre(id, copia),
@@ -1076,7 +1149,12 @@
   });
 
   /* ---------- Arranque ---------- */
-  Z.sesion({ etiqueta: 'Llenadero', app: 'llenadero', antesDeSalir: salir,
-    alSalir: () => [clave('cola'), clave('cache'), clave('rechazados')].forEach((k) => localStorage.removeItem(k)),
-    alEntrar: async (cliente, p, j) => { sb = cliente; yo = p; esAdmin = j; await iniciarApp(); } });
+  Z.sesion({ etiqueta: 'Llenadero', app: 'llenadero', cache: 'llenp_', sinSenal: true, antesDeSalir: salir,
+    alSalir: () => { localStorage.removeItem(clave('cache')); if (yo) Q.borrarFoto(); },
+    alEntrar: async (cliente, p, j) => {
+      if (yo) return location.reload(); // entró otra vez porque la sesión se había vencido
+      sb = cliente; yo = p; esAdmin = j; await iniciarApp();
+    } });
+  // Para abrir sin señal. Solo cubre esta página
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js', { scope: './llenadero.html' }).catch((e) => console.warn('[Llenadero] sin modo sin señal', e));
 })();

@@ -42,6 +42,22 @@
   const cuentaTipo = (v, en, sa) => { const t = tarifaDe(v); return t.dia ? C.cuenta(v, en, sa, t.dia, t.hora) : { dias: 0, horas: 0, total: null }; };
   let sb = null, yo = null, jefe = false, D = VACIO, vista = 'placa', cargado = false;
   let filtro = 'todos', intento = null; // intento: { placa, id } para no registrar dos veces si se repite el envío
+  /* ---------- Sin señal (js/sin-senal.js): contingencia con UN solo equipo en caseta ----------
+     Se guardan aquí las entradas y las salidas de contado, con su hora real, y suben en ese orden (supabase/86). Lo demás pide internet. */
+  const SS = window.SinSenal, Q = SS.crear('parqueadero');
+  let base = [], caida = false, vencida = false; // base: los carros como los tiene el servidor. caida: hay barras pero no contesta
+  const sinRed = () => !navigator.onLine || caida;
+  const esRed = (e) => !navigator.onLine || (!e?.code && /fetch|network|load failed|timeout|abort/i.test(String(e?.message || e)));
+  // La lista del servidor con lo que falta por enviar de este equipo encima
+  const conCola = (l) => {
+    const m = new Map(l.map((e) => [e.id, e]));
+    for (const op of SS.ordenar(Q.lista())) {
+      const e = m.get(op.id);
+      if (op.t === 'entrada') { if (!e) m.set(op.id, op.e); } else if (!e || e.estado === 'abierta') m.set(op.id, { ...e, ...op.e });
+    }
+    return [...m.values()];
+  };
+  const ponerBase = (l) => { base = l; D = { ...D, estadias: conCola(l) }; };
   const claveCache = () => 'parq_cache2_' + yo.id;
   const abiertas = () => D.estadias.filter((e) => e.estado === 'abierta');
   const mensualDe = (p) => D.mensuales.find((m) => m.placa === p);
@@ -56,6 +72,13 @@
 
   /* ---------- Avisos, errores y ventanas ---------- */
   const ERRORES = {
+    // De la bandeja de revisión (supabase/86)
+    ES_CREDITO: 'Ese carro es a crédito: no se cobra de contado.',
+    FALTA_COBRO: 'Salió como mensual, pero ese carro es diario: falta el cobro.',
+    COBRO_MENOR: 'Sin señal se cobró menos de lo que da la cuenta con las tarifas de hoy.',
+    DATOS_NO_VALIDOS: 'Faltan datos del registro.',
+    HECHO_MUY_VIEJO: 'Se hizo hace más de 7 días.',
+    HECHO_FUTURO: 'La hora del equipo estaba adelantada.',
     SIN_PERMISO: 'No tiene permiso para hacer esto.',
     // Primero los que contienen el nombre de otro (TURNO_REPETIDO trae REPETIDO; FALTA_HORARIO trae FALTA_HORA)
     FALTA_HORARIO: 'Elija qué poner.',
@@ -194,6 +217,11 @@
   const CADA = 60000, VIEJAS = 10 * 60000;
   const COLS = 'id,placa,vehiculo,tipo,estado,empresa,nombre,telefono,objeto,numero,entrada_en,entrada_por_nombre,entrada_turno_nombre,entrada_motivo,entrada_editada_por,salida_en,salida_por_nombre,dias,horas,valor_dia,valor_hora,calculado,cobrado,medio,corregido,cobro_anulado,recibo_perdido,retira_nombre,retira_cedula,empresa_credito_id,turno_id,agregada,fechas_motivo';
   const COLS_MES = 'id,placa,empresa,meses,valor,medio,gerencia,turno_id,hasta,motivo,creado_en,creado_por,creado_por_nombre,anulado,anulado_por,anulado_motivo,foto,foto_por,foto_en,grupo,comprobante_archivado_en';
+  let con86 = true; // el código provisional OFF-XXXX llega con el SQL 86; sin él, la página sigue igual
+  const leerEstadias = async (filtro) => {
+    try { return await todas(() => filtro(sb.from('parq_estadias').select(COLS + (con86 ? ',codigo_sin_senal' : '')))); }
+    catch (e) { if (e?.code !== '42703' || !con86) throw e; con86 = false; return leerEstadias(filtro); }
+  };
   const colsMes = () => COLS_MES + (jefe ? ',comprobante_ruta_drive' : ''); // dónde quedó en Drive solo lo ven los jefes
   const LISTAS = ['mensuales', 'tarifas', 'inactivos', 'ultimos', ...(CREDITOS ? ['creditos'] : [])];
   // Consignar, cerrar, saldos y verificación: js/turnos-caja.js
@@ -210,14 +238,15 @@
       if (deCaja?.sinInstalar) throw { code: 'PGRST202' };
       const pTurno = rpc('parq_turno');
       const [dentro, salidas, turno, listas] = await Promise.all([
-        todas(() => sb.from('parq_estadias').select(COLS).eq('estado', 'abierta').order('id')),
-        pTurno.then((t) => todas(() => sb.from('parq_estadias').select(COLS).eq('estado', 'cerrada').gte('salida_en', desde(t)).order('id'))),
+        leerEstadias((q) => q.eq('estado', 'abierta').order('id')),
+        pTurno.then((t) => leerEstadias((q) => q.eq('estado', 'cerrada').gte('salida_en', desde(t)).order('id'))),
         pTurno,
         que.length ? rpc('parq_catalogo', { p_que: que }) : {},
       ]);
       if (otraVez) return que.forEach((x) => faltan.add(x)); // se guardó algo mientras se leía: se vuelve a leer
       const fuera = new Set(salidas.map((e) => e.id));
-      D = { ...D, ...listas, turno: turno || null, estadias: [...dentro.filter((e) => !fuera.has(e.id)), ...salidas] };
+      D = { ...D, ...listas, turno: turno || null };
+      ponerBase([...dentro.filter((e) => !fuera.has(e.id)), ...salidas]); caida = vencida = false;
       if (que.includes('creditos')) historiales.clear();
       if (LISTAS.every((x) => que.includes(x))) listasDe = { t: Date.now(), dia: hoyStr() };
       cargado = true;
@@ -227,9 +256,9 @@
   // Copia para ver la lista sin señal. Sin NIT, cédulas ni teléfonos: queda en el celular
   const sinPrivado = ({ nit, tel_cliente, tel_conductor, telefono, retira_cedula, contacto, ...x }) => x;
   const guardarCopia = () => {
-    const c = { ...D, estadias: D.estadias.map(sinPrivado), mensuales: D.mensuales.map(sinPrivado), creditos: D.creditos.map(sinPrivado),
+    const c = { ...D, estadias: base.map(sinPrivado), mensuales: D.mensuales.map(sinPrivado), creditos: D.creditos.map(sinPrivado),
       inactivos: (D.inactivos || []).map((x) => ({ ...x, datos: sinPrivado(x.datos || {}) })) };
-    try { localStorage.setItem(claveCache(), JSON.stringify(c)); } catch {}
+    Q.guardarFoto(c).then(() => localStorage.removeItem(claveCache()));
   };
   const fallo = (t) => { const f = $('#falla'); f.textContent = t; f.hidden = !t; };
   // que: las listas que hay que volver a leer. auto: es el repaso de cada minuto, no algo que hizo la persona
@@ -243,8 +272,9 @@
         if (!auto && vista === 'turno') cargarSub(); // Horarios no: se lee al entrar, al cambiar de semana o mes, o al tocar En línea
         return true;
       } catch (e) {
+        if (esRed(e)) caida = true; else if (SS.sesionVencida(e)) vencida = true;
         if (sinInstalar(e)) fallo(textoError(e));
-        else if (navigator.onLine) fallo('No se pudo actualizar la lista. Lo que ve puede estar atrasado.');
+        else if (!esRed(e) && !vencida) fallo('No se pudo actualizar la lista. Lo que ve puede estar atrasado.');
         return false;
       } finally { pidiendo = null; estadoRed(); pintar(); }
     })();
@@ -253,30 +283,115 @@
   // Si las listas son de otro día (cambia quién debe) o tienen más de 10 minutos
   const siViejas = () => listasDe.dia !== hoyStr() || Date.now() - listasDe.t > VIEJAS ? LISTAS : [];
   const ponerEstadia = (e) => { // mostrar enseguida lo que respondió el servidor
-    D = { ...D, estadias: [e, ...D.estadias.filter((x) => x.id !== e.id)].filter((x) => x.estado !== 'anulada') };
+    ponerBase([e, ...base.filter((x) => x.id !== e.id)].filter((x) => x.estado !== 'anulada'));
     pintar(); cargar();
   };
   const estadoRed = () => {
-    const b = $('#red'), sin = !navigator.onLine;
-    b.dataset.estado = sin ? 'sin' : 'ok';
-    $('span', b).textContent = sin ? 'Sin señal' : 'En línea';
-    b.title = sin ? 'Se ve la última lista guardada. Para registrar necesita señal.' : 'Toque para actualizar';
+    const b = $('#red'), sin = sinRed(), l = Q.lista(), n = l.filter((op) => !op.error).length;
+    b.dataset.estado = sin ? 'sin' : n ? 'pendiente' : 'ok';
+    $('span', b).textContent = sin ? 'Sin señal' : n ? `Subiendo ${n}…` : 'En línea';
+    b.title = sin ? 'Solo se registran entradas y salidas de contado. Suben cuando vuelva la señal.' : 'Toque para actualizar';
+    SS.franja($('#sin-senal'), { sinRed: sin, n, vencida, ajenas: Q.ajenas(), texto: 'Sin internet — modo contingencia. Use UN SOLO equipo en caseta mientras vuelve la señal.',
+      retenidos: l.filter((op) => op.error).map((op) => `${op.t === 'entrada' ? 'Entrada' : 'Salida'} de ${C.mostrar(op.e.placa)}: ${op.error}`) });
   };
-  window.addEventListener('online', () => { if (yo) cargar(siViejas()); });
-  window.addEventListener('offline', () => { if (yo) estadoRed(); });
+  // Guarda en este equipo y lo muestra de una vez. Si no se puede guardar, la ventana lo dice y no se entrega recibo
+  const guardarLocal = async (op) => {
+    await Q.poner({ origen: sinTurno() ? 'administracion' : 'turno', turno: sinTurno() ? null : D.turno.id, sinRed: true, ...op });
+    ponerBase(base); pintar(); estadoRed(); vaciar();
+    return op.e;
+  };
+  // El empleado solo registra dentro de su turno; el turno nuevo se abre con internet
+  const turnoVivo = () => { if (!puedeCaja()) throw new Error('SIN_TURNO'); if (!sinTurno() && Date.now() >= ms(D.turno.hasta)) throw new Error('TURNO_VENCIDO'); };
+  const entradaLocal = (id, placa, vehiculo, nombre, telefono) => {
+    turnoVivo();
+    const m = mensualDe(placa), hecho = SS.ahora(), codigo = SS.codigo(D.estadias.map((x) => x.codigo_sin_senal)), datos = { nombre: m ? '' : nombre.trim(), telefono: m ? '' : telefono.trim() };
+    return guardarLocal({ t: 'entrada', id, hecho, codigo, e: { id, placa, vehiculo, tipo: m ? 'mensual' : 'diario', estado: 'abierta', empresa: m?.empresa || '', objeto: '', numero: null, codigo_sin_senal: codigo, entrada_en: hecho, entrada_por_nombre: yo.nombre,
+      entrada_turno_nombre: sinTurno() ? 'Administración' : D.turno.nombre, entrada_motivo: '', recibo_perdido: false, retira_nombre: '', retira_cedula: '', cobro_anulado: false, corregido: false, pend: true, ...datos } });
+  };
+  const salidaLocal = (e, c, medio, perdio) => {
+    turnoVivo();
+    if (e.tipo === 'credito') throw new Error('network');
+    const hecho = SS.ahora(c?.ahora ? ms(c.ahora) : undefined), men = e.tipo === 'mensual';
+    return guardarLocal({ t: 'salida', id: e.id, hecho, codigo: e.codigo_sin_senal || '', e: { placa: e.placa, vehiculo: e.vehiculo, tipo: e.tipo, id: e.id, numero: e.numero, codigo_sin_senal: e.codigo_sin_senal, entrada_en: e.entrada_en, objeto: e.objeto, nombre: e.nombre, estado: 'cerrada', salida_en: hecho, salida_por_nombre: yo.nombre, pend: true,
+      ...(men ? { calculado: 0, cobrado: 0, medio: null } : { dias: c.dias, horas: c.horas, valor_dia: c.valor_dia, valor_hora: c.valor_hora, calculado: c.total, cobrado: c.total, medio }), corregido: false, cobro_anulado: false,
+      recibo_perdido: !!perdio, retira_cedula: perdio?.cedula || '', retira_nombre: perdio?.nombre || '' } });
+  };
+  const enviarOp = (op) => {
+    const { e } = op;
+    return Z.rpc(sb, 'parq_sin_senal', { p_op: { id: op.k, tipo: op.t, hecho: op.hecho, origen: op.origen, turno: op.turno, codigo: op.codigo, estadia: op.id, placa: e.placa, vehiculo: e.vehiculo,
+      ...(op.t === 'entrada' ? { nombre: e.nombre, telefono: e.telefono } : { mensual: e.tipo === 'mensual', medio: e.medio, cobrado: e.cobrado, cedula: e.retira_cedula, retira: e.retira_nombre }) } }, 25000);
+  };
+  // Sube primero las entradas y después las salidas. El servidor guarda cada una o la deja en la bandeja de revisión; solo entonces se quita de aquí
+  let vaciando = null, otra = false;
+  const vaciar = () => {
+    if (vaciando) { otra = true; return vaciando; }
+    if (!sb || !yo || !navigator.onLine || !SS.siguiente(Q.lista())) return Promise.resolve();
+    let subio = false;
+    vaciando = Q.solo(async () => {
+      await Q.releer(); // otra pestaña pudo haber enviado algo
+      for (let op; (op = SS.siguiente(Q.lista()));) {
+        try {
+          const r = await enviarOp(op);
+          if (r.estadia) base = [r.estadia, ...base.filter((x) => x.id !== r.estadia.id)].filter((x) => x.estado !== 'anulada');
+          await Q.quitar(op.k); caida = vencida = false; subio = true;
+          if (r.estado === 'revision') avisar(`${op.t === 'entrada' ? 'La entrada' : 'La salida'} de ${C.mostrar(op.e.placa)} quedó en revisión del administrador: ${textoError({ code: 'P0001', message: r.error })}`, 'mal');
+        } catch (err) {
+          if (SS.rechazo(err)) { await Q.cambiar(op.k, { error: SS.faltaInstalar(err) ? 'Falta instalar el archivo 86 en Supabase.' : textoError(err) }); continue; }
+          if (SS.sesionVencida(err)) vencida = true; else caida = true;
+          break;
+        }
+      }
+    }).catch((e) => console.warn('[Parqueadero] envío:', e)).finally(() => {
+      vaciando = null; ponerBase(base); estadoRed(); pintar(); if (subio) cargar();
+      if (otra) { otra = false; if (!caida && !vencida) vaciar(); }
+    });
+    return vaciando;
+  };
+  // Consignar y cerrar: con todo subido, para que la caja esté completa
+  const cajaCompleta = async () => {
+    if (Q.lista().length) await vaciar();
+    if (Q.lista().length) avisar('Hay entradas o salidas por enviar. Espere la señal y toque «Enviar ahora» antes de tocar la caja.', 'mal');
+    return !Q.lista().length;
+  };
+  const salir = async () => {
+    if (!yo) return true;
+    await Q.releer().catch(() => {});
+    if (Q.lista().length) await vaciar();
+    const n = Q.lista().length;
+    if (n) avisar(`No se puede cerrar la sesión: hay ${plural(n, 'registro', 'registros')} por enviar. Busque señal y toque «Enviar ahora».`, 'mal');
+    return !n;
+  };
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-ss-enviar],[data-ss-entrar],[data-ss-reintentar]'); if (!b) return;
+    if ('ssEntrar' in b.dataset) { mostrar('entrar'); return $('#en-usuario').focus(); }
+    if ('ssReintentar' in b.dataset) for (const op of Q.lista()) if (op.error) await Q.cambiar(op.k, { error: null });
+    if (!navigator.onLine) { estadoRed(); return avisar('Todavía no hay internet. Lo guardado se envía solo cuando vuelva.', 'mal'); }
+    ocupado(b, true); await vaciar(); ocupado(b, false);
+    if (!Q.lista().length) avisar('Todo quedó enviado.', 'ok'); else if (caida) avisar('El servidor no contestó. Lo guardado sigue en este equipo.', 'mal');
+  });
+  // Sin internet no se tocan turnos, caja, mensualidades, créditos, horas, cobros hechos ni reportes
+  SS.bloquear(() => navigator.onLine, '[data-abrir-turno],[data-cerrar-turno],[data-consignar],[data-tc-saldo],[data-revisar-caja],#form-gasto,[data-quitar-gasto],[data-hora],[data-cambiar-hora],[data-vehiculo],[data-fechas],[data-agregar-salida],[data-salio-antes],[data-otro],[data-corregir],[data-anular-cobro],[data-anular-entrada],'
+    + '[data-mensual],[data-mensual-nuevo],[data-pagar-mes],[data-anular-mes],[data-eliminar-mes],[data-eliminar-placa],[data-reactivar],[data-plazo],#m-pagar-varios,#m-cuenta,#m-excel,[data-cr-abono],[data-anular-abono],[data-credito-nuevo],#form-tarifas,[data-tab="horario"],[data-tab="tarifas"],[data-tab="creditos"],[data-sub="dia"],[data-sub="horario"],[data-excel-horario],#campana,#tipos [data-tipo="objeto"]', avisar);
+  const porRevisar = SS.bandeja({ punto: 'parqueadero', rpc: (n, d) => Z.rpc(sb, n, d, 20000), abrir, pie, textoError: (e) => textoError(e), el: $('#por-revisar') });
+  window.addEventListener('online', () => { if (yo) { caida = false; vaciar(); cargar(siViejas()); } });
+  window.addEventListener('offline', () => { if (yo) { estadoRed(); pintar(); } });
 
   /* ---------- Arranque de la app ---------- */
   const iniciarApp = async () => {
     Object.keys(localStorage).filter((k) => k.startsWith('parq_cache_')).forEach((k) => localStorage.removeItem(k)); // la copia vieja traía NIT y teléfonos
-    try { const c = JSON.parse(localStorage.getItem(claveCache())); if (c?.estadias && c?.mensuales && c?.tarifas) { D = { ...VACIO, ...c }; cargado = true; } } catch {}
+    await Q.abrir(yo.id);
+    for (const op of Q.lista()) if (op.error) await Q.cambiar(op.k, { error: null }); // al abrir se intenta otra vez
+    let c = (await Q.foto())?.d; if (!c) try { c = JSON.parse(localStorage.getItem(claveCache())); } catch {}
+    if (c?.estadias && c?.mensuales && c?.tarifas) { D = { ...VACIO, ...c }; cargado = true; }
+    ponerBase(D.estadias);
     mostrar('app');
     armar(); verVista('placa'); estadoRed();
     window.MiTurno.mostrar($('#mi-turno'), sb, yo); iniciarAvisos();
     let ultimo = Date.now();
-    await cargar(LISTAS);
+    vaciar(); await cargar(LISTAS); if (jefe) porRevisar.cargar();
     // Con la pantalla oculta no se pide nada; al volver se actualiza enseguida
-    setInterval(() => { if (document.hidden) return; ultimo = Date.now(); if (navigator.onLine) cargar(listasDe.dia === hoyStr() ? [] : LISTAS, true); else pintar(); }, CADA);
-    const volvio = () => { if (document.hidden || Date.now() - ultimo < 5000) return; ultimo = Date.now(); cargar(siViejas()); };
+    setInterval(() => { if (document.hidden) return; ultimo = Date.now(); if (navigator.onLine) { vaciar(); cargar(listasDe.dia === hoyStr() ? [] : LISTAS, true); } else pintar(); }, CADA);
+    const volvio = () => { if (document.hidden || Date.now() - ultimo < 5000) return; ultimo = Date.now(); vaciar(); cargar(siViejas()); if (jefe && navigator.onLine) porRevisar.cargar(); };
     document.addEventListener('visibilitychange', volvio); window.addEventListener('focus', volvio);
   };
 
@@ -387,8 +502,9 @@
         : `<div class="alerta alerta--info">${esc(emp.nombre)}: al salir se suma ${jefe ? plata(Math.round(Number(emp.tarifa_credito) || 0)) : 'el cobro'} a su deuda. No entra al efectivo ni a la caja.</div>${jefe && !autorizada(emp, p) ? '<div class="alerta">Esta placa no estaba autorizada con esa empresa: al registrarla, queda autorizada.</div>' : ''}`;
     } else if (ok) {
       est = `<b>No es mensual</b>${badge('diario')}`;
+      const aviso = sinRed() ? '<div class="alerta">Sin internet: esta placa no está en la lista guardada. Si el carro ya estaba adentro, pudo entrar en otro equipo: no lo registre otra vez.</div>' : '';
       const dudosa = C.comun(p) ? '' : '<div class="alerta">Esta placa no tiene la forma de siempre. Revise que esté bien escrita.</div>';
-      info = dudosa + (!queEntra ? '<div class="alerta">Elija arriba qué vehículo es.</div>'
+      info = aviso + dudosa + (!queEntra ? '<div class="alerta">Elija arriba qué vehículo es.</div>'
         : dudosa ? '' : `<div class="alerta alerta--info">${tipoV(queEntra)[1]}: paga al salir ${plata(tar.dia)} el día${tar.hora ? `, o ${plata(tar.hora)} la hora si está menos de 10` : ''}.</div>`);
     }
     $('#placa-estado').innerHTML = est;
@@ -411,7 +527,16 @@
     const obj = queEntra === 'objeto', credito = modoCredito && !obj, clave = obj ? [$('#o-que').value, $('#o-nombre').value, $('#o-tel').value].join('|') : placa;
     if (intento?.placa !== clave) intento = { placa: clave, id: crypto.randomUUID() };
     try {
-      const r = await rpc('parq_entrar', { p_id: intento.id, p_vehiculo: queEntra, p_placa: obj ? '' : placa, p_objeto: obj ? $('#o-que').value : '', p_nombre: $(obj ? '#o-nombre' : '#q-nombre').value, p_telefono: $(obj ? '#o-tel' : '#q-tel').value, ...(credito ? { p_empresa_credito_id: empresaElegida } : {}) });
+      const porRed = () => Z.rpc(sb, 'parq_entrar', { p_id: intento.id, p_vehiculo: queEntra, p_placa: obj ? '' : placa, p_objeto: obj ? $('#o-que').value : '', p_nombre: $(obj ? '#o-nombre' : '#q-nombre').value, p_telefono: $(obj ? '#o-tel' : '#q-tel').value, ...(credito ? { p_empresa_credito_id: empresaElegida } : {}) }, 12000);
+      let r = null;
+      if (!sinRed()) try { r = await porRed(); } catch (err) { if (!esRed(err)) throw err; caida = true; }
+      if (!r) { // sin señal: queda en este equipo con el mismo identificador, así no se duplica si el envío sí había llegado
+        if (obj || credito) throw new Error('network');
+        r = await entradaLocal(intento.id, placa, queEntra, $('#q-nombre').value, $('#q-tel').value);
+        limpiarPlaca(); avisar(`Entró ${C.mostrar(r.placa)}. Queda en este equipo y se envía cuando vuelva la señal.`, 'ok');
+        if (r.tipo === 'diario') verRecibo(r, 'entrada');
+        return;
+      }
       if (r.tipo === 'credito' && !autorizada(empresaDe(r.empresa_credito_id), r.placa)) D = { ...D, creditos: D.creditos.map((x) => x.id === r.empresa_credito_id ? { ...x, placas: [...(x.placas || []), r.placa].sort() } : x) };
       ponerEstadia(r); limpiarPlaca();
       avisar(`Entró ${r.objeto ? r.objeto + ' · ' : ''}${C.mostrar(r.placa)}${r.tipo === 'mensual' ? ' · mensual' : r.tipo === 'credito' ? ' · a crédito' : ''}.`, 'ok');
@@ -464,7 +589,7 @@
   let carroAbierto = null; // id del carro que se tocó en la lista
   const fichaCarro = (e, c) => {
     const turno = e.entrada_turno_nombre || '';
-    const f = [e.numero != null && ['Recibo', `N.° ${R2.numero(e.numero)}`], ['Lo registró', esc(e.entrada_por_nombre)], turno && turno !== e.entrada_por_nombre && ['Estaba de turno', esc(turno)],
+    const f = [(e.numero != null || e.codigo_sin_senal) && ['Recibo', [e.numero != null && `N.° ${R2.numero(e.numero)}`, esc(e.codigo_sin_senal || '')].filter(Boolean).join(' · ')], e.pend && ['Estado', 'Por enviar: se registró sin internet'], ['Lo registró', esc(e.entrada_por_nombre)], turno && turno !== e.entrada_por_nombre && ['Estaba de turno', esc(turno)],
       ['Qué es', e.vehiculo === 'objeto' ? esc(e.objeto) : `${tipoV(e.vehiculo)[1]}${jefe ? ` <button type="button" class="enlace" data-vehiculo="${esc(e.id)}">Cambiar</button>` : ''}`],
       ['Entró', esc(cuando(e.entrada_en))], ['Lleva adentro', C.tiempo(Date.now() - ms(e.entrada_en))],
       e.tipo !== 'diario' ? ['Empresa', esc(deQuien(e))] : ['Quién lo dejó', esc(e.nombre) || 'Sin nombre'],
@@ -476,7 +601,7 @@
   const pintarAdentro = () => {
     const q = sinTildes($('#a-buscar').value.trim()), qp = C.normalizar(q), todosA = abiertas();
     const pasa = (e) => (filtro === 'todos' || e.tipo === filtro)
-      && (!q || (qp && e.placa.includes(qp)) || sinTildes(`${e.objeto || ''} ${tipoV(e.vehiculo)[1]} ${e.nombre || ''} ${e.telefono || ''} ${e.tipo === 'credito' ? deQuien(e) : e.empresa || ''}`).includes(q));
+      && (!q || (qp && e.placa.includes(qp)) || sinTildes(`${e.codigo_sin_senal || ''} ${e.objeto || ''} ${tipoV(e.vehiculo)[1]} ${e.nombre || ''} ${e.telefono || ''} ${e.tipo === 'credito' ? deQuien(e) : e.empresa || ''}`).includes(q));
     const cuenta = porTipo(todosA);
     $$('#a-filtro button').forEach((b) => {
       const f = b.dataset.filtro; b.setAttribute('aria-pressed', String(f === filtro));
@@ -487,9 +612,9 @@
     $('#adentro').innerHTML = l.length ? l.map((e) => {
       const c = e.tipo === 'diario' ? cuentaDe(e) : null;
       const ver = e.id === carroAbierto;
-      return `<div class="pl${ver ? ' pl--ver' : ''}"><button type="button" class="pl__toca" data-carro="${esc(e.id)}" aria-expanded="${ver}"${ver ? ` aria-controls="carro-${esc(e.id)}"` : ''}>${chapa(e.placa)}<span class="pl__d"><b>${esc(deQuien(e) || 'Sin nombre')}</b><small>hace ${C.tiempo(Date.now() - ms(e.entrada_en))}</small><br>${badgeV(e)}${e.tipo !== 'diario' ? ' ' + badge(e.tipo) : ''}${c?.total != null ? ` <span class="pl__v">${plata(c.total)}</span>` : ''}</span></button>
+      return `<div class="pl${ver ? ' pl--ver' : ''}"><button type="button" class="pl__toca" data-carro="${esc(e.id)}" aria-expanded="${ver}"${ver ? ` aria-controls="carro-${esc(e.id)}"` : ''}>${chapa(e.placa)}<span class="pl__d"><b>${esc(deQuien(e) || 'Sin nombre')}</b><small>hace ${C.tiempo(Date.now() - ms(e.entrada_en))}${e.pend ? ' · por enviar' : ''}</small><br>${badgeV(e)}${e.tipo !== 'diario' ? ' ' + badge(e.tipo) : ''}${c?.total != null ? ` <span class="pl__v">${plata(c.total)}</span>` : ''}</span></button>
         <div class="pl__acc"><button type="button" class="btn btn--claro btn--chico" data-salida="${esc(e.id)}" aria-label="Dar salida a ${esc(C.mostrar(e.placa))}">Salida</button><div class="pl__en">${e.tipo === 'diario' ? `<button type="button" class="enlace" data-recibo="${esc(e.id)}|entrada" aria-label="Ver el recibo de entrada de ${esc(C.mostrar(e.placa))}">Recibo</button>` : ''}<button type="button" class="enlace" data-hora="${esc(e.id)}" aria-label="Cambiar la hora de entrada de ${esc(C.mostrar(e.placa))}">Hora</button>${jefe ? `<button type="button" class="enlace" data-anular-entrada="${esc(e.id)}" aria-label="Anular la entrada de ${esc(C.mostrar(e.placa))}">Anular</button>` : ''}</div></div>${ver ? fichaCarro(e, c) : ''}</div>`;
-    }).join('') : `<p class="vacio">${!cargado ? 'Cargando…' : todosA.length ? 'Ningún carro coincide.' : 'No hay carros adentro.'}</p>`;
+    }).join('') : `<p class="vacio">${!cargado ? 'Cargando…' : todosA.length ? 'Ningún carro coincide.' + (sinRed() ? ' Sin internet la lista puede estar incompleta: pudo entrar en otro equipo.' : '') : 'No hay carros adentro.'}</p>`;
 
     // Con turno abierto: lo que salió en este turno (el de la noche pasa de medianoche). Sin turno: lo de hoy.
     const t0 = D.turno?.abierto_en ? ms(D.turno.abierto_en) : null;
@@ -502,7 +627,7 @@
     $('#salieron-sumas').innerHTML = !sal.length ? '' : `<div><small>Recaudado</small><b>${plata(ef + tr + tj)}</b><span>${[['Efectivo', ef], ['Transferencia', tr], ['Tarjeta', tj]].filter(([, v]) => v).map(([n, v]) => `${n} ${plata(v)}`).join(' · ') || 'Sin cobros'}</span></div>${hayCr ? `<div><small>Enviado a crédito</small><b>${plata(cr)}</b><span>No entra a la caja</span></div>` : ''}`;
     $('#salieron').innerHTML = sal.length ? sal.map((e) => {
       const men = e.tipo === 'mensual', cre = e.tipo === 'credito', est = e.cobro_anulado ? ' · cobro anulado' : e.corregido ? ' · corregido' : '';
-      return `<div class="fila">${chapa(e.placa)}<div class="fila__d"><b>${men ? 'Mensual' : cre ? `Crédito · ${esc(deQuien(e))}` : esc(e.medio)}</b><small>${esc(e.objeto || tipoV(e.vehiculo)[1])} · ${hora(e.salida_en)} · ${esc(e.salida_por_nombre)}${est}</small></div>
+      return `<div class="fila">${chapa(e.placa)}<div class="fila__d"><b>${men ? 'Mensual' : cre ? `Crédito · ${esc(deQuien(e))}` : esc(e.medio)}</b><small>${esc(e.objeto || tipoV(e.vehiculo)[1])} · ${hora(e.salida_en)} · ${esc(e.salida_por_nombre)}${est}${e.pend ? ' · por enviar' : ''}</small></div>
         ${men ? '' : `<div class="fila__v"><b>${plata(e.cobrado)}</b>${cre ? '' : `<button type="button" class="enlace" data-recibo="${esc(e.id)}|pago" aria-label="Ver el recibo de pago de ${esc(C.mostrar(e.placa))}">Recibo</button>`}</div>`}
         ${jefe && !men ? accionesCobro(e) : ''}</div>`;
     }).join('') : `<p class="vacio">${t0 ? 'Todavía no ha salido ningún carro en este turno.' : jefe ? 'Todavía no ha salido ningún carro hoy.' : 'Usted no ha registrado salidas hoy.'}</p>`;
@@ -653,15 +778,21 @@
     if (!e || e.estado !== 'abierta') { if (dlg.open) dlg.close(); return avisar(ERRORES.YA_SALIO, 'mal'); }
     const cab = `<div class="dlg__placa">${chapa(e.placa)}<b>${esc(deQuien(e) || 'Sin nombre')}</b>${e.vehiculo === 'objeto' ? '' : badgeV(e)}</div>`;
     const alSalir = (r) => {
-      ponerEstadia(r);
+      if (!r.pend) ponerEstadia(r);
       avisar(r.tipo === 'mensual' ? `Salió ${C.mostrar(r.placa)}, sin cobro.` : r.tipo === 'credito' ? `Salió ${C.mostrar(r.placa)} · ${plata(r.cobrado)} a la deuda de ${esc(empresaDe(r.empresa_credito_id)?.nombre || 'la empresa')}.` : `Salió ${C.mostrar(r.placa)} · ${plata(r.cobrado)}.`, 'ok');
       if (vista === 'placa' && placaEscrita() === r.placa) limpiarPlaca();
       if (r.tipo === 'diario') verRecibo(r, 'pago'); // el recibo de pago sale siempre
     };
     if (!turnoListo(() => ventanaSalida(id))) return; // toda salida exige turno
+    // Si el carro entró sin señal y eso no ha subido, su salida también espera en este equipo
+    const aqui = () => sinRed() || Q.lista().some((op) => op.id === id);
+    const dar = async (datos, local) => {
+      if (!aqui()) try { return await Z.rpc(sb, 'parq_salida', datos, 12000); } catch (err) { if (!esRed(err)) throw err; caida = true; }
+      return local();
+    };
     if (e.tipo === 'mensual') {
       abrir(`<h2 id="dlg-t">Dar salida</h2>${cab}${linea('Entró', cuando(e.entrada_en))}<p>Es mensualizado: la salida no se cobra.</p>${mensualDe(e.placa) ? avisoMes(mensualDe(e.placa), true) : ''}${pie('Dar salida')}`,
-        async () => { alSalir(await rpc('parq_salida', { p_id: id })); }, true);
+        async () => { alSalir(await dar({ p_id: id }, () => salidaLocal(e))); }, true);
       return;
     }
     if (e.tipo === 'credito') {
@@ -675,8 +806,11 @@
     const espera = abrir(`<h2 id="dlg-t">Salida y cobro</h2>${cab}<p>Calculando…</p>${pie('Cobrar y salir')}`, () => false);
     $('button[type=submit]', espera.f).disabled = true;
     let c;
-    try { c = await rpc('parq_cotizar', { p_id: id }); }
-    catch (err) {
+    const calcular = () => { const ahora = Date.now(), t = tarifaDe(e.vehiculo); return { ...cuentaTipo(e.vehiculo, ms(e.entrada_en), ahora), valor_dia: t.dia, valor_hora: t.hora, ahora: new Date(ahora).toISOString(), tipo: 'diario', local: true }; };
+    try {
+      if (!aqui()) try { c = await Z.rpc(sb, 'parq_cotizar', { p_id: id }, 12000); } catch (err) { if (!esRed(err)) throw err; caida = true; estadoRed(); }
+      if (!c) { turnoVivo(); c = calcular(); } // sin señal: la misma cuenta, con las tarifas guardadas
+    } catch (err) {
       if (espera.vigente()) { dlg.close(); avisar(textoError(err), 'mal'); }
       if (/YA_SALIO/.test(err?.message)) cargar();
       return;
@@ -686,11 +820,11 @@
     const sinTarifa = c.total == null, vh = Math.min(c.horas * c.valor_hora, c.valor_dia);
     const horasTxt = plural(c.horas, 'hora', 'horas');
     const { f } = abrir(`<h2 id="dlg-t">Salida y cobro</h2>${cab}
-      ${linea('Entró <button type="button" class="enlace" data-cambiar-hora>Cambiar</button>', cuando(e.entrada_en))}${linea('Sale', cuando(c.ahora))}
+      ${c.local ? '<div class="alerta">Sin internet: el cobro se calcula con las tarifas guardadas en este equipo y se envía cuando vuelva la señal.</div>' : ''}${linea(`Entró${c.local ? '' : ' <button type="button" class="enlace" data-cambiar-hora>Cambiar</button>'}`, cuando(e.entrada_en))}${linea('Sale', cuando(c.ahora))}
       ${c.dias ? linea(`${plural(c.dias, 'día', 'días')} × ${plata(c.valor_dia)}`, plata(c.dias * c.valor_dia)) : ''}
       ${c.horas && !sinTarifa ? linea(c.horas * c.valor_hora > c.valor_dia ? `${horasTxt} (tope de un día)` : `${horasTxt} × ${plata(c.valor_hora)}`, plata(vh)) : ''}
       ${e.entrada_motivo ? `<div class="alerta alerta--info">Hora puesta a mano por ${esc(e.entrada_editada_por)}: ${esc(e.entrada_motivo)}</div>` : ''}
-      <div class="resultado"><div><small>Total a cobrar</small><b>${sinTarifa ? 'Sin definir' : plata(c.total)}</b></div>${jefe ? '<button type="button" class="enlace" data-otro>Otro valor</button>' : ''}</div>
+      <div class="resultado"><div><small>Total a cobrar</small><b>${sinTarifa ? 'Sin definir' : plata(c.total)}</b></div>${jefe && !c.local ? '<button type="button" class="enlace" data-otro>Otro valor</button>' : ''}</div>
       ${sinTarifa ? `<div class="alerta">${jefe ? 'Falta el valor de la hora: escríbalo en Tarifas, o use "Otro valor".' : 'Falta el valor de la hora. Avísele al gerente.'}</div>` : ''}
       <div data-caja-otro hidden><label for="s-valor">Valor que se cobra</label><input id="s-valor" class="campo campo--num" inputmode="numeric" autocomplete="off" data-plata>
         <label for="s-motivo">Motivo</label><input id="s-motivo" class="campo" autocomplete="off" maxlength="200"></div>
@@ -699,23 +833,25 @@
       <div class="perdio" data-caja-perdio${e.recibo_perdido ? '' : ' hidden'}><p class="nota nota--0">Pida la cédula de quien retira el vehículo. Queda para revisar.</p>
         <div class="dos"><div><label for="s-ced">Cédula</label><input id="s-ced" class="campo" inputmode="numeric" autocomplete="off" maxlength="20" value="${esc(e.retira_cedula)}"></div>
         <div><label for="s-ret">Nombre de quien retira</label><input id="s-ret" class="campo" autocomplete="off" maxlength="60" value="${esc(e.retira_nombre)}"></div></div></div>
-      ${jefe ? '<button type="button" class="enlace" data-salio-antes>Ya salió otro día</button>' : ''}${pie('Cobrar y salir')}`, async (fm) => {
+      ${jefe && !c.local ? '<button type="button" class="enlace" data-salio-antes>Ya salió otro día</button>' : ''}${pie('Cobrar y salir')}`, async (fm) => {
       const medio = medioDe(fm), datos = { p_id: id, p_esperado: c.total, p_medio: medio };
       if (!medio) throw new Error('FALTA_MEDIO');
       // Sin recibo de entrada: primero se anota quién lo retira
-      const perdio = !$('[data-caja-perdio]', fm).hidden;
+      const perdio = !$('[data-caja-perdio]', fm).hidden; let quien = null;
       if (perdio) {
         const ced = $('#s-ced').value.replace(/[\s.,-]/g, '').toUpperCase(), nom = $('#s-ret').value.trim();
         if (!/^[0-9A-Z]{5,15}$/.test(ced)) { $('#s-ced').focus(); throw new Error('CEDULA_NO_VALIDA'); }
         if (nom.length < 3) { $('#s-ret').focus(); throw new Error('FALTA_RETIRA'); }
-        if (!e.recibo_perdido || e.retira_cedula !== ced || e.retira_nombre !== nom) Object.assign(e, await rpc('parq_recibo_perdido', { p_id: id, p_perdido: true, p_cedula: ced, p_nombre: nom }));
-      } else if (e.recibo_perdido) Object.assign(e, await rpc('parq_recibo_perdido', { p_id: id, p_perdido: false }));
+        quien = { cedula: ced, nombre: nom };
+        if (!c.local && !aqui() && (!e.recibo_perdido || e.retira_cedula !== ced || e.retira_nombre !== nom)) Object.assign(e, await rpc('parq_recibo_perdido', { p_id: id, p_perdido: true, p_cedula: ced, p_nombre: nom }));
+      } else if (e.recibo_perdido && !c.local && !aqui()) Object.assign(e, await rpc('parq_recibo_perdido', { p_id: id, p_perdido: false }));
       if (jefe && !$('[data-caja-otro]', fm).hidden) {
         datos.p_valor = valorDe($('#s-valor')); datos.p_motivo = $('#s-motivo').value.trim();
         if (datos.p_valor == null) throw new Error('VALOR_NO_VALIDO');
         if (datos.p_motivo.length < 3) throw new Error('FALTA_MOTIVO');
       }
-      try { alSalir(await rpc('parq_salida', datos)); }
+      if (c.local) return alSalir(await salidaLocal(e, c, medio, quien));
+      try { alSalir(await dar(datos, () => { if ('p_valor' in datos) throw new Error('network'); return salidaLocal(e, c, medio, quien); })); }
       catch (err) {
         if (/YA_SALIO|TURNO/.test(err?.message)) cargar();
         if (!/VALOR_CAMBIO/.test(err?.message)) throw err;
@@ -732,7 +868,7 @@
       ev.currentTarget.textContent = caja.hidden ? 'Perdió el recibo' : 'Sí trajo el recibo';
       if (!caja.hidden) $('#s-ced').focus();
     });
-    $('[data-cambiar-hora]', f).addEventListener('click', () => ventanaHora(id, () => ventanaSalida(id)));
+    $('[data-cambiar-hora]', f)?.addEventListener('click', () => ventanaHora(id, () => ventanaSalida(id)));
     $('[data-otro]', f)?.addEventListener('click', (ev) => {
       const caja = $('[data-caja-otro]', f); caja.hidden = !caja.hidden;
       ev.currentTarget.textContent = caja.hidden ? 'Otro valor' : 'Usar el calculado';
@@ -827,6 +963,7 @@
     const k = d.c.consignaciones?.find((y) => y.id === x.dataset.reimpConsig); if (k) TT.imprimir(caja.tiquete(k, true, d.c));
   };
   const ventanaConsignar = async (id) => {
+    if (!(await cajaCompleta())) return;
     await cargar(); // con lo último de la caja
     const t = id ? turnoDe(id)?.t : null;
     if (id && !t) return avisar(ERRORES.TURNO_CERRADO, 'mal');
@@ -1776,6 +1913,7 @@
     return false;
   };
   const ventanaCierre = async (id, aviso = '', previo = {}) => {
+    if (!(await cajaCompleta())) return;
     if (!aviso) await cargar();
     const t = turnoDe(id)?.t;
     if (!t || t.debe == null) { if (dlg.open) dlg.close(); return avisar(ERRORES.TURNO_CERRADO, 'mal'); }
@@ -2940,6 +3078,11 @@
   };
 
   /* ---------- Arranque ---------- */
-  Z.sesion({ etiqueta: 'Parqueadero', app: 'parqueadero', cache: 'parq_',
-    alEntrar: async (cliente, p, j) => { sb = cliente; yo = p; jefe = j; await iniciarApp(); } });
+  Z.sesion({ etiqueta: 'Parqueadero', app: 'parqueadero', cache: 'parq_', sinSenal: true, antesDeSalir: salir, alSalir: () => { if (yo) Q.borrarFoto(); },
+    alEntrar: async (cliente, p, j) => {
+      if (yo) return location.reload(); // entró otra vez porque la sesión se había vencido
+      sb = cliente; yo = p; jefe = j; await iniciarApp();
+    } });
+  // Para abrir sin señal. Es el mismo de los avisos de mensualidades: una página solo puede tener uno
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw-avisos.js', { scope: './parqueadero.html' }).catch((e) => console.warn('[Parqueadero] sin modo sin señal', e));
 })();

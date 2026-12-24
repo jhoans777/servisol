@@ -253,6 +253,9 @@ window.Zona = (() => {
     return { dlg, abrir, pie };
   };
 
+  // Inicio, Servi 10, Nómina y Usuarios no trabajan sin señal: si alguien los abre así, sale un aviso con «Reintentar» (sw-internet.js)
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw-internet.js', { scope: './' }).catch(() => {});
+
   return { $, $$, esc, soloNum, num, plata, TZ, hoyStr, hora, cuando, plural, sinTildes, hoyLargo,
     iconos, ic, avisar, ocupado, mostrar, ponerEstado, cargarScript, cliente, sinInstalar, rpc, errores,
     sesion, barraAdmin, cuenta, menuCuenta, pestanas, ventana };

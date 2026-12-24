@@ -445,6 +445,8 @@
 
   /* ---------- Recuperar la sesión al volver a la página ---------- */
   if (haySesionGuardada()) {
+    // Solo para quien trabaja aquí: sin internet, Inicio muestra un aviso con «Reintentar» (sw-internet.js)
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw-internet.js', { scope: './' }).catch(() => {});
     obtenerCliente().then(async (sb) => {
       const { data } = await sb.auth.getSession();
       if (!data.session) return;

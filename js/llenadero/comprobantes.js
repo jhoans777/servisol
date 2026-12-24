@@ -4,7 +4,7 @@
    Aquí solo se arma el archivo; los datos y los botones están en app.js. */
 (() => {
   'use strict';
-  const LIB = 'https://cdn.jsdelivr.net/npm/jspdf@3.0.4/dist/jspdf.umd.min.js';
+  const LIB = 'js/vendor/jspdf-3.0.4.js';
   const TZ = { timeZone: 'America/Bogota' };
   const PET = [11, 79, 86], TINTA = [22, 37, 43], SUAVE = [79, 97, 105], TINTE = [232, 244, 245];
   const num = (n) => Number(n || 0).toLocaleString('es-CO');

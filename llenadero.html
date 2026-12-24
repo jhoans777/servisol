@@ -11,6 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Llenadero">
 <link rel="icon" href="img/favicon.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="manifest" href="manifest-llenadero.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -89,6 +90,8 @@
       <nav class="pestanas" id="pestanas-arriba" aria-label="Secciones"></nav>
     </div>
 
+    <div id="sin-senal" role="status" hidden></div>
+    <div id="por-revisar" hidden></div>
     <div class="mi-turno" id="mi-turno" hidden></div>
     <!-- Franja del medidor -->
     <section class="medidor" id="medidor" aria-label="Turno y medidor"></section>
@@ -782,8 +785,10 @@
   /* Datos que usan los cálculos copiados de la app anterior. Las tarifas reales vienen de Supabase. */
   window.APP_CONFIG = { app: { empresa: 'Servisol Group' }, tarifas: { umbralM3: 4, tarifaMenor: 10000, tarifaMayor: 8000 } };
 </script>
+<script src="js/vendor/supabase-2.120.0.js"></script>
 <script src="js/supabase.js"></script>
 <script src="js/zona.js"></script>
+<script src="js/sin-senal.js"></script>
 <script src="js/firma.js"></script>
 <script src="js/mi-turno.js"></script>
 <script src="js/llenadero/medidor.js"></script>

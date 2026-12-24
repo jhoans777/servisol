@@ -48,5 +48,5 @@ test('la copia para abrir sin señal tiene todos los archivos de la página, y s
 test('las otras páginas entran igual que antes: el modo sin señal es opcional', () => {
   const z = leer('js/zona.js');
   assert.equal(z.match(/o\.sinSenal &&/g).length, 2);
-  for (const f of ['js/llenadero/app.js', 'js/parqueadero/app.js', 'js/nomina/app.js', 'js/servi10/app.js', 'js/usuarios.js']) assert.ok(!leer(f).includes('sinSenal'), f);
+  for (const f of ['js/nomina/app.js', 'js/servi10/app.js', 'js/usuarios.js']) assert.ok(!leer(f).includes('sinSenal'), f);
 });

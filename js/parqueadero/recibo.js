@@ -24,13 +24,14 @@
   const corto = (n) => { const p = String(n || '').trim().split(/\s+/).filter(Boolean); return p.length > 1 ? `${p[0]} ${p[1][0]}.` : p[0] || ''; };
   const TIPO = { carro: 'Carro', moto: 'Moto', mula: 'Mula', trailer: 'Tráiler', objeto: 'Objeto o carpa' };
 
-  const encabezado = (titulo, n) => [
+  // Hecho sin internet: todavía no tiene número; sale el código provisional (OFF-XXXX)
+  const encabezado = (titulo, { numero: n, codigo_sin_senal: prov }) => [
     { t: EMPRESA.nombre, c: true, g: true, n: true },
     { t: 'Parqueadero', c: true, n: true },
     ...EMPRESA.lineas.map((t) => ({ t, c: true })),
     { raya: true },
     { t: titulo, c: true, n: true },
-    ...(n == null ? [] : [{ t: `N.° ${numero(n)}`, c: true, g: true, n: true }]),
+    ...(n != null ? [{ t: `N.° ${numero(n)}`, c: true, g: true, n: true }] : prov ? [{ t: prov, c: true, g: true, n: true }, { t: 'Código provisional', c: true }] : []),
     { raya: true },
   ];
   // La placa en grande; un objeto no tiene placa: qué es y quién lo deja
@@ -40,7 +41,7 @@
 
   /* Al entrar. tarifa: { dia, hora } del tipo de vehículo */
   const entrada = (e, tarifa = {}) => [
-    ...encabezado('RECIBO DE ENTRADA', e.numero),
+    ...encabezado('RECIBO DE ENTRADA', e),
     ...queEs(e),
     { a: 'Entró', b: fecha(e.entrada_en) },
     { a: '', b: hora(e.entrada_en) },
@@ -67,7 +68,7 @@
       detalle.push({ a: `${e.horas} ${e.horas === 1 ? 'hora' : 'horas'}${vh < e.horas * vhr ? ' (tope 1 día)' : ` x ${plata(vhr)}`}`, b: plata(vh) });
     }
     return [
-      ...encabezado('RECIBO DE PAGO', e.numero),
+      ...encabezado('RECIBO DE PAGO', e),
       ...queEs(e),
       { a: 'Entró', b: `${fecha(en)} ${hora(en)}` },
       { a: 'Salió', b: `${fecha(sa)} ${hora(sa)}` },

@@ -85,6 +85,8 @@
       <div><h1>Parqueadero</h1><p id="titulo-sub"></p></div>
       <nav class="pestanas" id="pestanas-arriba" aria-label="Secciones"></nav>
     </div>
+    <div id="sin-senal" role="status" hidden></div>
+    <div id="por-revisar" hidden></div>
     <div class="cierre-aviso" id="cierre-aviso" role="alert" hidden></div>
     <div class="mi-turno" id="mi-turno" hidden></div>
     <div class="alerta alerta--mal" id="falla" role="alert" hidden></div>
@@ -256,8 +258,10 @@
 
 <div class="aviso" id="aviso" role="status" aria-live="polite" hidden></div>
 
+<script src="js/vendor/supabase-2.120.0.js"></script>
 <script src="js/supabase.js"></script>
 <script src="js/zona.js"></script>
+<script src="js/sin-senal.js"></script>
 <script src="js/mi-turno.js"></script>
 <script src="js/parqueadero/cobro.js"></script>
 <script src="js/parqueadero/cuenta-cobro.js"></script>

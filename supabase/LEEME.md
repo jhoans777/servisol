@@ -603,3 +603,13 @@ Archivo `85-servi10-gerente.sql`. Va después del 84. Se puede repetir. Córralo
 - **Nómina general**: quien tiene ficha en Servi 10 con su cédula no sale en ella. Sus pagos viejos no se borran, pero tampoco se ven en esa lista: si alguien ya tiene pagos en la general, revíselos antes de crearle la ficha en Servi 10.
 
 Si vuelve a correr el 34 o el 66, corra otra vez el 85 al final.
+
+### Llenadero y Parqueadero sin internet (86)
+Archivo `86-sin-senal.sql`. Va después del 85. Se puede repetir; no borra datos. Córralo **antes** de publicar la página: péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las cinco filas.
+- **Parqueadero**: las entradas y salidas de contado hechas sin señal suben con su hora real y al turno en que se hicieron. Si las hizo un administrador o gerente, quedan como administración (84). Repetir el envío no duplica nada.
+- **Bandeja de revisión**: lo que no se puede guardar (el carro ya salió en otro equipo, el turno ya cerró, las horas se cruzan…) queda en `web.sin_senal`. El administrador o gerente lo ve arriba en Llenadero o Parqueadero y lo marca como revisado con una nota. **Lo que está ahí no suma en ninguna caja** hasta que alguien lo registre.
+- Si un empleado cobró menos de lo que da la cuenta (por ejemplo, porque cambiaron las tarifas), la salida sí se guarda y suma, y además sale en la bandeja.
+- El recibo hecho sin señal lleva un código `OFF-XXXX`, que se puede buscar en Adentro.
+- Mientras falte el 86, la página no pierde nada: lo hecho sin señal en Parqueadero se queda guardado en ese equipo hasta que se instale.
+
+Si vuelve a correr el 71, corra otra vez el 84 y el 86 al final.

@@ -1,0 +1,12 @@
+{
+  "name": "Servisol · Llenadero",
+  "short_name": "Llenadero",
+  "lang": "es-CO",
+  "id": "./llenadero.html",
+  "start_url": "./llenadero.html",
+  "scope": "./llenadero.html",
+  "display": "standalone",
+  "background_color": "#0b4f56",
+  "theme_color": "#0b4f56",
+  "icons": [{ "src": "img/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }]
+}

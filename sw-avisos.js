@@ -1,8 +1,8 @@
-/* Servisol Group · Avisos del Parqueadero en el celular.
-   Solo muestra el aviso y, al tocarlo, abre la lista. No guarda páginas ni datos (eso lo hace sw.js, solo en Remisiones). */
+/* Servisol Group · Parqueadero: avisos en el celular y página sin señal.
+   Una página solo puede tener un trabajador: este muestra los avisos de mensualidades y, con sw.js, guarda la copia para abrir sin internet.
+   No guarda datos: esos los maneja la página (js/sin-senal.js). */
 'use strict';
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+importScripts('sw.js'); // instala, activa y responde las páginas
 
 self.addEventListener('push', (e) => {
   let d = {}; try { d = e.data.json(); } catch {}

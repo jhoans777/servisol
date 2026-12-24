@@ -882,13 +882,16 @@
   // Pantalla e impresión en el papel configurado, 58 u 80 mm (js/tiquete-termico.js)
   const TT = window.TiqueteTermico;
   const htmlRecibo = (lista) => TT.html(lista);
-  const imprimir = (lista) => TT.imprimir(lista);
+  // En la app de Android sale directo a la impresora (sin tildes ni eñes); en el navegador, como siempre
+  const enApp = () => !!window.ServisolImpresora?.hayPuente();
+  const imprimir = (lista) => enApp() ? window.ServisolImpresora.imprimir(TT.sencillo(lista), { anchoMm: TT.ancho() }) : TT.imprimir(lista);
+  if (window.ServisolAndroid?.elegir) { const b = $('#elegir-impresora'); b.hidden = false; b.addEventListener('click', () => window.ServisolAndroid.elegir().catch((e) => avisar(e.message, 'mal'))); }
   const verRecibo = (e, k) => {
     if (!e || !R2) return;
     const lista = k === 'entrada' ? R2.entrada(e, tarifaDe(e.vehiculo)) : R2.pago(e);
     abrir(`<h2 id="dlg-t">${k === 'entrada' ? 'Recibo de entrada' : 'Recibo de pago'}</h2>${htmlRecibo(lista)}
       <p class="estado" role="alert"></p><div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button><button type="submit" class="btn btn--pet">Imprimir</button></div>`,
-    () => { imprimir(lista); return false; }, true);
+    async () => { await imprimir(lista); return false; }, true);
   };
 
   const campoMotivo = '<label for="c-motivo">Motivo</label><input id="c-motivo" class="campo" autocomplete="off" maxlength="200">';
@@ -959,8 +962,8 @@
     consignaciones: consignaciones || [], consignado: t.neto != null ? t.consignado : null, pendiente: t.pendiente ?? t.esperado, saldo: t.neto != null, contado: t.contado, motivo: t.motivo, copia });
   const accionConsig = (x) => {
     const d = turnoDe(x.dataset.turno || x.dataset.reimpCierre); if (!d) return;
-    if ('reimpCierre' in x.dataset) return TT.imprimir(tirillaCierre(d.t, true, d.c.consignaciones));
-    const k = d.c.consignaciones?.find((y) => y.id === x.dataset.reimpConsig); if (k) TT.imprimir(caja.tiquete(k, true, d.c));
+    if ('reimpCierre' in x.dataset) return imprimir(tirillaCierre(d.t, true, d.c.consignaciones));
+    const k = d.c.consignaciones?.find((y) => y.id === x.dataset.reimpConsig); if (k) imprimir(caja.tiquete(k, true, d.c));
   };
   const ventanaConsignar = async (id) => {
     if (!(await cajaCompleta())) return;

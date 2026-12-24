@@ -51,6 +51,7 @@
     const Z = raiz.Zona, TT = raiz.TiqueteTermico, { $, esc, soloNum, num, hora, cuando } = Z;
     const plata = Z.plata, menos = (n) => (n < 0 ? '− ' : '') + plata(Math.abs(n));
     const rpc = (nombre, datos) => Z.rpc(o.sb(), nombre, datos, 20000);
+    const imprimir = (l) => { const I = raiz.ServisolImpresora; return I?.hayPuente() ? I.imprimir(TT.sencillo(l), { anchoMm: TT.ancho() }) : TT.imprimir(l); }; // en la app de Android, directo a la impresora
     const llen = o.punto === 'llenadero';
     let est = null, pidiendo = null, intento = null; // intento: el id de una consignación sin respuesta; se reusa para no duplicar
 
@@ -81,7 +82,7 @@
     const ver = (titulo, tiquetes, arriba = '') => {
       const { f } = o.abrir(`<h2 id="dlg-t">${titulo}</h2>${arriba}${tiquetes.map((t, i) => `${TT.html(t.lista)}<button type="button" class="btn btn--pet btn--bloque" data-tc-imp="${i}">Imprimir ${t.nombre}</button>`).join('')}
         <p class="estado" role="alert"></p><div class="dlg__acc dlg__acc--uno"><button type="button" class="btn btn--claro" data-cerrar>Listo</button></div>`, null, true);
-      f.addEventListener('click', (e) => { const b = e.target.closest('[data-tc-imp]'); if (b) TT.imprimir(tiquetes[b.dataset.tcImp].lista); });
+      f.addEventListener('click', (e) => { const b = e.target.closest('[data-tc-imp]'); if (b) imprimir(tiquetes[b.dataset.tcImp].lista); });
       return f;
     };
 
@@ -194,7 +195,7 @@
     const accion = async (x, todas) => {
       const { tc, id } = x.dataset, k = panel.consignaciones.find((y) => y.id === id);
       const motivo = (rot) => `<label for="tc-m">${rot}</label><input id="tc-m" class="campo" autocomplete="off" maxlength="150">`, elMotivo = () => { const m = $('#tc-m').value.trim(); if (m.length < 3) throw new Error('FALTA_MOTIVO'); return m; };
-      if (tc === 'copia') return TT.imprimir(tiquete(k, true));
+      if (tc === 'copia') return imprimir(tiquete(k, true));
       if (tc === 'todas' || tc === 'pocas') return abrirPanel(tc === 'todas');
       if (tc === 'confirmada') {
         x.disabled = true;

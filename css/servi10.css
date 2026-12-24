@@ -95,6 +95,7 @@ html[data-tema="oscuro"] .s10 .seg button[aria-pressed="true"],html[data-tema="o
 .fila__v b{font-family:"Barlow Condensed",sans-serif;font-size:19px}
 .av-b{width:42px;height:42px;border-radius:12px;flex:none;display:grid;place-items:center;background:var(--s10-negro);color:#fff;font:700 20px "Barlow Condensed",sans-serif;
   box-shadow:inset 0 -4px 0 var(--s10-rojo)}
+.av-b--g{box-shadow:inset 0 -4px 0 #22a352}
 .retirado{opacity:.6}
 .retirado .av-b{background:#8a8a8a;box-shadow:none}
 .fila--nueva{background:var(--tinte);border-radius:12px;transition:background-color 600ms ease}
@@ -316,6 +317,7 @@ html:not([data-tema="oscuro"]) .valor--negro{background:var(--sup);color:var(--t
 html:not([data-tema="oscuro"]) .valor--negro small{color:var(--tinta-suave)}
 html:not([data-tema="oscuro"]) .s10 .seg button[aria-pressed="true"],html:not([data-tema="oscuro"]) .aseo-op .btn[aria-pressed="true"]{background:var(--s10-rojo);color:#fff}
 html:not([data-tema="oscuro"]) .av-b{background:var(--tinte);color:var(--s10-rojo)}
+html:not([data-tema="oscuro"]) .av-b--g{background:#e3f5e9;color:#15803d}
 html:not([data-tema="oscuro"]) .turno__d small.noc{background:var(--tinte);color:var(--s10-rojo-hondo)}
 /* Cuadro: encabezado blanco, domingos y festivos en rojo */
 html:not([data-tema="oscuro"]) .q-nav{background:var(--sup);color:var(--tinta);box-shadow:inset 0 0 0 1px var(--borde)}

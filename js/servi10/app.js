@@ -79,7 +79,7 @@
     RANGO_LARGO: 'Elija un rango de máximo 62 días.',
   };
   const textoError = Z.errores(ERRORES, { etiqueta: 'Servi 10', instalar: 'Falta instalar Servi 10 en Supabase (archivo 34).' });
-  const { TIPOS, esGerente, casillaNomina } = window.S10Personal;
+  const { TIPOS, esGerente, gerentesPrimero, casillaNomina } = window.S10Personal;
   const paraTurnos = () => window.S10Personal.paraTurnos(bomberos);
   const rpc = (nombre, datos) => Z.rpc(sb, nombre, datos, 15000);
   const { abrir, pie } = Z.ventana(textoError);
@@ -192,7 +192,7 @@
       <div class="kpi kpi--rojo"><small>Salarios básicos al mes</small><b>${cargado ? plata(nomina) : '–'}</b><em>sin recargos ni descuentos</em></div>
       <div class="kpi"><small>Fichas por completar</small><b>${cargado ? num(incompletos) : '–'}</b><em>${incompletos ? 'les falta algún dato' : 'todo en orden'}</em></div>`;
     const q = sinTildes($('#b-buscar').value.trim());
-    const ls = bomberos.filter((b) => (filtro === 'retirados' ? !b.activo : b.activo) && (!q || [b.nombre, b.cedula].some((c) => sinTildes(c).includes(q))));
+    const ls = gerentesPrimero(bomberos.filter((b) => (filtro === 'retirados' ? !b.activo : b.activo) && (!q || [b.nombre, b.cedula].some((c) => sinTildes(c).includes(q)))));
     $('#bomberos').innerHTML = !cargado ? '<p class="vacio">Cargando…</p>'
       : ls.map(filaBombero).join('') || `<p class="vacio">${q ? 'Nadie coincide con la búsqueda.' : filtro === 'retirados' ? 'No hay empleados retirados.' : 'Aún no hay empleados. Toque "Agregar empleado".'}</p>`;
   };
@@ -200,7 +200,7 @@
     const f = faltas(b);
     const sub = [b.cedula ? 'C.C. ' + b.cedula : 'Sin cédula', b.cargo !== 'Bombero' ? b.cargo : '', b.medio_pago, b.activo && turnoFijoDe(b) ? 'Fijo en turno ' + turnoFijoDe(b).codigo : ''].filter(Boolean).join(' · ');
     return `<button type="button" class="fila fila--btn${b.activo ? '' : ' retirado'}" data-bombero="${esc(b.id)}">
-      <span class="av-b" aria-hidden="true">${esc((b.nombre.trim()[0] || '?').toUpperCase())}</span>
+      <span class="av-b${b.activo && esGerente(b) ? ' av-b--g' : ''}" aria-hidden="true">${esc((b.nombre.trim()[0] || '?').toUpperCase())}</span>
       <span class="fila__d"><b>${esc(b.nombre)}</b><small>${esc(sub)}</small>${esGerente(b) ? '<span class="badge badge--ok">Gerente</span> ' : ''}${estadoPersona(b)}
         ${f.length ? `<span class="faltas">${f.map((x) => `<span class="badge badge--mal">${esc(x)}</span>`).join('')}</span>` : ''}</span>
       <span class="fila__v"><b>${b.salario ? plata(b.salario) : '–'}</b><small>${b.activo ? 'al mes' : 'retirado ' + esc(b.retiro || '')}</small></span>
@@ -1571,9 +1571,9 @@
     return r;
   };
   const listaNomina = () => {
-    if (cerrada()) return cierre.resultado;
+    if (cerrada()) return gerentesPrimero(cierre.resultado);
     const { desde, hasta, dias } = rangoQ();
-    return bomberos.filter((b) => (b.activo || (b.retiro && b.retiro >= desde) || dias.some((f) => celdas[llave(b.id, f)])) && (!b.fecha_ingreso || b.fecha_ingreso <= hasta))
+    return gerentesPrimero(bomberos).filter((b) => (b.activo || (b.retiro && b.retiro >= desde) || dias.some((f) => celdas[llave(b.id, f)])) && (!b.fecha_ingreso || b.fecha_ingreso <= hasta))
       .map(liquidar).filter(Boolean);
   };
 
@@ -1607,7 +1607,7 @@
     }
     $('#n-avisos').innerHTML = av.length ? `<div class="cuadre cuadre--amb"><div><b>Antes de cerrar</b>${av.map((x) => `<p>${x}</p>`).join('')}</div></div>` : '';
     $('#nomina').innerHTML = ls.map((r) => `<button type="button" class="fila fila--btn" data-nom="${esc(r.bombero_id)}">
-        <span class="av-b" aria-hidden="true">${esc((r.nombre.trim()[0] || '?').toUpperCase())}</span>
+        <span class="av-b${esGerente(r) ? ' av-b--g' : ''}" aria-hidden="true">${esc((r.nombre.trim()[0] || '?').toUpperCase())}</span>
         <span class="fila__d"><b>${esc(r.nombre)}</b><small>${esGerente(r) ? 'Gerente · ' : ''}${plural(r.dias, 'día', 'días')}${esGerente(r) ? '' : ` · ${numH(r.horas)} h`}${r.h_ex_d + r.h_ex_n ? ` · ${numH(r.h_ex_d + r.h_ex_n)} extra` : ''}${r.h_df ? ` · ${numH(r.h_df)} dom/fest` : ''}${r.otros_desc ? ' · descuentos ' + plata(r.otros_desc) : ''}</small></span>
         <span class="fila__v"><b>${plata(r.neto)}</b><small>${esc(r.medio_pago || '')}</small></span>
         ${ic('flecha')}</button>`).join('') || '<p class="vacio">No hay empleados en esta quincena.</p>';

@@ -16,7 +16,9 @@
     : b.activo || dias.some((f) => casilla(b.id, f))));
   // La casilla que cuenta para la nómina
   const casillaNomina = (b, c) => (c && (!esGerente(b) || AUSENCIAS.includes(c.novedad)) ? c : null);
-  const api = { TIPOS, esGerente, paraTurnos, enCuadro, casillaNomina };
+  // En Personal y en Nómina los gerentes van de primeros; los demás quedan en el orden que traían
+  const gerentesPrimero = (lista) => [...lista.filter(esGerente), ...lista.filter((b) => !esGerente(b))];
+  const api = { TIPOS, esGerente, gerentesPrimero, paraTurnos, enCuadro, casillaNomina };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.S10Personal = api;
 })();

@@ -11,6 +11,11 @@ const todos = [bombero, viejo, gerente, retirado];
 const ids = (l) => l.map((b) => b.id);
 const casillas = (o) => (id, f) => o[id + f];
 
+test('los gerentes van de primeros y los demás no cambian de orden', () => {
+  assert.deepEqual(ids(P.gerentesPrimero(todos)), ['g', 'b', 'v', 'r']);
+  assert.deepEqual(ids(todos), ['b', 'v', 'g', 'r']);
+});
+
 test('los turnos son solo para bomberos activos', () => {
   assert.deepEqual(ids(P.paraTurnos(todos)), ['b', 'v']);
 });

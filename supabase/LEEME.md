@@ -620,3 +620,8 @@ Archivo `87-parqueadero-descanso-alternado.sql`. Va después del 86. Se puede re
 - Los días ya puestos siguen con los descansos de antes. Para cambiarlos: **Horarios → 📌 Turno fijo**, abra a la persona y guárdelo otra vez. Después, **Asignación automática** con «Volver a repartir todo», para cubrir sus días de descanso.
 
 Si vuelve a correr el 73 o el 75, corra otra vez el 87 al final.
+
+### Parqueadero: quien ya no trabaja sale del horario (88)
+Archivo `88-parqueadero-eliminados.sql`. Va después del 87. Se puede repetir. No importa si se publica la página antes o después: péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las tres filas.
+- Al eliminar o bloquear una cuenta, o quitarle el puesto del parqueadero, se le quitan los turnos y descansos que no han empezado, para que no salgan en el horario ni cuenten en Nómina. También lo hace, al instalarlo, con quienes ya se habían ido.
+- Lo que ya trabajó y lo ya pagado se queda. Lo que se quita queda guardado en `web.parq_auditoria`. Si después se desbloquea, hay que volver a ponerle turnos.

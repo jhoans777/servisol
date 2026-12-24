@@ -1143,8 +1143,10 @@
     if (!T.semanasDe(diasVista()).slice(jefe ? 0 : -1).every((x) => sems[x])) return;
     const vistas = [...new Set(diasVista().map(lunesDe))].map((x) => sems[x]);
     const personas = ultSem.personas.filter((p) => p.activa), hay = new Set(personas.map((p) => p.id));
-    vistas.flatMap((s) => s.personas).forEach((p) => { if (!hay.has(p.id)) { hay.add(p.id); personas.push({ ...p, activa: false }); } }); // ya no trabajan aquí, pero esos días sí estaban
-    const agenda = Object.values(sems).flatMap((s) => s.agenda).filter((a) => !pend.has(T.clave(a.persona, a.dia)));
+    // Quien ya no trabaja aquí (eliminado, bloqueado o sin ese puesto) solo sale en los días que ya pasaron, y si estuvo en los que se ven
+    const hoy = hoyStr(), agenda = Object.values(sems).flatMap((s) => s.agenda).filter((a) => !pend.has(T.clave(a.persona, a.dia)) && (a.dia < hoy || hay.has(a.persona)));
+    const vis = new Set(diasVista()), estuvo = new Set(agenda.filter((a) => vis.has(a.dia)).map((a) => a.persona));
+    vistas.flatMap((s) => s.personas).forEach((p) => { if (!hay.has(p.id) && estuvo.has(p.id)) { hay.add(p.id); personas.push({ ...p, activa: false }); } });
     pend.forEach((x) => { if (x.a) agenda.push(x.a); });
     semana = { lunes: l, horarios: ultSem.horarios, personas, agenda, antes: [], horas: sems[l].horas, pagado: Object.values(sems).flatMap((s) => s.pagado || []) };
   };

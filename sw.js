@@ -17,12 +17,12 @@ const ARCHIVOS_LLENADERO = ['llenadero.html', 'manifest-llenadero.json', 'css/ll
   'js/llenadero/medidor.js', 'js/llenadero/reportes.js', 'js/llenadero/precios.js', 'js/llenadero/logo.js', 'js/llenadero/comprobantes.js', 'js/llenadero/remision.js', 'js/llenadero/capacidad.js', 'js/llenadero/empresa-campo.js', 'js/llenadero/placas.js', 'js/llenadero/cuenta.js',
   'js/llenadero/soporte.js', 'js/llenadero/pago-viajes.js', 'js/llenadero/empresas.js', 'js/llenadero/nuevo-cliente.js', 'js/llenadero/carpeta.js', 'js/llenadero/pagos-recientes.js', 'js/llenadero/mes.js', 'js/llenadero/informes.js', 'js/llenadero/app.js', ...COMUNES];
 const ARCHIVOS_PARQUEADERO = ['parqueadero.html', 'manifest-parqueadero.json', 'css/parqueadero.css', 'js/parqueadero/cobro.js', 'js/parqueadero/cuenta-cobro.js', 'js/parqueadero/reparto.js', 'js/parqueadero/turnos.js', 'js/parqueadero/excel-turnos.js',
-  'js/parqueadero/respaldo.js', 'js/parqueadero/recibo.js', 'js/impresora.js', 'js/parqueadero/avisos.js', 'js/parqueadero/app.js', ...COMUNES];
+  'js/parqueadero/respaldo.js', 'js/parqueadero/recibo.js', 'js/impresora.js', 'js/parqueadero/avisos.js', 'js/parqueadero/reportes.js', 'js/parqueadero/app.js', ...COMUNES];
 // Al cambiar una lista se sube el número de su copia
 const PAGINAS = {
   'entregas.html': { copia: 'servisol-remisiones-3', archivos: ARCHIVOS },
   'llenadero.html': { copia: 'servisol-llenadero-1', archivos: ARCHIVOS_LLENADERO },
-  'parqueadero.html': { copia: 'servisol-parqueadero-2', archivos: ARCHIVOS_PARQUEADERO },
+  'parqueadero.html': { copia: 'servisol-parqueadero-3', archivos: ARCHIVOS_PARQUEADERO },
 };
 const PAGINA = Object.keys(PAGINAS).find((p) => self.registration.scope.endsWith('/' + p)) || 'entregas.html';
 const COPIA = PAGINAS[PAGINA].copia, FAMILIA = COPIA.replace(/\d+$/, '');

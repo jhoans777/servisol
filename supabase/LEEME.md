@@ -625,3 +625,10 @@ Si vuelve a correr el 73 o el 75, corra otra vez el 87 al final.
 Archivo `88-parqueadero-eliminados.sql`. Va después del 87. Se puede repetir. No importa si se publica la página antes o después: péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las tres filas.
 - Al eliminar o bloquear una cuenta, o quitarle el puesto del parqueadero, se le quitan los turnos y descansos que no han empezado, para que no salgan en el horario ni cuenten en Nómina. También lo hace, al instalarlo, con quienes ya se habían ido.
 - Lo que ya trabajó y lo ya pagado se queda. Lo que se quita queda guardado en `web.parq_auditoria`. Si después se desbloquea, hay que volver a ponerle turnos.
+
+### Parqueadero: pestaña Reportes (89)
+Archivo `89-parqueadero-reportes.sql`. Va después del 88. Solo lee: no crea tablas ni cambia o borra datos, y se puede repetir. Córralo **antes** de publicar la página: péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las dos filas.
+- Solo lo ven el administrador y el gerente del parqueadero.
+- La plata y los carros que pagaron cuentan **el día en que se cobró**. Un turno de noche pasa de un día al otro, así que el total puede no coincidir con el cierre del día, que va por turnos.
+- Las mensualidades suman en el total vendido (las de caja y las que recibe gerencia), pero el mejor día se mide solo con los carros diarios. Los gastos van aparte, sin restarlos.
+- El pico (cuántos hubo adentro al mismo tiempo) depende de que se registren todas las salidas, también las de los mensuales.

@@ -237,6 +237,26 @@
       <!-- Horarios (solo gerente y administrador; aquí se muda #turno-horario) -->
       <section class="vista" data-vista="horario" aria-label="Horarios" hidden></section>
 
+      <!-- Reportes (solo gerente y administrador): js/parqueadero/reportes.js llena los resultados; los filtros no se vuelven a pintar -->
+      <section class="vista" data-vista="reportes" aria-label="Reportes" hidden>
+        <div class="seg seg--tres" id="rp-modo" role="group" aria-label="Período">
+          <button type="button" data-rp-modo="mes" aria-pressed="true">Mes</button>
+          <button type="button" data-rp-modo="30" aria-pressed="false" aria-label="Últimos 30 días">30 días</button>
+          <button type="button" data-rp-modo="rango" aria-pressed="false">Elegir fechas</button>
+        </div>
+        <div class="rp-mes" id="rp-mes-caja">
+          <button type="button" class="btn btn--claro" id="rp-ant" aria-label="Mes anterior">←</button>
+          <input type="month" class="campo" id="rp-mes" min="2026-12" aria-label="Mes del reporte">
+          <button type="button" class="btn btn--claro" id="rp-sig" aria-label="Mes siguiente">→</button>
+        </div>
+        <div class="rp-rango" id="rp-rango" hidden>
+          <div><label for="rp-desde">Desde</label><input type="date" class="campo" id="rp-desde" min="2026-12-01"></div>
+          <div><label for="rp-hasta">Hasta</label><input type="date" class="campo" id="rp-hasta" min="2026-12-01"></div>
+        </div>
+        <div class="rp-cuerpo" id="rp-cuerpo"></div>
+        <button type="button" class="btn btn--claro btn--bloque" id="rp-excel" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg><span>Descargar Excel</span></button>
+      </section>
+
       <!-- 5 · TARIFAS (solo gerente y administrador) -->
       <section class="vista" data-vista="tarifas" aria-label="Tarifas" hidden>
         <form class="tarjeta tarifas" id="form-tarifas" novalidate>
@@ -276,6 +296,7 @@
 <script src="js/impresora.js"></script>
 <script src="js/turnos-caja.js"></script>
 <script src="js/parqueadero/avisos.js"></script>
+<script src="js/parqueadero/reportes.js"></script>
 <script src="js/parqueadero/app.js"></script>
 </body>
 </html>

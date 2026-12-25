@@ -18,6 +18,7 @@
     turno: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     mensual: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     horario: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 8.500-6.200"/><circle cx="17" cy="16" r="5"/><path d="M17 13.500V16l1.600 1.200"/>',
+    reportes: '<path d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6"/>',
     tarifas: '<circle cx="12" cy="12" r="9"/><path d="M15 9c-1-2-6-2-6 .5s6 2.500 6 5-5 2.500-6 .5M12 6v12"/>',
     lapiz: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/>',
     calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v3l2 1"/>',
@@ -228,6 +229,9 @@
   const LISTAS = ['mensuales', 'tarifas', 'inactivos', 'ultimos', ...(CREDITOS ? ['creditos'] : [])];
   // Consignar, cerrar, saldos y verificación: js/turnos-caja.js
   const caja = window.TurnosCaja.crear({ punto: 'parqueadero', sb: () => sb, abrir, pie, avisar, textoError: (e) => textoError(e), alCambiar: () => { cierres = null; return cargar(); } });
+  // Reportes (jefes): js/parqueadero/reportes.js
+  const reportes = window.ParqReportes.crear({ rpc, Z, Excel: window.ParqExcel, quien: () => yo.nombre, visible: () => vista === 'reportes',
+    textoError: (e) => Z.sinInstalar(e) ? 'Falta instalar los reportes en Supabase (archivo 89).' : /SIN_PERMISO/.test(e?.message) ? textoError(e) : 'No se pudo cargar el reporte. Revise la conexión.' });
   let pidiendo = null, otraVez = false, faltan = new Set(), listasDe = { t: 0, dia: '' };
   const pedir = async () => {
     const que = [...faltan]; faltan = new Set();
@@ -397,7 +401,7 @@
     document.addEventListener('visibilitychange', volvio); window.addEventListener('focus', volvio);
   };
 
-  const TABS = () => [['placa', 'Placa'], ['adentro', 'Adentro'], ['turno', 'Turno'], ['mensual', 'Mensuales'], ...(jefe && CREDITOS ? [['creditos', 'Créditos']] : []), ...(jefe ? [['horario', 'Horarios'], ['tarifas', 'Tarifas']] : [])];
+  const TABS = () => [['placa', 'Placa'], ['adentro', 'Adentro'], ['turno', 'Turno'], ['mensual', 'Mensuales'], ...(jefe && CREDITOS ? [['creditos', 'Créditos']] : []), ...(jefe ? [['horario', 'Horarios'], ['reportes', 'Reportes'], ['tarifas', 'Tarifas']] : [])];
   const armar = () => {
     Z.cuenta(yo, yo.rol === 'admin' ? 'Administrador' : yo.rol === 'gerente' ? 'Gerente del parqueadero' : 'Empleado del parqueadero');
     Z.pestanas(TABS(), ic);
@@ -413,9 +417,10 @@
       Z.barraAdmin(yo, 'parqueadero');
     }
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
-    $('#red').addEventListener('click', async () => { if (vista === 'horario') cargarSemana(); if (await cargar(LISTAS)) avisar('Lista actualizada.'); else avisar('No se pudo actualizar.', 'mal'); });
+    $('#red').addEventListener('click', async () => { if (vista === 'horario') cargarSemana(); else if (vista === 'reportes') reportes.leer(); if (await cargar(LISTAS)) avisar('Lista actualizada.'); else avisar('No se pudo actualizar.', 'mal'); });
     Z.menuCuenta();
     eventosPlaca(); eventosAdentro(); eventosTurno(); eventosHorario(); eventosMensuales(); eventosTarifas(); eventosCreditos();
+    if (jefe) reportes.eventos(); else $('[data-vista=reportes]').remove();
   };
 
   const DE_PESTANA = { mensual: ['mensuales', 'ultimos', 'inactivos'], creditos: ['creditos'], tarifas: ['tarifas'] };
@@ -424,8 +429,8 @@
     vista = v;
     $$('.vista').forEach((s) => { s.hidden = s.dataset.vista !== v; });
     $$('[data-tab]').forEach((b) => b.toggleAttribute('aria-current', b.dataset.tab === v));
-    $('#franja').hidden = ['turno', 'mensual', 'horario', 'tarifas', 'creditos'].includes(v);
-    pintar(); if (v === 'turno') cargarSub(); else if (v === 'horario') cargarSemana(); window.scrollTo(0, 0);
+    $('#franja').hidden = ['turno', 'mensual', 'horario', 'reportes', 'tarifas', 'creditos'].includes(v);
+    pintar(); if (v === 'turno') cargarSub(); else if (v === 'horario') cargarSemana(); else if (v === 'reportes') reportes.leer(); window.scrollTo(0, 0);
     if (v === 'placa' && matchMedia('(min-width:1024px)').matches) $('#placa').focus();
   };
   const porTipo = (l) => l.reduce((c, e) => { c.todos++; c[e.tipo]++; return c; }, { todos: 0, diario: 0, mensual: 0, credito: 0 });
@@ -434,7 +439,7 @@
     $('#titulo-sub').textContent = Z.hoyLargo();
     const c = porTipo(abiertas()), n = (x) => cargado ? num(x) : '–';
     $('#franja').innerHTML = [['Adentro', c.todos], ['Diarios', c.diario], ['Mensuales', c.mensual], ...(CREDITOS ? [['Crédito', c.credito]] : [])].map(([t, x]) => `<div><small>${t}</small><b>${n(x)}</b></div>`).join('');
-    ({ placa: pintarPlaca, adentro: pintarAdentro, turno: pintarTurno, mensual: pintarMensuales, horario: pintarSemana, tarifas: llenarTarifas, creditos: pintarCreditos })[vista]();
+    ({ placa: pintarPlaca, adentro: pintarAdentro, turno: pintarTurno, mensual: pintarMensuales, horario: pintarSemana, reportes: () => {}, tarifas: llenarTarifas, creditos: pintarCreditos })[vista]();
     recordarCierre(); pintarCampana();
   };
 

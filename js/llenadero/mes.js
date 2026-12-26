@@ -26,15 +26,25 @@
   };
   const ESTADO = { pendiente: 'Por verificar', confirmada: 'Confirmada', con_diferencia: 'Con diferencia', anulada: 'Anulada' };
   const queEs = (p) => (p.tipo === 'anticipo' ? 'Saldo a favor' : p.metodo === 'Nota de ajuste' ? 'Nota de ajuste' : `${p.clase === 'abono' ? 'Abono a ' : ''}${p.viajes} ${p.viajes === 1 ? 'viaje' : 'viajes'}`);
+  const porRevisar = (l) => l.filter((t) => !t.estado && t.exige);
+  // Transferencias y medidor (supabase/91): avisan, no trancan el cierre del mes
+  const revisionMes = (rv, n) => {
+    const falta = porRevisar(rv.transferencias).length, no = rv.transferencias.filter((t) => t.estado === 'no_llego').length, d = rv.descuadres.length, sin = rv.descuadres.filter((x) => !x.solo && !x.motivo).length;
+    return [[!falta, falta ? `${n(falta, 'transferencia', 'transferencias')} por revisar` : 'Transferencias revisadas'], ...(no ? [[false, `${n(no, 'transferencia no llegó', 'transferencias no llegaron')} al banco`]] : []),
+      [!d, d ? `${n(d, 'turno', 'turnos')} con descuadre del medidor${sin ? ` (${sin} sin motivo)` : ''}` : 'El medidor cuadró en todos los turnos']];
+  };
+  // Las transferencias por día, la más nueva primero
+  const porDia = (l) => { const m = new Map(); for (const t of l) { if (!m.has(t.fecha)) m.set(t.fecha, []); m.get(t.fecha).push(t); } return [...m].sort(([a], [b]) => (a < b ? 1 : -1)); };
   // Lo que hay que mirar antes de cerrar el mes: [listo, texto]
-  const revision = (h) => {
+  const revision = (h, rv = null) => {
     const vivas = h.consignaciones.filter((k) => !k.anulado), pend = vivas.filter((k) => k.estado === 'pendiente').length, sin = vivas.filter((k) => !k.soporte).length, dif = vivas.filter((k) => k.estado === 'con_diferencia').length;
     const n = (x, uno, varios) => `${x} ${x === 1 ? uno : varios}`;
     return [[!h.turnos_abiertos, h.turnos_abiertos ? n(h.turnos_abiertos, 'turno sin cerrar', 'turnos sin cerrar') : 'Todos los turnos están cerrados', true],
       [!pend, pend ? `${n(pend, 'consignación', 'consignaciones')} por confirmar` : 'Consignaciones confirmadas', true],
       [!dif, dif ? `${n(dif, 'consignación', 'consignaciones')} con diferencia` : 'Ninguna consignación con diferencia'],
       [!sin, sin ? `${n(sin, 'consignación', 'consignaciones')} sin foto` : 'Todas tienen foto'],
-      [!(h.falta > 0), h.falta > 0 ? `Faltan $ ${num(h.falta)} por consignar` : 'No falta efectivo por consignar']];
+      [!(h.falta > 0), h.falta > 0 ? `Faltan $ ${num(h.falta)} por consignar` : 'No falta efectivo por consignar'],
+      ...(rv ? revisionMes(rv, n) : [])];
   };
   // Las dos hojas del Excel (para ParqExcel.libro)
   const hojas = (h, titulo) => {
@@ -53,16 +63,16 @@
           [p.nota, p.estado !== 'activo' && `Anulado: ${p.motivo} ($ ${num(p.valor)})`, p.interno && p.estado === 'activo' && `No es plata nueva ($ ${num(p.valor)})`].filter(Boolean).join(' · ')]; }),
         [{ v: 'TOTAL', negrita: true }, '', '', '', '', '', { v: total(pagos), negrita: true }, '', '']] }];
   };
-  const puros = { fotos, revision, hojas, queEs, limpiar };
+  const puros = { fotos, revision, hojas, queEs, limpiar, porRevisar, porDia };
   if (typeof module !== 'undefined' && module.exports) { module.exports = puros; return; }
 
   /* ---------- Pantalla ---------- */
   const { $, $$, esc, plata, plural, cuando, ocupado, rpc, errores, hoyStr } = raiz.Zona, Carpeta = raiz.LlenCarpeta, Foto = raiz.LlenSoporte, fecha = (f) => raiz.LlenCuenta.fecha(f);
   const mensaje = errores({ SIN_PERMISO: 'No tiene permiso para esto.', SOLO_ADMIN: 'Solo un administrador cierra o reabre el mes.', FALTA_MOTIVO: 'Escriba el motivo.',
-    MES_SIN_TERMINAR: 'El mes se puede cerrar desde el mediodía del día 1 del mes siguiente.', MES_CON_TURNO: 'Hay un turno de ese mes sin cerrar.', MES_POR_VERIFICAR: 'Faltan consignaciones por confirmar.', FECHA_NO_VALIDA: 'Escoja un mes válido.' },
-  { etiqueta: 'Llenadero', instalar: 'Falta instalar en Supabase el archivo 76.' });
+    MES_SIN_TERMINAR: 'El mes se puede cerrar desde el mediodía del día 1 del mes siguiente.', MES_CON_TURNO: 'Hay un turno de ese mes sin cerrar.', NO_ES_TRANSFERENCIA: 'Esa venta ya no es por transferencia: la anularon o le cambiaron el pago.', MES_POR_VERIFICAR: 'Faltan consignaciones por confirmar.', FECHA_NO_VALIDA: 'Escoja un mes válido.' },
+  { etiqueta: 'Llenadero', instalar: 'Falta instalar en Supabase los archivos 76 y 91.' });
   const { abrir: ventana, pie } = raiz.Zona.ventana(mensaje);
-  let ctx = null, mes = '', h = null, cartera = null, error = '', cargando = false, vez = 0, marcadas = new Set();
+  let ctx = null, mes = '', h = null, rv = null, rvMal = '', verTodas = false, cartera = null, error = '', cargando = false, vez = 0, marcadas = new Set();
   const nombreMes = (m = mes) => { const t = new Date(m + '-15T12:00:00-05:00').toLocaleDateString('es-CO', { timeZone: 'America/Bogota', month: 'long', year: 'numeric' }); return t.charAt(0).toUpperCase() + t.slice(1); };
   const otro = (n) => { const [a, b] = mes.split('-').map(Number); return new Date(Date.UTC(a, b - 1 + n, 1)).toISOString().slice(0, 7); };
   const admin = () => ctx.yo().rol === 'admin';
@@ -70,12 +80,14 @@
   const cargar = async () => {
     const mio = ++vez, cual = mes; cargando = true; error = ''; pintar();
     try {
-      const [a, b] = await Promise.all([rpc(ctx.sb(), 'llen_hoja_mes', { p_mes: cual + '-01' }, 25000), rpc(ctx.sb(), 'llen_cartera', {}, 25000)]);
-      if (mio === vez) { h = a; cartera = b; marcadas = new Set([...marcadas].filter((id) => a.consignaciones.some((k) => k.id === id && k.estado === 'pendiente'))); }
+      let mal = '';
+      const [a, b, c] = await Promise.all([rpc(ctx.sb(), 'llen_hoja_mes', { p_mes: cual + '-01' }, 25000), rpc(ctx.sb(), 'llen_cartera', {}, 25000),
+        rpc(ctx.sb(), 'llen_revision_mes', { p_mes: cual + '-01' }, 25000).catch((e) => { mal = mensaje(e); return null; })]); // si esto falla, las cuentas se ven igual
+      if (mio === vez) { h = a; cartera = b; rv = c; rvMal = mal; marcadas = new Set([...marcadas].filter((id) => a.consignaciones.some((k) => k.id === id && k.estado === 'pendiente'))); }
     } catch (e) { if (mio === vez) error = mensaje(e); }
     finally { if (mio === vez) { cargando = false; pintar(); } }
   };
-  const ir = (m) => { if (!/^\d{4}-\d{2}$/.test(m) || m > hoyStr().slice(0, 7) || m < '2020-01') return pintar(); if (m !== mes) { mes = m; h = null; marcadas.clear(); cargar(); } };
+  const ir = (m) => { if (!/^\d{4}-\d{2}$/.test(m) || m > hoyStr().slice(0, 7) || m < '2020-01') return pintar(); if (m !== mes) { mes = m; h = null; rv = null; rvMal = ''; verTodas = false; marcadas.clear(); cargar(); } };
 
   const kpi = (t, v, e = '', c = '') => `<div class="kpi ${c}"><small>${t}</small><b>${v}</b>${e ? `<em>${e}</em>` : ''}</div>`;
   const INS = { pendiente: 'co', confirmada: 'ok', con_diferencia: 'mal', anulada: 'mal' };
@@ -98,6 +110,30 @@
   };
   const bloque = (t, n, cuerpo, vacio) => `<details class="inf-previa"><summary>${t} <small>${n}</small></summary><div class="lista">${cuerpo || `<p class="vacio">${vacio}</p>`}</div></details>`;
 
+  /* ---------- Transferencias y descuadres (supabase/91) ---------- */
+  const ESTADO_T = { llego: ['ok', 'Sí llegó'], no_llego: ['mal', 'No llegó'] };
+  const filaTransfer = (t) => {
+    const [c, txt] = ESTADO_T[t.estado] || (t.exige ? ['co', 'Por revisar'] : ['tr', 'De antes']), pl = esc(t.placa), ds = (e) => `data-m-tr="${esc(t.id)}" data-estado="${e}"`;
+    return `<div class="fila m-tr"><span class="chapa">${pl}</span><div class="fila__d"><b>${esc(t.empresa)}</b><small>${esc(cuando(t.en))} · ${esc(t.por)}${t.numero ? ` · No. ${dos(t.numero)}` : ''}</small>${t.estado ? `<small>Revisó ${esc(t.reviso)}</small>` : ''}</div>
+      <div class="fila__v"><b>${plata(t.valor)}</b><span class="badge badge--${c}">${txt}</span></div>
+      <div class="m-tr__acc">${t.estado ? `<button type="button" class="enlace" ${ds('')} aria-label="Volver a revisar ${pl}">Deshacer</button>` : `<button type="button" class="btn btn--claro btn--chico" ${ds('no_llego')} aria-label="${pl}: no llegó">No llegó</button><button type="button" class="btn btn--pet btn--chico" ${ds('llego')} aria-label="${pl}: sí llegó">Sí llegó</button>`}</div></div>`;
+  };
+  const htmlTransfer = () => {
+    if (!rv) return rvMal ? `<div class="alerta alerta--mal">Transferencias y medidor: ${esc(rvMal)}</div>` : '';
+    const l = rv.transferencias, falta = porRevisar(l), no = l.filter((t) => t.estado === 'no_llego'), a = rv.atrasadas, s = (x) => x.reduce((q, t) => q + Number(t.valor), 0), ver = verTodas ? l : falta;
+    return `<div class="tarjeta"><div class="inf-cab"><h2>Transferencias</h2>${l.length ? `<button type="button" class="enlace" data-m-tr-ver>${verTodas ? 'Ver solo las que faltan' : `Ver las ${l.length} del mes`}</button>` : ''}</div>
+      ${a?.n ? `<div class="alerta">Hay ${plural(a.n, 'transferencia', 'transferencias')} de meses anteriores sin revisar, por ${plata(a.valor)}. <button type="button" class="enlace" data-m-tr-mes="${esc(a.desde.slice(0, 7))}">Ver ${esc(nombreMes(a.desde.slice(0, 7)).toLowerCase())}</button></div>` : ''}
+      <p class="inf-nota">${!l.length ? 'No hubo ventas por transferencia este mes.' : `${falta.length ? `${falta.length === 1 ? 'Falta 1' : `Faltan ${falta.length}`} por revisar, por ${plata(s(falta))}. Busque el comprobante en el grupo y la plata en el banco.` : 'No falta ninguna por revisar.'}${no.length ? ` ${no.length === 1 ? 'No llegó 1' : `No llegaron ${no.length}`}, por ${plata(s(no))}.` : ''}`}</p>
+      ${porDia(ver).map(([f, x]) => `<h3 class="m-dia">${fecha(f)} <small>${plural(x.length, 'pago', 'pagos')} por ${plata(s(x))}</small></h3><div class="lista">${x.map(filaTransfer).join('')}</div>`).join('')}</div>`;
+  };
+  const htmlDescuadres = () => {
+    if (!rv) return '';
+    const l = rv.descuadres, suma = (f) => l.filter(f).reduce((a, x) => a + Math.abs(Number(x.dif)), 0), mas = suma((x) => x.dif > 0), menos = suma((x) => x.dif < 0), precio = raiz.LlenPrecios.SIN_PRECIO;
+    return `<div class="tarjeta"><h2>Descuadres del medidor</h2>
+      <p class="inf-nota">${!l.length ? 'El medidor cuadró en todos los turnos cerrados.' : [mas && `Salieron ${num(mas)} m³ sin anotar: unos ${plata(mas * precio)}, a ${plata(precio)} por m³.`, menos && `Se anotaron ${num(menos)} m³ más de los que marcó el medidor.`].filter(Boolean).join(' ')}</p>
+      ${l.length ? `<div class="lista">${l.map((x) => `<div class="fila"><div class="fila__d"><b>${fecha(x.fecha)} · ${esc(x.nombre)}</b><small>Medidor de ${num(x.ini)} a ${num(x.fin)} · anotó ${num(x.m3)} m³${x.solo ? ' · se cerró solo' : ''}</small>
+        <small${x.motivo ? '' : ' class="pendiente"'}>${x.motivo ? `Motivo: ${esc(x.motivo)}` : 'Sin motivo'}</small></div><div class="fila__v"><b class="m-mal">${x.dif > 0 ? '+' : '−'}${num(Math.abs(x.dif))} m³</b>${x.dif > 0 ? `<small>${plata(x.dif * precio)}</small>` : ''}</div></div>`).join('')}</div>` : ''}</div>`;
+  };
   const htmlCartera = () => {
     if (!cartera) return '';
     const l = cartera.filter((e) => Number(e.saldo) > 0), s = (k) => l.reduce((a, e) => a + Number(e[k]), 0), favor = cartera.reduce((a, e) => a + Number(e.favor), 0);
@@ -110,7 +146,7 @@
   const htmlCierre = () => {
     const actual = mes >= hoyStr().slice(0, 7);
     if (h.cierre) return `<div class="tarjeta"><h2>Mes cerrado</h2><p class="inf-nota">Lo cerró ${esc(h.cierre.nombre)}, ${esc(cuando(h.cierre.cuando))}. Sus ventas, gastos y pagos ya no cambian.${h.cartera != null ? ` Al cerrar, las empresas debían ${plata(h.cartera)} de viajes hasta ese mes.` : ''} Para corregir una deuda, haga una nota de ajuste en Clientes → Empresas.</p>${admin() ? '<button type="button" class="enlace" data-m-reabrir>Reabrir el mes</button>' : ''}</div>`;
-    const rev = revision(h), listo = rev.every(([ok, , exige]) => ok || !exige);
+    const rev = revision(h, rv), listo = rev.every(([ok, , exige]) => ok || !exige);
     return `<div class="tarjeta"><h2>${actual ? 'Cómo va el mes' : 'Cerrar el mes'}</h2><ul class="m-rev">${rev.map(([ok, t]) => `<li class="${ok ? 'ok' : 'falta'}">${ctx.ic(ok ? 'ok' : 'alerta')}<span>${esc(t)}</span></li>`).join('')}</ul>
       ${actual ? '<p class="inf-nota">Se puede cerrar desde el mediodía del día 1 del mes siguiente.</p>' : admin() ? `<button type="button" class="btn btn--pet" data-m-cerrar${listo ? '' : ' disabled'}>Cerrar ${esc(nombreMes())}</button>${listo ? '' : '<p class="inf-nota">Primero cierre los turnos y confirme las consignaciones.</p>'}` : '<p class="inf-nota">Lo cierra un administrador.</p>'}</div>`;
   };
@@ -123,6 +159,7 @@
         ${kpi('Falta por consignar', plata(h.falta), quien ? `Lo tiene: ${quien}` : 'Nadie debe plata', h.falta > 0 ? 'emp-kpi--debe' : 'emp-kpi--ok')}</div>
       ${h.otros ? `<p class="inf-nota">La cuenta incluye ${h.otros < 0 ? '− ' : ''}${plata(Math.abs(h.otros))} de ajustes de saldo o sobrantes.</p>` : ''}${h.administracion ? `<p class="inf-nota">Administración cobró aparte ${plata(h.administracion)} en efectivo: no está en la caja de los turnos.</p>` : ''}
       ${(h.administracion_quien || []).length ? `<div class="tarjeta"><h2>Recibieron administradores y gerentes</h2><div class="lista">${h.administracion_quien.map((q) => `<div class="fila"><div class="fila__d"><b>${esc(q.nombre)}</b><small>Transferencias ${plata(q.transferencia)} · Crédito vendido ${plata(q.credito)}${Number(q.pagos_banco) ? ` · Pagos de crédito por banco ${plata(q.pagos_banco)}` : ''}</small></div><div class="fila__v"><b>${plata(Number(q.efectivo) + Number(q.pagos_efectivo))}</b><small>en efectivo</small></div></div>`).join('')}</div></div>` : ''}
+      ${htmlTransfer()}${htmlDescuadres()}
       <div class="tarjeta"><div class="inf-cab"><h2>Consignaciones</h2>${pend.length > 1 ? `<button type="button" class="enlace" data-m-todas>${marcadas.size === pend.length ? 'Quitar todas' : `Escoger las ${pend.length} por verificar`}</button>` : ''}</div>
         ${h.consignaciones.length ? `<div class="tabla-env"><table class="tabla m-tabla"><thead><tr><th></th><th>Fecha</th><th>Quién y a dónde</th><th class="n">Valor</th><th>Foto y estado</th></tr></thead><tbody>${h.consignaciones.map(filaConsig).join('')}</tbody><tfoot><tr><td></td><th colspan="2">Total consignado</th><td class="n"><b>${plata(suma(vivas))}</b></td><td></td></tr></tfoot></table></div>` : '<p class="vacio">No hay consignaciones este mes.</p>'}
         ${pend.length ? `<button type="button" class="btn btn--pet m-conf" data-m-confirmar${marcadas.size ? '' : ' disabled'}>Confirmar escogidas${marcadas.size ? ` (${marcadas.size})` : ''}</button>` : ''}</div>
@@ -179,6 +216,16 @@
     $('#mc-cuerpo').addEventListener('click', async (e) => {
       const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
       if (d.mOtra != null) return cargar();
+      if (d.mTrVer != null) { verTodas = !verTodas; return pintar(); }
+      if (d.mTrMes) return ir(d.mTrMes);
+      if (d.mTr != null) {
+        const t = rv?.transferencias.find((x) => x.id === d.mTr), est = d.estado || null; if (!t || b.getAttribute('aria-busy')) return;
+        ocupado(b, true);
+        try { await rpc(ctx.sb(), 'llen_transferencia_revisar', { p_id: t.id, p_estado: est }, 20000); t.estado = est; t.reviso = est ? ctx.yo().nombre : ''; ctx.avisar(est === 'llego' ? 'Marcada: sí llegó.' : est ? 'Marcada: no llegó.' : 'Vuelve a quedar por revisar.', 'ok'); pintar(); }
+        catch (err) { ctx.avisar(mensaje(err), 'mal'); cargar(); }
+        finally { ocupado(b, false); }
+        return;
+      }
       if (d.mTodas != null) { const p = h.consignaciones.filter((k) => k.estado === 'pendiente'); marcadas = new Set(marcadas.size === p.length ? [] : p.map((k) => k.id)); return pintar(); }
       if (d.mConfirmar != null) {
         const l = h.consignaciones.filter((k) => marcadas.has(k.id)), sin = l.filter((k) => !k.soporte).length;
@@ -186,7 +233,7 @@
         return hacer(b, async () => { await rpc(ctx.sb(), 'llen_confirmar_varias', { p_ids: l.map((k) => k.id) }, 30000); marcadas.clear(); ctx.alConfirmar(); }, 'Consignaciones confirmadas.');
       }
       if (d.mCerrar != null) {
-        const ojo = revision(h).filter(([ok]) => !ok).map(([, t]) => t);
+        const ojo = revision(h, rv).filter(([ok]) => !ok).map(([, t]) => t);
         if (await ctx.preguntar(`¿Cerrar ${nombreMes()}?`, `Las ventas, los gastos y los pagos de ese mes ya no se podrán cambiar.${ojo.length ? ` Queda pendiente: ${ojo.join('; ')}.` : ''}`, 'Cerrar mes')) return hacer(b, () => rpc(ctx.sb(), 'llen_cerrar_mes', { p_mes: mes + '-01' }, 30000), 'Mes cerrado.');
       }
       if (d.mReabrir != null) ventana(`<h2 id="dlg-t">Reabrir ${esc(nombreMes())}</h2><p>Se podrá volver a cambiar. Queda anotado quién lo reabrió.</p><label for="mr-m">Motivo</label><input id="mr-m" class="campo" autocomplete="off" maxlength="200">${pie('Reabrir')}`, async () => {

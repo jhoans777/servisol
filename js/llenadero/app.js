@@ -43,7 +43,7 @@
   const cola = () => Q.lista().filter((op) => !op.error), retenidos = () => Q.lista().filter((op) => op.error);
   let S = null;              // estado en el formato de la app anterior (lo usan medidor.js y reportes.js)
   let vista = 'despacho';
-  const ui = { modo: null, medio: localStorage.getItem('llen_medio') === 'Transferencia' ? 'Transferencia' : 'Efectivo',
+  const ui = { modo: null, medio: 'Efectivo',
     editId: null, iniManual: false, valorOtro: false, empTocado: false };
   const clave = (n) => `llen_${n}_${yo?.id || ''}`;
 
@@ -650,6 +650,7 @@
 
   const limpiarFormulario = () => {
     ui.editId = null; ui.iniManual = false; ui.m3 = null; ui.valorOtro = false; ui.empTocado = false; ui.modo = null;
+    ui.medio = 'Efectivo'; // «Transferencia» se escoge en cada venta: no queda puesta para el carro siguiente
     ['#placa', '#m3', '#fin', '#valor', '#valor-motivo', '#emp', '#vale'].forEach((s) => { $(s).value = ''; });
     $('#ini').value = '';
   };
@@ -678,7 +679,6 @@
     };
     const ops = [{ t: 'desp', nuevo: !viejo, d }];
     if (empTxt && empTxt !== 'Particular' && !(p && empTxt === p.empresa) && S.nombres[placa] !== empTxt) ops.push({ t: 'nombre', placa, nombre: empTxt });
-    if (ui.modo === 'Contado') localStorage.setItem('llen_medio', ui.medio);
     const editando = !!viejo;
     ui.ultimo = d.id;
     limpiarFormulario();
@@ -862,6 +862,7 @@
     SOLO_JEFE_CREDITO: 'Solo un gerente o un administrador autoriza a una placa para crédito.',
     DESPACHO_ANULADO: 'Ese despacho ya estaba anulado.',
     MES_CERRADO: 'Ese mes ya está cerrado: no se puede cambiar.',
+    MEDIDOR_NO_CUADRA: 'Diga por qué no cuadra el medidor. Si no sabe, toque «No sé».',
     FALTA_FOTO: 'Falta la foto del comprobante. Tómela o, si no puede ahora, toque el botón otra vez: queda como «Falta la foto» y la sube después.',
   };
   const textoBaseCaja = Z.errores(ERR_CAJA, { etiqueta: 'Llenadero', instalar: 'Falta instalar en Supabase el archivo 71 (turnos obligatorios y saldos).',
@@ -956,15 +957,22 @@
     try { await leerEstado(); t = await turnoCaja(); } catch (e) { return avisar(textoCaja(e), 'mal'); }
     const { disp, byPend, ...resumen } = st;
     resumen.operador = yo.nombre;
+    // Si el medidor no cuadra se pide el motivo, pero siempre se puede cerrar. Lo ve el gerente en Cuentas del mes (supabase/91)
+    const pideMedidor = st.hasEnd && st.desc !== 0;
     resumen.gastosDetalle = S.gastos.filter((g) => g.turnoId === t.id).map(({ desc, valor }) => ({ desc, valor }));
     TC.cerrar(t, {
       funcion: 'llen_cerrar_turno', datos: { p_fin: st.hasEnd ? st.last : null, p_resumen: resumen },
-      arriba: `${linea('Agua despachada', `${M.num(st.reg)} m³`)}${linea('Descuadre del medidor', `${M.signed(st.desc)} m³`)}
-        ${linea('Efectivo', plata(t.efectivo))}${linea('Transferencias', plata(t.transferencias))}${linea('A crédito', plata(t.credito))}${linea('Gastos', menos(-t.gastos))}`,
+      arriba: `${linea('Agua despachada', `${M.num(st.reg)} m³`)}${pideMedidor ? '' : linea('Descuadre del medidor', '0 m³')}
+        ${linea('Efectivo', plata(t.efectivo))}${linea('Transferencias', plata(t.transferencias))}${linea('A crédito', plata(t.credito))}${linea('Gastos', menos(-t.gastos))}${pideMedidor ? `
+        <div class="cuadre cuadre--mal" id="cm-medidor">${ic('mal')}<div><b>El medidor no cuadra: ${M.signed(st.desc)} m³</b><p>Fue de ${M.num(st.ti)} a ${M.num(st.last)}: ${M.num(st.dif)} m³. Usted anotó ${M.num(st.reg)} m³. Mire otra vez el medidor: si escribió mal la lectura, cancele y corríjala.</p></div></div>
+        <label for="cm-motivo">¿Por qué no cuadra el medidor?</label><input id="cm-motivo" class="campo" autocomplete="off" maxlength="200" value="${esc(previo.medidor || '')}">
+        <div class="chips">${(st.desc > 0 ? ['Faltó anotar un carro', 'Hubo una fuga', 'Se purgó la línea', 'No sé'] : ['Anoté agua de más', 'La lectura inicial estaba mal', 'No sé']).map((x) => `<button type="button" class="chip" data-cm="${x}">${x}</button>`).join('')}</div>` : ''}`,
+      alAbrir: (f) => f.addEventListener('click', (e) => { const b = e.target.closest('[data-cm]'); if (b) $('#cm-motivo').value = b.dataset.cm; }),
+      antes: (f) => { if (!pideMedidor) return; const m = $('#cm-motivo', f).value.trim(); if (m.length < 3) { $('#cm-motivo', f).focus(); throw new Error('MEDIDOR_NO_CUADRA'); } resumen.motivoMedidor = m; },
       nota: 'Después de cerrar ya no se pueden cambiar sus despachos ni gastos. El siguiente turno lo abre quien reciba.',
       tiqueteCierre: (x) => TT.cierre(datosCierre(mapCierre(x))),
       alTerminar: () => { ui.ultimo = null; LlenInformes.abrirCerrado(t.id); }, // sigue el resumen para WhatsApp y Excel
-      repetir: (d) => { cerrarTurno(ERR_CAJA.VALOR_CAMBIO, { ...d, valor: null }); return true; },
+      repetir: (d) => { cerrarTurno(ERR_CAJA.VALOR_CAMBIO, { ...d, valor: null, medidor: resumen.motivoMedidor }); return true; },
     }, typeof aviso === 'string' ? aviso : '', previo);
   };
 

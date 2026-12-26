@@ -115,6 +115,7 @@
           <label for="tc-comp">N.° de comprobante (opcional)</label><input id="tc-comp" class="campo" autocomplete="off" maxlength="60" value="${esc(previo.comprobante || '')}">
           <label for="tc-nota">Nota (opcional)</label><input id="tc-nota" class="campo" autocomplete="off" maxlength="200" value="${esc(previo.nota || '')}">${o.foto ? `<div id="tc-foto">${o.foto.campo('Foto del comprobante')}</div>` : ''}</div>
         ${x?.nota ? `<p class="nota">${x.nota}</p>` : ''}${o.pie(cerrar ? 'Consignar y cerrar' : 'Consignar')}`, async () => {
+        x?.antes?.(f); // lo propio de cada puesto; si falta algo, avisa con un error
         const d = leer(), mal = revisar({ ...d, cerrar, pendiente: pend, saldoDebe: debe });
         if (d.escrito === '' && cerrar && pend !== 0) throw new Error('VALOR_NO_VALIDO');
         if (mal) throw new Error(mal);
@@ -156,6 +157,7 @@
       f.addEventListener('click', (e) => { const b = e.target.closest('[data-tc-todo]'); if (b) { $(`#tc-${b.dataset.tcTodo}`, f).value = num(b.dataset.tcTodo === 'valor' ? Math.max(0, pend) : debe); pintar(); } });
       if (cerrar && previo.valor == null && pend <= 0) $('#tc-valor', f).value = '0';
       if (aviso) $('.estado', f).textContent = aviso;
+      x?.alAbrir?.(f);
       if (o.foto) { o.foto.activar($('#tc-foto', f), (b) => { foto = b; }); if (foto) { const m = $('[data-foto-m]', f); m.hidden = false; m.textContent = 'Foto lista.'; } }
       // Si se cierra sin saber si quedó, se vuelve a leer del servidor. Mientras no se pueda leer, el id se conserva: repetirla no la duplica
       f.closest('dialog').addEventListener('close', () => { if (enDuda) o.alCambiar(true).then((ok) => { if (ok) intento = null; }); }, { once: true });

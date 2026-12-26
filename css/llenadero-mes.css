@@ -47,6 +47,10 @@
 .m-rev svg{width:19px;height:19px;flex:none}
 .m-rev .ok svg{color:var(--ok)}.m-rev .falta{font-weight:600}.m-rev .falta svg{color:var(--amb)}
 #mc-cuerpo .fila__d small{display:block;white-space:normal;overflow-wrap:anywhere}
+#cm-motivo+.chips{margin-bottom:12px}
+/* Transferencias por comprobar */
+.m-dia{margin:14px 0 4px;font-size:14px}.m-dia small{font-weight:500;color:var(--tinta-suave)}
+.m-tr{flex-wrap:wrap}.m-tr__acc{flex:1 0 100%;display:flex;justify-content:flex-end;align-items:center;gap:8px}
 .ver-todo{display:block;white-space:normal!important}
 /* En el celular cada consignación o pago es una tarjeta */
 @media (max-width:639px){

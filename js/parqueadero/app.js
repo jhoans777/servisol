@@ -95,6 +95,7 @@
     REPETIDO: 'Esa entrada ya se había registrado. Intente de nuevo.',
     YA_SALIO: 'Ese carro ya salió.',
     NO_EXISTE: 'Ese registro ya no existe. Actualice la lista.',
+    FALTA_REFERENCIA: 'Escriba al menos los últimos 4 números del comprobante. Si el cliente no lo tiene, toque el botón otra vez: el gerente la verá sin referencia.',
     FALTA_MEDIO: 'Elija cómo pagó: efectivo, transferencia o tarjeta.',
     FALTA_TIPO: 'Elija qué vehículo es.',
     FALTA_OBJETO: 'Escriba qué es lo que deja.',
@@ -173,6 +174,8 @@
     PERMISO_NEGADO: 'El celular no dio permiso para mostrar avisos. Actívelo en los ajustes del navegador.',
     CELULAR_NO_VALIDO: 'Este navegador no sirve para recibir avisos. Use Chrome en Android o la pantalla de inicio en iPhone.',
     AVISO_NO_SALIO: 'No se pudo enviar el aviso de prueba. Intente de nuevo en un momento.',
+    PASARON_10: 'Ya pasaron los 10 minutos para corregirlo usted. Pídaselo al gerente.',
+    PLACA_ADENTRO: 'Una de las dos placas está adentro. Primero dele salida.',
     DEBE_MENSUALIDAD: 'Esa placa debe meses: primero tiene que pagar. Después sí se puede dejar inactiva.',
     FALTA_FECHA_PAGO: 'Escriba la fecha del próximo pago.',
     ESTA_INACTIVA: 'Esa placa está en Inactivos: reactívela desde allí y conserva sus datos.',
@@ -180,7 +183,7 @@
   };
   const sinInstalar = (e) => Z.sinInstalar(e) || e?.code === '42703'; // 42703: falta una columna nueva
   const textoBase = Z.errores(ERRORES, { etiqueta: 'Parqueadero', sinRed: 'No hay conexión: no se guardó. Intente de nuevo cuando vuelva la señal.',
-    instalar: 'Falta instalar el parqueadero en Supabase (archivos 08, 09, 10, 11, 13, 14, 15, 16, 19 a 27, 33, 38, 59, 60, 61, 65 y 71).' });
+    instalar: 'Falta instalar el parqueadero en Supabase (archivos 08, 09, 10, 11, 13, 14, 15, 16, 19 a 27, 33, 38, 59, 60, 65, 71 y 90).' });
   // El servidor dice cuándo es su próximo turno: "TURNO_TEMPRANO sigue=2026-12-19T18:00"
   const textoTemprano = (d, h) => {
     const t = Date.parse(`${d}T${h}:00-05:00`), dia = hoyStr(t) === hoyStr() ? 'hoy' : hoyStr(t) === hoyStr(Date.now() + 864e5) ? 'mañana' : 'el ' + fechaLarga(d).toLowerCase();
@@ -218,7 +221,7 @@
      - Las listas (mensuales, tarifas, créditos, inactivas, últimos pagos): al entrar, al abrir su pestaña, al tocar
        "En línea" y después de guardar. Las arma parq_catalogo; al empleado no le llegan NIT, teléfonos, valores ni saldos. */
   const CADA = 60000, VIEJAS = 10 * 60000;
-  const COLS = 'id,placa,vehiculo,tipo,estado,empresa,nombre,telefono,objeto,numero,entrada_en,entrada_por_nombre,entrada_turno_nombre,entrada_motivo,entrada_editada_por,salida_en,salida_por_nombre,dias,horas,valor_dia,valor_hora,calculado,cobrado,medio,corregido,cobro_anulado,recibo_perdido,retira_nombre,retira_cedula,empresa_credito_id,turno_id,agregada,fechas_motivo';
+  const COLS = 'id,placa,vehiculo,tipo,estado,empresa,nombre,telefono,objeto,numero,entrada_en,entrada_por_nombre,entrada_turno_nombre,entrada_motivo,entrada_editada_por,salida_en,salida_por_nombre,dias,horas,valor_dia,valor_hora,calculado,cobrado,medio,corregido,cobro_anulado,recibo_perdido,retira_nombre,retira_cedula,empresa_credito_id,turno_id,agregada,fechas_motivo,referencia,registrada_en';
   const COLS_MES = 'id,placa,empresa,meses,valor,medio,gerencia,turno_id,hasta,motivo,creado_en,creado_por,creado_por_nombre,anulado,anulado_por,anulado_motivo,foto,foto_por,foto_en,grupo,comprobante_archivado_en';
   let con86 = true; // el código provisional OFF-XXXX llega con el SQL 86; sin él, la página sigue igual
   const leerEstadias = async (filtro) => {
@@ -307,25 +310,26 @@
     return op.e;
   };
   // El empleado solo registra dentro de su turno; el turno nuevo se abre con internet
-  const turnoVivo = () => { if (!puedeCaja()) throw new Error('SIN_TURNO'); if (!sinTurno() && Date.now() >= ms(D.turno.hasta)) throw new Error('TURNO_VENCIDO'); };
+  const ESPERA = 30 * 6e4; // si el relevo no llega, el que sale puede seguir cobrando media hora (supabase/90)
+  const turnoVivo = () => { if (!puedeCaja()) throw new Error('SIN_TURNO'); if (!sinTurno() && Date.now() >= ms(D.turno.hasta) + ESPERA) throw new Error('TURNO_VENCIDO'); };
   const entradaLocal = (id, placa, vehiculo, nombre, telefono) => {
     turnoVivo();
     const m = mensualDe(placa), hecho = SS.ahora(), codigo = SS.codigo(D.estadias.map((x) => x.codigo_sin_senal)), datos = { nombre: m ? '' : nombre.trim(), telefono: m ? '' : telefono.trim() };
     return guardarLocal({ t: 'entrada', id, hecho, codigo, e: { id, placa, vehiculo, tipo: m ? 'mensual' : 'diario', estado: 'abierta', empresa: m?.empresa || '', objeto: '', numero: null, codigo_sin_senal: codigo, entrada_en: hecho, entrada_por_nombre: yo.nombre,
       entrada_turno_nombre: sinTurno() ? 'Administración' : D.turno.nombre, entrada_motivo: '', recibo_perdido: false, retira_nombre: '', retira_cedula: '', cobro_anulado: false, corregido: false, pend: true, ...datos } });
   };
-  const salidaLocal = (e, c, medio, perdio) => {
+  const salidaLocal = (e, c, medio, perdio, ref) => {
     turnoVivo();
     if (e.tipo === 'credito') throw new Error('network');
     const hecho = SS.ahora(c?.ahora ? ms(c.ahora) : undefined), men = e.tipo === 'mensual';
     return guardarLocal({ t: 'salida', id: e.id, hecho, codigo: e.codigo_sin_senal || '', e: { placa: e.placa, vehiculo: e.vehiculo, tipo: e.tipo, id: e.id, numero: e.numero, codigo_sin_senal: e.codigo_sin_senal, entrada_en: e.entrada_en, objeto: e.objeto, nombre: e.nombre, estado: 'cerrada', salida_en: hecho, salida_por_nombre: yo.nombre, pend: true,
-      ...(men ? { calculado: 0, cobrado: 0, medio: null } : { dias: c.dias, horas: c.horas, valor_dia: c.valor_dia, valor_hora: c.valor_hora, calculado: c.total, cobrado: c.total, medio }), corregido: false, cobro_anulado: false,
+      ...(men ? { calculado: 0, cobrado: 0, medio: null } : { dias: c.dias, horas: c.horas, valor_dia: c.valor_dia, valor_hora: c.valor_hora, calculado: c.total, cobrado: c.total, medio, referencia: ref || '' }), corregido: false, cobro_anulado: false,
       recibo_perdido: !!perdio, retira_cedula: perdio?.cedula || '', retira_nombre: perdio?.nombre || '' } });
   };
   const enviarOp = (op) => {
     const { e } = op;
     return Z.rpc(sb, 'parq_sin_senal', { p_op: { id: op.k, tipo: op.t, hecho: op.hecho, origen: op.origen, turno: op.turno, codigo: op.codigo, estadia: op.id, placa: e.placa, vehiculo: e.vehiculo,
-      ...(op.t === 'entrada' ? { nombre: e.nombre, telefono: e.telefono } : { mensual: e.tipo === 'mensual', medio: e.medio, cobrado: e.cobrado, cedula: e.retira_cedula, retira: e.retira_nombre }) } }, 25000);
+      ...(op.t === 'entrada' ? { nombre: e.nombre, telefono: e.telefono } : { mensual: e.tipo === 'mensual', medio: e.medio, referencia: e.referencia, cobrado: e.cobrado, cedula: e.retira_cedula, retira: e.retira_nombre }) } }, 25000);
   };
   // Sube primero las entradas y después las salidas. El servidor guarda cada una o la deja en la bandeja de revisión; solo entonces se quita de aquí
   let vaciando = null, otra = false;
@@ -376,7 +380,7 @@
     if (!Q.lista().length) avisar('Todo quedó enviado.', 'ok'); else if (caida) avisar('El servidor no contestó. Lo guardado sigue en este equipo.', 'mal');
   });
   // Sin internet no se tocan turnos, caja, mensualidades, créditos, horas, cobros hechos ni reportes
-  SS.bloquear(() => navigator.onLine, '[data-abrir-turno],[data-cerrar-turno],[data-consignar],[data-tc-saldo],[data-revisar-caja],#form-gasto,[data-quitar-gasto],[data-hora],[data-cambiar-hora],[data-vehiculo],[data-fechas],[data-agregar-salida],[data-salio-antes],[data-otro],[data-corregir],[data-anular-cobro],[data-anular-entrada],'
+  SS.bloquear(() => navigator.onLine, '[data-abrir-turno],[data-cerrar-turno],[data-consignar],[data-tc-saldo],[data-revisar-caja],#form-gasto,[data-quitar-gasto],[data-hora],[data-cambiar-hora],[data-vehiculo],[data-fechas],[data-agregar-salida],[data-salio-antes],[data-otro],[data-corregir],[data-anular-cobro],[data-anular-entrada],[data-mio],[data-reentrar],[data-tr],[data-reporte-dia],[data-cambiar-placa],[data-cubrio],'
     + '[data-mensual],[data-mensual-nuevo],[data-pagar-mes],[data-anular-mes],[data-eliminar-mes],[data-eliminar-placa],[data-reactivar],[data-plazo],#m-pagar-varios,#m-cuenta,#m-excel,[data-cr-abono],[data-anular-abono],[data-credito-nuevo],#form-tarifas,[data-tab="horario"],[data-tab="tarifas"],[data-tab="creditos"],[data-sub="dia"],[data-sub="horario"],[data-excel-horario],#campana,#tipos [data-tipo="objeto"]', avisar);
   const porRevisar = SS.bandeja({ punto: 'parqueadero', rpc: (n, d) => Z.rpc(sb, n, d, 20000), abrir, pie, textoError: (e) => textoError(e), el: $('#por-revisar') });
   window.addEventListener('online', () => { if (yo) { caida = false; vaciar(); cargar(siViejas()); } });
@@ -449,6 +453,20 @@
   const placaEscrita = () => C.normalizar($('#placa').value);
   let guardando = false, queEntra = null, tipoElegido = false; // tipoElegido: lo tocaron; si no, se deduce de la placa
   let modoCredito = false, empresaElegida = null;
+  // Lo que se escribió la última vez que vino ese carro: se llena solo y se puede cambiar
+  const conocidos = new Map(); let relojCli = 0;
+  const buscarCliente = (p) => {
+    clearTimeout(relojCli);
+    if (conocidos.has(p) || sinRed() || !C.comun(p)) return;
+    relojCli = setTimeout(async () => {
+      let c; try { c = await rpc('parq_cliente', { p_placa: p }); } catch { return; }
+      conocidos.set(p, c);
+      if (!c || placaEscrita() !== p || guardando) return;
+      if (!tipoElegido) { queEntra = c.vehiculo; tipoElegido = true; }
+      for (const [i, v] of [['#q-nombre', c.nombre], ['#q-tel', c.telefono]]) if (!$(i).value) $(i).value = v || '';
+      pintarPlaca();
+    }, 350);
+  };
   const pintarPlaca = () => {
     // Sin turno no se registra: así todo carro queda a nombre de alguien
     const falta = cargado && !puedeCaja();
@@ -497,7 +515,7 @@
     else if (e) {
       est = `<b>Ya está adentro</b>${badge(e.tipo)}`;
       info = `<div class="cuadre cuadre--amb">${ic('alerta')}<div><b>Entró: ${esc(cuando(e.entrada_en))}</b><p>Lleva ${C.tiempo(Date.now() - ms(e.entrada_en))}.</p>
-        <button type="button" class="btn btn--pet btn--bloque" data-salida="${esc(e.id)}">Dar salida</button></div></div>${m ? avisoMes(m, true) : ''}`;
+        <button type="button" class="btn btn--pet btn--bloque" data-salida="${esc(e.id)}">Dar salida</button>${m && e.tipo === 'mensual' && !e.pend ? `<button type="button" class="btn btn--claro btn--bloque" data-reentrar="${esc(e.id)}">Salió y volvió a entrar</button>` : ''}</div></div>${m ? avisoMes(m, true) : ''}`;
     } else if (m) {
       est = `<b>${esc(m.empresa)}</b>${badgeMes(m)}`;
       info = avisoMes(m, true);
@@ -511,7 +529,11 @@
       est = `<b>No es mensual</b>${badge('diario')}`;
       const aviso = sinRed() ? '<div class="alerta">Sin internet: esta placa no está en la lista guardada. Si el carro ya estaba adentro, pudo entrar en otro equipo: no lo registre otra vez.</div>' : '';
       const dudosa = C.comun(p) ? '' : '<div class="alerta">Esta placa no tiene la forma de siempre. Revise que esté bien escrita.</div>';
-      info = aviso + dudosa + (!queEntra ? '<div class="alerta">Elija arriba qué vehículo es.</div>'
+      const casi = D.mensuales.filter((x) => C.parecidas(x.placa, p)).slice(0, 3);
+      const parecida = casi.length ? `<div class="cuadre cuadre--amb">${ic('alerta')}<div><b>¿Quiso decir ${casi.map((x) => esc(C.mostrar(x.placa))).join(' o ')}?</b><p>Se parece a una placa mensual. Compare con la del carro antes de registrar.</p>${casi.map((x) => `<button type="button" class="btn btn--claro btn--bloque" data-elegir="${esc(x.placa)}">Es ${esc(C.mostrar(x.placa))} · ${esc(x.empresa)}</button>`).join('')}</div></div>` : '';
+      buscarCliente(p);
+      const cli = conocidos.get(p), vino = cli?.veces ? `<p class="nota nota--0">Ya ha venido ${plural(cli.veces, 'vez', 'veces')}.</p>` : '';
+      info = parecida + aviso + dudosa + vino + (!queEntra ? '<div class="alerta">Elija arriba qué vehículo es.</div>'
         : dudosa ? '' : `<div class="alerta alerta--info">${tipoV(queEntra)[1]}: paga al salir ${plata(tar.dia)} el día${tar.hora ? `, o ${plata(tar.hora)} la hora si está menos de 10` : ''}.</div>`);
     }
     $('#placa-estado').innerHTML = est;
@@ -560,7 +582,10 @@
     $('#pago-modo').addEventListener('click', (e) => { const b = e.target.closest('[data-modo]'); if (!b || guardando) return; modoCredito = b.dataset.modo === 'credito'; if (!modoCredito) empresaElegida = null; pintarPlaca(); });
     $('#e-empresa').addEventListener('change', (e) => { empresaElegida = e.target.value || null; pintarPlaca(); });
     $('#placa-limpiar').addEventListener('click', limpiarPlaca);
-    $('#placa-info').addEventListener('click', (e) => { if (e.target.closest('[data-ver-creditos]')) cargar(['creditos']); });
+    $('#placa-info').addEventListener('click', (e) => {
+      if (e.target.closest('[data-ver-creditos]')) return cargar(['creditos']);
+      const b = e.target.closest('[data-elegir]'); if (b) { $('#placa').value = C.mostrar(b.dataset.elegir); tipoElegido = false; pintarPlaca(); }
+    });
     $('#sugerencias').addEventListener('click', (e) => {
       const b = e.target.closest('[data-elegir]'); if (!b) return;
       $('#placa').value = C.mostrar(b.dataset.elegir); pintarPlaca();
@@ -592,6 +617,36 @@
     // A crédito no se cambian fechas: no cuenta por tiempo, se suma la tarifa de la empresa
     return `<div class="fila__acc">${e.tipo === 'credito' ? '' : `<button type="button" data-fechas="${id}" aria-label="Cambiar las fechas de ${pl}">${ic('calendario')}</button>`}<button type="button" data-corregir="${id}" aria-label="Corregir el cobro de ${pl}">${ic('lapiz')}</button>${e.cobro_anulado ? '' : `<button type="button" class="borrar" data-anular-cobro="${id}" aria-label="Anular el cobro de ${pl}">${ic('basura')}</button>`}</div>`;
   };
+  // Diez minutos para que cada quien corrija lo que acaba de registrar; el servidor revisa quién y cuándo
+  const MIO = 10 * 6e4;
+  const esMio = (e) => !e.pend && !sinRed() && e.vehiculo !== 'objeto' && (e.estado === 'abierta' ? e.tipo !== 'credito' && e.entrada_por_nombre === yo.nombre && !!e.registrada_en && Date.now() - ms(e.registrada_en) < MIO
+    : e.tipo === 'diario' && !e.cobro_anulado && e.salida_por_nombre === yo.nombre && Date.now() - ms(e.salida_en) < MIO);
+  const ventanaMio = (e) => {
+    if (e.estado === 'abierta') return abrir(`<h2 id="dlg-t">Corregir la entrada</h2><p>Puede hacerlo durante 10 minutos. Queda anotado.</p>
+      <label for="i-placa">Placa</label><input id="i-placa" class="campo chapa-campo" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="12" value="${esc(C.mostrar(e.placa))}">
+      <label for="i-tipo">Qué vehículo es</label><select id="i-tipo" class="campo">${opTipos(e.vehiculo)}</select>${pie('Guardar')}`, async () => {
+      const p = C.normalizar($('#i-placa').value); if (!C.valida(p)) throw new Error('PLACA_NO_VALIDA');
+      const x = await rpc('parq_corregir_mio', { p_id: e.id, p_placa: p, p_vehiculo: $('#i-tipo').value });
+      ponerEstadia(x); avisar(`Quedó ${C.mostrar(x.placa)}${x.tipo === 'mensual' ? ', mensual' : ''}.`, 'ok');
+      if (x.tipo === 'diario' && (x.placa !== e.placa || x.vehiculo !== e.vehiculo)) { verRecibo(x, 'entrada'); return false; } // el recibo de antes ya no sirve
+    });
+    const { f } = abrir(`<h2 id="dlg-t">Corregir cómo pagó</h2><div class="dlg__placa">${chapa(e.placa)}<b>${plata(e.cobrado)}</b></div><p>Puede hacerlo durante 10 minutos. Queda anotado.</p>${segMedio(e.medio)}${campoRef(e.referencia)}${pie('Guardar')}`, async (fm) => {
+      const medio = medioDe(fm); if (!medio) throw new Error('FALTA_MEDIO');
+      const x = await rpc('parq_corregir_mio', { p_id: e.id, p_medio: medio, p_referencia: leerRef(fm, medio) });
+      ponerEstadia(x); avisar(`Quedó en ${medio.toLowerCase()}.`, 'ok');
+    });
+    verRef(f);
+  };
+  /* Referencia de la transferencia: con ella el gerente la busca en el banco y en las fotos del grupo.
+     Si el cliente no la tiene se puede guardar sin ella, pero primero se avisa una vez. */
+  const campoRef = (v = '') => `<div data-caja-ref hidden><label for="s-ref">Número del comprobante</label><input id="s-ref" class="campo" autocomplete="off" autocapitalize="characters" maxlength="40" placeholder="Los últimos números" value="${esc(v)}"><p class="nota nota--0">El gerente la busca con este número en el banco.</p></div>`;
+  const leerRef = (f, medio) => {
+    if (medio !== 'Transferencia') return '';
+    const i = $('#s-ref', f), v = i.value.trim();
+    if (v.length < 4 && !i.dataset.avisado) { i.dataset.avisado = '1'; i.focus(); throw new Error('FALTA_REFERENCIA'); }
+    return v;
+  };
+  const verRef = (f) => { const ver = () => { $('[data-caja-ref]', f).hidden = medioDe(f) !== 'Transferencia'; }; f.addEventListener('click', () => setTimeout(ver)); ver(); };
   const estadia = (id) => D.estadias.find((x) => x.id === id) || cierres?.carros?.find((x) => x.id === id);
   let carroAbierto = null; // id del carro que se tocó en la lista
   const fichaCarro = (e, c) => {
@@ -620,7 +675,7 @@
       const c = e.tipo === 'diario' ? cuentaDe(e) : null;
       const ver = e.id === carroAbierto;
       return `<div class="pl${ver ? ' pl--ver' : ''}"><button type="button" class="pl__toca" data-carro="${esc(e.id)}" aria-expanded="${ver}"${ver ? ` aria-controls="carro-${esc(e.id)}"` : ''}>${chapa(e.placa)}<span class="pl__d"><b>${esc(deQuien(e) || 'Sin nombre')}</b><small>hace ${C.tiempo(Date.now() - ms(e.entrada_en))}${e.pend ? ' · por enviar' : ''}</small><br>${badgeV(e)}${e.tipo !== 'diario' ? ' ' + badge(e.tipo) : ''}${c?.total != null ? ` <span class="pl__v">${plata(c.total)}</span>` : ''}</span></button>
-        <div class="pl__acc"><button type="button" class="btn btn--claro btn--chico" data-salida="${esc(e.id)}" aria-label="Dar salida a ${esc(C.mostrar(e.placa))}">Salida</button><div class="pl__en">${e.tipo === 'diario' ? `<button type="button" class="enlace" data-recibo="${esc(e.id)}|entrada" aria-label="Ver el recibo de entrada de ${esc(C.mostrar(e.placa))}">Recibo</button>` : ''}<button type="button" class="enlace" data-hora="${esc(e.id)}" aria-label="Cambiar la hora de entrada de ${esc(C.mostrar(e.placa))}">Hora</button>${jefe ? `<button type="button" class="enlace" data-anular-entrada="${esc(e.id)}" aria-label="Anular la entrada de ${esc(C.mostrar(e.placa))}">Anular</button>` : ''}</div></div>${ver ? fichaCarro(e, c) : ''}</div>`;
+        <div class="pl__acc"><button type="button" class="btn btn--claro btn--chico" data-salida="${esc(e.id)}" aria-label="Dar salida a ${esc(C.mostrar(e.placa))}">Salida</button><div class="pl__en">${esMio(e) ? `<button type="button" class="enlace" data-mio="${esc(e.id)}" aria-label="Corregir la placa o el tipo de ${esc(C.mostrar(e.placa))}">Corregir</button>` : ''}${e.tipo === 'diario' ? `<button type="button" class="enlace" data-recibo="${esc(e.id)}|entrada" aria-label="Ver el recibo de entrada de ${esc(C.mostrar(e.placa))}">Recibo</button>` : ''}<button type="button" class="enlace" data-hora="${esc(e.id)}" aria-label="Cambiar la hora de entrada de ${esc(C.mostrar(e.placa))}">Hora</button>${jefe ? `<button type="button" class="enlace" data-anular-entrada="${esc(e.id)}" aria-label="Anular la entrada de ${esc(C.mostrar(e.placa))}">Anular</button>` : ''}</div></div>${ver ? fichaCarro(e, c) : ''}</div>`;
     }).join('') : `<p class="vacio">${!cargado ? 'Cargando…' : todosA.length ? 'Ningún carro coincide.' + (sinRed() ? ' Sin internet la lista puede estar incompleta: pudo entrar en otro equipo.' : '') : 'No hay carros adentro.'}</p>`;
 
     // Con turno abierto: lo que salió en este turno (el de la noche pasa de medianoche). Sin turno: lo de hoy.
@@ -634,8 +689,8 @@
     $('#salieron-sumas').innerHTML = !sal.length ? '' : `<div><small>Recaudado</small><b>${plata(ef + tr + tj)}</b><span>${[['Efectivo', ef], ['Transferencia', tr], ['Tarjeta', tj]].filter(([, v]) => v).map(([n, v]) => `${n} ${plata(v)}`).join(' · ') || 'Sin cobros'}</span></div>${hayCr ? `<div><small>Enviado a crédito</small><b>${plata(cr)}</b><span>No entra a la caja</span></div>` : ''}`;
     $('#salieron').innerHTML = sal.length ? sal.map((e) => {
       const men = e.tipo === 'mensual', cre = e.tipo === 'credito', est = e.cobro_anulado ? ' · cobro anulado' : e.corregido ? ' · corregido' : '';
-      return `<div class="fila">${chapa(e.placa)}<div class="fila__d"><b>${men ? 'Mensual' : cre ? `Crédito · ${esc(deQuien(e))}` : esc(e.medio)}</b><small>${esc(e.objeto || tipoV(e.vehiculo)[1])} · ${hora(e.salida_en)} · ${esc(e.salida_por_nombre)}${est}${e.pend ? ' · por enviar' : ''}</small></div>
-        ${men ? '' : `<div class="fila__v"><b>${plata(e.cobrado)}</b>${cre ? '' : `<button type="button" class="enlace" data-recibo="${esc(e.id)}|pago" aria-label="Ver el recibo de pago de ${esc(C.mostrar(e.placa))}">Recibo</button>`}</div>`}
+      return `<div class="fila">${chapa(e.placa)}<div class="fila__d"><b>${men ? 'Mensual' : cre ? `Crédito · ${esc(deQuien(e))}` : esc(e.medio)}${e.medio === 'Transferencia' ? ` · ${e.referencia ? esc(e.referencia) : 'sin referencia'}` : ''}</b><small>${esc(e.objeto || tipoV(e.vehiculo)[1])} · ${hora(e.salida_en)} · ${esc(e.salida_por_nombre)}${est}${e.pend ? ' · por enviar' : ''}</small></div>
+        ${men ? '' : `<div class="fila__v"><b>${plata(e.cobrado)}</b>${cre ? '' : `<button type="button" class="enlace" data-recibo="${esc(e.id)}|pago" aria-label="Ver el recibo de pago de ${esc(C.mostrar(e.placa))}">Recibo</button>`}${!jefe && esMio(e) ? `<button type="button" class="enlace" data-mio="${esc(e.id)}" aria-label="Corregir cómo pagó ${esc(C.mostrar(e.placa))}">Corregir</button>` : ''}</div>`}
         ${jefe && !men ? accionesCobro(e) : ''}</div>`;
     }).join('') : `<p class="vacio">${t0 ? 'Todavía no ha salido ningún carro en este turno.' : jefe ? 'Todavía no ha salido ningún carro hoy.' : 'Usted no ha registrado salidas hoy.'}</p>`;
   };
@@ -780,7 +835,7 @@
   };
 
   const linea = (a, b) => `<div class="cuenta-l"><span>${a}</span><b>${b}</b></div>`;
-  const ventanaSalida = async (id, aviso = '', medioPrevio = null) => {
+  const ventanaSalida = async (id, aviso = '', medioPrevio = null, refPrevia = '') => {
     const e = D.estadias.find((x) => x.id === id);
     if (!e || e.estado !== 'abierta') { if (dlg.open) dlg.close(); return avisar(ERRORES.YA_SALIO, 'mal'); }
     const cab = `<div class="dlg__placa">${chapa(e.placa)}<b>${esc(deQuien(e) || 'Sin nombre')}</b>${e.vehiculo === 'objeto' ? '' : badgeV(e)}</div>`;
@@ -835,7 +890,8 @@
       ${sinTarifa ? `<div class="alerta">${jefe ? 'Falta el valor de la hora: escríbalo en Tarifas, o use "Otro valor".' : 'Falta el valor de la hora. Avísele al gerente.'}</div>` : ''}
       <div data-caja-otro hidden><label for="s-valor">Valor que se cobra</label><input id="s-valor" class="campo campo--num" inputmode="numeric" autocomplete="off" data-plata>
         <label for="s-motivo">Motivo</label><input id="s-motivo" class="campo" autocomplete="off" maxlength="200"></div>
-      ${segMedio(medioPrevio)}
+      ${segMedio(medioPrevio)}${campoRef(refPrevia)}
+      <div data-caja-vuelto hidden><label for="s-paga">¿Con cuánto paga? (opcional)</label><input id="s-paga" class="campo campo--num" inputmode="numeric" autocomplete="off" data-plata><div id="s-vuelto" aria-live="polite"></div></div>
       <button type="button" class="enlace" data-perdio>${e.recibo_perdido ? 'Sí trajo el recibo' : 'Perdió el recibo'}</button>
       <div class="perdio" data-caja-perdio${e.recibo_perdido ? '' : ' hidden'}><p class="nota nota--0">Pida la cédula de quien retira el vehículo. Queda para revisar.</p>
         <div class="dos"><div><label for="s-ced">Cédula</label><input id="s-ced" class="campo" inputmode="numeric" autocomplete="off" maxlength="20" value="${esc(e.retira_cedula)}"></div>
@@ -843,6 +899,7 @@
       ${jefe && !c.local ? '<button type="button" class="enlace" data-salio-antes>Ya salió otro día</button>' : ''}${pie('Cobrar y salir')}`, async (fm) => {
       const medio = medioDe(fm), datos = { p_id: id, p_esperado: c.total, p_medio: medio };
       if (!medio) throw new Error('FALTA_MEDIO');
+      const ref = datos.p_referencia = leerRef(fm, medio);
       // Sin recibo de entrada: primero se anota quién lo retira
       const perdio = !$('[data-caja-perdio]', fm).hidden; let quien = null;
       if (perdio) {
@@ -857,17 +914,24 @@
         if (datos.p_valor == null) throw new Error('VALOR_NO_VALIDO');
         if (datos.p_motivo.length < 3) throw new Error('FALTA_MOTIVO');
       }
-      if (c.local) return alSalir(await salidaLocal(e, c, medio, quien));
-      try { alSalir(await dar(datos, () => { if ('p_valor' in datos) throw new Error('network'); return salidaLocal(e, c, medio, quien); })); }
+      if (c.local) return alSalir(await salidaLocal(e, c, medio, quien, ref));
+      try { alSalir(await dar(datos, () => { if ('p_valor' in datos) throw new Error('network'); return salidaLocal(e, c, medio, quien, ref); })); }
       catch (err) {
         if (/YA_SALIO|TURNO/.test(err?.message)) cargar();
         if (!/VALOR_CAMBIO/.test(err?.message)) throw err;
-        ventanaSalida(id, ERRORES.VALOR_CAMBIO, medio);
+        ventanaSalida(id, ERRORES.VALOR_CAMBIO, medio, ref);
         return false;
       }
     });
     if (aviso) $('.estado', f).textContent = aviso;
     const bCobrar = $('button[type=submit]', f);
+    // Cuánto devolver: solo ayuda, no se guarda
+    const vuelto = () => {
+      const paga = valorDe($('#s-paga', f)), total = $('[data-caja-otro]', f).hidden ? c.total : valorDe($('#s-valor', f));
+      $('[data-caja-vuelto]', f).hidden = medioDe(f) !== 'Efectivo';
+      $('#s-vuelto', f).innerHTML = paga == null || total == null ? '' : paga < total ? `<div class="alerta alerta--mal">Faltan ${plata(total - paga)}.</div>` : `<div class="alerta alerta--ok">${paga === total ? 'Paga exacto.' : `Devuelva <b>${plata(paga - total)}</b>.`}</div>`;
+    };
+    verRef(f); f.addEventListener('input', vuelto); f.addEventListener('click', () => setTimeout(vuelto)); vuelto();
     bCobrar.disabled = sinTarifa;
     $('[data-salio-antes]', f)?.addEventListener('click', () => ventanaSalioAntes(e));
     $('[data-perdio]', f).addEventListener('click', (ev) => {
@@ -916,8 +980,17 @@
     });
     $('#a-filtro').addEventListener('click', (e) => { const b = e.target.closest('[data-filtro]'); if (b) { filtro = b.dataset.filtro; pintarAdentro(); } });
     document.addEventListener('click', (ev) => {
-      const b = ev.target.closest('[data-salida],[data-hora],[data-vehiculo],[data-fechas],[data-agregar-salida],[data-corregir],[data-anular-cobro],[data-anular-entrada]'); if (!b) return;
+      const b = ev.target.closest('[data-salida],[data-hora],[data-vehiculo],[data-fechas],[data-agregar-salida],[data-corregir],[data-anular-cobro],[data-anular-entrada],[data-mio],[data-reentrar]'); if (!b) return;
       const ds = b.dataset, id = ds.salida || ds.corregir || ds.anularCobro || ds.anularEntrada;
+      if (ds.mio) { const x = estadia(ds.mio); if (x) ventanaMio(x); return; }
+      if (ds.reentrar) {
+        const x = D.estadias.find((y) => y.id === ds.reentrar); if (!x) return;
+        const nueva = crypto.randomUUID();
+        return abrir(`<h2 id="dlg-t">¿Salió y volvió a entrar?</h2><div class="dlg__placa">${chapa(x.placa)}<b>${esc(x.empresa)}</b></div><p>Entró ${esc(cuando(x.entrada_en))} y no se le anotó la salida. Se cierra ese registro y queda una entrada nueva, sin cobro.</p>${pie('Registrar la entrada')}`, async () => {
+          const y = await rpc('parq_reentrar', { p_id: x.id, p_nueva: nueva });
+          ponerBase([y.entro, y.salio, ...base.filter((z) => z.id !== x.id)]); limpiarPlaca(); pintar(); cargar(); avisar(`Entró ${C.mostrar(x.placa)} · mensual.`, 'ok');
+        }, true);
+      }
       if (ds.salida) return ventanaSalida(id);
       if (ds.hora) return ventanaHora(ds.hora);
       if (ds.vehiculo) return ventanaTipo(ds.vehiculo);
@@ -944,6 +1017,8 @@
      ========================================================= */
   const esMiTurno = () => !!D.turno?.soy_parte;            // lo abrió o entró a ese turno
   const sinTurno = () => jefe && !esMiTurno();             // administrador y gerente registran sin turno; queda en auditoría (supabase/84)
+  const yaTermino = () => esMiTurno() && Date.now() >= ms(D.turno.hasta);   // está en la media hora de espera
+  const porRecibir = (t) => ms(t.hasta) - Date.now() <= ESPERA;             // última media hora: quien llega abre el turno que sigue
   const puedeCaja = () => jefe || esMiTurno();             // puede registrar entradas, salidas y pagos
   const veCaja = () => !!D.turno && (jefe || esMiTurno()); // ve las cuentas del turno abierto
   const FR = window.TurnosCaja.FRANJAS;
@@ -981,10 +1056,10 @@
   };
   // Su turno terminó y falta cerrarlo: franja en todas las pestañas y una ventana una sola vez
   const recordarCierre = () => {
-    const t = porCerrar()[0], aviso = $('#cierre-aviso');
+    const t = porCerrar()[0] || (yaTermino() ? D.turno : null), espera = t && t === D.turno, aviso = $('#cierre-aviso');
     aviso.hidden = !cargado || !t;
     if (aviso.hidden) return;
-    const txt = `Su ${nombreTurno(t).toLowerCase()} ya terminó. Consigne y ciérrelo antes de las ${hora(t.vence_en)}; si no, se cierra solo y lo que falte queda en su saldo.`;
+    const txt = `Su ${nombreTurno(t).toLowerCase()} ya terminó. Consigne y ciérrelo antes de las ${hora(t.vence_en)}; si no, se cierra solo y lo que falte queda en su saldo.${espera ? ` Si no ha llegado su relevo, puede seguir cobrando hasta las ${hora(ms(t.hasta) + ESPERA)}` : ''}`;
     const x = `<div><b>No olvide cerrar su turno</b><p>${txt}</p></div><button type="button" class="btn btn--rojo" data-cerrar-turno="${esc(t.id)}">Consignar y cerrar</button>`;
     if (aviso.dataset.x !== x) { aviso.innerHTML = x; aviso.dataset.x = x; }
     // Si está escribiendo o con una ventana abierta no se interrumpe: sale en el siguiente repaso
@@ -995,11 +1070,11 @@
   };
   // Qué puede hacer quien no está en un turno: abrirlo, entrar al que hay o esperar
   const tarjetaAbrir = (nota) => {
-    const t = D.turno, sigue = t && Date.now() < ms(t.hasta), lleno = sigue && t.participantes?.length >= 2;
+    const t = D.turno, sigue = t && Date.now() < ms(t.hasta), lleno = sigue && (t.participantes?.length >= 2 || porRecibir(t));
     const boton = (x) => `<button type="button" class="btn btn--rojo btn--bloque btn--alto" data-abrir-turno>${x}</button>`;
     if (sinTurno()) return `<div class="tarjeta turno-cab"><div><b>${t ? 'Usted no está en este turno' : 'No hay turno abierto'}</b><small>Puede registrar sin abrir turno: queda como administración, fuera de la caja de los empleados.</small></div></div>`;
     if (!sigue) return `<div class="tarjeta turno-cab"><div><b>Primero abra su turno</b><small>${nota} La caja empieza en $ 0.</small></div></div>${boton('Abrir turno')}`;
-    return `<div class="tarjeta turno-cab"><div><b>${esc(nombreTurno(t))} de ${esc(t.participantes?.join(' y ') || t.nombre)}</b><small>${lleno ? 'Ya tiene 2 personas. Si usted sigue después, podrá abrir el suyo desde media hora antes de su hora.'
+    return `<div class="tarjeta turno-cab"><div><b>${esc(nombreTurno(t))} de ${esc(t.participantes?.join(' y ') || t.nombre)}</b><small>${sigue && porRecibir(t) ? 'Ese turno está por terminar. Abra el suyo: empieza en $ 0.' : lleno ? 'Ya tiene 2 personas. Si usted sigue después, podrá abrir el suyo desde media hora antes de su hora.'
       : 'Si trabajan juntos, entre a ese turno: comparten la caja. Si usted recibe el turno que sigue, se abre uno nuevo en $ 0.'}</small></div></div>${boton(lleno ? 'Abrir mi turno' : 'Entrar al turno')}`;
   };
   const ponerTurno = (t) => { D = { ...D, turno: t }; pintar(); cargar(); };
@@ -1018,7 +1093,7 @@
       ${g.consignaciones.length ? `<div class="tarjeta lista">${g.consignaciones.map((k) => filaConsig(k, g.id)).join('')}</div>` : ''}
       <div class="flot-dos"><button type="button" class="btn btn--claro btn--alto" data-consignar="${esc(g.id)}"${g.pendiente <= 0 && !e.saldo.total ? ' disabled' : ''}>Consignar plata</button><button type="button" class="btn btn--rojo btn--alto" data-cerrar-turno="${esc(g.id)}">Consignar y cerrar</button></div>`).join('');
     $('#turno-caja').innerHTML = !cargado ? '<p class="vacio">Cargando…</p>'
-      : `${caja.bloqueSaldo(mio ? t.pendiente : null)}${gracia}${mio ? cabeza : tarjetaAbrir('Para registrar carros y cobrar hay que abrirlo.')}`
+      : `${caja.bloqueSaldo(mio ? t.pendiente : null)}${gracia}${mio ? cabeza + (yaTermino() ? '<button type="button" class="btn btn--claro btn--bloque" data-abrir-turno>Sigo yo: abrir el turno nuevo</button>' : '') : tarjetaAbrir('Para registrar carros y cobrar hay que abrirlo.')}`
         + (ve && !mio ? cabeza : '') + (ve ? kpisDe(t) + (gente.length > 1 ? `<div class="tarjeta">${gente.map(([n, v]) => linea(`Efectivo que cobró ${esc(n)}`, plata(v))).join('')}</div>` : '') : '')
         + (jefe ? `<button type="button" class="btn btn--claro btn--bloque" data-revisar-caja>Consignaciones y saldos${e?.por_verificar ? ` · ${num(e.por_verificar)} por verificar` : ''}</button>` : '');
     $('#turno-gastos').hidden = !ve; $('#form-gasto').hidden = !mio;
@@ -1054,6 +1129,9 @@
         jefe ? rpc('parq_cobros_admin', { p_dia: d }) : null,
         jefe ? rpc('parq_recibido_jefes', { p_desde: d, p_hasta: d }) : [],
       ]);
+      // Las transferencias para comprobar, y si mañana falta alguien en el horario (solo al ver hoy)
+      const manana = masDias(d, 1), [tr, sm] = await Promise.all([jefe ? rpc('parq_transferencias', { p_dia: d }) : null, jefe && d === hoyStr() ? rpc('parq_semana', { p_dia: manana }).catch(() => null) : null]);
+      Object.assign(r, { transfer: tr, sinHorario: !!sm && T.faltan(sm.agenda, manana, (a) => sm.personas.find((p) => p.id === a.persona)?.activa !== false).length > 0 });
       Object.assign(r, { meses: enCaja.filter((x) => !x.gerencia), gerencia: ger, carros: car, abonos: abo, admin: adm, recibieron: quien });
     }
     catch (e) { r = cierres?.dia === d ? cierres : { dia: d, error: textoLectura(e) }; }
@@ -1066,17 +1144,53 @@
   // Lo que quedó sin consignar al cerrar; en los cierres de antes, el resultado del conteo
   const resultado = (t) => t.neto == null ? descuadre(t.contado - t.esperado) : !t.pendiente ? '<span class="badge badge--ok">Todo consignado</span>'
     : `<span class="badge badge--${t.pendiente > 0 ? 'mal' : 'co'}">${t.pendiente > 0 ? 'Quedó debiendo' : 'Sobró'} ${plata(Math.abs(t.pendiente))}</span>`;
+  /* ---------- Transferencias del día y reporte por WhatsApp (solo jefes, supabase/90) ---------- */
+  const RD = window.ParqReporteDia;
+  const verTransfer = (c) => {
+    const l = c.transfer?.lista || [], a = c.transfer?.atrasadas, falta = l.filter((x) => !x.estado), no = l.filter((x) => x.estado === 'no_llego'), fotos = [...(c.meses || []), ...(c.gerencia || [])];
+    const vieja = a?.n ? `<div class="alerta">Hay ${plural(a.n, 'transferencia', 'transferencias')} de días anteriores sin revisar, por ${plata(a.valor)}. <button type="button" class="enlace" data-tr-dia="${esc(a.desde)}">Ver el ${esc(fechaDia(a.desde))}</button></div>` : '';
+    if (!l.length) return vieja;
+    return `<h2 class="t-sec">Transferencias <small>${plural(l.length, 'pago', 'pagos')} por ${plata(RD.total(l))}</small></h2>${vieja}
+      <p class="nota nota--0">Búsquelas en el banco por valor, hora y número, y marque si llegaron. ${falta.length ? `Faltan ${num(falta.length)} por revisar, por ${plata(RD.total(falta))}.` : 'Ya están todas revisadas.'}${no.length ? ` No llegaron ${num(no.length)}, por ${plata(RD.total(no))}.` : ''}</p>
+      <div class="tarjeta lista">${l.map((x) => {
+        const pago = x.que === 'mes' && fotos.find((y) => y.id === x.id), ds = (e) => `data-tr="${esc(x.que)}|${esc(x.id)}|${e}"`, pl = esc(C.mostrar(x.placa));
+        return `<div class="fila fila--tr">${chapa(x.placa)}<div class="fila__d"><b>${x.referencia ? `N.° ${esc(x.referencia)}` : x.que === 'mes' ? `Mensualidad${x.carros > 1 ? ` de ${x.carros} carros` : ''}` : 'Sin referencia'}</b><small>${esc(cuando(x.en))} · ${esc(x.por)}</small>
+          ${x.repetida ? '<small class="tr-mal">Ese número ya se usó en otro cobro</small>' : ''}${x.estado ? `<small>Revisó ${esc(x.pago_por)}</small>` : ''}</div>
+          <div class="fila__v"><b>${plata(x.valor)}</b><span class="badge badge--${x.estado === 'llego' ? 'ok' : x.estado ? 'mal' : 'co'}">${x.estado === 'llego' ? 'Llegó' : x.estado ? 'No llegó' : 'Por revisar'}</span></div>
+          <div class="tr-acc">${pago ? botonFoto(recordarPago(pago)) : ''}${x.estado ? `<button type="button" class="enlace" ${ds('')} aria-label="Volver a revisar ${pl}">Deshacer</button>` : `<button type="button" class="btn btn--claro btn--chico" ${ds('no_llego')} aria-label="${pl}: no llegó">No llegó</button><button type="button" class="btn btn--pet btn--chico" ${ds('llego')} aria-label="${pl}: llegó al banco">Llegó</button>`}</div></div>`;
+      }).join('')}</div>`;
+  };
+  // Lo que conviene mirar ese día; va también en el mensaje
+  const porMirar = (c, d) => {
+    const l = c.transfer?.lista || [], ks = c.lista.flatMap((t) => t.cuentas.consignaciones || []).filter((k) => k.estado === 'pendiente'), hoy = d === hoyStr();
+    const viejos = hoy ? abiertas().filter((e) => e.tipo === 'diario' && Date.now() - ms(e.entrada_en) > 7 * 864e5) : [], falta = l.filter((x) => !x.estado), no = l.filter((x) => x.estado === 'no_llego'), rep2 = l.filter((x) => x.repetida);
+    return [falta.length && `${plural(falta.length, 'transferencia', 'transferencias')} sin revisar por ${plata(RD.total(falta))}`, no.length && `${plural(no.length, 'transferencia no llegó', 'transferencias no llegaron')} al banco: ${no.map((x) => C.mostrar(x.placa)).join(', ')}`,
+      rep2.length && `Número de comprobante repetido: ${rep2.map((x) => C.mostrar(x.placa)).join(', ')}`, ks.length && `${plural(ks.length, 'consignación', 'consignaciones')} por verificar por ${plata(RD.total(ks))}`,
+      viejos.length && `${plural(viejos.length, 'carro diario lleva', 'carros diarios llevan')} más de 7 días adentro: ${viejos.slice(0, 5).map((e) => C.mostrar(e.placa)).join(', ')}${viejos.length > 5 ? '…' : ''}`,
+      hoy && c.sinHorario && 'Mañana falta gente en Horarios'].filter(Boolean);
+  };
+  const enviarReporteDia = () => {
+    const d = elDia(), c = cierres?.dia === d ? cierres : null; if (!c?.lista) return;
+    const texto = RD.dia({ fecha: fechaLarga(d), revisar: porMirar(c, d), transfer: c.transfer?.lista || [],
+      // Lo de gerencia y administración: carros, mensualidades y abonos que no pasaron por la caja
+      admin: (c.recibieron || []).reduce((s, q) => ({ efectivo: s.efectivo + Number(q.efectivo), transferencias: s.transferencias + Number(q.transferencia), tarjeta: s.tarjeta + Number(q.tarjeta) }), { efectivo: 0, transferencias: 0, tarjeta: 0 }),
+      turnos: [...c.lista].reverse().map((t) => ({ quien: t.participantes?.join(' y ') || t.abierto_por_nombre, franja: FR[t.franja], efectivo: t.cuentas.efectivo, transferencias: t.cuentas.transferencias, tarjeta: t.cuentas.tarjeta, gastos: t.cuentas.gastos, pendiente: t.cuentas.pendiente })) });
+    abrir(`<h2 id="dlg-t">Enviar el reporte</h2><p>Se abre WhatsApp para que usted elija el chat o el grupo.</p><label for="rd-txt">Mensaje</label><textarea id="rd-txt" class="campo" rows="12">${esc(texto)}</textarea>${pie('Abrir WhatsApp')}`, () => { window.open(RD.enlace($('#rd-txt').value), '_blank', 'noopener'); });
+  };
   const pintarDia = () => {
     const d = elDia(), f = new Date(d + 'T12:00:00-05:00').toLocaleDateString('es-CO', { ...TZ, weekday: 'long', day: 'numeric', month: 'long' });
     $('#dia-t').textContent = d === hoyStr() ? 'Hoy · ' + f : f.charAt(0).toUpperCase() + f.slice(1);
     $('#dia-sig').disabled = d === hoyStr();
     const c = cierres?.dia === d ? cierres : null, l = c?.lista;
     $('#dia-agregar').hidden = !jefe;
-    if (!l) { $('#dia-kpis').innerHTML = ''; $('#dia-especiales').innerHTML = ''; $('#dia-carros').innerHTML = ''; $('#dia-meses').innerHTML = ''; $('#dia-turnos').innerHTML = `<p class="vacio">${c?.error ? esc(c.error) : 'Cargando…'}</p>`; return; }
+    if (!l) { $('#dia-kpis').innerHTML = ''; $('#dia-especiales').innerHTML = ''; $('#dia-carros').innerHTML = ''; $('#dia-meses').innerHTML = ''; $('#dia-reporte').innerHTML = ''; $('#dia-transfer').innerHTML = ''; $('#dia-turnos').innerHTML = `<p class="vacio">${c?.error ? esc(c.error) : 'Cargando…'}</p>`; return; }
     const suma = (k) => l.reduce((s, t) => s + (t.cuentas[k] || 0), 0), nG = l.reduce((s, t) => s + t.cuentas.lista.length, 0);
     $('#dia-kpis').innerHTML = !l.length ? '' : kpi('Cobrado', plata(suma('efectivo') + suma('transferencias') + suma('tarjeta')), carros(suma('carros_ef') + suma('carros_tr') + suma('carros_tj')), true)
       + kpi('Efectivo a entregar', menos(suma('debe')), 'Ya sin gastos') + kpi('Transferencias', plata(suma('transferencias')), carros(suma('carros_tr'))) + kpi('Tarjeta', plata(suma('tarjeta')), carros(suma('carros_tj'))) + kpi('Gastos', plata(suma('gastos')), plural(nG, 'gasto', 'gastos'))
       + (suma('consignado') ? kpi('Consignado', plata(suma('consignado')), 'De estos turnos') : '');
+    const mirar = jefe && c.transfer ? porMirar(c, d) : [];
+    $('#dia-reporte').innerHTML = !jefe || !c.transfer || !(l.length || c.recibieron?.length) ? '' : `${mirar.length ? `<div class="cuadre cuadre--amb">${ic('alerta')}<div><b>Para revisar</b>${mirar.map((x) => `<p>${esc(x)}.</p>`).join('')}</div></div>` : ''}<button type="button" class="btn btn--wa btn--bloque" data-reporte-dia>${ic('wa')}<span>Enviar reporte por WhatsApp</span></button>`;
+    $('#dia-transfer').innerHTML = jefe && c.transfer ? verTransfer(c) : '';
     const adm = c.admin?.carros ? `<div class="tarjeta"><b>Cobros de administración</b>${linea('Efectivo', plata(c.admin.efectivo))}${linea('Transferencias', plata(c.admin.transferencias))}${linea('Tarjeta', plata(c.admin.tarjeta))}<p class="nota nota--0">${carros(c.admin.carros)} de administradores y gerentes. No están en la caja de ningún turno.</p></div>` : '';
     // Por nombre, para cuadrar lo que cada uno tiene en la mano
     const porMedio = (q, k) => [['efectivo', 'efectivo'], ['transferencia', 'transferencia'], ['tarjeta', 'tarjeta']].filter(([m]) => Number(q[`${k}_${m}`])).map(([m, t]) => `${t} ${plata(q[`${k}_${m}`])}`).join(' · ') || plata(0);
@@ -1108,7 +1222,7 @@
       ${!liquidado(t) ? linea('Por consignar', menos(c.pendiente ?? c.debe)) : t.neto != null ? linea('Al cerrar', resultado(t)) : linea(t.pendiente != null ? 'Pendiente en mano al cerrar' : 'Debía tener al cerrar', menos(t.esperado)) + linea('Contó', plata(t.contado)) + linea('Resultado', resultado(t))}
       ${t.motivo ? `<div class="alerta">Motivo: ${esc(t.motivo)}</div>` : ''}
       ${t.cerrado_por_nombre && t.cerrado_por !== t.abierto_por ? `<div class="alerta alerta--info">Lo cerró ${esc(t.cerrado_por_nombre)}.</div>` : ''}
-      ${corregido(t) ? `<div class="alerta">Después de cerrar se corrigieron o agregaron cobros. Ahora el efectivo daría ${menos(c.debe)}, las transferencias ${plata(c.transferencias)} y la tarjeta ${plata(c.tarjeta)}.</div>` : ''}
+      ${corregido(t) ? `<div class="alerta">Después de cerrar se corrigieron o agregaron cobros. Ahora el efectivo daría ${menos(c.debe)}, las transferencias ${plata(c.transferencias)} y la tarjeta ${plata(c.tarjeta)}.${t.ajuste ? ' Lo que debe el empleado ya se corrigió.' : ''}</div>` : ''}
       ${(() => { const l = (cierres?.meses || []).filter((x) => x.turno_id === t.id); return l.length ? `<h3 class="t-sec">Mensualidades</h3><div class="lista">${l.map((x) => filaMes(x, false, true)).join('')}</div>` : ''; })()}
       ${c.lista.length ? `<h3 class="t-sec">Gastos</h3><div class="lista">${c.lista.map((g) => filaGasto(g)).join('')}</div>` : ''}
       ${c.consignaciones?.length ? `<h3 class="t-sec">Consignaciones</h3><div class="lista">${c.consignaciones.map((k) => filaConsig(k, t.id)).join('')}</div>` : ''}
@@ -1400,7 +1514,7 @@
   const irRep = (n) => { rep = n; repDatos = null; cargarRep(); };
   const cargarRep = async () => {
     const mio = ++turnoRep; repError = ''; pintarRep();
-    try { const r = await rpc('parq_quincena', repArgs()); if (mio !== turnoRep) return false; repDatos = r; }
+    try { const [r, rev] = await Promise.all([rpc('parq_quincena', repArgs()), rpc('parq_quincena_revisar', repArgs())]); if (mio !== turnoRep) return false; repDatos = { ...r, revisar: rev }; }
     catch (e) { if (mio !== turnoRep) return false; repDatos = null; repError = textoLectura(e); }
     pintarRep(); return !repError;
   };
@@ -1420,7 +1534,10 @@
       const av = [x.turnos && VINCULO[x.vinculo], x.otros && `${plural(x.otros, 'día', 'días')} de otro turno o incapacidad: no suman`, x.cambio && e && 'Cambió después de enviar'].filter(Boolean);
       return `<tr><th scope="row">${esc(x.nombre)}${x.pagado ? ' 🔒' : ''}${av.map((t) => `<small class="rep__av">${esc(t)}</small>`).join('')}</th><td>${x.d}</td><td>${x.n}</td><td>${x.c1}</td><td>${x.c2}</td><td>${x.f || '–'}</td><td class="rs--t">${x.turnos}</td><td class="rep__v">${x.valor == null ? '–' : `<b>${plata(x.total)}</b><small>× ${plata(x.valor)}</small>`}</td></tr>`;
     };
-    poner(c, `${arriba}<p class="rep__e">${est}</p>
+    // Quien estaba en el horario y no abrió ni entró al turno: si otro lo cubrió, se le pasa
+    const rv = pagado ? [] : r.revisar || [];
+    const noVino = !rv.length ? '' : `<div class="alerta rep-rv"><p><b>El horario no coincide con quién trabajó.</b> Corríjalo antes de enviar: se paga lo que diga el horario.</p>${rv.map((x) => `<p>${esc(fechaLarga(x.dia))}, ${esc(x.horario.toLowerCase())}: estaba ${esc(x.nombre)} y no abrió turno.${x.cubrieron.length ? x.cubrieron.map((q) => ` <button type="button" class="btn btn--claro btn--chico" data-cubrio="${esc([x.persona, x.dia, x.orden, q.persona].join('|'))}">Lo cubrió ${esc(q.nombre)}</button>`).join('') : ' Nadie más figura en ese turno.'}</p>`).join('')}</div>`;
+    poner(c, `${arriba}<p class="rep__e">${est}</p>${noVino}
       ${cambio && !pagado ? '<div class="alerta">El horario cambió después de enviar el reporte. Actualícelo para que Nómina pague lo correcto.</div>' : ''}
       ${k.con.length ? `<div class="hs-rueda"><table class="res rep__t"><thead><tr><th></th><th scope="col" title="Día">D</th><th scope="col" title="Noche">N</th><th scope="col" title="Celador parqueadero">C1</th><th scope="col" title="Celador bomba">C2</th><th scope="col" title="Faltas: no se pagan">F</th><th scope="col">Turnos</th><th scope="col">Total</th></tr></thead>
         <tbody>${k.con.map(fila).join('')}</tbody><tfoot><tr><th scope="row">Total</th><td colspan="5"></td><td class="rs--t">${k.turnos}</td><td class="rep__v"><b>${plata(k.plata)}</b></td></tr></tfoot></table></div>` : '<p class="vacio">Esa quincena no tiene turnos en el horario.</p>'}
@@ -1434,6 +1551,7 @@
     const k = repCuentas(), e = repDatos.reporte, args = repArgs(); if (!k.turnos || e?.estado === 'pagado') return;
     abrir(`<h2 id="dlg-t">${e ? '¿Actualizar el reporte enviado?' : '¿Enviar la quincena a Nómina?'}</h2><p>Del ${esc(repTitulo())}</p>
       ${linea('Empleados por turno', num(k.porPagar.length))}${linea('Turnos', num(k.porPagar.reduce((t, x) => t + x.turnos, 0)))}${linea('Total estimado', plata(k.plata))}
+      ${repDatos.revisar?.length ? `<div class="alerta alerta--mal">Hay ${plural(repDatos.revisar.length, 'turno', 'turnos')} en que el horario no coincide con quién trabajó. Revíselos antes de enviar.</div>` : ''}
       ${k.fuera.length ? `<div class="alerta">Estos tienen turnos pero no se pagan por turno: ${esc(k.fuera.map((x) => x.nombre).join(', '))}.</div>` : ''}
       ${repDatos.hasta > hoyStr() ? `<div class="alerta">La quincena todavía no termina: también cuentan los turnos ya puestos hasta el ${Number(repDatos.hasta.slice(8))}. Si algo cambia, actualice el reporte.</div>` : ''}
       ${e ? '<p>Reemplaza lo que se había enviado. A quien ya se le pagó no se le cambia nada.</p>' : ''}${pie(e ? 'Actualizar' : 'Enviar')}`, async () => {
@@ -1838,6 +1956,13 @@
         pintarSemana(); cargarSemana(true);
       });
     }
+    if (jefe) $('#rep-cuerpo').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-cubrio]'); if (!b) return;
+      const [p, dd, o, q] = b.dataset.cubrio.split('|'), x = repDatos?.revisar?.find((y) => y.persona === p && y.dia === dd && String(y.orden) === o), quien = x?.cubrieron.find((y) => y.persona === q); if (!quien) return;
+      abrir(`<h2 id="dlg-t">¿${esc(quien.nombre)} cubrió ese turno?</h2><p>${esc(fechaLarga(dd))}, ${esc(x.horario.toLowerCase())}. El turno pasa a ${esc(quien.nombre)} y a ${esc(x.nombre)} le queda la falta: ese día no se le paga.</p>${pie('Sí, cambiarlo')}`, async () => {
+        await cola; await rpc('parq_cubrio', { p_persona: p, p_dia: dd, p_orden: Number(o), p_quien: q }); await Promise.all([cargarSemana(true), cargarRep()]); avisar('Horario corregido.', 'ok');
+      }, true);
+    });
     document.addEventListener('click', (e) => {
       const x = e.target.closest('[data-celda],[data-persona],[data-dia],[data-pincel],[data-turno-fijo],[data-auto],[data-modo],[data-crear-doce],[data-excel-horario],[data-preparar],[data-copiar-semana],[data-borrar-semana],[data-editar-horarios],[data-rep],#sem-ant,#sem-sig'); if (!x) return;
       if (x.id === 'sem-ant') return moverSemana(-1);
@@ -1873,7 +1998,7 @@
   // Sin turno propio no se registra nada (el servidor tampoco deja). El administrador y el gerente sí pueden
   const turnoListo = (seguir) => {
     if (puedeCaja()) return true;
-    const t = D.turno, entra = t && Date.now() < ms(t.hasta) && t.participantes?.length < 2;
+    const t = D.turno, entra = t && Date.now() < ms(t.hasta) && !porRecibir(t) && t.participantes?.length < 2;
     abrir(`<h2 id="dlg-t">Primero ${entra ? 'entre al turno' : 'abra su turno'}</h2><p>${entra ? `Está abierto el de <b>${esc(t.participantes.join(' y '))}</b>. Si trabajan juntos, comparten la caja.` : 'Así lo que cobre queda en su caja, que empieza en $ 0.'}</p>${pie(entra ? 'Entrar y seguir' : 'Abrir y seguir')}`,
       async () => { await abrirTurno(); seguir(); return false; }, true);
     return false;
@@ -1883,7 +2008,14 @@
     if (!aviso) await cargar();
     const t = turnoDe(id)?.t;
     if (!t || t.debe == null) { if (dlg.open) dlg.close(); return avisar(ERRORES.TURNO_CERRADO, 'mal'); }
+    // Para el mensaje del grupo: las transferencias que se cobraron en este turno
+    let transfer = [];
+    try {
+      const [c, m] = await Promise.all(['parq_estadias', 'parq_mensualidades'].map((x) => todas(() => sb.from(x).select(x === 'parq_estadias' ? 'id,placa,cobrado,salida_en,referencia,cobro_anulado' : 'id,placa,valor,creado_en,foto,anulado').eq('turno_id', t.id).eq('medio', 'Transferencia').order('id'))));
+      transfer = [...c.filter((x) => !x.cobro_anulado).map((x) => ({ que: 'carro', placa: x.placa, valor: x.cobrado, en: x.salida_en, referencia: x.referencia })), ...m.filter((x) => !x.anulado).map((x) => ({ que: 'mes', placa: x.placa, valor: x.valor, en: x.creado_en, foto: x.foto }))];
+    } catch (e) { console.warn('[Parqueadero] transferencias del turno', e); transfer = null; }
     caja.cerrar(t, {
+      alGuardar: (x) => !transfer ? '' : `<a class="btn btn--wa btn--bloque" target="_blank" rel="noopener" href="${esc(RD.enlace(RD.turno({ nombre: nombreTurno(x), quien: x.participantes?.join(' y ') || x.abierto_por_nombre, efectivo: x.efectivo, transferencias: x.transferencias, tarjeta: x.tarjeta, gastos: x.gastos, consignado: x.consignado, pendiente: x.pendiente, transfer })))}">${ic('wa')}<span>Enviar reporte por WhatsApp</span></a>`,
       funcion: 'parq_cerrar_turno', datos: {},
       arriba: `<p>${esc(nombreTurno(t))}</p>${linea('Cobrado en efectivo · ' + carros(t.carros_ef), plata(t.efectivo))}${linea('Gastos', menos(-t.gastos))}${linea('Transferencias · ' + carros(t.carros_tr), plata(t.transferencias))}${linea('Tarjeta · ' + carros(t.carros_tj), plata(t.tarjeta))}${t.abonos_n ? linea('De eso, abonos de empresas', plata(t.abonos)) : ''}`,
       nota: t.participantes?.length > 1 ? 'El turno se cierra para las dos personas.' : '',
@@ -1910,10 +2042,20 @@
       finally { ocupado(b, false); }
     });
     document.addEventListener('click', async (e) => {
-      const x = e.target.closest('[data-abrir-turno],[data-cerrar-turno],[data-consignar],[data-reimp-consig],[data-reimp-cierre],[data-revisar-caja],[data-tc-saldo],[data-quitar-gasto],[data-ver-turno],#dia-ant,#dia-sig'); if (!x) return;
+      const x = e.target.closest('[data-abrir-turno],[data-cerrar-turno],[data-consignar],[data-reimp-consig],[data-reimp-cierre],[data-revisar-caja],[data-tc-saldo],[data-quitar-gasto],[data-ver-turno],[data-tr],[data-tr-dia],[data-reporte-dia],#dia-ant,#dia-sig'); if (!x) return;
       if ('reimpConsig' in x.dataset || 'reimpCierre' in x.dataset) return accionConsig(x);
       if (x.id === 'dia-ant') return moverDia(-1);
       if (x.id === 'dia-sig') return moverDia(1);
+      if ('reporteDia' in x.dataset) return enviarReporteDia();
+      if (x.dataset.trDia) { dia = x.dataset.trDia; cierres = null; pintarDia(); cargarDia(); return window.scrollTo(0, 0); }
+      if (x.dataset.tr) {
+        const [que, id, est] = x.dataset.tr.split('|'), t = cierres?.transfer?.lista.find((y) => y.id === id); if (!t || x.disabled) return;
+        ocupado(x, true); x.disabled = true;
+        try { await rpc('parq_transferencia_revisar', { p_que: que, p_id: id, p_estado: est || null }); Object.assign(t, { estado: est || null, pago_por: est ? yo.nombre : '' }); pintarDia(); }
+        catch (err) { avisar(textoError(err), 'mal'); cargarDia(); }
+        finally { ocupado(x, false); x.disabled = false; }
+        return;
+      }
       if ('verTurno' in x.dataset) { const t = cierres?.lista?.find((y) => y.id === x.dataset.verTurno); if (t) verTurno(t); return; }
       if ('quitarGasto' in x.dataset) {
         const g = D.turno?.lista?.find((y) => y.id === x.dataset.quitarGasto); if (!g) return;
@@ -2531,7 +2673,7 @@
       <label for="m-nota">Nota</label><input id="m-nota" class="campo" autocomplete="off" maxlength="300" value="${esc(m?.nota)}"></details>
       <div class="alerta" data-pregunta hidden><b>Este carro está adentro como diario.</b> ¿Esta vez paga?
         <div class="seg" role="group" aria-label="¿Esta vez paga?"><button type="button" data-conv="no" aria-pressed="false">Sí paga</button><button type="button" data-conv="si" aria-pressed="false">No paga</button></div></div>
-      ${pie('Guardar')}${m ? '<button type="button" class="enlace enlace--rojo" data-quitar>No sigue · dejar inactiva</button>' : ''}`, async (fm) => {
+      ${pie('Guardar')}${m ? '<button type="button" class="enlace enlace--rojo" data-quitar>No sigue · dejar inactiva</button><button type="button" class="enlace" data-cambiar-placa>Cambió de carro: cambiar la placa</button>' : ''}`, async (fm) => {
       const placa = m ? m.placa : C.normalizar($('#m-placa').value), empresa = $('#m-empresa').value.trim();
       if (!C.valida(placa)) throw new Error('PLACA_NO_VALIDA');
       if (!empresa) throw new Error('FALTA_EMPRESA');
@@ -2557,6 +2699,12 @@
       $('[data-pregunta]', f).hidden = true; $$('[data-conv]', f).forEach((x) => x.setAttribute('aria-pressed', 'false'));
     });
     $('[data-quitar]', f)?.addEventListener('click', () => ventanaEliminar(m));
+    $('[data-cambiar-placa]', f)?.addEventListener('click', () => abrir(`<h2 id="dlg-t">Cambiar la placa</h2><div class="dlg__placa">${chapa(m.placa)}<b>${esc(m.empresa)}</b></div><p>La empresa, la fecha de pago y los pagos pasan a la placa nueva. La anterior deja de ser mensual.</p>
+      <label for="k-placa">Placa nueva</label><input id="k-placa" class="campo chapa-campo" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="12">${campoMotivo}${pie('Cambiar placa')}`, async () => {
+      const p = C.normalizar($('#k-placa').value); if (!C.valida(p)) throw new Error('PLACA_NO_VALIDA');
+      const x = await rpc('parq_cambiar_placa_mensual', { p_placa: m.placa, p_nueva: p, p_motivo: motivo() });
+      D = { ...D, mensuales: D.mensuales.filter((y) => y.placa !== m.placa) }; ponerMensual(x); avisar(`${C.mostrar(m.placa)} ahora es ${C.mostrar(x.placa)}.`, 'ok');
+    }));
   };
   // Excel del mes (AAAA-MM): el resumen, todas las placas (con filtros de Excel) y los pagos registrados en el mes
   const armarExcel = async (elMes) => {
@@ -2752,7 +2900,7 @@
       <p>No puede quedar debiendo. Registre el pago y después sí la puede dejar inactiva.</p>
       <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button><button type="button" class="btn btn--rojo" data-pagar-mes="${esc(m.placa)}">Cobrar</button></div>`, null);
     abrir(`<h2 id="dlg-t">¿No sigue el próximo mes?</h2><div class="dlg__placa">${chapa(m.placa)}<b>${esc(m.empresa)}</b></div>
-      <p>Queda inactiva: desde la próxima entrada paga como diario.${dentro?.tipo === 'mensual' ? ' Como ya está adentro como mensual, esta vez sale sin cobro.' : ''}</p>
+      <p>Queda inactiva: desde la próxima entrada paga como diario.${dentro?.tipo === 'mensual' ? ` <b>Está adentro:</b> si no ha salido, empieza a pagar como diario ${m.vence ? `después del ${fechaDia(m.vence)}` : 'desde ahora'}.` : ''}</p>
       <p class="nota nota--0">Sus datos, sus pagos y las fotos quedan guardados en Inactivas. Si vuelve, se reactiva desde allí.</p>${campoMotivo}${pie('Dejar inactiva')}`, async () => {
       const r = await rpc('parq_retirar_mensual', { p_placa: m.placa, p_motivo: motivo() });
       D = { ...D, mensuales: D.mensuales.filter((x) => x.placa !== m.placa), inactivos: [...(D.inactivos || []).filter((x) => x.placa !== m.placa), r].sort((a, b) => a.placa.localeCompare(b.placa)) };

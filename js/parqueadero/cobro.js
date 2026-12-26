@@ -38,6 +38,15 @@
   /* Qué vehículo parece por la placa; carro y mula tienen placas iguales: hay que preguntar */
   const parece = (p) => esTrailer(p) ? 'trailer' : /^[A-Z]{3}\d{2}[A-Z]$/.test(p) ? 'moto' : null;
 
+  /* ¿Se escribió mal? Una sola diferencia: una letra o número cambiado, dos seguidos al revés, o uno de más o de menos */
+  const parecidas = (a, b) => {
+    if (a === b || a.length < 5 || b.length < 5 || Math.abs(a.length - b.length) > 1) return false;
+    let i = 0; while (i < a.length && a[i] === b[i]) i++;
+    if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+    const [larga, corta] = a.length > b.length ? [a, b] : [b, a];
+    return larga.slice(i + 1) === corta.slice(i);
+  };
+
   const tiempo = (ms) => {
     const min = Math.max(0, Math.floor(ms / 60000)), d = Math.floor(min / 1440), h = Math.floor((min % 1440) / 60), m = min % 60;
     if (d) return `${d} día${d === 1 ? '' : 's'}${h ? ` y ${h} h` : ''}`;
@@ -60,7 +69,7 @@
     return { k: faltan >= 0 ? (faltan <= 5 ? 'amb' : 'ok') : plazo && plazo >= hoy ? 'plazo' : 'mal', meses, faltan };
   };
 
-  const api = { masMeses, estadoMes, normalizar, valida, comun, esTrailer, mostrar, calcular, cuenta, parece, tiempo };
+  const api = { masMeses, estadoMes, normalizar, valida, comun, esTrailer, mostrar, calcular, cuenta, parece, parecidas, tiempo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.ParqCobro = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -524,3 +524,11 @@ input[type=date].campo,input[type=time].campo{min-width:0;padding:0 10px;-webkit
 .rp-barras i{display:block;width:72%;max-width:24px}.rp-barras i:first-of-type{border-radius:4px 4px 0 0}
 .rp-barras button[aria-pressed="true"]{background:var(--tinte);color:var(--tinta);font-weight:700}
 .rp-det{margin-top:12px;padding-top:12px;border-top:1px solid var(--sep);display:grid;gap:3px}
+
+/* Transferencias del día (SQL 90) */
+.fila--tr{flex-wrap:wrap}.tr-acc{flex:1 0 100%;display:flex;justify-content:flex-end;align-items:center;gap:8px}
+.tr-mal{color:var(--mal);font-weight:600}
+#placa-info .cuadre .btn+.btn{margin-top:8px}
+.rep-rv .btn{margin:6px 6px 0 0}
+#rd-txt{height:auto;line-height:1.45;resize:vertical}
+.dlg__caja .btn--wa{margin:8px 0 14px}

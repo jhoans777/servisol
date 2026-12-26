@@ -97,7 +97,7 @@
 
     /* ---------- Consignar y cerrar ----------
        t: { id, pendiente, debe, consignado, base } del turno, o null si solo se paga saldo anterior.
-       x (cerrar): { titulo, arriba, nota, funcion, datos, tiqueteCierre(turno) } */
+       x (cerrar): { titulo, arriba, nota, funcion, datos, tiqueteCierre(turno), alGuardar(turno)?: lo que se muestra encima de los tiquetes } */
     const ventana = (t, x, aviso = '', previo = {}) => {
       const cerrar = !!x, debe = est?.saldo?.total || 0, id = intento || (intento = raiz.crypto.randomUUID()), pend = t ? Number(t.pendiente) : 0;
       let enDuda = false, foto = previo.foto || null, sinFoto = false; // sinFoto: ya se le avisó que falta
@@ -134,7 +134,7 @@
         const lista = [];
         if (r.consignacion) lista.push({ nombre: 'consignación', lista: tiquete(r.consignacion, false) });
         if (cerrar) lista.push({ nombre: 'cierre', lista: x.tiqueteCierre(r.turno) });
-        ver(cerrar ? 'Turno cerrado' : 'Consignación guardada', lista, r.consignacion ? `<p>Imprima el tiquete y grápelo con la plata.</p>${!o.foto ? '' : foto ? '<p class="nota" data-tc-foto role="status">Subiendo la foto…</p>' : '<div class="alerta">Falta la foto del comprobante. Súbala desde la lista de consignaciones.</div>'}` : '');
+        ver(cerrar ? 'Turno cerrado' : 'Consignación guardada', lista, `${r.consignacion ? `<p>Imprima el tiquete y grápelo con la plata.</p>${!o.foto ? '' : foto ? '<p class="nota" data-tc-foto role="status">Subiendo la foto…</p>' : '<div class="alerta">Falta la foto del comprobante. Súbala desde la lista de consignaciones.</div>'}` : ''}${cerrar && x.alGuardar ? x.alGuardar(r.turno) : ''}`);
         if (r.consignacion && foto && o.foto) {
           const decir = (t) => { const e = $('[data-tc-foto]'); if (e) e.textContent = t; };
           o.foto.poner('consignacion', r.consignacion.id, foto).then(() => decir('Foto guardada.'), (e) => { const t = `La consignación sí quedó guardada. ${o.foto.mensaje(e)}`; decir(t); o.avisar(t, 'mal'); });

@@ -632,3 +632,14 @@ Archivo `89-parqueadero-reportes.sql`. Va después del 88. Solo lee: no crea tab
 - La plata y los carros que pagaron cuentan **el día en que se cobró**. Un turno de noche pasa de un día al otro, así que el total puede no coincidir con el cierre del día, que va por turnos.
 - Las mensualidades suman en el total vendido (las de caja y las que recibe gerencia), pero el mejor día se mide solo con los carros diarios. Los gastos van aparte, sin restarlos.
 - El pico (cuántos hubo adentro al mismo tiempo) depende de que se registren todas las salidas, también las de los mensuales.
+
+### Parqueadero: transferencias, saldos que se corrigen y ayudas (90)
+Archivo `90-parqueadero-transferencias.sql`. Va después del 89. Se puede repetir; no borra datos. Córralo **antes** de publicar la página: péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las cinco filas.
+- **Transferencias**: al cobrar se pide el número del comprobante. En **Turno → Cierre del día** el gerente ve cada una con su número y marca «Llegó» o «No llegó». Es solo un control: no cambia la caja. Las de antes del 27 de diciembre de 2026 no se cuentan como atrasadas.
+- **Saldos**: corregir, anular o agregar un cobro en efectivo de un turno ya cerrado cambia también lo que debe el empleado. Lo corregido antes de instalarlo no se recalcula.
+- **Mensual que se deja inactivo estando adentro**: paga como diario desde el día siguiente al último pagado.
+- **Turnos**: en la última media hora, quien llega abre el turno siguiente. Si el relevo no llega, el que sale puede cobrar 30 minutos más.
+- **Correcciones del empleado**: 10 minutos para corregir la placa, el vehículo o el medio de pago de lo que él registró. Queda en `web.parq_auditoria`.
+- **Nómina**: el reporte quincenal avisa si quien estaba en el horario no abrió turno, y permite pasarle ese turno a quien lo cubrió.
+
+Si vuelve a correr el 33, el 71, el 84 o el 86, corra otra vez el 90 al final.

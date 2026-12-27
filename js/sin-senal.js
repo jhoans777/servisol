@@ -11,8 +11,8 @@
 (function (raiz) {
   'use strict';
   /* ---------- Reglas (sin pantalla; pruebas/sin-senal.test.js) ---------- */
-  // Llenadero: placas → despachos → gastos. Parqueadero: entradas → salidas. Entre iguales, como se hicieron
-  const PESO = { placa: 0, placaBorrar: 0, nombre: 0, gasto: 2, gastoBorrar: 2, entrada: 0, salida: 1 };
+  // Llenadero: placas → despachos → gastos. Parqueadero: todo como se hizo, porque un carro puede salir y volver a entrar en el mismo corte
+  const PESO = { placa: 0, placaBorrar: 0, nombre: 0, gasto: 2, gastoBorrar: 2, entrada: 0, salida: 0 };
   const peso = (op) => PESO[op.t] ?? 1;
   const ordenar = (l) => [...l].sort((a, b) => peso(a) - peso(b) || a.n - b.n);
   // De qué registro es cada cosa: la corrección o la anulación de un despacho espera si el despacho no ha podido subir
@@ -80,7 +80,7 @@
     let ultima = 0;
     // Entra a la lista de una vez; la promesa termina cuando ya quedó guardado
     const poner = (x) => {
-      ultima = Math.max(ultima + 1, Date.now());
+      ultima = Math.max(ultima + 1, Date.now(), ...mem.map((x) => x.n + 1)); // aunque atrasen el reloj del equipo, lo nuevo va después
       const op = { k: uuid(), hecho: ahora(), ...x, n: ultima, usuario: yo };
       mem = [...mem, op];
       return escribir(op).then(() => op);

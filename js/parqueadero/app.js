@@ -331,7 +331,7 @@
     return Z.rpc(sb, 'parq_sin_senal', { p_op: { id: op.k, tipo: op.t, hecho: op.hecho, origen: op.origen, turno: op.turno, codigo: op.codigo, estadia: op.id, placa: e.placa, vehiculo: e.vehiculo,
       ...(op.t === 'entrada' ? { nombre: e.nombre, telefono: e.telefono } : { mensual: e.tipo === 'mensual', medio: e.medio, referencia: e.referencia, cobrado: e.cobrado, cedula: e.retira_cedula, retira: e.retira_nombre }) } }, 25000);
   };
-  // Sube primero las entradas y después las salidas. El servidor guarda cada una o la deja en la bandeja de revisión; solo entonces se quita de aquí
+  // Sube todo en el orden en que se hizo. El servidor guarda cada una o la deja en la bandeja de revisión; solo entonces se quita de aquí
   let vaciando = null, otra = false;
   const vaciar = () => {
     if (vaciando) { otra = true; return vaciando; }

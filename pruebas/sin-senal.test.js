@@ -15,7 +15,8 @@ const op = (k, t, n, x = {}) => ({ k, t, n, ...x });
 test('Llenadero sube placas → despachos → gastos; Parqueadero, entradas → salidas', () => {
   const l = [op('1', 'gasto', 1), op('2', 'desp', 2), op('3', 'placa', 3), op('4', 'desp', 4), op('5', 'gasto', 5), op('6', 'placa', 6)];
   assert.deepEqual(S.ordenar(l).map((x) => x.k), ['3', '6', '2', '4', '1', '5']);
-  assert.deepEqual(S.ordenar([op('1', 'salida', 1), op('2', 'entrada', 2), op('3', 'salida', 3), op('4', 'entrada', 4)]).map((x) => x.k), ['2', '4', '1', '3']);
+  // Parqueadero: el carro que sale y vuelve a entrar en el mismo corte sube en ese orden
+  assert.deepEqual(S.ordenar([op('4', 'salida', 4), op('2', 'salida', 2), op('1', 'entrada', 1), op('3', 'entrada', 3)]).map((x) => x.k), ['1', '2', '3', '4']);
   assert.equal(l[0].k, '1', 'no cambia la lista original');
 });
 
@@ -41,6 +42,10 @@ test('hora real de Colombia, identificador único y código OFF-XXXX sin repetir
 
 test('la cola queda en el equipo aunque se cierre la página, y cada persona envía solo lo suyo', async () => {
   const a = S.crear('prueba'); await a.abrir('ana');
+  const hoy = Date.now; Date.now = () => hoy() + 36e5; await a.poner({ t: 'reloj' }); Date.now = hoy; await a.poner({ t: 'despues' });
+  assert.deepEqual(a.lista().map((x) => x.t), ['reloj', 'despues'], 'si atrasan el reloj, el orden sigue');
+  const z = S.crear('prueba'); await z.abrir('ana'); await z.poner({ t: 'ultimo' }); assert.equal(z.lista().at(-1).t, 'ultimo'); assert.ok(z.lista().at(-1).n > z.lista()[1].n);
+  await a.releer(); for (const x of [...a.lista()]) await a.quitar(x.k);
   await a.poner({ t: 'gasto', d: { id: 'g1' }, origen: 'turno' }); await a.poner({ t: 'placa', d: { placa: 'ABC-123' }, origen: 'turno' });
   assert.deepEqual(a.lista().map((x) => x.t).sort(), ['gasto', 'placa']);
   for (const x of a.lista()) { assert.match(x.k, /^[0-9a-f-]{36}$/); assert.equal(x.usuario, 'ana'); assert.match(x.hecho, /-05:00$/); }

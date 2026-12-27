@@ -44,3 +44,9 @@ test('todas las casillas llevan borde y la hora sale en el archivo', () => {
   assert.match(s, /<left style="thin"><color rgb="FF7F7F7F"\/><\/left>/);
   assert.match(s, />7<\/t><\/r><r>.*?>\n5am–2pm<\/t>/);
 });
+
+test('el nombre tiene espacio y, si es largo, baja de renglón en vez de encogerse', () => {
+  const h = hoja(datos);
+  assert.ok(h.columnas[0].ancho >= 30);
+  assert.ok(h.filas[0][0].ajusta && !h.filas[0][0].encoge);
+});

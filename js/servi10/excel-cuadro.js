@@ -25,9 +25,9 @@
     return {
       nombre: 'Horario', titulo: 'Horario de turnos', arriba: [[{ v: `EDS Servi 10 · ${periodo}`, letra: GRIS }]],
       alto: 32, fijaNombre: true, imprime: true,
-      columnas: [{ t: 'Nombre', ancho: 20, letra: NEGRO, centro: false, cuadro: true },
+      columnas: [{ t: 'Nombre', ancho: 32, letra: NEGRO, centro: false, cuadro: true },
         ...dias.map((d) => ({ t: `${d.dia}\n${d.num}`, ancho: 8, letra: NEGRO, ajusta: true, cuadro: true, ...sombra(d) }))],
-      filas: [...filas.map((b) => Object.assign([{ v: b.nombre, negrita: true, cuadro: true, encoge: true }, ...b.celdas.map((c, i) => celda(c, dias[i]))], { alto: partido ? 42 : 34 })),
+      filas: [...filas.map((b) => Object.assign([{ v: b.nombre, negrita: true, cuadro: true, ajusta: true }, ...b.celdas.map((c, i) => celda(c, dias[i]))], { alto: partido ? 42 : 34 })),
         ...(novedades.length ? [Object.assign([], { alto: 10 }), Object.assign([{ v: novedades.map((n) => `${n.codigo}: ${n.texto}`).join('   ·   '), letra: GRIS }], { alto: 16 })] : [])],
     };
   };

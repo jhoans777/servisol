@@ -451,7 +451,7 @@
      1 · PLACA: registrar la entrada
      ========================================================= */
   const placaEscrita = () => C.normalizar($('#placa').value);
-  let guardando = false, queEntra = null, tipoElegido = false; // tipoElegido: lo tocaron; si no, se deduce de la placa
+  let guardando = false, queEntra = null, tipoElegido = false; // tipoElegido: lo tocaron; si no, se deduce de la placa y, si no se sabe, mula
   let modoCredito = false, empresaElegida = null;
   // Lo que se escribió la última vez que vino ese carro: se llena solo y se puede cambiar
   const conocidos = new Map(); let relojCli = 0;
@@ -462,7 +462,6 @@
       let c; try { c = await rpc('parq_cliente', { p_placa: p }); } catch { return; }
       conocidos.set(p, c);
       if (!c || placaEscrita() !== p || guardando) return;
-      if (!tipoElegido) { queEntra = c.vehiculo; tipoElegido = true; }
       for (const [i, v] of [['#q-nombre', c.nombre], ['#q-tel', c.telefono]]) if (!$(i).value) $(i).value = v || '';
       pintarPlaca();
     }, 350);
@@ -477,7 +476,7 @@
       return;
     }
     const p = placaEscrita(), ok = C.valida(p), m = mensualDe(p), e = adentroDe(p);
-    if (!tipoElegido) queEntra = C.parece(p) || (m && mesDe(m).k !== 'sin' ? m.vehiculo : null);
+    if (!tipoElegido) queEntra = conocidos.get(p)?.vehiculo || C.parece(p) || (m && mesDe(m).k !== 'sin' ? m.vehiculo : null) || 'mula';
     const obj = queEntra === 'objeto', tar = queEntra && tarifaDe(queEntra);
     $('#tipos').innerHTML || ($('#tipos').innerHTML = Object.entries(TIPOV).map(([k, [i, n]]) => `<button type="button" data-tipo="${k}"><span aria-hidden="true">${i}</span>${n}</button>`).join(''));
     $$('#tipos button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tipo === queEntra)));

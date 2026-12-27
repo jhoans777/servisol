@@ -935,9 +935,8 @@
       dias: dias.map((f) => ({ dia: DIAS[diaSem(f)], num: +f.slice(8), sombra: diaSem(f) === 0 || !!festivo(f) })),
       filas: lista.map((b) => ({ nombre: b.nombre, celdas: dias.map((f) => {
         const c = celdas[llave(b.id, f)]; if (!c) return null;
-        return c.novedad ? { codigo: c.novedad, tipo: 'novedad' } : { codigo: textoCelda(c).txt, tipo: 'turno' };
+        return c.novedad ? { codigo: c.novedad, tipo: 'novedad' } : { codigo: textoCelda(c).txt, tipo: 'turno', tramos: c.tramos || turnos.find((t) => t.id === c.turno_id)?.tramos };
       }) })),
-      turnos: turnos.filter((t) => usados.has(t.id)).map((t) => ({ codigo: t.codigo, horario: textoTramos(t.tramos) })),
       novedades: Object.entries(NOVEDADES).filter(([k]) => novUsadas.has(k)).map(([k, n]) => ({ codigo: k, texto: n.t })),
     });
     // Los totales van aparte para que el horario quede limpio

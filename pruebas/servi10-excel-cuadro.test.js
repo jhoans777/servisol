@@ -1,24 +1,32 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { hoja } = require('../js/servi10/excel-cuadro.js');
+const { hoja, horas } = require('../js/servi10/excel-cuadro.js');
 const X = require('../js/parqueadero/excel.js');
 
-const t = (codigo) => ({ codigo, tipo: 'turno' }), n = (codigo) => ({ codigo, tipo: 'novedad' });
+const H = { 2: [{ desde: '14:00', hasta: '22:00' }], 4: [{ desde: '10:00', hasta: '14:00' }, { desde: '16:00', hasta: '20:00' }], 7: [{ desde: '05:00', hasta: '14:00' }] };
+const t = (codigo) => ({ codigo, tipo: 'turno', tramos: H[codigo] }), n = (codigo) => ({ codigo, tipo: 'novedad' });
 const datos = {
   periodo: '16 al 18 de enero de 2027',
   dias: [{ dia: 'Sáb', num: 16, sombra: false }, { dia: 'Dom', num: 17, sombra: true }, { dia: 'Lun', num: 18, sombra: false }],
-  filas: [{ nombre: 'Ana', celdas: [t('7'), n('DES'), null] }, { nombre: 'Luis', celdas: [n('VAC'), t('2'), t('2')] }],
-  turnos: [{ codigo: '2', horario: '2 p. m. a 10 p. m.' }, { codigo: '7', horario: '5 a. m. a 2 p. m.' }],
+  filas: [{ nombre: 'Ana', celdas: [t('7'), n('DES'), null] }, { nombre: 'Luis', celdas: [n('VAC'), t('2'), t('4')] }],
   novedades: [{ codigo: 'DES', texto: 'Descanso' }],
 };
 
 test('cada casilla conserva su turno y solo usa blanco, negro y grises', () => {
   const h = hoja(datos);
   assert.deepEqual(h.filas[0].map((c) => c.v), ['Ana', '7', 'DES', '']);
-  assert.deepEqual(h.filas[1].map((c) => c.v), ['Luis', 'VAC', '2', '2']);
+  assert.deepEqual(h.filas[1].map((c) => c.v), ['Luis', 'VAC', '2', '4']);
   const colores = JSON.stringify(h).match(/#[0-9a-f]{6}/gi);
   assert.ok(colores.length);
   colores.forEach((c) => assert.ok(c.slice(1, 3) === c.slice(3, 5) && c.slice(3, 5) === c.slice(5, 7), c));
+});
+
+test('la hora va debajo del turno; el partido lleva dos renglones y el descanso ninguno', () => {
+  const h = hoja(datos);
+  assert.equal(h.filas[0][1].debajo, '5am–2pm');
+  assert.equal(h.filas[1][3].debajo, '10am–2pm\n4pm–8pm');
+  assert.equal(h.filas[0][2].debajo, undefined);
+  assert.equal(horas([{ desde: '04:00:00', hasta: '12:00:00' }, { desde: '13:30', hasta: '00:00' }]), '4am–12m\n1:30pm–12am');
 });
 
 test('el domingo va con sombra y el descanso se distingue de ella', () => {
@@ -28,14 +36,11 @@ test('el domingo va con sombra y el descanso se distingue de ella', () => {
   assert.notEqual(h.filas[0][2].fondo, h.columnas[2].fondo);
 });
 
-test('la leyenda trae las horas de los turnos y las novedades', () => {
-  const s = JSON.stringify(hoja(datos).filas);
-  ['Turno 2', '5 a. m. a 2 p. m.', 'Descanso'].forEach((x) => assert.ok(s.includes(x), x));
-});
-
-test('el libro guarda los turnos como número y pone la línea gris', () => {
-  const s = Buffer.from(X.libro([hoja(datos)])).toString('utf8');
-  assert.match(s, /<c r="B6" s="\d+"><v>7<\/v><\/c>/);
+test('todas las casillas llevan borde y la hora sale en el archivo', () => {
+  const h = hoja(datos);
+  [...h.columnas, ...h.filas[0], ...h.filas[1]].forEach((c) => assert.ok(c.cuadro));
+  const s = Buffer.from(X.libro([h])).toString('utf8');
   assert.match(s, /<borders count="4">/);
-  assert.match(s, /orientation="landscape"/);
+  assert.match(s, /<left style="thin"><color rgb="FF7F7F7F"\/><\/left>/);
+  assert.match(s, />7<\/t><\/r><r>.*?>\n5am–2pm<\/t>/);
 });

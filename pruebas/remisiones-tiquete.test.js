@@ -52,6 +52,18 @@ test('puente de la impresora: bytes ESC/POS, y si el puente falla usa el navegad
   assert.equal(await I.imprimir(T.remision(d)), 'navegador'); assert.equal(n, 1); T.imprimir = antes; I.registrar(null);
 });
 
+test('impresora de 80 mm: la firma va como dibujo y al final corta el papel', () => {
+  const lista = T.despacho({ numero: '0123', placa: 'ABC123', m3: 10, valor: 80000, firma: { trazos: 'M0 0L900 300M450 150', nombre: 'Ana Ejemplo' } });
+  const b = Buffer.from(I.escpos(T.sencillo(lista), 80)), marca = Buffer.from([0x1d, 0x76, 0x30, 0, 48, 0, 96, 0]), i = b.indexOf(marca);
+  assert.ok(i > 0, 'firma de 384 x 96 puntos');
+  const img = b.subarray(i + 8, i + 8 + 48 * 96), punto = (x, y) => (img[y * 48 + (x >> 3)] >> (7 - (x & 7))) & 1;
+  assert.ok(punto(192, 48) && !punto(300, 10), 'pinta el trazo y deja blanco lo demás');
+  assert.deepEqual([...b.subarray(i + 8 + img.length, i + 11 + img.length)], [0x1b, 0x61, 0]);
+  assert.deepEqual([...b.subarray(-4)], [0x1d, 0x56, 0x42, 0], 'corta');
+  assert.notDeepEqual([...I.escpos(lista, 58).slice(-4)], [0x1d, 0x56, 0x42, 0], 'la de 58 mm no tiene cuchilla');
+  assert.doesNotThrow(() => I.escpos([{ firma: 'dañada' }], 80));
+});
+
 test('QR: tamaño según el texto, las tres esquinas y límite claro', () => {
   assert.equal(Q.matriz('a').length, 21); assert.equal(Q.matriz(d.qr).length, 41 - 4 * (d.qr.length <= 84 ? 1 : 0) );
   const m = Q.matriz(d.qr), n = m.length;

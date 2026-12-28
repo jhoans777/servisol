@@ -13,7 +13,7 @@ const ARCHIVOS = ['entregas.html', 'remisiones.html', 'manifest.json', 'css/zona
   'js/remisiones/reportes.js', 'js/remisiones/vivo.js', 'js/remisiones/ajustes.js', 'js/remisiones/app.js', 'img/logo-servisol-nav.png', 'img/favicon.png', 'img/apple-touch-icon.png'];
 const COMUNES = ['css/zona.css', 'js/tema.js', 'js/vendor/supabase-2.120.0.js', 'js/supabase.js', 'js/zona.js', 'js/sin-senal.js', 'js/mi-turno.js', 'js/empresa.js', 'js/tiquete-termico.js', 'js/turnos-caja.js', 'js/parqueadero/excel.js',
   'img/logo-servisol-nav.png', 'img/favicon.png', 'img/apple-touch-icon.png'];
-const ARCHIVOS_LLENADERO = ['llenadero.html', 'manifest-llenadero.json', 'css/llenadero-placas.css', 'css/llenadero-remision.css', 'css/llenadero-empresas.css', 'css/llenadero-informes.css', 'css/llenadero-mes.css', 'js/vendor/jspdf-3.0.4.js', 'js/firma.js',
+const ARCHIVOS_LLENADERO = ['llenadero.html', 'manifest-llenadero.json', 'css/llenadero-placas.css', 'css/llenadero-remision.css', 'css/llenadero-empresas.css', 'css/llenadero-informes.css', 'css/llenadero-mes.css', 'js/vendor/jspdf-3.0.4.js', 'js/firma.js', 'js/impresora.js',
   'js/llenadero/medidor.js', 'js/llenadero/reportes.js', 'js/llenadero/precios.js', 'js/llenadero/logo.js', 'js/llenadero/comprobantes.js', 'js/llenadero/remision.js', 'js/llenadero/capacidad.js', 'js/llenadero/empresa-campo.js', 'js/llenadero/placas.js', 'js/llenadero/cuenta.js',
   'js/llenadero/soporte.js', 'js/llenadero/pago-viajes.js', 'js/llenadero/empresas.js', 'js/llenadero/nuevo-cliente.js', 'js/llenadero/carpeta.js', 'js/llenadero/pagos-recientes.js', 'js/llenadero/mes.js', 'js/llenadero/informes.js', 'js/llenadero/app.js', ...COMUNES];
 const ARCHIVOS_PARQUEADERO = ['parqueadero.html', 'manifest-parqueadero.json', 'css/parqueadero.css', 'js/parqueadero/cobro.js', 'js/parqueadero/cuenta-cobro.js', 'js/parqueadero/reparto.js', 'js/parqueadero/turnos.js', 'js/parqueadero/excel-turnos.js',
@@ -21,7 +21,7 @@ const ARCHIVOS_PARQUEADERO = ['parqueadero.html', 'manifest-parqueadero.json', '
 // Al cambiar una lista se sube el número de su copia
 const PAGINAS = {
   'entregas.html': { copia: 'servisol-remisiones-3', archivos: ARCHIVOS },
-  'llenadero.html': { copia: 'servisol-llenadero-1', archivos: ARCHIVOS_LLENADERO },
+  'llenadero.html': { copia: 'servisol-llenadero-2', archivos: ARCHIVOS_LLENADERO },
   'parqueadero.html': { copia: 'servisol-parqueadero-4', archivos: ARCHIVOS_PARQUEADERO },
 };
 const PAGINA = Object.keys(PAGINAS).find((p) => self.registration.scope.endsWith('/' + p)) || 'entregas.html';

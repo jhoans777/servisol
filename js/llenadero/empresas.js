@@ -369,6 +369,7 @@ window.LlenEmpresas = (() => {
   };
   const imprimir = async () => {
     const b = $('#do-imprimir'); if (b.getAttribute('aria-busy')) return;
+    if (window.ServisolImpresora?.hayPuente()) return decir(fDoc, 'Este papel es de hoja carta: imprímalo desde un computador, o envíelo por WhatsApp.'); // la app de Android solo imprime tiquetes
     ocupado(b, true); decir(fDoc, '');
     try { await R.sacarPapel({ svg: D.svg(conFirma()), papel: 'carta', tam: '8.5in 11in', nombre: nombreDoc(doc) }); }
     catch (e) { console.warn('[Llenadero] imprimir:', e); decir(fDoc, 'No se pudo abrir la impresión. Intente de nuevo.'); }

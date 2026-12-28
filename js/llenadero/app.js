@@ -1153,6 +1153,9 @@
     telefonoDe: (empresa) => { const n = normCliente(empresa); return (n && S.clientes.find((c) => c.norm === n)?.telefono) || ''; },
   });
 
+  // Solo dentro de la app de Android (servisol-android)
+  if (window.ServisolAndroid?.elegir) { const b = $('#elegir-impresora'); b.hidden = false; b.addEventListener('click', () => window.ServisolAndroid.elegir().catch((e) => avisar(e.message, 'mal'))); }
+
   /* ---------- Arranque ---------- */
   Z.sesion({ etiqueta: 'Llenadero', app: 'llenadero', cache: 'llenp_', sinSenal: true, antesDeSalir: salir,
     alSalir: () => { localStorage.removeItem(clave('cache')); if (yo) Q.borrarFoto(); },

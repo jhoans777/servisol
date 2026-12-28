@@ -125,7 +125,9 @@ window.LlenRemision = (() => {
     btn.setAttribute('aria-busy', 'true'); decir('');
     try {
       await esperarNumero(); if (!dlg.open) return;
-      window.TiqueteTermico.imprimir(tiquete(datos()), { anchoMm: 80 });
+      // En la app de Android sale directo a la impresora (sin tildes ni eñes); en el navegador, por su ventana de imprimir
+      const l = tiquete(datos()), I = window.ServisolImpresora;
+      if (I?.hayPuente()) await I.imprimir(window.TiqueteTermico.sencillo(l), { anchoMm: 80 }); else window.TiqueteTermico.imprimir(l, { anchoMm: 80 });
     } catch (e) {
       console.warn('[Llenadero] imprimir:', e);
       decir('No se pudo abrir la impresión. Intente de nuevo.');

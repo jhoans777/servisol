@@ -1,20 +1,17 @@
-/* Servisol Group · Llenadero: ventana "Generar factura" (imprime la REMISIÓN de despacho o la envía por correo).
+/* Servisol Group · Llenadero: ventana "Generar factura" (imprime la REMISIÓN de despacho o la envía por WhatsApp).
    - Si falta la empresa o el conductor, esos campos suben y quedan listos para escribir.
-   - Lo que se escribe aquí (conductor, observaciones, otro correo) cambia el papel y el mensaje, no la venta: no se guarda nada en Supabase.
-   - Papel "Tiquete 80 mm": sale por la impresora térmica con el formato de js/tiquete-termico.js. El correo lleva siempre el PDF.
-   - El diseño del documento está en comprobantes.js; aquí solo van los datos y los botones.
-   - sacarPapel (imprimir) y compartir (correo) también los usan los papeles de Clientes → Empresas (empresas.js). */
+   - Lo que se escribe aquí (conductor, observaciones, otro WhatsApp) cambia el papel y el mensaje, no la venta: no se guarda nada en Supabase.
+   - Se imprime solo en tiquete de 80 mm, con el formato de js/tiquete-termico.js. Por WhatsApp va el PDF, con el diseño de comprobantes.js; aquí solo van los datos y los botones.
+   - sacarPapel (imprimir) y compartir (WhatsApp) también los usan los papeles de Clientes → Empresas (empresas.js). */
 window.LlenRemision = (() => {
   'use strict';
   const { $, $$, plata, num, soloNum, sinTildes } = window.Zona, C = window.LlenComprobantes;
   const dlg = $('#dlg-rem'), form = $('#form-rem'), est = $('.estado', form), faltan = $('#re-faltan'), tira = $('#re-tira');
-  const enviado = $('#re-enviado'), abrirGmail = $('#re-gmail'), copiarBtn = $('#re-copiar'), auto = $('#re-auto');
+  const enviado = $('#re-enviado'), abrirWa = $('#re-abrir-wa'), auto = $('#re-auto');
   const TZ = { timeZone: 'America/Bogota' }, CLAVES = ['senor', 'conductor'];
-  const CORREO = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
-  let despacho = () => null, correoDe = () => '', cargarClientes = async () => true;
+  let despacho = () => null, telefonoDe = () => '', cargarClientes = async () => true;
   let id = null, d = null, espera = 0, pdf = null, vez = 0;
-  let tocado = {};              // lo que la persona escribió a mano: { para, asunto, mensaje }
-  const bajados = new Set();    // nombres de PDF ya descargados (Chrome les agrega "(1)")
+  let tocado = {};              // lo que la persona escribió a mano: { tel, mensaje }
 
   const campo = (n) => form.elements[n];
   const celda = (n) => $(`[data-campo="${n}"]`, form);
@@ -29,20 +26,14 @@ window.LlenRemision = (() => {
       valor: d.valor,
       firma: (campo('firmar').checked && window.Firma?.mia()) || null };
   };
-  const papel = () => campo('papel').value;
-  // El papel que se usó la última vez en este equipo
-  const PAPEL = 'servisol-llenadero-papel';
-  const papelGuardado = () => { try { return localStorage.getItem(PAPEL); } catch { return null; } };
-  const guardarPapel = () => { try { localStorage.setItem(PAPEL, papel()); } catch {} };
   const tiquete = (r) => window.TiqueteTermico.despacho({ ...r, fecha: fechaVer(r), entrega: C.horaRem(r.entrega), salida: C.horaRem(r.salida) });
   const decir = (t) => { est.textContent = t; };
 
-  /* ---------- Nombre del archivo y mensaje del correo ---------- */
+  /* ---------- Nombre del archivo y mensaje ---------- */
   // {Empresa}-{DD-MM-YYYY}, sin lo que Windows no acepta en un nombre
   const nombreArchivo = (t) => t.replace(/[\u0000-\u001f/\\:*?"<>|]/g, ' ').trim().replace(/\s+/g, '-').replace(/-{2,}/g, '-').replace(/^[.-]+|-+$/g, '').slice(0, 90) || 'Sin-empresa';
   const nombreDoc = (r) => `${nombreArchivo(r.senor)}-${r.fecha.split('-').reverse().join('-') || 'sin-fecha'}`;
   const fechaVer = (r) => r.fecha.split('-').reverse().join('/');
-  const asuntoDe = (r) => `Remisión ${r.numero ? `No. ${r.numero}` : '(número pendiente)'} - Servisol Group | ${r.senor || 'Sin empresa'} (${fechaVer(r)})`;
   const mensajeDe = (r) => [
     'Buen día,', '', 'Compartimos la remisión de despacho de Servisol Group:', '',
     `Remisión: ${r.numero ? `No. ${r.numero}` : 'número pendiente'}`, `Fecha: ${fechaVer(r)}`, r.senor ? `Empresa: ${r.senor}` : null, r.placa ? `Placa: ${r.placa}` : null,
@@ -55,23 +46,21 @@ window.LlenRemision = (() => {
     clearTimeout(espera);
     const r = datos();
     $('#re-t').textContent = `Remisión ${r.numero ? 'No. ' + r.numero : '(número pendiente)'}`;
-    $('#re-previa').innerHTML = papel() === 'tiquete' ? window.TiqueteTermico.html(tiquete(r)) : C.remisionSvg(r, papel() === 'doble');
+    $('#re-previa').innerHTML = window.TiqueteTermico.html(tiquete(r));
     $('#re-valor').textContent = plata(r.valor);
-    if (!tocado.asunto) campo('asunto').value = asuntoDe(r);
     if (!tocado.mensaje) campo('mensaje').value = mensajeDe(r);
-    auto.hidden = !(tocado.asunto || tocado.mensaje);
+    auto.hidden = !tocado.mensaje;
   };
   // Con firma guardada puede ponerla o no; sin firma, se le ofrece crearla
   const verFirma = () => { const F = window.Firma, hay = !!F?.mia(); $('#re-firmar').hidden = !hay; $('#re-crear-firma').hidden = hay || !F?.puede(); };
   const cambio = () => { enviado.hidden = true; decir(''); };
   const marcarFaltan = () => CLAVES.forEach((n) => celda(n).classList.toggle('rem-c--falta', !campo(n).value.trim()));
-  // El correo guardado del cliente; si cambian la empresa o la placa del papel, cambia con ella (salvo que lo hayan escrito a mano)
-  const ponerCorreo = () => { if (!tocado.para) campo('para').value = correoDe({ empresa: real(campo('senor').value), placa: campo('placa').value, modo: d.modo }); };
+  // El celular guardado de la empresa; si cambian la empresa del papel, cambia con ella (salvo que lo hayan escrito a mano)
+  const ponerTel = () => { if (!tocado.tel) { const t = telefonoDe(real(campo('senor').value)); campo('tel').value = numeroWa(t) ? t : ''; } };
 
   const abrir = (cual) => {
     d = despacho(cual); if (!d) return;
-    id = cual; form.reset(); cambio();
-    if ([...campo('papel').options].some((o) => o.value === papelGuardado())) campo('papel').value = papelGuardado(); tocado = {}; campo('para').removeAttribute('aria-invalid');
+    id = cual; form.reset(); cambio(); tocado = {}; campo('tel').removeAttribute('aria-invalid');
     const senor = real(d.emp), conductor = real(d.ec), mio = ++vez;
     campo('senor').value = senor; campo('conductor').value = sinTildes(conductor) === sinTildes(senor) ? '' : conductor;
     campo('fecha').value = d.fecha; campo('placa').value = d.placa; campo('m3').value = d.m3;
@@ -81,8 +70,8 @@ window.LlenRemision = (() => {
     const sin = CLAVES.filter((n) => !campo(n).value);
     tira.prepend(...CLAVES.filter((n) => !sin.includes(n)).map(celda));
     faltan.replaceChildren(...sin.map(celda)); faltan.hidden = !sin.length;
-    marcarFaltan(); ponerCorreo();
-    cargarClientes().then((ok) => { if (ok && mio === vez && dlg.open) ponerCorreo(); }); // solo consulta la primera vez
+    marcarFaltan(); ponerTel();
+    cargarClientes().then((ok) => { if (ok && mio === vez && dlg.open) ponerTel(); }); // solo consulta la primera vez
     C.preparar().catch(() => {}); // deja lista la librería: compartir exige responder rápido al toque
     verFirma(); pintar();
     dlg.showModal(); dlg.scrollTop = 0;
@@ -104,9 +93,7 @@ window.LlenRemision = (() => {
     decir('');
   };
 
-  /* ---------- Imprimir: solo la remisión, en blanco (css/llenadero-remision.css) ---------- */
-  // 'mitad': la remisión ocupa la mitad de arriba de una hoja carta normal
-  const TAM = { mitad: '8.5in 11in', doble: '8.5in 11in', media: '8.5in 5.5in' };
+  /* ---------- Imprimir. sacarPapel es para las hojas carta de Clientes → Empresas (css/llenadero-remision.css) ---------- */
   let tLimpiar = 0, titulo = null;
   const limpiarImpresion = () => {
     clearTimeout(tLimpiar); window.removeEventListener('afterprint', trasImprimir);
@@ -138,91 +125,75 @@ window.LlenRemision = (() => {
     btn.setAttribute('aria-busy', 'true'); decir('');
     try {
       await esperarNumero(); if (!dlg.open) return;
-      const p = papel(), r = datos();
-      if (p === 'tiquete') return window.TiqueteTermico.imprimir(tiquete(r), { anchoMm: 80 });
-      await sacarPapel({ svg: C.remisionSvg(r, p === 'doble'), papel: p, tam: TAM[p], nombre: nombreDoc(r) });
+      window.TiqueteTermico.imprimir(tiquete(datos()), { anchoMm: 80 });
     } catch (e) {
       console.warn('[Llenadero] imprimir:', e);
       decir('No se pudo abrir la impresión. Intente de nuevo.');
     } finally { btn.removeAttribute('aria-busy'); }
   };
 
-  /* ---------- Enviar por correo (el último PDF se recuerda: el segundo toque es inmediato) ---------- */
-  const copiar = (t) => { try { return navigator.clipboard.writeText(t).then(() => true, () => false); } catch { return Promise.resolve(false); } };
-  const enlaceGmail = (para, asunto, mensaje) => 'https://mail.google.com/mail/?view=cm&fs=1' + (para ? `&to=${encodeURIComponent(para)}` : '') +
-    `&su=${encodeURIComponent(asunto)}&body=${encodeURIComponent(mensaje.replace(/\r?\n/g, '\r\n'))}`;
-  // Celular: comparte el archivo. Computador: lo descarga y abre Gmail con el mensaje escrito.
-  // hacer() → el PDF (o null si ya no hace falta); texto() → { asunto, mensaje }; alMostrar(para, gmail) pinta los botones de apoyo
-  const compartir = async ({ para, hacer, texto, decir, alMostrar }) => {
-    const archivos = celular() && !!navigator.canShare;
-    const copiado = archivos && para ? copiar(para) : Promise.resolve(false); // se copia de una, mientras el toque todavía cuenta
+  /* ---------- Enviar por WhatsApp (el último PDF se recuerda: el segundo toque es inmediato) ---------- */
+  // El número como lo pide wa.me. Un fijo no tiene WhatsApp: queda vacío y WhatsApp deja escoger el contacto
+  const numeroWa = (t) => { const x = String(t || '').trim(), n = x.replace(/\D/g, ''); return /^3\d{9}$/.test(n) ? `57${n}` : /^573\d{9}$/.test(n) || (x[0] === '+' && !n.startsWith('57') && n.length >= 8 && n.length <= 15) ? n : ''; };
+  // Una página no puede adjuntar sola en un chat. Celular: comparte el PDF y se escoge WhatsApp. Computador: lo descarga y abre el chat con el mensaje escrito.
+  // hacer() → el PDF (o null si ya no hace falta); texto() → el mensaje; alMostrar(enlace) pinta el botón de apoyo
+  const compartir = async ({ tel, hacer, texto, decir, alMostrar = () => {} }) => {
     const f = await hacer(); if (!f) return;
-    const { asunto, mensaje } = texto();
-    if (archivos && navigator.canShare({ files: [f] })) {
-      alMostrar(para, '');
-      const listo = await copiado;
-      decir(para ? (listo ? `Se copió ${para}: péguelo en "Para" al elegir su app de correo.` : `Destinatario: ${para}. Cópielo para pegarlo en "Para".`) : 'Elija su app de correo y escriba el destinatario.');
-      try { await navigator.share({ files: [f], title: asunto, text: mensaje }); return; }
+    const mensaje = texto();
+    if (celular() && navigator.canShare?.({ files: [f] })) {
+      decir('Escoja WhatsApp y después el contacto.');
+      try { await navigator.share({ files: [f], text: mensaje }); return decir(''); }
       catch (e) {
-        if (e.name === 'AbortError') return;
-        if (e.name === 'NotAllowedError') return decir('El PDF ya está listo: toque otra vez el botón del correo.');
+        if (e.name === 'AbortError') return decir('');
+        if (e.name === 'NotAllowedError') return decir('El PDF ya está listo: toque WhatsApp otra vez.');
       }
     }
-    // Computador: Gmail no deja adjuntar desde un enlace, así que el PDF queda en Descargas
-    const gmail = enlaceGmail(para, asunto, mensaje), repetido = bajados.has(f.name);
-    C.bajar(f); bajados.add(f.name);
-    const w = window.open(gmail, '_blank'); if (w) w.opener = null;
-    alMostrar(para, gmail);
-    decir(`El PDF quedó en Descargas como ${f.name}${repetido ? ' (si ya había uno igual, use el más reciente)' : ''}. ${w ? 'Adjúntelo en la pestaña de Gmail que se abrió.' : 'El navegador bloqueó la pestaña: toque "Abrir Gmail" y adjúntelo.'}${para ? '' : ' Falta escribir el destinatario.'}`);
-  };
-  const mostrarEnviado = (para, gmail) => {
-    copiarBtn.hidden = !para; copiarBtn.dataset.correo = para; $('span', copiarBtn).textContent = 'Copiar correo';
-    abrirGmail.hidden = !gmail; if (gmail) abrirGmail.href = gmail;
-    enviado.hidden = !(para || gmail);
+    C.bajar(f);
+    const enlace = `https://wa.me/${numeroWa(tel)}?text=${encodeURIComponent(mensaje)}`, w = window.open(enlace, '_blank'); if (w) w.opener = null;
+    alMostrar(enlace);
+    decir(`El PDF quedó en Descargas como ${f.name}. ${w ? 'Adjúntelo en el chat de WhatsApp que se abrió.' : 'El navegador bloqueó la pestaña de WhatsApp: permítala y toque otra vez.'}`);
   };
   const enviar = async () => {
-    const btn = $('#re-correo'); if (btn.getAttribute('aria-busy')) return;
-    const para = campo('para').value.trim(), malo = !!para && !CORREO.test(para);
-    campo('para').toggleAttribute('aria-invalid', malo);
-    if (malo) { decir('Revise el correo: escriba uno solo, ej. pagos@empresa.com'); return campo('para').focus(); }
+    const btn = $('#re-wa'); if (btn.getAttribute('aria-busy')) return;
+    const tel = campo('tel').value.trim(), malo = !!tel && !numeroWa(tel);
+    campo('tel').toggleAttribute('aria-invalid', malo);
+    if (malo) { decir('Revise el WhatsApp: un celular de 10 números que empiece por 3.'); return campo('tel').focus(); }
     btn.setAttribute('aria-busy', 'true'); cambio();
-    const claveDe = () => JSON.stringify([id, papel(), datos()]);
+    const claveDe = () => JSON.stringify([id, datos()]);
     try {
-      await compartir({ para, decir, alMostrar: mostrarEnviado, texto: () => ({ asunto: campo('asunto').value.trim(), mensaje: campo('mensaje').value }),
+      await compartir({ tel, decir, texto: () => campo('mensaje').value, alMostrar: (u) => { abrirWa.href = u; enviado.hidden = false; },
         hacer: async () => {
           await esperarNumero(); if (!dlg.open) return null;
           pintar();
           const r = datos(), clave = claveDe(), nombre = nombreDoc(r) + '.pdf';
-          const f = pdf?.clave === clave ? pdf.archivo : await C.remision(r, papel() === 'doble', nombre);
+          const f = pdf?.clave === clave ? pdf.archivo : await C.remision(r, false, nombre);
           if (!dlg.open || clave !== claveDe()) return null; // se cerró o cambió mientras se hacía
           pdf = { clave, archivo: f };
           return f;
         } });
-    } catch (e) { console.warn('[Llenadero] correo:', e); decir('No se pudo hacer el PDF. Revise la conexión e intente de nuevo.'); }
+    } catch (e) { console.warn('[Llenadero] WhatsApp:', e); decir('No se pudo hacer el PDF. Revise la conexión e intente de nuevo.'); }
     finally { btn.removeAttribute('aria-busy'); }
   };
 
   const iniciar = (o) => {
-    ({ despacho, correoDe, cargarClientes } = o);
+    ({ despacho, telefonoDe, cargarClientes } = o);
     form.addEventListener('input', (e) => {
       const t = e.target, n = t.name;
       if (n === 'm3') t.value = soloNum(t.value);
       t.removeAttribute('aria-invalid'); cambio();
-      if (n === 'papel') guardarPapel();
-      if (n === 'para') { tocado.para = true; return; }
-      if (n === 'asunto' || n === 'mensaje') { tocado[n] = true; auto.hidden = false; return; }
-      if (n === 'senor' || n === 'placa') ponerCorreo();
+      if (n === 'tel') { tocado.tel = true; return; }
+      if (n === 'mensaje') { tocado.mensaje = true; auto.hidden = false; return; }
+      if (n === 'senor') ponerTel();
       marcarFaltan(); clearTimeout(espera); espera = setTimeout(pintar, 150);
     });
     form.addEventListener('submit', (e) => { e.preventDefault(); imprimir(); }); // Enter también imprime...
-    form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input') && e.target.closest('.rem-noenter')) e.preventDefault(); }); // ...menos en el correo
-    auto.addEventListener('click', () => { tocado.asunto = tocado.mensaje = false; cambio(); pintar(); campo('asunto').focus(); });
-    $('#re-correo').addEventListener('click', enviar);
+    form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input') && e.target.closest('.rem-noenter')) e.preventDefault(); }); // ...menos en lo de WhatsApp
+    auto.addEventListener('click', () => { tocado.mensaje = false; cambio(); pintar(); campo('mensaje').focus(); });
+    $('#re-wa').addEventListener('click', enviar);
     $('#re-crear-firma').addEventListener('click', () => window.Firma.abrir());
     document.addEventListener('mi-firma', () => { if (dlg.open && d) { verFirma(); cambio(); pintar(); } });
-    copiarBtn.addEventListener('click', async () => { $('span', copiarBtn).textContent = await copiar(copiarBtn.dataset.correo) ? 'Copiado' : 'No se pudo copiar'; });
     dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest('[data-cerrar]')) dlg.close(); });
     dlg.addEventListener('close', () => { clearTimeout(espera); pdf = null; vez++; limpiarImpresion(); });
   };
-  return { iniciar, abrir, alActualizar, sacarPapel, limpiarImpresion, compartir, copiar, nombreArchivo, CORREO };
+  return { iniciar, abrir, alActualizar, sacarPapel, limpiarImpresion, compartir, nombreArchivo };
 })();

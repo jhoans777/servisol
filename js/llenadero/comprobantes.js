@@ -265,10 +265,6 @@
     dibujarRemision(k, r, RH, 'COPIA');
   };
 
-  const remisionSvg = (r, doble = false) => {
-    const out = [], h = doble ? RH * 2 : RH; dibujarHoja(lapizSvg(out), r, doble);
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${RW} ${h}" font-family="${LETRA_SVG}" style="stroke:none;stroke-width:0" role="img" aria-label="Vista previa de la remisión"><rect width="${RW}" height="${h}" fill="#fff"/>${out.join('')}</svg>`;
-  };
   const remision = async (r, doble, nombre) => {
     const J = await cargar(), h = doble ? RH * 2 : RH, p = new J({ unit: 'mm', format: [RW, h], orientation: h > RW ? 'portrait' : 'landscape' });
     dibujarHoja(lapizPdf(p), r, doble);
@@ -280,7 +276,7 @@
     a.href = u; a.download = f.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
   };
 
-  window.LlenComprobantes = { dia, agrupar, numRem, horaRem, remision, remisionSvg, preparar: cargar, bajar,
+  window.LlenComprobantes = { dia, agrupar, numRem, horaRem, remision, preparar: cargar, bajar,
     // Para los papeles de Clientes → Empresas (cuenta.js): los mismos lápices, letras y colores
     taller: { cargar, archivo, lapizPdf, lapizSvg, renglones, limpio, num, cifra, LETRA_SVG, color: { PET, SUAVE, NEGRO, ROJO, BORDE, FINA } } };
 })();

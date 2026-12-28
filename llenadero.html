@@ -557,21 +557,13 @@
         <fieldset><legend>Valor</legend>
           <div class="rem-val rem-val--total"><span>Total del despacho</span><b id="re-valor"></b></div>
         </fieldset>
-        <fieldset class="rem-noenter"><legend>Correo</legend>
-          <div class="rem-c"><label for="re-para">Para (correo)</label><input id="re-para" name="para" type="email" class="campo" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="pagos@empresa.com"></div>
-          <div class="rem-c"><label for="re-asunto">Asunto</label><input id="re-asunto" name="asunto" class="campo" autocomplete="off" maxlength="200"></div>
+        <fieldset class="rem-noenter"><legend>WhatsApp</legend>
+          <div class="rem-c"><label for="re-tel">Celular <small>(si lo deja vacío, escoge el contacto en WhatsApp)</small></label><input id="re-tel" name="tel" type="tel" inputmode="tel" class="campo" autocomplete="off" maxlength="25" placeholder="300 123 4567"></div>
           <div class="rem-c"><label for="re-mensaje">Mensaje</label><textarea id="re-mensaje" name="mensaje" class="campo rem-mensaje" rows="7" maxlength="1500"></textarea></div>
           <button type="button" class="enlace" id="re-auto" hidden>Volver al mensaje automático</button>
         </fieldset>
       </div>
       <div class="rem-vista">
-        <label for="re-papel">Papel</label>
-        <select id="re-papel" name="papel" class="campo">
-          <option value="mitad">Media hoja (en hoja Carta)</option>
-          <option value="doble">Original + Copia (hoja Carta completa)</option>
-          <option value="media">Papel ya cortado a media carta</option>
-          <option value="tiquete">Tiquete 80 mm (impresora térmica)</option>
-        </select>
         <label class="marca" id="re-firmar" hidden><input type="checkbox" name="firmar" checked><span>Poner mi firma</span></label>
         <button type="button" class="enlace" id="re-crear-firma" hidden>Agregar mi firma</button>
         <div class="rem-previa" id="re-previa"></div>
@@ -580,12 +572,11 @@
     <div class="rem-acc">
       <p class="estado" role="alert"></p>
       <div class="rem-enviado" id="re-enviado" hidden>
-        <button type="button" class="btn btn--claro btn--chico" id="re-copiar"><span>Copiar correo</span></button>
-        <a class="btn btn--claro btn--chico" id="re-gmail" target="_blank" rel="noopener">Abrir Gmail</a>
+        <a class="btn btn--claro btn--chico" id="re-abrir-wa" target="_blank" rel="noopener">Abrir WhatsApp</a>
       </div>
       <div class="rem-acc__2">
         <button type="submit" class="btn btn--rojo btn--alto" id="re-imprimir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H4v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7h-3M7 14h10v7H7z"/></svg><span>Imprimir</span></button>
-        <button type="button" class="btn btn--pet btn--alto" id="re-correo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg><span>Enviar por correo</span></button>
+        <button type="button" class="btn btn--pet btn--alto" id="re-wa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/></svg><span>Enviar por WhatsApp</span></button>
       </div>
     </div>
   </form>
@@ -664,9 +655,7 @@
     <div class="alerta alerta--ok" id="do-listo" hidden></div>
     <div class="rem-cols">
       <div class="rem-form">
-        <fieldset><legend>Correo</legend>
-          <div class="rem-c"><label for="do-para">Para (correo)</label><input id="do-para" name="para" type="email" class="campo" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="pagos@empresa.com"></div>
-          <div class="rem-c"><label for="do-asunto">Asunto</label><input id="do-asunto" name="asunto" class="campo" autocomplete="off" maxlength="200"></div>
+        <fieldset><legend>WhatsApp</legend>
           <div class="rem-c"><label for="do-mensaje">Mensaje</label><textarea id="do-mensaje" name="mensaje" class="campo rem-mensaje" rows="9" maxlength="1500"></textarea></div>
         </fieldset>
       </div>
@@ -694,14 +683,9 @@
     </div>
     <div class="rem-acc">
       <p class="estado" role="alert"></p>
-      <div class="rem-enviado" id="do-enviado" hidden>
-        <button type="button" class="btn btn--claro btn--chico" id="do-copiar"><span>Copiar correo</span></button>
-        <a class="btn btn--claro btn--chico" id="do-gmail" target="_blank" rel="noopener">Abrir Gmail</a>
-      </div>
-      <div class="rem-acc__2 rem-acc__3">
+      <div class="rem-acc__2">
         <button type="button" class="btn btn--rojo btn--alto" id="do-imprimir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H4v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7h-3M7 14h10v7H7z"/></svg><span></span></button>
-        <button type="button" class="btn btn--pet btn--alto" id="do-correo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg><span></span></button>
-        <button type="button" class="btn btn--claro btn--alto" id="do-wa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/></svg><span>WhatsApp</span></button>
+        <button type="button" class="btn btn--pet btn--alto" id="do-wa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/></svg><span>Enviar por WhatsApp</span></button>
       </div>
     </div>
   </form>

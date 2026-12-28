@@ -73,8 +73,6 @@
 .emp-ver{flex-wrap:wrap}
 #do-modo{margin-bottom:10px}#do-chips[hidden],#do-rango[hidden]{display:none}
 #do-previa[aria-busy=true]{opacity:.45}
-.rem-acc__3 #do-wa span{white-space:nowrap}
-@media (min-width:640px){.rem-acc__3{grid-template-columns:1.2fr 1.4fr .8fr}}
 
 /* Guía */
 .guia h3{margin:18px 0 6px;font-size:16px}

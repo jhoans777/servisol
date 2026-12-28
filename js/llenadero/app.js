@@ -1147,13 +1147,10 @@
     d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-cerrar]')) d.close(); });
   };
 
-  // remision.js: el correo se busca por la empresa; en contado, primero el de la placa
+  // remision.js: el celular se busca por la empresa
   LlenRemision.iniciar({
     despacho: (id) => S.disp.find((x) => x.id === id) || window.LlenEmpresas.despacho(id), cargarClientes,
-    correoDe: ({ empresa, placa, modo }) => {
-      const x = modo === 'Contado' && S.contado.find((c) => c.activo && c.norm === LlenCapacidad.normPlaca(placa)), n = normCliente(empresa);
-      return (x && x.correo) || (n && S.clientes.find((c) => c.norm === n)?.correo) || '';
-    },
+    telefonoDe: (empresa) => { const n = normCliente(empresa); return (n && S.clientes.find((c) => c.norm === n)?.telefono) || ''; },
   });
 
   /* ---------- Arranque ---------- */

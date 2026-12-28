@@ -70,7 +70,6 @@
   html.rem-imprime #rem-papel{display:block;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   /* Un pelo menos que la hoja, para que nunca salte a otra página */
   html.rem-imprime #rem-papel svg{display:block;width:100%;height:auto;max-height:5.48in;break-inside:avoid}
-  html.rem-imprime #rem-papel[data-papel=doble] svg{max-height:10.98in}
   html.rem-imprime #rem-papel[data-papel=carta] svg{max-height:10.98in}
   html.rem-imprime #rem-papel[data-papel=carta] svg+svg{break-before:page}
 }

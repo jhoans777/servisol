@@ -275,11 +275,11 @@ window.LlenEmpresas = (() => {
   };
 
   /* ---------- Los papeles: ver, imprimir y enviar ---------- */
-  const R = window.LlenRemision, dlgDoc = $('#dlg-doc'), fDoc = $('#form-doc'), enviado = $('#do-enviado');
+  const R = window.LlenRemision, dlgDoc = $('#dlg-doc'), fDoc = $('#form-doc');
   let doc = null, pdf = null; // pdf: el último archivo hecho; el segundo toque en el celular es inmediato
   const fechaArchivo = (f) => f.split('-').reverse().join('-');
   // Estado de cuenta: toda la deuda, o solo los viajes de un día o de unas fechas (periodo)
-  let ecDia = 'todo', ecDesde = '', ecHasta = '', ecAuto = {}; // ecAuto: el asunto y el mensaje que puso la página, para no pisar lo que la persona escriba
+  let ecDia = 'todo', ecDesde = '', ecHasta = '', ecAuto = ''; // ecAuto: el mensaje que puso la página, para no pisar lo que la persona escriba
   // Compras y pagos: lo calcula el servidor para unas fechas, aunque ya esté todo pagado
   let ecModo = 'debe', exDesde = '', exHasta = '', vezEx = 0;
   const pedirExtracto = async () => {
@@ -289,7 +289,7 @@ window.LlenEmpresas = (() => {
       if (mio !== vezEx || !dlgDoc.open || doc !== actual) return;
       doc = { tipo: 'extracto', empresa: det.empresa, correo: correo(det), fecha: hoyStr(), desde: x.desde, hasta: x.hasta, rango: [x.desde, x.hasta], anterior: n(x.anterior), compras: n(x.compras), pagos: n(x.pagos), final: n(x.final),
         movimientos: x.movimientos.map((y) => ({ ...y, compra: n(y.compra), pago: n(y.pago), placas: (y.placas || []).map(Cap.placaDisplay) })) };
-      pdf = null; enviado.hidden = true; decir(fDoc, ''); ponerTextos(); pintarDoc();
+      pdf = null; decir(fDoc, ''); ponerTextos(); pintarDoc();
     } catch (e) { if (mio === vezEx && dlgDoc.open) { decir(fDoc, mensaje(e)); if (doc.tipo !== 'extracto') ecModo = 'debe'; pintarEc(); } }
     finally { if (mio === vezEx) $('#do-previa').removeAttribute('aria-busy'); }
   };
@@ -314,14 +314,14 @@ window.LlenEmpresas = (() => {
     caja.hidden = !(f && doc.periodo);
     caja.textContent = !f ? '' : vacio ? `No hay viajes por pagar ${doc.periodo}. Escoja otras fechas.`
       : `${plural(doc.despachos.length, 'viaje', 'viajes')} ${doc.periodo}: ${plata(doc.saldo)}. ${resto > 0 ? `No incluye ${plata(resto)} de otras fechas.` : 'Es todo lo que debe.'}`;
-    $('#do-imprimir').disabled = $('#do-correo').disabled = $('#do-wa').disabled = vacio; $('#do-previa').hidden = vacio;
+    $('#do-imprimir').disabled = $('#do-wa').disabled = vacio; $('#do-previa').hidden = vacio;
   };
   const ponerTextos = () => {
-    const t = textos(doc), nuevo = { asunto: t.asunto, mensaje: t.mensaje.filter((l) => l != null).join('\n') };
-    for (const k of ['asunto', 'mensaje']) { const c = fDoc.elements[k]; if (c.value === (ecAuto[k] ?? '')) c.value = nuevo[k]; }
+    const nuevo = textos(doc).mensaje.filter((l) => l != null).join('\n'), c = fDoc.elements.mensaje;
+    if (c.value === ecAuto) c.value = nuevo;
     ecAuto = nuevo;
   };
-  const cambiarEc = () => { vezEx++; $('#do-previa').removeAttribute('aria-busy'); doc = datosEstado(); pdf = null; enviado.hidden = true; decir(fDoc, ''); ponerTextos(); pintarDoc(); };
+  const cambiarEc = () => { vezEx++; $('#do-previa').removeAttribute('aria-busy'); doc = datosEstado(); pdf = null; decir(fDoc, ''); ponerTextos(); pintarDoc(); };
   const datosAnticipo = (a) => ({ tipo: 'pago', anticipo: true, numero: null, empresa: a.empresa, correo: correo(a), fecha: a.fecha_pago, metodo: a.metodo, referencia: a.referencia || '', nota: a.nota || '', placas: [], despachos: [], valor: n(a.valor), saldo: 0, favor: n(a.valor),
     registrado: D.fecha(hoyStr(a.registrado_en)), anulado: a.estado === 'anulado' ? { motivo: a.motivo_anulacion } : null });
   // a: lo que sobró de este pago y quedó a favor
@@ -331,32 +331,27 @@ window.LlenEmpresas = (() => {
   const nombreDoc = (r) => `${R.nombreArchivo(r.empresa)}-${r.tipo === 'pago' ? (r.anticipo ? 'Pago-adelantado' : `Pago-${cifra(r.numero)}`) : r.tipo === 'extracto' ? 'ComprasYPagos' : 'EstadoDeCuenta'}-${r.rango ? [...new Set(r.rango)].map(fechaArchivo).join('-al-') : fechaArchivo(r.fecha)}`;
   const conSigno = (v) => (v < 0 ? `${plata(-v)} a su favor` : plata(v));
   const textos = (r) => (r.tipo === 'extracto' ? {
-    asunto: `Compras y pagos ${V.dias(r.desde, r.hasta)} - Servisol Group | ${r.empresa}`,
     mensaje: ['Buen día,', '', `Compartimos sus compras y pagos de agua ${V.dias(r.desde, r.hasta)}:`, '', `Empresa: ${r.empresa}`, `Saldo anterior: ${conSigno(r.anterior)}`, `Compras: ${plata(r.compras)}`, `Pagos: ${plata(r.pagos)}`,
       r.final > 0 ? `SALDO POR PAGAR: ${plata(r.final)}` : r.final < 0 ? `SALDO A SU FAVOR: ${plata(-r.final)}` : 'Su cuenta está al día.', '', 'Adjunto encontrará el detalle en PDF.', '', 'Servisol Group'],
   } : r.tipo === 'pago' ? {
-    asunto: `${r.anticipo ? 'Recibo de pago por adelantado' : `${r.ajuste ? 'Nota de ajuste' : 'Comprobante de pago'} No. ${cifra(r.numero)}`}${r.anulado ? ' (ANULADO)' : ''} - Servisol Group | ${r.empresa}`,
     mensaje: ['Buen día,', '', r.anulado ? `El pago${r.anticipo ? '' : ` No. ${cifra(r.numero)}`} fue anulado. Motivo: ${r.anulado.motivo}` : r.ajuste ? 'Le hicimos este ajuste a su cuenta:' : 'Confirmamos que recibimos su pago:', '',
       r.anticipo ? null : `${r.ajuste ? 'Nota' : 'Comprobante'}: No. ${cifra(r.numero)}`, `Fecha${r.ajuste ? '' : ' de pago'}: ${D.fecha(r.fecha)}`, `Método: ${r.metodo}${r.referencia ? ` (ref. ${r.referencia})` : ''}`,
       `Concepto: ${D.concepto(r)}`, `${r.anulado ? 'Valor anulado' : r.ajuste ? 'VALOR AJUSTADO' : 'VALOR PAGADO'}: ${plata(r.valor)}`,
       r.favor > 0 && !r.anulado ? `SALDO A SU FAVOR: ${plata(r.favor)}` : null,
       r.anulado || r.anticipo || r.saldo > 0 ? null : `PAZ Y SALVO ($ 0) al ${r.registrado}`, '', 'Adjunto encontrará el comprobante en PDF.', '', 'Servisol Group'],
   } : {
-    asunto: `Estado de cuenta - Servisol Group | ${r.empresa} (${r.periodo ? `viajes ${r.periodo}` : D.fecha(r.fecha)})`,
     mensaje: ['Buen día,', '', 'Compartimos su estado de cuenta de suministro de agua:', '', `Empresa: ${r.empresa}`, r.periodo ? `Viajes incluidos: ${r.periodo}` : `Fecha de corte: ${D.fecha(r.fecha)}`,
       `Despachos pendientes: ${r.despachos.length}`, r.saldo > 0 ? `TOTAL A PAGAR: ${plata(r.saldo)}` : 'Su cuenta está al día.', '', 'Adjunto encontrará el detalle en PDF.', '', 'Servisol Group'],
   });
   const conFirma = () => ({ ...doc, firma: doc.tipo === 'pago' && fDoc.elements.firmar.checked ? window.Firma?.mia() || null : null });
   const pintarDoc = () => { $('#do-firmar').hidden = doc.tipo !== 'pago' || !window.Firma?.mia(); $('#do-previa').innerHTML = D.svg(conFirma()); pintarEc(); };
   const abrirDoc = (r, listo = '') => {
-    doc = r; pdf = null; ecAuto = {}; fDoc.reset(); decir(fDoc, ''); enviado.hidden = true;
+    doc = r; pdf = null; ecAuto = ''; fDoc.reset(); decir(fDoc, '');
     const pago = r.tipo === 'pago';
     $('#do-t').textContent = r.anticipo ? `Pago por adelantado de ${r.empresa}` : pago ? `${r.ajuste ? 'Nota de ajuste' : 'Comprobante de pago'} No. ${cifra(r.numero)}` : `Estado de cuenta de ${r.empresa}`;
     $('#do-listo').textContent = listo; $('#do-listo').hidden = !listo;
     $('#do-imprimir span').textContent = pago ? 'Imprimir comprobante' : 'Imprimir';
-    $('#do-correo span').textContent = pago ? 'Enviar comprobante por correo' : 'Enviar por correo';
-    fDoc.elements.para.value = r.correo; fDoc.elements.asunto.value = fDoc.elements.mensaje.value = ''; ponerTextos();
-    fDoc.elements.para.removeAttribute('aria-invalid');
+    fDoc.elements.mensaje.value = ''; ponerTextos();
     window.LlenComprobantes.preparar().catch(() => {}); // deja lista la librería: compartir exige responder rápido al toque
     pintarDoc(); dlgDoc.showModal(); dlgDoc.scrollTop = 0; $('#do-imprimir').focus({ preventScroll: true });
   };
@@ -379,45 +374,18 @@ window.LlenEmpresas = (() => {
     catch (e) { console.warn('[Llenadero] imprimir:', e); decir(fDoc, 'No se pudo abrir la impresión. Intente de nuevo.'); }
     finally { ocupado(b, false); }
   };
-  const enviar = async () => {
-    const b = $('#do-correo'), campo = fDoc.elements.para, para = campo.value.trim(), malo = !!para && !R.CORREO.test(para); if (b.getAttribute('aria-busy')) return;
-    campo.toggleAttribute('aria-invalid', malo);
-    if (malo) { decir(fDoc, 'Revise el correo: escriba uno solo, ej. pagos@empresa.com'); return campo.focus(); }
-    ocupado(b, true); decir(fDoc, ''); enviado.hidden = true;
-    const mio = doc;
-    try {
-      await R.compartir({ para, decir: (t) => decir(fDoc, t), texto: () => ({ asunto: fDoc.elements.asunto.value.trim(), mensaje: fDoc.elements.mensaje.value }),
-        hacer: async () => {
-          const r = conFirma(), clave = JSON.stringify(r);
-          const f = pdf?.clave === clave ? pdf.f : await D.pdf(r, nombreDoc(r) + '.pdf');
-          if (!dlgDoc.open || doc !== mio) return null;
-          pdf = { clave, f }; return f;
-        },
-        alMostrar: (a, gmail) => {
-          const c = $('#do-copiar'), g = $('#do-gmail'); c.hidden = !a; c.dataset.correo = a; $('span', c).textContent = 'Copiar correo';
-          g.hidden = !gmail; if (gmail) g.href = gmail; enviado.hidden = !(a || gmail);
-        } });
-    } catch (e) { console.warn('[Llenadero] correo:', e); decir(fDoc, 'No se pudo hacer el PDF. Revise la conexión e intente de nuevo.'); }
-    finally { ocupado(b, false); }
-  };
-
-  // WhatsApp: en el celular se comparte el PDF; en el computador se descarga y se abre el chat del cliente con el mensaje escrito
   const porWa = async () => {
     const b = $('#do-wa'), mio = doc; if (b.getAttribute('aria-busy')) return;
     ocupado(b, true); decir(fDoc, '');
+    const e = lista?.find((x) => x.empresa === mio.empresa) || (det?.empresa === mio.empresa ? det : null);
     try {
-      const r = conFirma(), clave = JSON.stringify(r), f = pdf?.clave === clave ? pdf.f : await D.pdf(r, nombreDoc(r) + '.pdf');
-      if (!dlgDoc.open || doc !== mio) return;
-      pdf = { clave, f };
-      const texto = fDoc.elements.mensaje.value;
-      if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [f] })) {
-        try { return await navigator.share({ files: [f], text: texto }); }
-        catch (e) { if (e.name === 'AbortError') return; if (e.name === 'NotAllowedError') return decir(fDoc, 'El PDF ya está listo: toque WhatsApp otra vez.'); }
-      }
-      window.LlenComprobantes.bajar(f);
-      const e = lista?.find((x) => x.empresa === doc.empresa) || (det?.empresa === doc.empresa ? det : null), w = window.open(enlaceWa(e && telefono(e), texto), '_blank'); if (w) w.opener = null;
-      decir(fDoc, `El PDF quedó en Descargas como ${f.name}. ${w ? 'Adjúntelo en el chat de WhatsApp que se abrió.' : 'El navegador bloqueó la pestaña de WhatsApp: permítala y toque otra vez.'}`);
-    } catch (e) { console.warn('[Llenadero] WhatsApp:', e); decir(fDoc, 'No se pudo hacer el PDF. Revise la conexión e intente de nuevo.'); }
+      await R.compartir({ tel: e && telefono(e), decir: (t) => decir(fDoc, t), texto: () => fDoc.elements.mensaje.value,
+        hacer: async () => {
+          const r = conFirma(), clave = JSON.stringify(r), f = pdf?.clave === clave ? pdf.f : await D.pdf(r, nombreDoc(r) + '.pdf');
+          if (!dlgDoc.open || doc !== mio) return null;
+          pdf = { clave, f }; return f;
+        } });
+    } catch (x) { console.warn('[Llenadero] WhatsApp:', x); decir(fDoc, 'No se pudo hacer el PDF. Revise la conexión e intente de nuevo.'); }
     finally { ocupado(b, false); }
   };
 
@@ -473,9 +441,8 @@ window.LlenEmpresas = (() => {
       if (e.target.id === 'do-desde') { ecDesde = v; if (ecHasta < v) ecHasta = v; } else { ecHasta = v; if (ecDesde > v) ecDesde = v; }
       cambiarEc();
     });
-    fDoc.addEventListener('input', (e) => { e.target.removeAttribute('aria-invalid'); enviado.hidden = true; decir(fDoc, ''); if (e.target.name === 'firmar') pintarDoc(); });
-    $('#do-imprimir').addEventListener('click', imprimir); $('#do-correo').addEventListener('click', enviar); $('#do-wa').addEventListener('click', porWa);
-    $('#do-copiar').addEventListener('click', async (e) => { const b = e.currentTarget; $('span', b).textContent = await R.copiar(b.dataset.correo) ? 'Copiado' : 'No se pudo copiar'; });
+    fDoc.addEventListener('input', (e) => { e.target.removeAttribute('aria-invalid'); decir(fDoc, ''); if (e.target.name === 'firmar') pintarDoc(); });
+    $('#do-imprimir').addEventListener('click', imprimir); $('#do-wa').addEventListener('click', porWa);
     document.addEventListener('soporte-puesto', (e) => {
       const { tipo: t, id, ruta } = e.detail; if (!det || t === 'consignacion') return;
       if (t === 'pago') { det.soportes = { ...det.soportes, [id]: ruta }; det.anticipos?.forEach((a) => { if (String(a.pago_id) === id) a.soporte ||= ruta; }); } else { const a = det.anticipos?.find((x) => x.id === id); if (a) a.soporte = ruta; }

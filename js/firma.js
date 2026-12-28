@@ -1,5 +1,5 @@
-/* Servisol Group · "Mi firma": cada gerente o administrador dibuja la suya y sale en los documentos que genera con su usuario
-   (factura del Llenadero y certificado de Nómina). Se guarda el trazo como texto "M x y L x y…" (supabase/54-firmas.sql).
+/* Servisol Group · "Mi firma": cada quien dibuja la suya y sale en los documentos que genera con su usuario (remisión del Llenadero y
+   certificado de Nómina). La tienen gerentes, administradores y los empleados del Llenadero (supabase/54-firmas.sql y 92). El trazo se guarda como texto "M x y L x y…".
    Solo se puede usar la firma de quien está conectado. Avisa los cambios con el evento "mi-firma". */
 window.Firma = (() => {
   'use strict';
@@ -19,7 +19,7 @@ window.Firma = (() => {
     const n = (v) => +v.toFixed(2);
     return c.ls.map((l) => l.map(([a, b], i) => `${i ? 'L' : 'M'}${n(c.x + a * c.k)} ${n(c.y + b * c.k)}`).join('') + (l.length < 2 ? 'h.01' : '')).join('');
   };
-  const svg = (t, x, y, w, h, g = 0.4) => `<path d="${ruta(t, x, y, w, h)}" fill="none" stroke="rgb(20,28,60)" stroke-width="${g}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const svg = (t, x, y, w, h, g = 0.4, color = 'rgb(20,28,60)') => `<path d="${ruta(t, x, y, w, h)}" fill="none" stroke="${color}" stroke-width="${g}" stroke-linecap="round" stroke-linejoin="round"/>`;
   const pdf = (p, t, x, y, w, h, g = 0.4) => {
     const c = encajar(t, x, y, w, h); if (!c) return;
     p.setDrawColor(20, 28, 60); p.setLineWidth(g); p.setLineCap('round'); p.setLineJoin('round');
@@ -45,7 +45,7 @@ window.Firma = (() => {
     try { const t = await window.Zona.rpc(sb, 'mi_firma', {}, 15000); leida = true; poner(t); }
     catch (e) { console.warn('[Firma]', e); }
   };
-  const error = (e) => window.Zona.errores({ SIN_PERMISO: 'Solo gerentes y administradores pueden poner su firma.', FIRMA_NO_VALIDA: 'No se pudo leer la firma. Dibújela de nuevo.' },
+  const error = (e) => window.Zona.errores({ SIN_PERMISO: yo?.rol === 'empleado' ? 'Su usuario todavía no puede guardar la firma. Avísele al administrador.' : 'Su usuario no puede guardar la firma.', FIRMA_NO_VALIDA: 'No se pudo leer la firma. Dibújela de nuevo.' },
     { etiqueta: 'Firma', instalar: 'Falta instalar las firmas en Supabase (archivo 54).' })(e);
 
   /* ---------- Ventana ---------- */
@@ -64,7 +64,7 @@ window.Firma = (() => {
     };
     const ver = () => {
       dlg.innerHTML = `<div class="dlg__caja"><h2 id="firma-t">Mi firma</h2>
-        <p>Sale en las facturas del Llenadero y en los certificados de Nómina que usted genere con su usuario.</p>
+        <p>Sale en las remisiones del Llenadero${yo.rol === 'empleado' ? '' : ' y en los certificados de Nómina'} que usted genere con su usuario.</p>
         <svg class="firma-hoja" viewBox="0 0 100 40" role="img" aria-label="Firma guardada de ${esc(yo.nombre)}"><path d="M12 33H88" stroke="#9aa9ad" stroke-width=".3"/>${svg(mia, 14, 5, 72, 27, 0.6)}</svg>
         <p class="firma-nombre">${esc(yo.nombre)}</p>
         <p class="estado" role="alert"></p>
@@ -111,9 +111,9 @@ window.Firma = (() => {
     if (!leida) dlg.querySelector('.estado').textContent = 'No se pudo revisar si ya tiene una firma guardada. Revise la conexión.';
   };
 
-  /* Se llama al entrar: agrega "Mi firma" al menú de la cuenta, solo a gerentes y administradores */
-  const iniciar = (cliente, perfil) => {
-    if (yo || !['admin', 'gerente'].includes(perfil?.rol)) return;
+  /* Se llama al entrar: agrega "Mi firma" al menú de la cuenta. Los empleados, solo donde la página lo pide (Llenadero) */
+  const iniciar = (cliente, perfil, { empleados = false } = {}) => {
+    if (yo || !['admin', 'gerente', ...(empleados ? ['empleado'] : [])].includes(perfil?.rol)) return;
     sb = cliente; yo = perfil;
     const b = document.createElement('button'); b.type = 'button'; b.className = 'cuenta__firma'; b.textContent = 'Mi firma';
     b.addEventListener('click', () => { document.getElementById('cuenta-menu').hidden = true; document.getElementById('av').setAttribute('aria-expanded', 'false'); abrir(); });

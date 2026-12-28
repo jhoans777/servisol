@@ -109,3 +109,19 @@ test('la reimpresión lleva la marca COPIA', () => {
   assert.ok(T.texto(T.consignacion({ ...consig, copia: true })).includes('*** COPIA ***'));
   assert.ok(T.texto(T.cierre({ ...cierreBase, consignaciones: [], pendiente: 0, saldo: true, copia: true })).includes('*** COPIA ***'));
 });
+
+test('remisión del Llenadero en 80 mm: datos, firma y nombres', () => {
+  const d = { numero: '000123', fecha: '28/12/2026', entrega: '2:35 p. m.', salida: '', senor: 'Empresa de Ejemplo con un nombre bastante largo S.A.S.', ciudad: 'Cartagena', conductor: 'Conductor de Ejemplo con Nombre Muy Largo', placa: 'ABC123',
+    m3: 10, valor: 80000, descripcion: 'Suministro de agua', observaciones: 'Vale 456', despacho: 'Ana Ejemplo' };
+  const l = T.despacho(d), t = T.texto(l, 42);
+  tiene(t, ['SERVISOL GROUP S.A.S.', 'NIT 900.438.941', 'No. 000123', 'ABC123', '10 m³', '$ 80.000', 'Vale 456', 'Despachado por: Ana Ejemplo', 'Recibido por']);
+  assert.ok(t.split('\n').every((x) => x.length <= 42), 'cabe en 80 mm');
+  assert.ok(!t.includes('Hora salida'), 'la hora vacía no sale');
+  const suya = T.despacho({ ...d, firma: { trazos: 'M0 0L9 9', nombre: 'Ana Ejemplo' } });
+  assert.strictEqual(suya.filter((x) => x.firma).length, 1);
+  assert.ok(T.texto(suya, 42).includes('Despachado por: Ana Ejemplo'));
+  const otra = T.texto(T.despacho({ ...d, firma: { trazos: 'M0 0L9 9', nombre: 'Luis Jefe' } }), 42);
+  tiene(otra, ['Ana Ejemplo', 'Firma: Luis Jefe']);
+  assert.ok(!otra.includes('Despachado por: Luis'), 'el que firma no queda como el que despachó');
+  assert.ok(T.texto(T.despacho({ ...d, numero: '' }), 42).includes('No. pendiente'));
+});

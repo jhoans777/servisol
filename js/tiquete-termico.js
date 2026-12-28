@@ -5,10 +5,12 @@
      { raya: true }                      línea punteada
      { a: 'Efectivo', b: '$ 20.000' }    dato a la izquierda y valor a la derecha
      { qr: 'https://…' }                 código QR (necesita js/qr.js; en texto plano no sale)
+     { firma: 'M x y L x y…' }           firma dibujada (necesita js/firma.js; en texto plano no sale)
    Plantillas:
      consignacion(d)  la que se grapa con la plata (lleva el código CON-LLEN-… o CON-PARQ-…)
      cierre(d)        el cierre del turno
      remision(d)      la remisión del conductor (js/remisiones/tiquete.js)
+     despacho(d)      la remisión del Llenadero (js/llenadero/remision.js)
    sencillo(lista) quita tildes, ñ, ³ y ° para las impresoras que los cambian por símbolos raros.
    Con copia: true sale la marca *** COPIA ***. No son factura de venta.
    Cualquier otra página (por ejemplo Remisiones) puede usar texto(), html() e imprimir() con su propia lista. */
@@ -196,6 +198,49 @@
     ...pie(),
   ];
 
+  /* La remisión del Llenadero.
+     d: { numero, fecha: '28/12/2026', entrega, salida, senor, ciudad, conductor, placa, m3, valor, descripcion, observaciones,
+          despacho (quien despachó), firma: { trazos, nombre } de quien la imprime } */
+  const despacho = (d) => {
+    const E = EMPRESA.servisol || {}, otro = d.firma && d.despacho && d.firma.nombre !== d.despacho;
+    // Un dato largo va en su propio renglón; vacío, queda la raya para escribirlo a mano
+    const dato = (a, b) => (b ? (`${a} ${b}`.length > LETRAS[80] ? [{ t: `${a}:` }, { t: b, n: true }] : [{ a, b }]) : [{ a, b: '____________________' }]);
+    return [
+      { t: String(E.razon || EMPRESA.nombre).toUpperCase(), c: true, g: true, n: true },
+      ...(E.nit ? [{ t: `NIT ${E.nit}`, c: true, n: true }] : []),
+      { t: 'LLENADERO DE AGUA', c: true, n: true },
+      { t: [E.direccion, d.ciudad].filter(Boolean).join(' - '), c: true },
+      ...(E.telefonos?.length ? [{ t: `Tel. ${E.telefonos.join(' - ')}`, c: true }] : []),
+      { raya: true },
+      { t: 'REMISIÓN DE DESPACHO', c: true, n: true },
+      { t: `No. ${d.numero || 'pendiente'}`, c: true, g: true, n: true },
+      { raya: true },
+      { a: 'Fecha', b: d.fecha },
+      ...(d.entrega ? [{ a: 'Hora entrega', b: d.entrega }] : []),
+      ...(d.salida ? [{ a: 'Hora salida', b: d.salida }] : []),
+      { t: 'Empresa / Señor(es):' }, { t: d.senor || '______________________________', n: true },
+      ...dato('Conductor', d.conductor),
+      { a: 'PLACA', b: d.placa || '__________', g: true, n: true },
+      { raya: true },
+      { t: d.descripcion || 'Suministro de agua' },
+      { a: 'Cantidad', b: `${num(d.m3)} m³`, n: true },
+      { raya: true },
+      { a: 'TOTAL', b: plata(d.valor), g: true, n: true },
+      { raya: true },
+      ...(d.observaciones ? [{ t: `Obs: ${d.observaciones}` }] : []),
+      ...(otro ? dato('Despachó', d.despacho) : []),
+      ...(d.firma ? [{ firma: d.firma.trazos }] : [{ t: ' ' }, { t: ' ' }]),
+      { t: '______________________________', c: true },
+      // Quien despachó y quien firma pueden ser distintos: la firma lleva siempre el nombre de su dueño
+      { t: otro ? `Firma: ${d.firma.nombre}` : `Despachado por${d.firma || d.despacho ? `: ${d.firma?.nombre || d.despacho}` : ''}`, c: true },
+      { t: ' ' }, { t: ' ' },
+      { t: '______________________________', c: true },
+      { t: 'Recibido por (firma y sello)', c: true },
+      { raya: true },
+      { t: 'Documento de control interno de despacho. No reemplaza la factura electrónica de venta.', c: true },
+    ];
+  };
+
   // Sin tildes ni signos raros: "Señor, 5 m³ · 30 °C" → "Senor, 5 m3 - 30 oC"
   const CAMBIOS = { '³': '3', '²': '2', '°': 'o', 'º': 'o', 'ª': 'a', '·': '-', '–': '-', '—': '-', '−': '-', '“': '"', '”': '"', '‘': "'", '’': "'", '…': '...' };
   const plano = (t) => String(t ?? '').replace(/[³²°ºª·–—−“”‘’…]/g, (c) => CAMBIOS[c]).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e\n]/g, ' ');
@@ -215,7 +260,7 @@
   };
   const texto = (lista, ancho = anchoDe(mmActual)) => lista.flatMap((r) => {
     if (r.raya) return ['-'.repeat(ancho)];
-    if (r.qr) return [];
+    if (r.qr || r.firma) return [];
     if (r.a != null) {
       const a = String(r.a), b = String(r.b ?? ''), hueco = ancho - a.length - b.length;
       return hueco >= 1 ? [a + ' '.repeat(hueco) + b] : [...partir(a, ancho), ...partir(b, ancho).map((x) => ' '.repeat(Math.max(0, ancho - x.length)) + x)];
@@ -237,22 +282,23 @@
     estilo();
     return `<div class="recibo"${mmActual >= 80 ? ' style="max-width:360px"' : ''}>${lista.map((r) => {
       const k = `${r.c ? ' r-c' : ''}${r.g ? ' r-g' : ''}${r.n ? ' r-n' : ''}`;
-      return r.raya ? '<hr>' : r.qr ? `<div class="r-qr" style="width:104px;margin:8px auto">${(nodo ? require('./qr.js') : raiz.ServisolQR).svg(r.qr)}</div>` : r.a != null ? `<div class="r-dos${k}"><span>${esc(r.a)}</span><span>${esc(r.b)}</span></div>` : `<div class="${k.trim()}">${String(r.t).trim() ? esc(r.t) : '&nbsp;'}</div>`;
+      return r.raya ? '<hr>' : r.firma ? `<svg class="r-firma" viewBox="0 0 50 14" style="display:block;width:50mm;max-width:80%;margin:6px auto -8px" role="img" aria-label="Firma">${raiz.Firma ? raiz.Firma.svg(r.firma, 1, 1, 48, 12, 0.5, '#000') : ''}</svg>` : r.qr ? `<div class="r-qr" style="width:104px;margin:8px auto">${(nodo ? require('./qr.js') : raiz.ServisolQR).svg(r.qr)}</div>` : r.a != null ? `<div class="r-dos${k}"><span>${esc(r.a)}</span><span>${esc(r.b)}</span></div>` : `<div class="${k.trim()}">${String(r.t).trim() ? esc(r.t) : '&nbsp;'}</div>`;
     }).join('')}</div>`;
   };
+  // Los rollos de 80 mm imprimen 72 mm: con 68 mm de texto y los márgenes no se corta a los lados
   const imprimir = (lista, { anchoMm = mmActual } = {}) => {
     const fr = document.createElement('iframe');
     fr.style.cssText = 'position:absolute;width:0;height:0;border:0;visibility:hidden';
     document.body.appendChild(fr);
     const d = fr.contentDocument;
     d.open();
-    d.write(`<!doctype html><html><head><meta charset="utf-8"><style>@page { size: ${anchoMm}mm auto; margin: 2mm }body{margin:0;width:${anchoMm - 4}mm;font:${anchoMm >= 80 ? 11 : 10}px/1.35 Consolas,ui-monospace,monospace;color:#000}
+    d.write(`<!doctype html><html><head><meta charset="utf-8"><style>@page { size: ${anchoMm}mm auto; margin: 2mm }body{margin:0;width:${anchoMm >= 80 ? 68 : anchoMm - 4}mm;font:${anchoMm >= 80 ? 11 : 10}px/1.35 Consolas,ui-monospace,monospace;color:#000}
       .recibo{all:unset;display:block;max-width:none!important}.r-c{text-align:center}.r-g{font-size:15px}.r-n{font-weight:700}.r-dos{display:flex;justify-content:space-between;gap:6px}.r-dos span:last-child{text-align:right}hr{border:0;border-top:1px dashed #000;margin:4px 0}</style></head><body>${html(lista)}</body></html>`);
     d.close();
     setTimeout(() => { fr.contentWindow.focus(); fr.contentWindow.print(); setTimeout(() => fr.remove(), 60000); }, 100);
   };
 
-  const api = { ANCHO_MM, LETRAS, anchoDe, ancho, lugarDe, consignacion, cierre, remision, sencillo, diferencia, texto, html, imprimir, numero, plata };
+  const api = { ANCHO_MM, LETRAS, anchoDe, ancho, lugarDe, consignacion, cierre, remision, despacho, sencillo, diferencia, texto, html, imprimir, numero, plata };
   if (nodo) module.exports = api;
   else raiz.TiqueteTermico = api;
 })(typeof window !== 'undefined' ? window : globalThis);

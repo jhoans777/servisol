@@ -643,3 +643,10 @@ Archivo `90-parqueadero-transferencias.sql`. Va después del 89. Se puede repeti
 - **Nómina**: el reporte quincenal avisa si quien estaba en el horario no abrió turno, y permite pasarle ese turno a quien lo cubrió.
 
 Si vuelve a correr el 33, el 71, el 84 o el 86, corra otra vez el 90 al final.
+
+### Llenadero: los empleados también firman (92)
+Archivo `92-firma-empleados.sql`. Va después del 91. Se puede repetir; no cambia las firmas que ya están. Córralo **antes** de publicar la página: péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las tres filas.
+- Los empleados con el puesto Llenadero registran su firma en **Mi firma** (menú de la cuenta) y sale en las remisiones que impriman con su usuario. Los de otros puestos, no.
+- Cada quien usa solo la suya.
+
+Si vuelve a correr el 54, corra otra vez el 92 al final.

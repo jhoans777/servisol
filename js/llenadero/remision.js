@@ -1,6 +1,7 @@
 /* Servisol Group · Llenadero: ventana "Generar factura" (imprime la REMISIÓN de despacho o la envía por correo).
    - Si falta la empresa o el conductor, esos campos suben y quedan listos para escribir.
    - Lo que se escribe aquí (conductor, observaciones, otro correo) cambia el papel y el mensaje, no la venta: no se guarda nada en Supabase.
+   - Papel "Tiquete 80 mm": sale por la impresora térmica con el formato de js/tiquete-termico.js. El correo lleva siempre el PDF.
    - El diseño del documento está en comprobantes.js; aquí solo van los datos y los botones.
    - sacarPapel (imprimir) y compartir (correo) también los usan los papeles de Clientes → Empresas (empresas.js). */
 window.LlenRemision = (() => {
@@ -29,6 +30,11 @@ window.LlenRemision = (() => {
       firma: (campo('firmar').checked && window.Firma?.mia()) || null };
   };
   const papel = () => campo('papel').value;
+  // El papel que se usó la última vez en este equipo
+  const PAPEL = 'servisol-llenadero-papel';
+  const papelGuardado = () => { try { return localStorage.getItem(PAPEL); } catch { return null; } };
+  const guardarPapel = () => { try { localStorage.setItem(PAPEL, papel()); } catch {} };
+  const tiquete = (r) => window.TiqueteTermico.despacho({ ...r, fecha: fechaVer(r), entrega: C.horaRem(r.entrega), salida: C.horaRem(r.salida) });
   const decir = (t) => { est.textContent = t; };
 
   /* ---------- Nombre del archivo y mensaje del correo ---------- */
@@ -49,13 +55,13 @@ window.LlenRemision = (() => {
     clearTimeout(espera);
     const r = datos();
     $('#re-t').textContent = `Remisión ${r.numero ? 'No. ' + r.numero : '(número pendiente)'}`;
-    $('#re-previa').innerHTML = C.remisionSvg(r, papel() === 'doble');
+    $('#re-previa').innerHTML = papel() === 'tiquete' ? window.TiqueteTermico.html(tiquete(r)) : C.remisionSvg(r, papel() === 'doble');
     $('#re-valor').textContent = plata(r.valor);
     if (!tocado.asunto) campo('asunto').value = asuntoDe(r);
     if (!tocado.mensaje) campo('mensaje').value = mensajeDe(r);
     auto.hidden = !(tocado.asunto || tocado.mensaje);
   };
-  // Gerente o administrador: con firma guardada puede ponerla o no; sin firma, se le ofrece crearla
+  // Con firma guardada puede ponerla o no; sin firma, se le ofrece crearla
   const verFirma = () => { const F = window.Firma, hay = !!F?.mia(); $('#re-firmar').hidden = !hay; $('#re-crear-firma').hidden = hay || !F?.puede(); };
   const cambio = () => { enviado.hidden = true; decir(''); };
   const marcarFaltan = () => CLAVES.forEach((n) => celda(n).classList.toggle('rem-c--falta', !campo(n).value.trim()));
@@ -64,7 +70,8 @@ window.LlenRemision = (() => {
 
   const abrir = (cual) => {
     d = despacho(cual); if (!d) return;
-    id = cual; form.reset(); cambio(); tocado = {}; campo('para').removeAttribute('aria-invalid');
+    id = cual; form.reset(); cambio();
+    if ([...campo('papel').options].some((o) => o.value === papelGuardado())) campo('papel').value = papelGuardado(); tocado = {}; campo('para').removeAttribute('aria-invalid');
     const senor = real(d.emp), conductor = real(d.ec), mio = ++vez;
     campo('senor').value = senor; campo('conductor').value = sinTildes(conductor) === sinTildes(senor) ? '' : conductor;
     campo('fecha').value = d.fecha; campo('placa').value = d.placa; campo('m3').value = d.m3;
@@ -132,6 +139,7 @@ window.LlenRemision = (() => {
     try {
       await esperarNumero(); if (!dlg.open) return;
       const p = papel(), r = datos();
+      if (p === 'tiquete') return window.TiqueteTermico.imprimir(tiquete(r), { anchoMm: 80 });
       await sacarPapel({ svg: C.remisionSvg(r, p === 'doble'), papel: p, tam: TAM[p], nombre: nombreDoc(r) });
     } catch (e) {
       console.warn('[Llenadero] imprimir:', e);
@@ -200,6 +208,7 @@ window.LlenRemision = (() => {
       const t = e.target, n = t.name;
       if (n === 'm3') t.value = soloNum(t.value);
       t.removeAttribute('aria-invalid'); cambio();
+      if (n === 'papel') guardarPapel();
       if (n === 'para') { tocado.para = true; return; }
       if (n === 'asunto' || n === 'mensaje') { tocado[n] = true; auto.hidden = false; return; }
       if (n === 'senor' || n === 'placa') ponerCorreo();

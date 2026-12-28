@@ -280,7 +280,7 @@
     a.href = u; a.download = f.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
   };
 
-  window.LlenComprobantes = { dia, agrupar, numRem, remision, remisionSvg, preparar: cargar, bajar,
+  window.LlenComprobantes = { dia, agrupar, numRem, horaRem, remision, remisionSvg, preparar: cargar, bajar,
     // Para los papeles de Clientes → Empresas (cuenta.js): los mismos lápices, letras y colores
     taller: { cargar, archivo, lapizPdf, lapizSvg, renglones, limpio, num, cifra, LETRA_SVG, color: { PET, SUAVE, NEGRO, ROJO, BORDE, FINA } } };
 })();

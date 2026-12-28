@@ -49,6 +49,7 @@
 
   const crear = (o) => {
     const Z = raiz.Zona, TT = raiz.TiqueteTermico, { $, esc, soloNum, num, hora, cuando } = Z;
+    TT.ancho(80); // Llenadero y Parqueadero imprimen solo en rollo de 80 mm
     const plata = Z.plata, menos = (n) => (n < 0 ? '− ' : '') + plata(Math.abs(n));
     const rpc = (nombre, datos) => Z.rpc(o.sb(), nombre, datos, 20000);
     const imprimir = (l) => { const I = raiz.ServisolImpresora; return I?.hayPuente() ? I.imprimir(TT.sencillo(l), { anchoMm: TT.ancho() }) : TT.imprimir(l); }; // en la app de Android, directo a la impresora
@@ -56,7 +57,7 @@
     let est = null, pidiendo = null, intento = null; // intento: el id de una consignación sin respuesta; se reusa para no duplicar
 
     const cargar = () => pidiendo || (pidiendo = (async () => {
-      try { est = await rpc('turnos_estado', { p_punto: o.punto }); TT.ancho(est.ancho_mm); }
+      try { est = await rpc('turnos_estado', { p_punto: o.punto }); }
       catch (e) { if (Z.sinInstalar(e)) est = { sinInstalar: true }; else if (!est) est = null; }
       finally { pidiendo = null; }
       return est;
@@ -189,7 +190,7 @@
           ${p.turnos.map((t) => `<div class="cuenta-l"><span>Turno ${esc(turnoTxt(t))} · ${esc(cuando(t.abierto_en))} ${adm ? b('ajustar', t.turno, 'Ajustar') : ''}</span><b>${plata(t.saldo)}</b></div>`).join('')}`).join('') || '<p class="vacio">Nadie debe plata por consignar.</p>'}</div>
         <h3 class="t-sec">Turnos sin cerrar</h3><div class="lista">${panel.turnos.map((t) => `<div class="fila fila--caja"><div class="fila__d"><b>${esc(t.nombre)}</b><small>Turno ${esc(turnoTxt(t))} · desde ${esc(cuando(t.abierto_en))}${t.estado === 'en_gracia' ? ' · ya terminó, falta cerrar' : ''}${t.vence_en ? ` · se cierra solo ${esc(cuando(t.vence_en).toLowerCase())}` : ''}</small></div>
           <div class="fila__v"><b>${menos(t.pendiente)}</b></div>${adm ? `<div class="fila__acc">${b('forzar', t.id, 'Forzar cierre')}</div>` : ''}</div>`).join('') || '<p class="vacio">No hay turnos abiertos.</p>'}</div>
-        ${!adm ? '<p class="nota">Solo un administrador puede verificar, anular o ajustar.</p>' : `<h3 class="t-sec">Caja y papel</h3>${linea('Base que se queda en la caja', plata(est.base))}${linea('Ancho del papel', `${est.ancho_mm} mm`)}${b('config', '', 'Cambiar')}`}
+        ${!adm ? '<p class="nota">Solo un administrador puede verificar, anular o ajustar.</p>' : `<h3 class="t-sec">Caja y papel</h3>${linea('Base que se queda en la caja', plata(est.base))}${linea('Papel', '80 mm')}${b('config', '', 'Cambiar la base')}`}
         <p class="estado" role="alert"></p><div class="dlg__acc dlg__acc--uno"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button></div>`, null);
       f.addEventListener('click', (e) => { const x = e.target.closest('[data-tc]'); if (x) accion(x, todas); });
     };
@@ -221,9 +222,8 @@
           await rpc('turnos_ajustar_saldo', { p_punto: o.punto, p_turno: id, p_queda: n('#tc-q'), p_motivo: elMotivo() }); return volver(todas, 'Saldo ajustado.');
         }, true); return conPuntos(f);
       }
-      const { f } = o.abrir(`<h2 id="dlg-t">Caja y papel</h2><label for="tc-b">Base que se queda en la caja</label><input id="tc-b" class="campo campo--num" inputmode="numeric" autocomplete="off" value="${num(est.base)}"><p class="nota">Vale desde el próximo turno que se abra. No se consigna.</p>
-        <label for="tc-a">Ancho del papel</label><select id="tc-a" class="campo">${[58, 80].map((a) => `<option value="${a}"${a === est.ancho_mm ? ' selected' : ''}>${a} mm</option>`).join('')}</select>${o.pie('Guardar')}`, async () => {
-        await rpc('turnos_configurar', { p_punto: o.punto, p_base: n('#tc-b'), p_ancho: Number($('#tc-a').value) }); return volver(todas, 'Guardado.');
+      const { f } = o.abrir(`<h2 id="dlg-t">Base de la caja</h2><label for="tc-b">Base que se queda en la caja</label><input id="tc-b" class="campo campo--num" inputmode="numeric" autocomplete="off" value="${num(est.base)}"><p class="nota">Vale desde el próximo turno que se abra. No se consigna.</p>${o.pie('Guardar')}`, async () => {
+        await rpc('turnos_configurar', { p_punto: o.punto, p_base: n('#tc-b'), p_ancho: 80 }); return volver(todas, 'Guardado.');
       }, true); conPuntos(f);
     };
 

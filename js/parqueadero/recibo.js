@@ -1,11 +1,12 @@
 /* Servisol Group · Parqueadero: el texto de los recibos de los carros diarios (sin pantalla).
    Recibo de entrada: se entrega al registrar y se recoge al salir.
    Recibo de pago: sale siempre al cobrar.
-   Cada recibo es una lista de renglones para papel de 58 mm (32 letras por renglón):
+   Se imprime en rollo de 80 mm (js/tiquete-termico.js); los renglones caben también en 58 mm (32 letras).
+   Cada recibo es una lista de renglones:
      { t: 'texto', c: true (centrado), g: true (letra grande), n: true (negrilla) }
      { raya: true }                    línea punteada
      { a: 'Entró', b: '12 dic 7:42 a. m.' }   dato a la izquierda y valor a la derecha
-   La misma lista sirve para la vista previa en pantalla y, después, para la impresora.
+   La misma lista sirve para la vista previa en pantalla, para la impresora y para el mensaje de WhatsApp (mensaje).
    La tolerancia de 15 minutos no aparece. No es factura de venta. */
 (function (raiz) {
   'use strict';
@@ -102,7 +103,19 @@
     return partir(r.t, ANCHO).map((l) => r.c ? ' '.repeat(Math.max(0, Math.floor((ANCHO - l.length) / 2))) + l : l);
   }).join('\n');
 
-  const api = { entrada, pago, texto, numero, ANCHO };
+  /* Para enviarlo por WhatsApp: lo grande va en *negrilla* y las rayas quedan como renglón en blanco */
+  const mensaje = (lista) => {
+    const out = [], fuerte = (r, t) => (r.g ? `*${t}*` : t);
+    for (const r of lista) {
+      if (r.raya) out.push('');
+      else if (r.a === '') out[out.length - 1] += ` ${r.b}`; // la hora, debajo de la fecha en el papel
+      else if (r.a != null) out.push(fuerte(r, `${r.a}: ${r.b}`));
+      else out.push(fuerte(r, r.t));
+    }
+    return out.join('\n').trim();
+  };
+
+  const api = { entrada, pago, texto, mensaje, numero, ANCHO };
   if (nodo) module.exports = api;
   else raiz.ParqRecibo = api;
 })(typeof window !== 'undefined' ? window : globalThis);

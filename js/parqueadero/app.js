@@ -949,7 +949,7 @@
 
   /* ---------- Recibos de los diarios (js/parqueadero/recibo.js) ---------- */
   const R2 = window.ParqRecibo;
-  // Pantalla e impresión en el papel configurado, 58 u 80 mm (js/tiquete-termico.js)
+  // Pantalla e impresión en rollo de 80 mm (js/tiquete-termico.js)
   const TT = window.TiqueteTermico;
   const htmlRecibo = (lista) => TT.html(lista);
   // En la app de Android sale directo a la impresora (sin tildes ni eñes); en el navegador, como siempre
@@ -959,9 +959,19 @@
   const verRecibo = (e, k) => {
     if (!e || !R2) return;
     const lista = k === 'entrada' ? R2.entrada(e, tarifaDe(e.vehiculo)) : R2.pago(e);
-    abrir(`<h2 id="dlg-t">${k === 'entrada' ? 'Recibo de entrada' : 'Recibo de pago'}</h2>${htmlRecibo(lista)}
+    const enlace = (t) => `https://wa.me/${numeroWa(t) || ''}?text=${encodeURIComponent(R2.mensaje(lista))}`; // sin número, WhatsApp pide el contacto
+    const { f } = abrir(`<h2 id="dlg-t">${k === 'entrada' ? 'Recibo de entrada' : 'Recibo de pago'}</h2>${htmlRecibo(lista)}
+      <label for="rc-tel">Celular del cliente (opcional)</label><input id="rc-tel" class="campo" type="tel" inputmode="tel" autocomplete="off" maxlength="25" placeholder="300 123 4567">
+      <a class="btn btn--wa btn--bloque" id="rc-wa" href="${esc(enlace(''))}" target="_blank" rel="noopener">${ic('wa')}<span>Enviar por WhatsApp</span></a>
       <p class="estado" role="alert"></p><div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button><button type="submit" class="btn btn--pet">Imprimir</button></div>`,
     async () => { await imprimir(lista); return false; }, true);
+    const tel = $('#rc-tel', f), wa = $('#rc-wa', f), est = $('.estado', f); $('button[type=submit]', f).focus({ preventScroll: true }); // que no salte el teclado del celular
+    tel.addEventListener('input', () => { wa.href = enlace(tel.value); est.textContent = ''; });
+    tel.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); wa.click(); } }); // aquí Enter envía, no imprime
+    wa.addEventListener('click', (ev) => {
+      if (!tel.value.trim() || numeroWa(tel.value)) return;
+      ev.preventDefault(); est.textContent = 'Revise el celular: 10 números que empiecen por 3.'; tel.focus();
+    });
   };
 
   const campoMotivo = '<label for="c-motivo">Motivo</label><input id="c-motivo" class="campo" autocomplete="off" maxlength="200">';

@@ -24,6 +24,13 @@ test('recibo de pago con la cuenta', () => {
   assert.ok(t.split('\n').every((l) => l.length <= R.ANCHO));
 });
 
+test('el recibo como mensaje de WhatsApp', () => {
+  const e = { ...base, salida_en: '2026-12-13T14:50:00Z', dias: 1, horas: 3, valor_dia: 20000, valor_hora: 2000, calculado: 26000, cobrado: 26000, medio: 'Efectivo', salida_por_nombre: 'Ana Ruiz' };
+  const t = R.mensaje(R.pago(e));
+  for (const x of ['*Servisol Group*', '*N.° 001234*', '*ABC-123*', '1 día x $20.000: $20.000', '*TOTAL: $26.000*', 'Pagó con: Efectivo']) assert.ok(t.includes(x), x);
+  assert.match(R.mensaje(R.entrada(base, { dia: 20000, hora: 2000 })), /Entró: 12 dic 2026 7:42/);
+});
+
 test('recibo de pago con otro valor y sin recibo de entrada', () => {
   const e = { ...base, salida_en: '2026-12-12T15:00:00Z', dias: 0, horas: 3, valor_dia: 20000, valor_hora: 2000, calculado: 6000, cobrado: 4000, corregido: true, medio: 'Transferencia', salida_por_nombre: 'Gerente', recibo_perdido: true, retira_nombre: 'Pedro Gil', retira_cedula: '1047000111' };
   const t = R.texto(R.pago(e));

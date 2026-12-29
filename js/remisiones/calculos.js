@@ -214,7 +214,8 @@
     const resumen = { hechas: d.remisiones.filter((r) => diaDe(r.entregado_en) === hoy).length, faltan: asig.filter((a) => ['pendiente', 'en_curso'].includes(a.estado) && a.fecha <= hoy).length };
     return { tarjetas, alertas: al, resumen, cuenta: Object.fromEntries(Object.keys(ESTADOS).map((k) => [k, tarjetas.filter((t) => t.clase === k).length])) };
   };
-  const textoKm = (a, s) => ({ menos: `${s.conductor_nombre} anotó ${(-a.km).toLocaleString('es-CO')} km menos que lo último registrado`, salto: `${a.km.toLocaleString('es-CO')} km entre la salida anterior y esta (${s.conductor_nombre})`,
+  const porque = (s) => (s.km_motivo ? `. Dijo: «${s.km_motivo}»` : ''); // la razón que escribió al cambiar el km (SQL 98)
+  const textoKm = (a, s) => ({ menos: `${s.conductor_nombre} anotó ${(-a.km).toLocaleString('es-CO')} km menos que lo último registrado${porque(s)}`, salto: `${a.km.toLocaleString('es-CO')} km entre la salida anterior y esta (${s.conductor_nombre})${porque(s)}`,
     cero: `${s.conductor_nombre} hizo ${s.entregas} ${s.entregas === 1 ? 'entrega' : 'entregas'} y anotó 0 km`, recorrido: `${s.conductor_nombre} recorrió ${a.km.toLocaleString('es-CO')} km en una salida` }[a.tipo]);
 
   // Lo que se pega desde Google Maps, aunque traiga el nombre del lugar: '' si no hay nada, null si no es un enlace de Google Maps. Igual que rem_mapa (SQL 83)

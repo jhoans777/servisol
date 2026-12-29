@@ -42,7 +42,7 @@
   /* ---------- Estado ---------- */
   const VACIO = { vehiculos: [], clientes: [], servicios: [], siguiente: null, ajustes: {}, salidas: [], remisiones: [], enRuta: [], asignaciones: [], correcciones: [] };
   let sb = null, yo = null, jefe = false, admin = false, D = VACIO, vista = 'viaje', cargado = false;
-  let paso = 'inicio', verRem = null, trabajo = null, comp = null, elegida = null; // pasos del conductor: inicio, nueva, remision, lista, volver
+  let paso = 'inicio', verRem = null, trabajo = null, comp = null, elegida = null, luego = null; // luego: el servicio de otro carro que sigue al dejar este. Pasos del conductor: inicio, nueva, remision, lista, volver
   const ajustes = () => C.conAjustes(D.ajustes);
   const claveCache = () => 'rem_cache_' + yo.id;
 
@@ -111,7 +111,7 @@
     NUMERO_USADO: 'Ese número es menor que el de una entrega ya hecha.',
   };
   const sinInstalar = Z.sinInstalar;
-  const deServidor = Z.errores(ERRORES, { etiqueta: 'Entregas', instalar: 'Falta instalar Entregas en Supabase (archivos 17, 18, 72, 77, 78, 79, 83, 96 y 97).' }), textoError = (e) => e?.texto || deServidor(e);
+  const deServidor = Z.errores(ERRORES, { etiqueta: 'Entregas', instalar: 'Falta instalar Entregas en Supabase (archivos 17, 18, 72, 77, 78, 79, 83, 96, 97 y 98).' }), textoError = (e) => e?.texto || deServidor(e);
   const rpc = (nombre, datos) => Z.rpc(sb, nombre, datos, 15000);
   const ventana = Z.ventana(textoError), { dlg, pie } = ventana;
   const abrir = (...a) => { guardia(); return ventana.abrir(...a); };
@@ -153,7 +153,7 @@
   const cola = Q.lista;
   let vencida = false; // la sesión se venció: hay que entrar otra vez, sin perder lo guardado
   const mandar = ({ t, d, tarde }) => {
-    if (t === 'salir') return rpc('rem_salir', { p_id: d.id, p_placa: d.placa, p_servicio: d.servicio, p_km: d.km, p_hora: d.hora, p_sin_senal: !!tarde });
+    if (t === 'salir') return rpc('rem_salir', { p_id: d.id, p_placa: d.placa, p_servicio: d.servicio, p_km: d.km, p_hora: d.hora, p_sin_senal: !!tarde, ...(d.motivo ? { p_motivo: d.motivo } : {}) });
     if (t === 'cliente') return rpc('rem_cliente_nuevo', { p_nombre: d.nombre, p_direccion: d.direccion, p_ciudad: d.ciudad, p_telefono: d.telefono });
     if (t === 'volver') return rpc('rem_volver', { p_id: d.id, p_km: d.km, p_hora: d.hora, p_nota: d.nota || null, p_sin_senal: !!tarde });
     if (t === 'falla') return (async () => { if (d.foto) await E.subir(sb, `fallas/${d.id}/foto.jpg`, E.archivoDe(d.foto));
@@ -246,7 +246,7 @@
     const km = Object.fromEntries(D.vehiculos.map((v) => [v.placa, v.km])), ocupados = new Set(D.enRuta);
     for (const { t, d } of cola()) {
       if (t === 'kmsalida') { if (salida?.id === d.id) salida = { ...salida, km_inicial: d.km }; }
-      else if (t === 'salir') { if (salida?.id !== d.id) salida = { id: d.id, placa: d.placa, servicio: d.servicio, km_inicial: d.km, km_sugerido: km[d.placa], salio_en: d.hora, estado: 'abierta', pend: true }; ocupados.delete(d.placa); }
+      else if (t === 'salir') { if (salida?.id !== d.id) salida = { id: d.id, placa: d.placa, servicio: d.servicio, km_inicial: d.km, km_motivo: d.motivo || '', km_sugerido: km[d.placa], salio_en: d.hora, estado: 'abierta', pend: true }; ocupados.delete(d.placa); }
       else if (t === 'volver') {
         if (salida?.id === d.id) { salidas = [{ ...salida, km_final: d.km, volvio_en: d.hora, estado: 'cerrada', pend: true }, ...salidas]; km[salida.placa] = d.km; ocupados.delete(salida.placa); salida = null; }
       } else if (t === 'remision' && !rems.some((r) => r.id === d.id)) {
@@ -263,11 +263,9 @@
     // Los suyos y los del carro que lleva (el jefe los recibe todos)
     const trabajos = asignaciones.filter((a) => ['pendiente', 'en_curso'].includes(a.estado) && !hechos.has(a.id) && (a.conductor === yo.id || (!a.conductor && salida && a.placa === salida.placa)))
       .sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : a.prioridad < b.prioridad ? -1 : a.prioridad > b.prioridad ? 1 : 0));
-    // Con el carro que lleva: las de otro carro esperan a que termine con este
-    const aqui = salida ? trabajos.filter((a) => !a.placa || a.placa === salida.placa) : trabajos;
-    // El carro de hoy lo pone el gerente en la entrega: el de la primera
-    const carro = trabajos.find((a) => a.conductor === yo.id && a.placa && a.fecha <= hoyStr())?.placa || null;
-    return { salida, salidas, rems, km, ocupados, correcciones, trabajos, aqui, carro };
+    // Cada servicio trae su carro. Con el que ya lleva se entrega de una vez; para otro, primero deja este
+    const listo = (a) => !!salida && (!a.placa || a.placa === salida.placa), aqui = trabajos.filter(listo);
+    return { salida, salidas, rems, km, ocupados, correcciones, trabajos, aqui, listo };
   };
 
   /* ---------- Datos ---------- */
@@ -392,13 +390,13 @@
   };
 
   /* =========================================================
-     1 · MI DÍA: iniciar, entregar, terminar
+     1 · MI DÍA: escoger el servicio, salir con el km del carro, entregar y decir en cuánto lo dejó
      ========================================================= */
-  const irPaso = (p, a = null) => { if (p !== 'inicio') guardia(); paso = p; trabajo = a; pintarViaje(true); window.scrollTo(0, 0); };
+  const irPaso = (p, a = null) => { if (p !== 'inicio') guardia(); paso = p; trabajo = a; luego = null; pintarViaje(true); window.scrollTo(0, 0); };
   /* --- Borrador: lo que va escribiendo queda en el celular hasta que se guarda (12 horas). No incluye la firma ni las fotos. --- */
-  const claveB = () => 'rem_borrador_' + yo.id, CAMPOS = ['n-km', 'v-km', 'v-nota', 'r-can', 'r-obs', 'p-nom', 'p-ced'];
+  const claveB = () => 'rem_borrador_' + yo.id, CAMPOS = ['n-km', 'n-mot', 'v-km', 'v-nota', 'r-can', 'r-obs', 'p-nom', 'p-ced'];
   let poniendo = false;
-  const borrador = () => { try { const b = JSON.parse(localStorage.getItem(claveB())), m = mio(), s = m.salida; return b && (b.paso !== 'nueva' || (m.carro && b.placa === m.carro)) && ['nueva', 'remision', 'volver'].includes(b.paso) && (b.paso !== 'remision' || b.trabajo) && Date.now() - b.en < 432e5 && (b.salida || null) === (s?.id || null) ? b : null; } catch { return null; } };
+  const borrador = () => { try { const b = JSON.parse(localStorage.getItem(claveB())), m = mio(), s = m.salida; return b && (b.paso !== 'nueva' || (b.placa && m.trabajos.find((a) => a.id === b.trabajo)?.placa === b.placa)) && ['nueva', 'remision', 'volver'].includes(b.paso) && (b.paso !== 'remision' || b.trabajo) && Date.now() - b.en < 432e5 && (b.salida || null) === (s?.id || null) ? b : null; } catch { return null; } };
   const quitarBorrador = () => localStorage.removeItem(claveB());
   const apuntar = () => {
     const f = $('#viaje form'); if (!f || poniendo) return;
@@ -413,7 +411,7 @@
       for (const [k, v] of Object.entries(b.campos)) { const x = $(k, caja); if (!x) continue; if (x.type === 'checkbox') x.checked = v; else x.value = v; x.dispatchEvent(new Event(x.type === 'checkbox' ? 'change' : 'input', { bubbles: true })); }
     } finally { poniendo = false; }
   };
-  const QUE_BORRADOR = { nueva: 'Estaba iniciando el día.', volver: 'Estaba terminando el día.' };
+  const QUE_BORRADOR = { nueva: 'Estaba por salir a un servicio.', volver: 'Estaba escribiendo en cuánto dejó el carro.' };
   const htmlBorrador = () => { const b = borrador(); if (!b) return ''; const c = b.cliente;
     return `<div class="alerta borrador"><b>${QUE_BORRADOR[b.paso] || `Tiene una entrega sin guardar${c ? ': ' + esc(c) : '.'}`}</b><div class="acc"><button type="button" class="btn btn--pet btn--bloque btn--alto" data-seguir>Seguir donde iba</button><button type="button" class="enlace" data-olvidar>Borrar lo escrito</button></div></div>`; };
   const htmlTrabada = () => cola().filter((x) => x.error).map((x) => `<div class="alerta alerta--mal"><b>${{ salir: 'El servidor no recibió la salida.', falla: 'La revisión del carro no se ha podido enviar.', problema: 'El aviso del problema no se ha podido enviar.', kmsalida: 'El cambio del kilometraje no se ha podido enviar.', evidencia: 'La firma o la foto no se ha podido enviar.', correccion: 'El pedido de corrección no se ha podido enviar.', remision: `La entrega de ${esc(x.d.cliente)} no se ha podido enviar.` }[x.t] || 'Algo no se ha podido enviar.'}</b> ${esc(x.error)}
@@ -436,7 +434,7 @@
     if (!forzar && ['nueva', 'remision', 'volver'].includes(paso) && caja.dataset.paso === paso) return;
     const m = mio();
     if (['remision', 'volver'].includes(paso) && !m.salida) paso = 'inicio';
-    if ((paso === 'remision' && !trabajo) || (paso === 'nueva' && (m.salida || !m.carro))) paso = 'inicio';
+    if ((['remision', 'nueva'].includes(paso) && !trabajo) || (paso === 'nueva' && m.salida)) paso = 'inicio';
     const actual = m.rems.find((r) => r.id === verRem);
     // La entrega lista ya está en pantalla con su número: no hay nada nuevo que dibujar
     const marca = paso === 'lista' && actual?.numero ? `lista-${verRem}-${actual.estado}` : paso;
@@ -453,29 +451,36 @@
   const donde = (a) => [a.direccion, a.ciudad].filter(Boolean).join(', ');
   const queLleva = (a) => [a.cantidad ? `${num(a.cantidad)} ${a.unidad}` : '', a.servicio].filter(Boolean).join(' · ');
   const etqTrabajo = (a) => `${a.prioridad === 'alta' ? '<span class="badge badge--mal">Urgente</span>' : ''}${paraCuando(a.fecha) ? `<span class="badge">${paraCuando(a.fecha)}</span>` : ''}`;
-  // Una entrega a la vez: la que escogió, la que ya empezó o la primera de la lista
+  const deCarro = (placa) => D.vehiculos.find((v) => v.placa === placa)?.descripcion || '';
+  // Un servicio a la vez: el que escogió, el que ya empezó, uno del carro que lleva o el primero de la lista
   const htmlProxima = (m) => {
-    const a = m.aqui.find((x) => x.id === elegida) || m.aqui.find((x) => x.estado === 'en_curso') || m.aqui[0]; if (!a) return '';
-    const otras = m.aqui.filter((x) => x.id !== a.id), dir = donde(a), mapa = C.enlaceMapa(a.mapa) || (dir ? 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dir) : '');
-    return `<article class="tarjeta proxima"><small class="proxima__t">${a.estado === 'en_curso' ? 'Va para' : 'Próxima entrega'}${m.aqui.length > 1 ? ` · faltan ${m.aqui.length}` : ''}</small><b class="proxima__c">${esc(a.cliente)}</b>${etqTrabajo(a) ? `<div class="chips">${etqTrabajo(a)}</div>` : ''}
+    const l = m.trabajos, a = l.find((x) => x.id === elegida) || m.aqui.find((x) => x.estado === 'en_curso') || m.aqui[0] || l[0]; if (!a) return '';
+    const s = m.salida, va = m.listo(a), falta = C.entreDias(hoyStr(), a.fecha) > 0;
+    const otras = l.filter((x) => x.id !== a.id), dir = donde(a), mapa = va ? C.enlaceMapa(a.mapa) || (dir ? 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dir) : '') : '';
+    const boton = va ? `<button type="button" class="btn btn--rojo btn--bloque btn--alto" data-trabajo="${esc(a.id)}">${ic('ok')}<span>Ya entregué</span></button>`
+      : !a.placa ? '<p class="alerta">Este servicio no tiene carro. Hable con su gerente.</p>'
+      : falta ? `<p class="nota nota--0">Este servicio es para otro día (${paraCuando(a.fecha).toLowerCase()}).</p>`
+      : `${s ? `<p class="nota nota--0">Va en otro carro. Primero se escribe en cuánto dejó el ${esc(placaTxt(s.placa))}.</p>` : ''}<button type="button" class="btn btn--rojo btn--bloque btn--alto" data-servicio="${esc(a.id)}">${ic('viaje')}<span>${s ? `Cambiar al ${esc(placaTxt(a.placa))}` : 'Salir a este servicio'}</span></button>`;
+    return `<article class="tarjeta proxima"><small class="proxima__t">${va && a.estado === 'en_curso' ? 'Va para' : 'Próximo servicio'}${l.length > 1 ? ` · faltan ${l.length}` : ''}</small><b class="proxima__c">${esc(a.cliente)}</b>${etqTrabajo(a) ? `<div class="chips">${etqTrabajo(a)}</div>` : ''}
         ${queLleva(a) ? `<p class="proxima__q">${esc(queLleva(a))}</p>` : ''}${dir ? `<p>${esc(dir)}</p>` : ''}${a.nota ? `<p class="alerta">${esc(a.nota)}</p>` : ''}
+        ${!va && a.placa ? `<div class="ruta"><small>${esc(deCarro(a.placa) || 'Carro')}</small>${chapa(a.placa)}</div>` : ''}
         ${mapa || a.telefono ? `<div class="${mapa && a.telefono ? 'dos' : ''}">${mapa ? `<a class="btn btn--claro btn--bloque btn--alto" href="${esc(mapa)}" target="_blank" rel="noopener" data-voy="${esc(a.id)}">${ic('mapa')}<span>Cómo llegar</span></a>` : ''}
           ${a.telefono ? `<a class="btn btn--claro btn--bloque btn--alto" href="tel:${esc(a.telefono.replace(/[^0-9+]/g, ''))}" aria-label="Llamar al cliente">${ic('llamar')}<span>Llamar</span></a>` : ''}</div>` : ''}
-        <button type="button" class="btn btn--rojo btn--bloque btn--alto" data-trabajo="${esc(a.id)}">${ic('ok')}<span>Ya entregué</span></button></article>
-      ${otras.length ? `<div class="tarjeta"><h2 class="t-sigue">Siguen</h2><div class="lista">${otras.map((x) => `<button type="button" class="fila fila--btn" data-elegir="${esc(x.id)}"><span class="fila__d"><b>${esc(x.cliente)}</b><small>${esc([queLleva(x), donde(x)].filter(Boolean).join(' · '))}</small></span>${etqTrabajo(x)}${ic('flecha')}</button>`).join('')}</div><p class="nota">¿Va primero para otra? Tóquela.</p></div>` : ''}`;
+        ${boton}</article>
+      ${otras.length ? `<div class="tarjeta"><h2 class="t-sigue">Siguen</h2><div class="lista">${otras.map((x) => `<button type="button" class="fila fila--btn" data-elegir="${esc(x.id)}"><span class="fila__d"><b>${esc(x.cliente)}</b><small>${esc([queLleva(x), donde(x)].filter(Boolean).join(' · '))}</small></span>${etqTrabajo(x)}${x.placa ? chapa(x.placa) : ''}</button>`).join('')}</div><p class="nota">¿Va primero para otro? Tóquelo.</p></div>` : ''}`;
   };
   const htmlInicio = (m) => {
     if (!cargado) return '<p class="vacio">Cargando…</p>';
     const s = m.salida, nombre = esc(yo.nombre.trim().split(' ')[0]);
     if (s) {
-      const rs = m.rems.filter((r) => r.salida_id === s.id), hechas = rs.filter((r) => r.estado === 'vigente').length, dias = C.entreDias(hoyStr(s.salio_en), hoyStr()), otros = m.trabajos.filter((a) => !m.aqui.includes(a) && a.fecha <= hoyStr());
+      const rs = m.rems.filter((r) => r.salida_id === s.id), hechas = rs.filter((r) => r.estado === 'vigente').length, dias = C.entreDias(hoyStr(s.salio_en), hoyStr());
       return `${htmlTrabada()}
-        ${dias > 0 ? `<div class="alerta alerta--mal"><b>Esta salida es de ${dias === 1 ? 'ayer' : `hace ${dias} días`}.</b> Si ya volvió a la base, termínela para que su jefe sepa.<div class="acc"><button type="button" class="btn btn--rojo btn--bloque btn--alto" data-paso="volver">Terminar esa salida</button></div></div>` : ''}${htmlBorrador()}
+        ${dias > 0 ? `<div class="alerta alerta--mal"><b>Esta salida es de ${dias === 1 ? 'ayer' : `hace ${dias} días`}.</b> Si ya volvió a la base, escriba en cuánto dejó el carro.<div class="acc"><button type="button" class="btn btn--rojo btn--bloque btn--alto" data-paso="volver">Ya volví a la base</button></div></div>` : ''}${htmlBorrador()}
         <div class="tarjeta ruta"><div><b>${nombre}, va en ruta</b><small>Salió ${esc(cuando(s.salio_en).replace('Hoy', 'hoy'))}</small><small>${num(s.km_inicial)} km al salir</small></div>${chapa(s.placa)}</div>
         ${htmlProxima(m)}
-        ${m.aqui.length ? '' : `<div class="tarjeta"><b class="t-paso">No tiene más entregas</b><p class="nota nota--0">${otros.length ? `${plural(otros.length, 'entrega le espera', 'entregas le esperan')} con el ${esc(placaTxt(otros[0].placa))}. Primero termine con este carro.` : 'Si le asignan otra, aparece aquí.'}</p></div>`}
+        ${m.trabajos.length ? '' : '<div class="tarjeta"><b class="t-paso">No tiene más servicios</b><p class="nota nota--0">Cuando vuelva a la base, escriba en cuánto dejó el carro.</p></div>'}
         <div class="acc">
-          <button type="button" class="btn btn--pet btn--bloque btn--alto" data-paso="volver">${ic('base')}<span>Ya volví a la base</span></button></div>
+          <button type="button" class="btn btn--${m.trabajos.length ? 'claro' : 'rojo'} btn--bloque btn--alto" data-paso="volver">${ic('base')}<span>Ya volví a la base</span></button></div>
         <h2 class="t-sec">${dias > 0 ? 'Entregas de esa salida' : 'Entregas hechas'} <small>${num(hechas)}</small></h2>
         <div class="tarjeta lista">${rs.map(filaMia).join('') || '<p class="vacio">Todavía no ha entregado.</p>'}</div>`;
     }
@@ -484,31 +489,30 @@
     return `${htmlTrabada()}
       <h2 class="t-grande">Hola, ${nombre}</h2>
       ${falta.length ? `<div class="alerta">${jefe ? 'Antes de empezar falta:' : 'Entregas todavía no está lista. Al administrador le falta:'}<ul class="pasos-falta">${falta.map((x) => `<li>${x}</li>`).join('')}</ul>${jefe ? '<div class="acc"><button type="button" class="btn btn--pet btn--chico" data-tab="ajustes">Ir a Ajustes</button></div>' : ''}</div>` : ''}${htmlBorrador()}
-      ${m.carro ? `<div class="tarjeta pila"><div class="ruta"><div><b class="t-paso">Hoy lleva este carro</b><p class="nota nota--0">Inicie antes de salir de la base.</p></div>${chapa(m.carro)}</div>
-        <button type="button" class="btn btn--rojo btn--bloque btn--alto" data-paso="nueva">${ic('viaje')}<span>Iniciar día</span></button></div>`
-      : `<div class="tarjeta"><b class="t-paso">${m.trabajos.some((a) => a.fecha <= hoyStr()) ? 'Todavía no tiene carro asignado' : 'No tiene entregas para hoy'}</b><p class="nota nota--0">Su gerente le asigna las entregas y el carro. Cuando lo haga, aparecen aquí.</p></div>`}
-      ${m.trabajos.length ? `<h2 class="t-sec">Sus entregas <small>${num(m.trabajos.length)}</small></h2><div class="tarjeta lista">${m.trabajos.map((a) => `<div class="fila"><span class="fila__d"><b>${esc(a.cliente)}</b><small>${esc([queLleva(a), donde(a)].filter(Boolean).join(' · '))}</small></span>${etqTrabajo(a)}${a.placa ? chapa(a.placa) : ''}</div>`).join('')}</div>` : ''}`;
+      ${htmlProxima(m) || '<div class="tarjeta"><b class="t-paso">No tiene servicios para hoy</b><p class="nota nota--0">Su gerente le asigna los servicios y el carro. Cuando lo haga, aparecen aquí.</p></div>'}`;
   };
 
   /* --- Antes de salir --- */
   const opServicios = (sel) => D.servicios.filter((s) => s.activo || s.nombre === sel).map((s) => `<option data-u="${esc(s.unidad)}"${s.nombre === sel ? ' selected' : ''}>${esc(s.nombre)}</option>`).join('');
+  // El km ya viene puesto: si el tablero marca eso, solo toca salir. Si lo cambia, dice por qué
   const htmlNueva = (m) => {
-    const v = D.vehiculos.find((x) => x.placa === m.carro), km = m.km[m.carro] ?? 0;
+    const a = trabajo, v = D.vehiculos.find((x) => x.placa === a.placa), km = m.km[a.placa] ?? 0;
     // Sin señal el dato puede ser viejo: solo se bloquea con señal
-    const no = !navigator.onLine ? '' : v?.en_mantenimiento ? 'Ese carro está en mantenimiento.' : m.ocupados.has(m.carro) ? 'Ese carro lo tiene otra persona en ruta.' : '';
-    return `<form data-form="nueva" data-placa="${esc(m.carro)}" class="pila" novalidate>${cab('Iniciar día')}
-    <div class="tarjeta"><div class="ruta"><div><b>Su carro de hoy</b>${v?.descripcion ? `<small>${esc(v.descripcion)}</small>` : ''}</div>${chapa(m.carro)}</div></div>
+    const no = !navigator.onLine ? '' : v?.en_mantenimiento ? 'Ese carro está en mantenimiento.' : m.ocupados.has(a.placa) ? 'Ese carro lo tiene otra persona en ruta.' : '';
+    return `<form data-form="nueva" data-placa="${esc(a.placa)}" class="pila" novalidate>${cab('Salir al servicio')}
+    <div class="tarjeta proxima"><b class="proxima__c">${esc(a.cliente)}</b>${queLleva(a) ? `<p class="proxima__q">${esc(queLleva(a))}</p>` : ''}${donde(a) ? `<p>${esc(donde(a))}</p>` : ''}
+      <div class="ruta"><small>${esc(v?.descripcion || 'Carro')}</small>${chapa(a.placa)}</div></div>
     ${no ? `<div class="alerta alerta--mal"><b>${no}</b> Hable con su gerente.</div>` : ''}
-    <div class="tarjeta"><label for="n-km">¿Cuánto marca el tablero?</label><div class="con-u"><input id="n-km" class="campo campo--num" inputmode="numeric" autocomplete="off" data-miles data-sug="${km}"><span>km</span></div>
-      <p class="nota" id="n-nota">${textoKm('', km)}</p>
-      ${km ? `<button type="button" class="btn btn--claro btn--bloque confirma-km" data-confirma-km>Confirmar que marca ${num(km)} km</button>` : ''}</div>
+    <div class="tarjeta"><label for="n-km">Kilometraje del carro</label><div class="con-u"><input id="n-km" class="campo campo--num" inputmode="numeric" autocomplete="off" data-miles data-sug="${km}" value="${km ? num(km) : ''}"><span>km</span></div>
+      <p class="nota" id="n-nota">${textoKm(km ? num(km) : '', km)}</p>
+      <div data-motivo hidden><label for="n-mot">¿Por qué lo cambia?</label><input id="n-mot" class="campo" maxlength="200" autocomplete="off" placeholder="El carro salió y no se anotó"></div></div>
     <p class="estado" role="alert"></p>
-    <div class="acc"><button type="submit" class="btn btn--rojo btn--bloque btn--alto" data-iniciar${no ? ' disabled' : ''}>Iniciar día</button><p class="nota nota--0 nota--c">La hora de salida se guarda sola</p></div></form>`;
+    <div class="acc"><button type="submit" class="btn btn--rojo btn--bloque btn--alto" data-iniciar${no ? ' disabled' : ''}>Salir a este servicio</button><p class="nota nota--0 nota--c">La hora de salida se guarda sola</p></div></form>`;
   };
   const textoKm = (escrito, sug) => {
     if (escrito.endsWith(',')) return 'Así está bien: el último numerito del tablero no se escribe.';
     const v = soloNum(escrito);
-    return !sug ? 'Este carro todavía no tiene kilometraje registrado.' : `Último registrado: ${num(sug)} km.${v === '' ? ' Mire el tablero.' : Number(v) === sug ? ' Coincide.' : ' Revise que esté bien.'}`;
+    return !sug ? 'Este carro todavía no tiene kilometraje registrado. Escriba lo que marca el tablero.' : Number(v) === sug && v !== '' ? 'Así quedó la última vez. Si el tablero marca otra cosa, cámbielo.' : `La última vez quedó en ${num(sug)} km.`;
   };
 
   /* --- Entrega al cliente --- */
@@ -572,17 +576,17 @@
   };
 
   /* --- De vuelta en la base --- */
-  const htmlVolver = (m) => `<form data-form="volver" class="pila" novalidate>${cab('Ya volví a la base')}
+  const htmlVolver = (m) => `<form data-form="volver" class="pila" novalidate>${cab('Dejar el carro')}
     <div class="tarjeta"><div class="ruta"><div><small>Kilometraje al salir</small><b id="v-ini">${num(m.salida.km_inicial)} km</b></div>${chapa(m.salida.placa)}</div>
-      <label for="v-km">¿Cuánto marca el tablero ahora?</label><div class="con-u"><input id="v-km" class="campo campo--num" inputmode="numeric" autocomplete="off" data-miles><span>km</span></div></div>
+      <label for="v-km">¿En cuánto dejó el carro?</label><div class="con-u"><input id="v-km" class="campo campo--num" inputmode="numeric" autocomplete="off" data-miles><span>km</span></div></div>
     <div class="tarjeta recorrido"><small>Recorrido</small><b id="v-rec">–</b><small>${plural(m.rems.filter((r) => r.salida_id === m.salida.id && r.estado === 'vigente').length, 'entrega hecha', 'entregas hechas')}</small></div>
     ${m.rems.some((r) => r.salida_id === m.salida.id && r.estado === 'vigente') ? '' : '<div class="tarjeta"><label for="v-nota">¿Por qué no hizo entregas?</label><input id="v-nota" class="campo" maxlength="200" autocomplete="off" placeholder="El cliente canceló"></div>'}
     <p class="estado" role="alert"></p>
-    <div class="acc"><button type="submit" class="btn btn--rojo btn--bloque btn--alto">Terminar día</button></div></form>`;
+    <div class="acc"><button type="submit" class="btn btn--rojo btn--bloque btn--alto">Guardar</button></div></form>`;
 
   const eventosViaje = () => {
     const caja = $('#viaje');
-    const notaKm = () => { const i = $('#n-km'); $('#n-nota').textContent = textoKm(i.value, Number(i.dataset.sug || 0)); };
+    const notaKm = () => { const i = $('#n-km'), sug = Number(i.dataset.sug || 0), v = numeroDe(i); $('#n-nota').textContent = textoKm(i.value, sug); $('[data-motivo]', caja).hidden = !sug || v == null || v === sug; };
     caja.addEventListener('click', (e) => {
       if (e.target.closest('form')) setTimeout(apuntar, 0);
       const t = (s) => e.target.closest(s);
@@ -592,10 +596,11 @@
       // «Cómo llegar» abre el mapa y le dice al jefe para dónde va
       if ((b = t('[data-voy]'))) { const a = mio().trabajos.find((x) => x.id === b.dataset.voy); elegida = a?.id; if (a?.estado === 'pendiente') Q.poner('trabajo', { trabajo: a.id }, true).then(enviar); return; }
       if ((b = t('[data-elegir]'))) { elegida = b.dataset.elegir; pintarViaje(true); return window.scrollTo(0, 0); }
+      // Sale con el carro de ese servicio. Si lleva otro, primero dice en cuánto lo dejó y después sigue con este
+      if ((b = t('[data-servicio]'))) { const m = mio(), a = m.trabajos.find((x) => x.id === b.dataset.servicio); if (!a?.placa) return pintarViaje(true); elegida = a.id; if (!m.salida) return irPaso('nueva', a); irPaso('volver'); luego = a.id; return; }
       if (t('[data-seguir]')) { const x = borrador(), a = x?.trabajo ? mio().trabajos.find((y) => y.id === x.trabajo) : null; if (x?.trabajo && !a) { quitarBorrador(); return pintarViaje(true); } return x && irPaso(x.paso, a); }
       if (t('[data-olvidar]')) { quitarBorrador(); return pintarViaje(true); }
       if ((b = t('[data-rem]'))) return verRemision(mio().rems.find((r) => r.id === b.dataset.rem));
-      if (t('[data-confirma-km]')) { const i = $('#n-km'); i.value = num(i.dataset.sug); i.classList.remove('falta'); return notaKm(); }
       if (t('[data-reintentar]')) return reintentar();
       if ((b = t('[data-descartar]'))) return descartar(b.dataset.descartar);
     });
@@ -627,21 +632,24 @@
         const p = document.createElement('p'); p.className = 'error-campo'; p.textContent = txt; (campo.closest('.con-u') || campo).after(p);
         campo.classList.add('falta'); campo.focus({ preventScroll: true }); campo.scrollIntoView({ block: 'center' });
       };
-      const hora0 = new Date().toISOString(), s = mio().salida;
+      const hora0 = new Date().toISOString(), s = mio().salida, sigue = luego;
       let t, d, anexos = [];
       const topesDe = (placa) => C.topes(D.ajustes, D.vehiculos.find((v) => v.placa === placa));
       const otra = (campo) => { campo.classList.add('falta'); campo.focus(); campo.select?.(); };
       if (f.dataset.form === 'nueva') {
         const placa = f.dataset.placa, iKm = $('#n-km'); let km = numeroDe(iKm);
-        if (mio().carro !== placa) { quitarBorrador(); avisar('Su gerente cambió el carro de hoy. Revíselo.', 'mal'); return irPaso(mio().carro ? 'nueva' : 'inicio'); }
+        if (mio().trabajos.find((x) => x.id === trabajo.id)?.placa !== placa) { quitarBorrador(); avisar('Su gerente cambió este servicio. Revíselo.', 'mal'); return irPaso('inicio'); }
         if (km == null) return mal(ERRORES.FALTA_KM, iKm);
         // Un número raro casi siempre está mal escrito: se pregunta en una ventana, con el número grande
         const sug = Number(iKm.dataset.sug || 0), raro = C.kmRaro(km, sug, topesDe(placa).salto);
         if (raro) {
           const r = await preguntar(`¿El tablero marca ${num(km)} km?`, `La última vez marcaba <b>${num(sug)}</b>. Son ${num(Math.abs(raro.dif))} km ${raro.dif < 0 ? 'menos' : 'más'}.`, [...(raro.tal ? [['tal', `No, marca ${num(raro.tal)}`]] : []), ['no', 'Corregir el número'], ['si', `Sí, marca ${num(km)}`]]);
-          if (r === 'tal') { km = raro.tal; iKm.value = num(km); apuntar(); } else if (r !== 'si') return otra(iKm);
+          if (r === 'tal') { km = raro.tal; iKm.value = num(km); notaKm(); apuntar(); } else if (r !== 'si') return otra(iKm);
         }
-        t = 'salir'; d = { id: crypto.randomUUID(), placa, servicio: '', km, hora: hora0 };
+        const motivo = sug && km !== sug ? $('#n-mot').value.trim() : '';
+        if (sug && km !== sug && motivo.length < 3) return mal('Escriba por qué cambia el kilometraje.', $('#n-mot'));
+        t = 'salir'; d = { id: crypto.randomUUID(), placa, servicio: '', km, motivo, hora: hora0 };
+        anexos.push(['trabajo', { trabajo: trabajo.id }]);
       } else if (!s) { return mal(ERRORES.SIN_SALIDA); }
       else if (f.dataset.form === 'volver') {
         const km = numeroDe($('#v-km'));
@@ -682,7 +690,7 @@
       try {
         const ya = await guardar(t, d, anexos); quitarBorrador(); if (t === 'remision') elegida = null;
         if (t === 'remision') { verRem = d.id; irPaso('lista'); }
-        else { irPaso('inicio'); avisar(ya ? ({ salir: 'Buen viaje.', volver: 'Día terminado. ¡Gracias!' }[t]) : 'Guardado en el celular. Se envía cuando haya señal.', 'ok'); }
+        else { const a = t === 'volver' && sigue ? mio().trabajos.find((x) => x.id === sigue) : null; irPaso(a?.placa ? 'nueva' : 'inicio', a); avisar(ya ? (t === 'salir' ? 'Buen viaje.' : `El ${placaTxt(s.placa)} quedó en ${num(d.km)} km.`) : 'Guardado en el celular. Se envía cuando haya señal.', 'ok'); }
       } catch (err) { est.textContent = err.texto || textoError(err); }
       finally { ocupado(b, false); }
     });
@@ -833,7 +841,7 @@
     const { f } = abrir(`<h2 id="dlg-t">Salida de ${esc(placaTxt(s.placa))}</h2>
       ${s.estado === 'anulada' ? quienAnulo(s) : ''}${porRevisar(s)}
       ${co([['Conductor', s.conductor_nombre], ['Servicio', s.servicio], ['Salió', cuando(s.salio_en)], ['Volvió', s.volvio_en && cuando(s.volvio_en)], ['Km al salir', num(s.km_inicial)],
-        ['Diferencia con lo último registrado', s.km_salto ? `${s.km_salto > 0 ? '+' : ''}${num(s.km_salto)} km` : ''], ['Km al llegar', s.km_final != null ? num(s.km_final) : ''], ['Recorrido', s.km_final != null ? num(s.km_final - s.km_inicial) + ' km' : ''],
+        ['Diferencia con lo último registrado', s.km_salto ? `${s.km_salto > 0 ? '+' : ''}${num(s.km_salto)} km` : ''], ['Por qué cambió el km', s.km_motivo], ['Km al llegar', s.km_final != null ? num(s.km_final) : ''], ['Recorrido', s.km_final != null ? num(s.km_final - s.km_inicial) + ' km' : ''],
         ['Kilometraje revisado', s.km_revisado_en && `${s.km_revisado_por_nombre} · ${cuando(s.km_revisado_en)}`], ['Se envió sin señal', s.sin_senal ? 'Sí' : ''], ['Nota', s.nota_cierre], ['La cerró', s.cerrada_por && s.cerrada_por !== s.conductor ? `${s.cerrada_por_nombre} · ${cuando(s.cerrada_en)}` : '']])}
       ${s.estado === 'anulada' ? '' : '<h3 class="t-sec">Entregas</h3><div class="lista" data-entregas><p class="vacio">Cargando…</p></div>'}
       ${jefe && s.estado !== 'anulada' ? `<div class="dlg-acc2">${s.estado === 'abierta' ? '<button type="button" class="btn btn--claro btn--bloque" data-km-sal>Corregir km de salida</button>' : ''}<button type="button" class="btn btn--claro btn--bloque" data-km-fix>${s.estado === 'abierta' ? 'Cerrar esta salida' : 'Corregir kilometraje'}</button>${C.alertasKm(s, C.topes(D.ajustes, D.vehiculos.find((v) => v.placa === s.placa))).length && !s.km_revisado_en ? '<button type="button" class="btn btn--claro btn--bloque" data-km-ok>Ya revisé el kilometraje</button>' : ''}

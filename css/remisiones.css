@@ -37,7 +37,7 @@ textarea.campo{height:auto;min-height:76px;padding:10px 14px;resize:vertical;fon
 .panel h2 .btn{flex:none}
 .campo.falta{border-color:var(--mal)}
 .pasos-falta{margin:0;padding-left:18px}
-.confirma-km{margin-top:12px}
+[data-motivo]{margin-top:14px}
 .cab-paso small,.lista-num b+small{margin-top:2px}
 /* Salidas sin cerrar: siempre a la vista del jefe */
 .sin-cerrar{box-shadow:0 0 0 1px var(--amb)}

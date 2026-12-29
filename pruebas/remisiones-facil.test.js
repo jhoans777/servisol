@@ -85,3 +85,9 @@ test('el conductor no escoge carro, no crea clientes ni pide correcciones: ni en
   for (const x of ['CARRO_NO_ASIGNADO', 'NO_ASIGNADA', 'FALTA_CARRO', 'TRABAJO_CERRADO']) assert.ok(sql.includes(`'${x}'`) && app.includes(`${x}:`), x);
   assert.ok(Q.menor({ t: 'correccion' }) && Q.menor({ t: 'cliente' }), 'lo que dejó la versión anterior no tranca la cola');
 });
+
+test('la razón del cambio de km sale en la alerta del jefe', () => {
+  const s = { conductor_nombre: 'Uno', km_motivo: 'Salió y no se anotó' };
+  assert.match(C.textoKm({ tipo: 'salto', km: 80 }, s), /80 km .*Dijo: «Salió y no se anotó»/); assert.match(C.textoKm({ tipo: 'menos', km: -5 }, s), /Dijo:/);
+  assert.ok(!/Dijo/.test(C.textoKm({ tipo: 'salto', km: 80 }, { ...s, km_motivo: '' })));
+});

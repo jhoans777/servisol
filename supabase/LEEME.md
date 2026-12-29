@@ -676,9 +676,9 @@ Archivo `96-remisiones-solo-asignadas.sql`. Va después del 95. Se puede repetir
 - **Asignar**: hay que poner el conductor y el carro. A las que estaban sin uno de los dos les sale «Falta conductor» o «Falta carro» en la lista.
 - **El conductor** sale con el carro que le asignaron y solo hace esas entregas: confirma la cantidad, no cambia cliente, dirección ni servicio.
 - **Ya no puede** crear clientes, pedir correcciones ni anular su salida. Eso lo hace el gerente.
-- **Sigue pudiendo** imprimir, corregir el km de salida, terminar el día y trabajar sin señal. Lo que entregó sin señal nunca se pierde: si no cuadra con lo asignado, llega y queda «por revisar».
+- **Sigue pudiendo** imprimir, corregir el km de salida, decir en cuánto dejó el carro y trabajar sin señal. Lo que entregó sin señal nunca se pierde: si no cuadra con lo asignado, llega y queda «por revisar».
 
-Si vuelve a correr el 72, 77, 78 u 83, corra otra vez el 96 al final.
+Si vuelve a correr el 72, 77, 78 u 83, corra otra vez el 96 y después el 98.
 
 ### Entregas: clientes a crédito y de contado (97)
 Archivo `97-remisiones-clientes.sql`. Va después del 96. Se puede repetir; no borra datos. Córralo **antes** de publicar la página: péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las cuatro filas.
@@ -688,3 +688,10 @@ Archivo `97-remisiones-clientes.sql`. Va después del 96. Se puede repetir; no b
 - **Entregas sin valor**: no suman en la deuda hasta que se les ponga. Al guardar el precio acordado de un cliente, sus entregas sin valor quedan con ese precio.
 - **Cupo o pagos vencidos**: avisa al asignar y deja seguir.
 - **Ajustes → Servicios**: se pueden editar y eliminar. No deja eliminar uno que tenga entregas pendientes; las hechas no cambian.
+
+### Entregas: el kilometraje se pone en cada servicio (98)
+Archivo `98-remisiones-km-por-servicio.sql`. Va después del 97. Se puede repetir; no borra datos. Córralo **antes** de publicar la página: péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las tres filas.
+- **Ya no hay «Iniciar día» ni «Terminar día»**. El conductor escoge el servicio, y el kilometraje del carro ya viene puesto. Si lo cambia, tiene que escribir la razón.
+- **El gerente ve la razón** en la salida, en la alerta de kilómetros y en la auditoría.
+- **Con el mismo carro** puede hacer varios servicios seguidos sin volver a poner el km. Si el siguiente va en otro carro, primero escribe en cuánto dejó el que lleva.
+- **Al volver a la base** escribe en cuánto dejó el carro.

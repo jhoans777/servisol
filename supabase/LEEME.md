@@ -587,7 +587,7 @@ Archivo `83-remisiones-asignar.sql`. Va después del 82. Se puede repetir; no bo
 
 ### Los gerentes tampoco abren turno (84)
 Archivo `84-gerentes-sin-turno.sql`. Va después del 83. Se puede repetir; no borra datos. Córralo **antes** de publicar la página: péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las seis filas.
-- Solo los empleados abren turno. El gerente registra en su puesto como el administrador: queda como administración y no entra a la caja de ningún empleado. Esto reemplaza lo que dice el 71 sobre los gerentes.
+- Solo los empleados abren turno. El gerente registra en su puesto como el administrador: queda como administración y no entra a la caja de ningún empleado. Esto reemplaza lo que dice el 71 sobre los gerentes. **En el Llenadero esto cambió con el 95:** el gerente sí abre turno; si repite el 84, corra después el 95.
 - Si un gerente tenía un turno abierto, lo consigna y lo cierra normal.
 - Llenadero: con un turno abierto, el despacho del gerente entra a ese turno (cuenta los m³, no la plata), aunque su página esté atrasada. Entre turnos ya no sale como diferencia del medidor.
 - Los totales dicen cuánto recibió cada administrador o gerente, por nombre: Llenadero (Reportes y Excel), Parqueadero (cierre del día y Excel del mes) e Inicio.
@@ -664,3 +664,9 @@ Archivo `94-llenadero-cierre-del-dia.sql`. Va después del 93. Se puede repetir;
 - **Turno → Cierre del día** (administradores y gerentes): efectivo, gastos, lo consignado y lo que falta de cada día. Queda en $ 0 cuando todo está consignado. Las transferencias y los créditos no entran.
 - **Efectivo que recibió un administrador o gerente**: lo consigna ahí mismo cuando lo mete en la caja fuerte. No entra a la caja de ningún turno.
 - **Consignar** y **Hacer cierre** son dos botones aparte, también en el Parqueadero. Si al cerrar falta plata, avisa y pide la razón. Esto es solo de la página.
+
+### Llenadero: el gerente también abre turno (95)
+Archivo `95-llenadero-gerente-con-turno.sql`. Va después del 94. Se puede repetir; no borra datos. Córralo **antes** de publicar la página: péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las tres filas.
+- **El gerente del llenadero** abre su turno, consigna el efectivo y hace el cierre como cualquier empleado. Conserva reportes, créditos, precios y clientes.
+- **Si el turno abierto es de otra persona**, puede registrar en él; ese efectivo no entra a la caja de esa persona y lo consigna en **Turno → Cierre del día**.
+- El administrador sigue sin turno. En el Parqueadero no cambia nada.

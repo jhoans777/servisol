@@ -265,12 +265,12 @@
       else if (op.t === 'turno') { const t = turnos.find((x) => x.id === op.id); if (t) Object.assign(t, op.cambios); }
       else if (op.t === 'nombre') nombres[op.placa] = op.nombre;
     }
-    const abierto = turnos.find((t) => !t.cerrado_en), adm = esAdmin, idAdm = turnoAdmin(M.todayStr());
+    const abierto = turnos.find((t) => !t.cerrado_en), adm = yo.rol === 'admin', idAdm = turnoAdmin(M.todayStr());
     const t = filas.config.tarifas || {};
     S = {
       turno: abierto ? { id: abierto.id, fecha: abierto.fecha, ini: abierto.ini, end: abierto.fin, abiertoEn: Date.parse(abierto.abierto_en), operador: abierto.operador,
         numero: abierto.numero, base: abierto.base, vence: Date.parse(abierto.vence_en), mio: abierto.abierto_por === yo.id }
-        // Administrador o gerente sin turno abierto: sus despachos quedan en el registro del día, sin caja
+        // Administrador sin turno abierto: sus despachos quedan en el registro del día, sin caja. El gerente sí abre turno (supabase/95)
         : adm ? { id: idAdm, fecha: M.todayStr(), ini: null, end: null, abiertoEn: Date.parse(M.todayStr() + 'T00:00:00-05:00'), operador: 'Administración', admin: true } : null,
       disp: [...desp.values()].sort((a, b) => a.ts - b.ts),
       gastos: [...gas.values()].sort((a, b) => a.ts - b.ts),
@@ -463,9 +463,9 @@
   };
 
   /* ---------- Franja del medidor / abrir turno ---------- */
-  // ¿Puede registrar? Su propio turno, antes de medianoche; el administrador y el gerente, siempre (supabase/84)
+  // ¿Puede registrar? Su propio turno, antes de medianoche. En el turno de otra persona, el administrador y el gerente (supabase/84 y 95)
   const vencido = () => !!S.turno?.vence && Date.now() >= S.turno.vence;
-  const puede = () => !!S.turno && (esAdmin || (S.turno.mio && !vencido()));
+  const puede = () => !!S.turno && (S.turno.mio ? !vencido() : esAdmin);
   const porQueNo = () => !S.turno ? 'Primero abra su turno.' : !S.turno.mio ? `El turno abierto es de ${S.turno.operador || 'otra persona'}: solo esa persona registra.` : 'Su turno terminó a las 12:00 de la noche. Consigne, ciérrelo y abra el nuevo.';
   // La dice el servidor (el empleado no ve los turnos de otros); si después hubo un despacho aquí, la de ese
   const ultimaLectura = () => { const a = TC.estado()?.lectura ?? lecturaFoto, u = S.disp.filter((d) => d.fin > 0).at(-1); return a == null || (u && u.ts > lecturaEn) ? M.lastReading(S) : a; };
@@ -854,6 +854,7 @@
     VALOR_CAMBIO: 'La caja cambió mientras tanto. Ya se actualizó: revise y vuelva a cerrar.',
     FALTA_MOTIVO: 'Escriba el motivo.',
     SIN_TURNO: 'No hay turno abierto.',
+    ADMIN_NO_ABRE: 'Los administradores no abren turno: pueden registrar directamente.',
     TURNO_ABIERTO: 'Otra persona ya abrió el turno. Debe cerrarlo para que usted abra el suyo.',
     TURNO_DE_OTRO: 'El turno abierto es de otra persona.',
     SIN_PERMISO: 'No tiene permiso para hacer esto.',

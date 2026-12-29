@@ -26,15 +26,11 @@
   };
   const ESTADO = { pendiente: 'Por verificar', confirmada: 'Confirmada', con_diferencia: 'Con diferencia', anulada: 'Anulada' };
   const queEs = (p) => (p.tipo === 'anticipo' ? 'Saldo a favor' : p.metodo === 'Nota de ajuste' ? 'Nota de ajuste' : `${p.clase === 'abono' ? 'Abono a ' : ''}${p.viajes} ${p.viajes === 1 ? 'viaje' : 'viajes'}`);
-  const porRevisar = (l) => l.filter((t) => !t.estado && t.exige);
-  // Transferencias y medidor (supabase/91): avisan, no trancan el cierre del mes
+  // Descuadres del medidor (supabase/91): avisan, no trancan el cierre del mes
   const revisionMes = (rv, n) => {
-    const falta = porRevisar(rv.transferencias).length, no = rv.transferencias.filter((t) => t.estado === 'no_llego').length, d = rv.descuadres.length, sin = rv.descuadres.filter((x) => !x.solo && !x.motivo).length;
-    return [[!falta, falta ? `${n(falta, 'transferencia', 'transferencias')} por revisar` : 'Transferencias revisadas'], ...(no ? [[false, `${n(no, 'transferencia no llegó', 'transferencias no llegaron')} al banco`]] : []),
-      [!d, d ? `${n(d, 'turno', 'turnos')} con descuadre del medidor${sin ? ` (${sin} sin motivo)` : ''}` : 'El medidor cuadró en todos los turnos']];
+    const d = rv.descuadres.length, sin = rv.descuadres.filter((x) => !x.solo && !x.motivo).length;
+    return [[!d, d ? `${n(d, 'turno', 'turnos')} con descuadre del medidor${sin ? ` (${sin} sin motivo)` : ''}` : 'El medidor cuadró en todos los turnos']];
   };
-  // Las transferencias por día, la más nueva primero
-  const porDia = (l) => { const m = new Map(); for (const t of l) { if (!m.has(t.fecha)) m.set(t.fecha, []); m.get(t.fecha).push(t); } return [...m].sort(([a], [b]) => (a < b ? 1 : -1)); };
   // Lo que hay que mirar antes de cerrar el mes: [listo, texto]
   const sinFoto = (k) => !k.soporte && !/Caja fuerte/.test(k.medio || ''); // la caja fuerte no da comprobante
   const revision = (h, rv = null) => {
@@ -64,16 +60,16 @@
           [p.nota, p.estado !== 'activo' && `Anulado: ${p.motivo} ($ ${num(p.valor)})`, p.interno && p.estado === 'activo' && `No es plata nueva ($ ${num(p.valor)})`].filter(Boolean).join(' · ')]; }),
         [{ v: 'TOTAL', negrita: true }, '', '', '', '', '', { v: total(pagos), negrita: true }, '', '']] }];
   };
-  const puros = { fotos, revision, hojas, queEs, limpiar, porRevisar, porDia };
+  const puros = { fotos, revision, hojas, queEs, limpiar };
   if (typeof module !== 'undefined' && module.exports) { module.exports = puros; return; }
 
   /* ---------- Pantalla ---------- */
   const { $, $$, esc, plata, plural, cuando, ocupado, rpc, errores, hoyStr } = raiz.Zona, Carpeta = raiz.LlenCarpeta, Foto = raiz.LlenSoporte, fecha = (f) => raiz.LlenCuenta.fecha(f);
   const mensaje = errores({ SIN_PERMISO: 'No tiene permiso para esto.', SOLO_ADMIN: 'Solo un administrador cierra o reabre el mes.', FALTA_MOTIVO: 'Escriba el motivo.',
-    MES_SIN_TERMINAR: 'El mes se puede cerrar desde el mediodía del día 1 del mes siguiente.', MES_CON_TURNO: 'Hay un turno de ese mes sin cerrar.', NO_ES_TRANSFERENCIA: 'Esa venta ya no es por transferencia: la anularon o le cambiaron el pago.', MES_POR_VERIFICAR: 'Faltan consignaciones por confirmar.', FECHA_NO_VALIDA: 'Escoja un mes válido.' },
+    MES_SIN_TERMINAR: 'El mes se puede cerrar desde el mediodía del día 1 del mes siguiente.', MES_CON_TURNO: 'Hay un turno de ese mes sin cerrar.', MES_POR_VERIFICAR: 'Faltan consignaciones por confirmar.', FECHA_NO_VALIDA: 'Escoja un mes válido.' },
   { etiqueta: 'Llenadero', instalar: 'Falta instalar en Supabase los archivos 76 y 91.' });
   const { abrir: ventana, pie } = raiz.Zona.ventana(mensaje);
-  let ctx = null, mes = '', h = null, rv = null, rvMal = '', verTodas = false, cartera = null, error = '', cargando = false, vez = 0, marcadas = new Set();
+  let ctx = null, mes = '', h = null, rv = null, rvMal = '', cartera = null, error = '', cargando = false, vez = 0, marcadas = new Set();
   const nombreMes = (m = mes) => { const t = new Date(m + '-15T12:00:00-05:00').toLocaleDateString('es-CO', { timeZone: 'America/Bogota', month: 'long', year: 'numeric' }); return t.charAt(0).toUpperCase() + t.slice(1); };
   const otro = (n) => { const [a, b] = mes.split('-').map(Number); return new Date(Date.UTC(a, b - 1 + n, 1)).toISOString().slice(0, 7); };
   const admin = () => ctx.yo().rol === 'admin';
@@ -88,7 +84,7 @@
     } catch (e) { if (mio === vez) error = mensaje(e); }
     finally { if (mio === vez) { cargando = false; pintar(); } }
   };
-  const ir = (m) => { if (!/^\d{4}-\d{2}$/.test(m) || m > hoyStr().slice(0, 7) || m < '2020-01') return pintar(); if (m !== mes) { mes = m; h = null; rv = null; rvMal = ''; verTodas = false; marcadas.clear(); cargar(); } };
+  const ir = (m) => { if (!/^\d{4}-\d{2}$/.test(m) || m > hoyStr().slice(0, 7) || m < '2020-01') return pintar(); if (m !== mes) { mes = m; h = null; rv = null; rvMal = ''; marcadas.clear(); cargar(); } };
 
   const kpi = (t, v, e = '', c = '') => `<div class="kpi ${c}"><small>${t}</small><b>${v}</b>${e ? `<em>${e}</em>` : ''}</div>`;
   const INS = { pendiente: 'co', confirmada: 'ok', con_diferencia: 'mal', anulada: 'mal' };
@@ -111,24 +107,9 @@
   };
   const bloque = (t, n, cuerpo, vacio) => `<details class="inf-previa"><summary>${t} <small>${n}</small></summary><div class="lista">${cuerpo || `<p class="vacio">${vacio}</p>`}</div></details>`;
 
-  /* ---------- Transferencias y descuadres (supabase/91) ---------- */
-  const ESTADO_T = { llego: ['ok', 'Sí llegó'], no_llego: ['mal', 'No llegó'] };
-  const filaTransfer = (t) => {
-    const [c, txt] = ESTADO_T[t.estado] || (t.exige ? ['co', 'Por revisar'] : ['tr', 'De antes']), pl = esc(t.placa), ds = (e) => `data-m-tr="${esc(t.id)}" data-estado="${e}"`;
-    return `<div class="fila m-tr"><span class="chapa">${pl}</span><div class="fila__d"><b>${esc(t.empresa)}</b><small>${esc(cuando(t.en))} · ${esc(t.por)}${t.numero ? ` · No. ${dos(t.numero)}` : ''}</small>${t.estado ? `<small>Revisó ${esc(t.reviso)}</small>` : ''}</div>
-      <div class="fila__v"><b>${plata(t.valor)}</b><span class="badge badge--${c}">${txt}</span></div>
-      <div class="m-tr__acc">${t.estado ? `<button type="button" class="enlace" ${ds('')} aria-label="Volver a revisar ${pl}">Deshacer</button>` : `<button type="button" class="btn btn--claro btn--chico" ${ds('no_llego')} aria-label="${pl}: no llegó">No llegó</button><button type="button" class="btn btn--pet btn--chico" ${ds('llego')} aria-label="${pl}: sí llegó">Sí llegó</button>`}</div></div>`;
-  };
-  const htmlTransfer = () => {
-    if (!rv) return rvMal ? `<div class="alerta alerta--mal">Transferencias y medidor: ${esc(rvMal)}</div>` : '';
-    const l = rv.transferencias, falta = porRevisar(l), no = l.filter((t) => t.estado === 'no_llego'), a = rv.atrasadas, s = (x) => x.reduce((q, t) => q + Number(t.valor), 0), ver = verTodas ? l : falta;
-    return `<div class="tarjeta"><div class="inf-cab"><h2>Transferencias</h2>${l.length ? `<button type="button" class="enlace" data-m-tr-ver>${verTodas ? 'Ver solo las que faltan' : `Ver las ${l.length} del mes`}</button>` : ''}</div>
-      ${a?.n ? `<div class="alerta">Hay ${plural(a.n, 'transferencia', 'transferencias')} de meses anteriores sin revisar, por ${plata(a.valor)}. <button type="button" class="enlace" data-m-tr-mes="${esc(a.desde.slice(0, 7))}">Ver ${esc(nombreMes(a.desde.slice(0, 7)).toLowerCase())}</button></div>` : ''}
-      <p class="inf-nota">${!l.length ? 'No hubo ventas por transferencia este mes.' : `${falta.length ? `${falta.length === 1 ? 'Falta 1' : `Faltan ${falta.length}`} por revisar, por ${plata(s(falta))}. Busque el comprobante en el grupo y la plata en el banco.` : 'No falta ninguna por revisar.'}${no.length ? ` ${no.length === 1 ? 'No llegó 1' : `No llegaron ${no.length}`}, por ${plata(s(no))}.` : ''}`}</p>
-      ${porDia(ver).map(([f, x]) => `<h3 class="m-dia">${fecha(f)} <small>${plural(x.length, 'pago', 'pagos')} por ${plata(s(x))}</small></h3><div class="lista">${x.map(filaTransfer).join('')}</div>`).join('')}</div>`;
-  };
+  /* ---------- Descuadres del medidor (supabase/91) ---------- */
   const htmlDescuadres = () => {
-    if (!rv) return '';
+    if (!rv) return rvMal ? `<div class="alerta alerta--mal">Descuadres del medidor: ${esc(rvMal)}</div>` : '';
     const l = rv.descuadres, suma = (f) => l.filter(f).reduce((a, x) => a + Math.abs(Number(x.dif)), 0), mas = suma((x) => x.dif > 0), menos = suma((x) => x.dif < 0), precio = raiz.LlenPrecios.SIN_PRECIO;
     return `<div class="tarjeta"><h2>Descuadres del medidor</h2>
       <p class="inf-nota">${!l.length ? 'El medidor cuadró en todos los turnos cerrados.' : [mas && `Salieron ${num(mas)} m³ sin anotar: unos ${plata(mas * precio)}, a ${plata(precio)} por m³.`, menos && `Se anotaron ${num(menos)} m³ más de los que marcó el medidor.`].filter(Boolean).join(' ')}</p>
@@ -160,7 +141,7 @@
         ${kpi('Falta por consignar', plata(h.falta), quien ? `Lo tiene: ${quien}` : 'Nadie debe plata', h.falta > 0 ? 'emp-kpi--debe' : 'emp-kpi--ok')}</div>
       ${h.otros ? `<p class="inf-nota">La cuenta incluye ${h.otros < 0 ? '− ' : ''}${plata(Math.abs(h.otros))} de ajustes de saldo o sobrantes.</p>` : ''}${h.administracion ? `<p class="inf-nota">Administración cobró aparte ${plata(h.administracion)} en efectivo: no está en la caja de los turnos.</p>` : ''}
       ${(h.administracion_quien || []).length ? `<div class="tarjeta"><h2>Recibieron administradores y gerentes</h2><div class="lista">${h.administracion_quien.map((q) => `<div class="fila"><div class="fila__d"><b>${esc(q.nombre)}</b><small>Transferencias ${plata(q.transferencia)} · Crédito vendido ${plata(q.credito)}${Number(q.pagos_banco) ? ` · Pagos de crédito por banco ${plata(q.pagos_banco)}` : ''}</small></div><div class="fila__v"><b>${plata(Number(q.efectivo) + Number(q.pagos_efectivo))}</b><small>en efectivo</small></div></div>`).join('')}</div></div>` : ''}
-      ${htmlTransfer()}${htmlDescuadres()}
+      ${htmlDescuadres()}
       <div class="tarjeta"><div class="inf-cab"><h2>Consignaciones</h2>${pend.length > 1 ? `<button type="button" class="enlace" data-m-todas>${marcadas.size === pend.length ? 'Quitar todas' : `Escoger las ${pend.length} por verificar`}</button>` : ''}</div>
         ${h.consignaciones.length ? `<div class="tabla-env"><table class="tabla m-tabla"><thead><tr><th></th><th>Fecha</th><th>Quién y a dónde</th><th class="n">Valor</th><th>Foto y estado</th></tr></thead><tbody>${h.consignaciones.map(filaConsig).join('')}</tbody><tfoot><tr><td></td><th colspan="2">Total consignado</th><td class="n"><b>${plata(suma(vivas))}</b></td><td></td></tr></tfoot></table></div>` : '<p class="vacio">No hay consignaciones este mes.</p>'}
         ${pend.length ? `<button type="button" class="btn btn--pet m-conf" data-m-confirmar${marcadas.size ? '' : ' disabled'}>Confirmar escogidas${marcadas.size ? ` (${marcadas.size})` : ''}</button>` : ''}</div>
@@ -217,16 +198,6 @@
     $('#mc-cuerpo').addEventListener('click', async (e) => {
       const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
       if (d.mOtra != null) return cargar();
-      if (d.mTrVer != null) { verTodas = !verTodas; return pintar(); }
-      if (d.mTrMes) return ir(d.mTrMes);
-      if (d.mTr != null) {
-        const t = rv?.transferencias.find((x) => x.id === d.mTr), est = d.estado || null; if (!t || b.getAttribute('aria-busy')) return;
-        ocupado(b, true);
-        try { await rpc(ctx.sb(), 'llen_transferencia_revisar', { p_id: t.id, p_estado: est }, 20000); t.estado = est; t.reviso = est ? ctx.yo().nombre : ''; ctx.avisar(est === 'llego' ? 'Marcada: sí llegó.' : est ? 'Marcada: no llegó.' : 'Vuelve a quedar por revisar.', 'ok'); pintar(); }
-        catch (err) { ctx.avisar(mensaje(err), 'mal'); cargar(); }
-        finally { ocupado(b, false); }
-        return;
-      }
       if (d.mTodas != null) { const p = h.consignaciones.filter((k) => k.estado === 'pendiente'); marcadas = new Set(marcadas.size === p.length ? [] : p.map((k) => k.id)); return pintar(); }
       if (d.mConfirmar != null) {
         const l = h.consignaciones.filter((k) => marcadas.has(k.id)), sin = l.filter(sinFoto).length;

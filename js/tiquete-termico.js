@@ -53,9 +53,11 @@
     ...(codigo ? [{ t: codigo, c: true, g: true, n: true }] : []),
     { raya: true },
   ];
+  // Espacio en blanco para firmar con esfero, encima de cada raya: 4 renglones, unos 15 mm
+  const paraFirmar = () => Array.from({ length: 4 }, () => ({ t: ' ' }));
   const firmas = () => [
-    { t: ' ' }, { t: ' ' }, { t: '______________________' }, { t: 'Entrega' },
-    { t: ' ' }, { t: ' ' }, { t: '______________________' }, { t: 'Recibe' },
+    ...paraFirmar(), { t: '______________________' }, { t: 'Entrega' },
+    ...paraFirmar(), { t: '______________________' }, { t: 'Recibe' },
   ];
   const pie = () => [{ raya: true }, { t: 'No es factura de venta', c: true }];
   const responsable = (nombre, cedula) => [{ t: `Responsable: ${nombre || ''}` }, ...(cedula ? [{ a: 'C.C.', b: cedula }] : [])];
@@ -195,7 +197,7 @@
     ...d.items.map((i) => ({ a: i.servicio, b: `${num(i.cantidad)} ${i.unidad}`, n: true })),
     { raya: true },
     ...(d.observaciones ? [{ t: `Obs: ${d.observaciones}` }, { raya: true }] : []),
-    ...(d.firmada ? [{ t: 'Firmada en el celular', c: true }] : [{ t: ' ' }, { t: ' ' }, { t: '____________________________' }, { t: 'Recibe (firma)' }]),
+    ...(d.firmada ? [{ t: 'Firmada en el celular', c: true }] : [...paraFirmar(), { t: '____________________________' }, { t: 'Recibe (firma)' }]),
     { t: `Nombre: ${d.recibe || '____________________'}` },
     { t: `C.C.: ${d.cedula || '______________________'}` },
     ...(d.qr ? [{ qr: d.qr }] : []),
@@ -233,11 +235,11 @@
       { raya: true },
       ...(d.observaciones ? [{ t: `Obs: ${d.observaciones}` }] : []),
       ...(otro ? dato('Despachó', d.despacho) : []),
-      ...(d.firma ? [{ firma: d.firma.trazos }] : [{ t: ' ' }, { t: ' ' }]),
+      ...(d.firma ? [{ firma: d.firma.trazos }] : paraFirmar()),
       { t: '______________________________', c: true },
       // Quien despachó y quien firma pueden ser distintos: la firma lleva siempre el nombre de su dueño
       { t: otro ? `Firma: ${d.firma.nombre}` : `Despachado por${d.firma || d.despacho ? `: ${d.firma?.nombre || d.despacho}` : ''}`, c: true },
-      { t: ' ' }, { t: ' ' },
+      ...paraFirmar(),
       { t: '______________________________', c: true },
       { t: 'Recibido por (firma y sello)', c: true },
       { raya: true },

@@ -679,3 +679,12 @@ Archivo `96-remisiones-solo-asignadas.sql`. Va después del 95. Se puede repetir
 - **Sigue pudiendo** imprimir, corregir el km de salida, terminar el día y trabajar sin señal. Lo que entregó sin señal nunca se pierde: si no cuadra con lo asignado, llega y queda «por revisar».
 
 Si vuelve a correr el 72, 77, 78 u 83, corra otra vez el 96 al final.
+
+### Entregas: clientes a crédito y de contado (97)
+Archivo `97-remisiones-clientes.sql`. Va después del 96. Se puede repetir; no borra datos. Córralo **antes** de publicar la página: péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las cuatro filas.
+- **Clientes** (gerente y administrador, los dos ven y hacen lo mismo): lista a crédito y de contado, lo que debe cada uno, lo vencido, pagos, precio acordado y estado de cuenta por WhatsApp. El conductor no ve nada de esto.
+- **A crédito**: días para pagar, cupo y lo que ya debía de antes. Los abonos van a lo más viejo primero. Si paga de más, queda a favor.
+- **De contado**: en cada entrega se marca si ya pagó y cómo. El cliente que se crea al asignar queda de contado.
+- **Entregas sin valor**: no suman en la deuda hasta que se les ponga. Al guardar el precio acordado de un cliente, sus entregas sin valor quedan con ese precio.
+- **Cupo o pagos vencidos**: avisa al asignar y deja seguir.
+- **Ajustes → Servicios**: se pueden editar y eliminar. No deja eliminar uno que tenga entregas pendientes; las hechas no cambian.

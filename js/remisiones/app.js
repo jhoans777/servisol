@@ -26,6 +26,7 @@
     ajustes: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
     asignar: '<path d="M9 4h6v3H9zM9 5H6v16h12V5h-3M9 14l2 2 4-4"/>',
     ventas: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',
+    clientes: '<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3.500 2.600 3.500 5.500"/>',
     mas: '<path d="M12 5v14M5 12h14"/>',
     wa: '<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/>',
     flecha: '<path d="m9 6 6 6-6 6"/>',
@@ -81,13 +82,19 @@
     MAPA_NO_VALIDO: 'Ese no es un enlace de Google Maps. En Google Maps toque Compartir → Copiar enlace y péguelo.',
     TRABAJO_CERRADO: 'Esa entrega ya se hizo o la canceló el gerente.',
     FALTA_FALLA: 'Marque qué tiene el carro.',
-    CLIENTE_NO_ESTA: 'Ese cliente no está en la lista. Agréguelo en Ajustes.',
+    CLIENTE_NO_ESTA: 'Ese cliente no está en la lista. Agréguelo en Clientes.',
     FOTO_NO_SUBE: 'El servidor no recibió la foto.',
     VARIOS_CLIENTES: 'Escoja entregas de un solo cliente.',
     FACTURA_DE_OTRO: 'Ese número de factura ya es de otro cliente.',
     FACTURA_COBRADA: 'Esa factura ya está pagada. Primero quite el pago.',
     ESTADO_NO_VALIDO: 'Elija el estado de la facturación.',
     PRECIO_NO_VALIDO: 'Escriba el valor.',
+    FALTA_TIPO_CLIENTE: 'Elija si el cliente es a crédito o de contado.',
+    DIAS_NO_VALIDOS: 'Escriba en cuántos días paga, de 0 a 365.',
+    FALTA_MEDIO: 'Elija cómo pagó.',
+    YA_PAGADA: 'Esa entrega ya está pagada.',
+    PAGO_DE_MAS: 'Es más de lo que falta por pagar de esa entrega.',
+    SERVICIO_EN_USO: 'Hay entregas pendientes con ese servicio. Termínelas o cámbieles el servicio primero.',
     FALTA_CATEGORIA: 'Elija qué fue el gasto.',
     SALIDA_DE_OTRO_CARRO: 'Esa salida es de otro vehículo.',
     FALTA_DUENO: 'Elija de quién es el documento.',
@@ -104,7 +111,7 @@
     NUMERO_USADO: 'Ese número es menor que el de una entrega ya hecha.',
   };
   const sinInstalar = Z.sinInstalar;
-  const deServidor = Z.errores(ERRORES, { etiqueta: 'Entregas', instalar: 'Falta instalar Entregas en Supabase (archivos 17, 18, 72, 77, 78 y 79).' }), textoError = (e) => e?.texto || deServidor(e);
+  const deServidor = Z.errores(ERRORES, { etiqueta: 'Entregas', instalar: 'Falta instalar Entregas en Supabase (archivos 17, 18, 72, 77, 78, 79, 83, 96 y 97).' }), textoError = (e) => e?.texto || deServidor(e);
   const rpc = (nombre, datos) => Z.rpc(sb, nombre, datos, 15000);
   const ventana = Z.ventana(textoError), { dlg, pie } = ventana;
   const abrir = (...a) => { guardia(); return ventana.abrir(...a); };
@@ -331,7 +338,7 @@
     abrirDelQr();
   };
   // Cada 30 segundos y al volver a la pestaña: lo propio y, si es jefe, lo de TODOS
-  const alDia = () => Promise.all([ponerse(), jefe && cargarVivo(), jefe && vista === 'ventas' && !document.activeElement?.closest('#ventas input') && ven.cargar(), jefe && vista === 'reportes' && !document.activeElement?.closest('#reportes select, #reportes input') && rep.cargar()]);
+  const alDia = () => Promise.all([ponerse(), jefe && cargarVivo(), jefe && vista === 'ventas' && !document.activeElement?.closest('#ventas input') && ven.cargar(), jefe && vista === 'clientes' && !document.activeElement?.closest('#clientes input') && cli.cargar(), jefe && vista === 'reportes' && !document.activeElement?.closest('#reportes select, #reportes input') && rep.cargar()]);
   // El QR del tiquete abre esa entrega
   const abrirDelQr = async () => {
     const id = new URLSearchParams(location.search).get('v'); if (!/^[0-9a-f-]{36}$/i.test(id || '')) return;
@@ -359,7 +366,7 @@
   };
   const armar = () => {
     Z.cuenta(yo, yo.rol === 'admin' ? 'Administrador' : yo.rol === 'gerente' ? 'Gerente' : 'Conductor');
-    Z.pestanas(jefe ? [['vivo', 'En vivo'], ['asignar', 'Asignar'], ['historial', 'Historial'], ['ventas', 'Ventas'], ['reportes', 'Reportes'], ['ajustes', 'Ajustes']].filter(([x]) => !OCULTAS.includes(x)) : [['viaje', 'Mi día'], ['historial', 'Mis entregas']], ic);
+    Z.pestanas(jefe ? [['vivo', 'En vivo'], ['asignar', 'Asignar'], ['historial', 'Historial'], ['clientes', 'Clientes'], ['ventas', 'Ventas'], ['reportes', 'Reportes'], ['ajustes', 'Ajustes']].filter(([x]) => !OCULTAS.includes(x)) : [['viaje', 'Mi día'], ['historial', 'Mis entregas']], ic);
     $('#app').classList.toggle('app--conductor', !jefe);
     if (jefe) Z.barraAdmin(yo, 'remisiones');
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; if (b.dataset.tab !== primera()) guardia(); irA(b.dataset.tab); });
@@ -375,13 +382,13 @@
     $$('.vista').forEach((s) => { s.hidden = s.dataset.vista !== v; });
     $$('[data-tab]').forEach((b) => b.toggleAttribute('aria-current', b.dataset.tab === v));
     if (v === 'historial' && jefe) cargarHistorial();
-    if (v === 'reportes') rep.cargar(); if (v === 'ventas') ven.cargar();
+    if (v === 'reportes') rep.cargar(); if (v === 'ventas') ven.cargar(); if (v === 'clientes') cli.cargar();
     if (jefe) cargarVivo();
     pintar(); window.scrollTo(0, 0);
   };
   const pintar = () => {
     if (!yo) return;
-    if (vista === 'viaje') pintarViaje(); else if (vista === 'ajustes') aju.pintar(); else if (vista === 'vivo') vivo.pintar(); else if (vista === 'asignar') asig.pintar(); else if (vista === 'ventas') ven.pintar(); else if (vista === 'historial' && !jefe) pintarRecientes();
+    if (vista === 'viaje') pintarViaje(); else if (vista === 'ajustes') aju.pintar(); else if (vista === 'vivo') vivo.pintar(); else if (vista === 'asignar') asig.pintar(); else if (vista === 'ventas') ven.pintar(); else if (vista === 'clientes') cli.pintar(); else if (vista === 'historial' && !jefe) pintarRecientes();
   };
 
   /* =========================================================
@@ -686,7 +693,7 @@
      ========================================================= */
   let H = { que: 'remisiones', lista: [], listo: false }, pedidoH = 0;
   /* Lo del jefe. V trae lo que no puede quedar escondido por la fecha: salidas abiertas y lo que está por revisar */
-  let V = { abiertas: [], ultimas: [], remisiones: [], revisar_remisiones: [], revisar_salidas: [], km: [], fallas: [], problemas: [], correcciones: [], asignaciones: [], conductores: [], documentos: [] }, vistoEn = null, rep = null, vivo = null, aju = null, asig = null, ven = null, docs = null;
+  let V = { abiertas: [], ultimas: [], remisiones: [], revisar_remisiones: [], revisar_salidas: [], km: [], fallas: [], problemas: [], correcciones: [], asignaciones: [], conductores: [], documentos: [] }, vistoEn = null, rep = null, vivo = null, aju = null, asig = null, ven = null, cli = null, docs = null;
   // Los documentos (SOAT y demás) no se usan: V.documentos queda vacío
   let pidiendoV = null;
   const cargarVivo = () => (pidiendoV = pidiendoV || (async () => {
@@ -701,14 +708,14 @@
   const eventosJefe = () => {
     const K = { sb, yo, admin, rpc, abrir, pie, confirmado, pedirMotivo, numeroDe, textoError, chapa, placaTxt, ic, todas, leer, filaRem, abiertasHtml, cantidadDe, co, refrescar, cargar, cargarVivo, ajustes, irA, avisar,
       datos: () => D, vivo: () => V, cargado: () => cargado, alDia: () => ponerAlDia(), abrirRem: verRemision, abrirSal: verSalida, sumarCambio: () => { cambio++; } };
-    docs = K.docs = window.RemDocumentos.montar(K); ven = window.RemVentas.montar(K); vivo = window.RemVivo.montar(K); aju = window.RemAjustes.montar(K); rep = R.montar(K); asig = window.RemAsignar.montar(K); K.abrirOtro = verAlerta; K.verAvisos = ventanaAvisos; K.telefono = telefonoDe;
+    docs = K.docs = window.RemDocumentos.montar(K); ven = window.RemVentas.montar(K); cli = window.RemClientes.montar(K); vivo = window.RemVivo.montar(K); aju = window.RemAjustes.montar(K); rep = R.montar(K); asig = window.RemAsignar.montar(K); K.abrirOtro = verAlerta; K.verAvisos = ventanaAvisos; K.telefono = telefonoDe;
     document.addEventListener('click', async (e) => { const b = e.target.closest('[data-actualizar]'); if (!b) return; ocupado(b, true); await alDia(); ocupado(b, false); });
   };
   const haceDias = (t) => Math.round((Date.parse(hoyStr()) - Date.parse(hoyStr(t))) / 864e5);
   const abiertasHtml = () => !V.abiertas.length ? '' : `<section class="tarjeta sin-cerrar"><h2>Salidas sin cerrar <small>todas las fechas</small></h2><div class="lista">${V.abiertas.map((s) => { const n = haceDias(s.salio_en);
     return `<button type="button" class="fila fila--btn" data-sal="${esc(s.id)}">${chapa(s.placa)}<span class="fila__d"><b>${esc(s.conductor_nombre)}</b><small>Salió ${esc(cuando(s.salio_en))}</small></span><span class="badge badge--${n ? 'mal' : 'co'}">${n ? 'Hace ' + plural(n, 'día', 'días') : 'En ruta'}</span></button>`; }).join('')}</div></section>`;
   // Después de cambiar algo se vuelve a leer lo que está en pantalla
-  const refrescar = (t) => { cambio++; cargar(); cargarVivo(); if (vista === 'historial') cargarHistorial(); if (vista === 'reportes') rep.refrescar(); if (vista === 'ventas') ven.cargar(); avisar(t, 'ok'); };
+  const refrescar = (t) => { cambio++; cargar(); cargarVivo(); if (vista === 'historial') cargarHistorial(); if (vista === 'reportes') rep.refrescar(); if (vista === 'ventas') ven.cargar(); if (vista === 'clientes') cli.cargar(); avisar(t, 'ok'); };
   const pintarRecientes = () => { $('#historial').innerHTML = mio().rems.slice(0, 20).map(filaMia).join('') || '<p class="vacio">Todavía no ha hecho entregas.</p>'; };
   const cargarHistorial = async () => {
     const n = ++pedidoH, m = /^\d{4}-(0[1-9]|1[0-2])$/.test($('#h-mes').value) ? $('#h-mes').value : hoyStr().slice(0, 7);

@@ -9,7 +9,7 @@
 'use strict';
 const LETRAS = 'servisol-letras-1';
 const ARCHIVOS = ['entregas.html', 'remisiones.html', 'manifest.json', 'css/zona.css', 'css/remisiones.css', 'js/tema.js', 'js/vendor/supabase-2.120.0.js', 'js/vendor/jspdf-3.0.4.js', 'js/supabase.js', 'js/zona.js',
-  'js/empresa.js', 'js/qr.js', 'js/tiquete-termico.js', 'js/impresora.js', 'js/parqueadero/excel.js', 'js/parqueadero/avisos.js', 'js/remisiones/calculos.js', 'js/remisiones/cola.js', 'js/remisiones/tiquete.js', 'js/remisiones/evidencia.js', 'js/remisiones/asignar.js', 'js/remisiones/documentos.js', 'js/remisiones/ventas.js',
+  'js/empresa.js', 'js/qr.js', 'js/tiquete-termico.js', 'js/impresora.js', 'js/parqueadero/excel.js', 'js/parqueadero/avisos.js', 'js/remisiones/calculos.js', 'js/remisiones/cola.js', 'js/remisiones/tiquete.js', 'js/remisiones/evidencia.js', 'js/remisiones/asignar.js', 'js/remisiones/documentos.js', 'js/remisiones/ventas.js', 'js/remisiones/clientes.js',
   'js/remisiones/reportes.js', 'js/remisiones/vivo.js', 'js/remisiones/ajustes.js', 'js/remisiones/app.js', 'img/logo-servisol-nav.png', 'img/favicon.png', 'img/apple-touch-icon.png'];
 const COMUNES = ['css/zona.css', 'js/tema.js', 'js/vendor/supabase-2.120.0.js', 'js/supabase.js', 'js/zona.js', 'js/sin-senal.js', 'js/mi-turno.js', 'js/empresa.js', 'js/tiquete-termico.js', 'js/turnos-caja.js', 'js/parqueadero/excel.js',
   'img/logo-servisol-nav.png', 'img/favicon.png', 'img/apple-touch-icon.png'];

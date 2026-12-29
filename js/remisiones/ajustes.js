@@ -1,5 +1,5 @@
 /* Servisol Group · Entregas: pestaña «Ajustes» (gerente y administrador).
-   Número de entrega, vehículos, clientes, servicios, topes de las alertas y tiquete. El servidor revisa cada permiso. */
+   Número de entrega, vehículos, servicios, topes de las alertas y tiquete. El servidor revisa cada permiso. */
 (() => {
   'use strict';
   const Z = window.Zona, C = window.RemCalculos, MANT = window.RemReportes.MANT;
@@ -17,7 +17,7 @@
   const panelAlertas = (a) => `<section class="panel"><h2>Alertas<button type="button" class="btn btn--claro btn--chico" data-tope>Cambiar</button></h2>${TOPES.map(([k, t, u]) => dato(t, `${num(a[k])} ${u}`)).join('')}</section>`;
   // Qué se le pide al conductor al entregar
   const PIDE = [['no', 'No se pide'], ['opcional', 'Opcional'], ['obligatorio', 'Obligatorio']], POD = [['foto', 'Foto'], ['gps', 'Ubicación']];
-  const panelEntrega = (a) => `<section class="panel"><h2>Comprobante de entrega<button type="button" class="btn btn--claro btn--chico" data-entrega>Cambiar</button></h2>${POD.map(([k, t]) => dato(t, PIDE.find(([x]) => x === a['entrega_' + k])[1])).join('')}<p class="nota">Cada cliente puede tener lo suyo: tóquelo en la lista de clientes.</p></section>`;
+  const panelEntrega = (a) => `<section class="panel"><h2>Comprobante de entrega<button type="button" class="btn btn--claro btn--chico" data-entrega>Cambiar</button></h2>${POD.map(([k, t]) => dato(t, PIDE.find(([x]) => x === a['entrega_' + k])[1])).join('')}<p class="nota">Cada cliente puede tener lo suyo: ábralo en Clientes y toque Editar.</p></section>`;
   const editarEntrega = () => { const a = K.ajustes(); K.abrir(`<h2 id="dlg-t">Comprobante de entrega</h2>${POD.map(([k, t]) => elegir('e-' + k, t, a['entrega_' + k], PIDE)).join('')}<p class="nota">Si el celular no da la ubicación, la entrega se guarda igual y usted lo ve al abrirla.</p>${K.pie('Guardar')}`, async (f) => {
     await K.rpc('rem_guardar_ajustes', { p: Object.fromEntries(POD.map(([k]) => ['entrega_' + k, $('#e-' + k, f).value])) }); await guardado('Comprobante guardado.');
   }, true); };
@@ -36,12 +36,11 @@
   const pintar = () => {
     const D = K.datos(), cargado = K.cargado(), a = K.ajustes();
     const fila = (k, id, izq, a, b, act) => `<button type="button" class="fila fila--btn" data-ed="${k}" data-id="${esc(id)}">${izq}<span class="fila__d"><b>${esc(a)}</b><small>${esc(b)}</small></span>${act ? '' : '<span class="badge badge--mal">Inactivo</span>'}${K.ic('flecha')}</button>`;
-    const panel = (k, t, filas, vacio) => `<section class="panel"><h2>${t}<button type="button" class="btn btn--claro btn--chico" data-ed="${k}">Agregar</button></h2><div class="lista">${filas.join('') || `<p class="vacio">${cargado ? vacio : 'Cargando…'}</p>`}</div></section>`;
+    const panel = (k, t, filas, vacio) => `<section class="panel"><h2>${t}<button type="button" class="btn btn--claro btn--chico" data-ed="${k}">Agregar</button></h2>${k === 'servicio' && filas.length ? '<p class="nota nota--0">Toque uno para editarlo o eliminarlo.</p>' : ''}<div class="lista">${filas.join('') || `<p class="vacio">${cargado ? vacio : 'Cargando…'}</p>`}</div></section>`;
     caja.innerHTML = `
       <section class="panel"><h2>Número de entrega</h2>${!cargado ? '<p class="vacio">Cargando…</p>' : D.siguiente == null ? '<p class="nota nota--0">Escriba el último número usado del talonario. Servisol sigue desde ahí.</p>' : `<p class="nota nota--0">La próxima entrega será la <b>No. ${D.siguiente}</b>.</p>`}
         ${K.admin ? `<div class="acc"><button type="button" class="btn btn--${D.siguiente == null ? 'rojo' : 'claro'} btn--chico" data-numero>${D.siguiente == null ? 'Escribir el número' : 'Cambiar'}</button></div>` : D.siguiente == null ? '<p class="nota">Lo escribe un administrador.</p>' : ''}</section>
       ${panel('vehiculo', 'Vehículos', D.vehiculos.map((v) => fila('vehiculo', v.placa, K.chapa(v.placa), v.descripcion || 'Sin descripción', `${num(v.km)} km · Mantenimiento: ${MANT[C.mantenimiento(v).estado].toLowerCase()}`, v.activo)), 'Aún no hay vehículos.')}
-      ${panel('cliente', 'Clientes', D.clientes.map((c) => fila('cliente', c.id, '', c.nombre, [c.direccion, c.ciudad].filter(Boolean).join(', '), c.activo)), 'Se guardan solos al hacer entregas.')}
       ${panel('servicio', 'Servicios', D.servicios.map((s) => fila('servicio', s.id, '', s.nombre, 'Se mide en ' + s.unidad + (s.tope_cantidad ? ` · hasta ${num(s.tope_cantidad)} por entrega` : ''), s.activo)), 'Aún no hay servicios.')}
       ${panelEntrega(a)}${panelAlertas(a)}<section class="panel"><h2>Avisos al celular<button type="button" class="btn btn--claro btn--chico" data-avisos>Cambiar</button></h2><p class="nota nota--0">Entregas urgentes hechas y demoras. Se encienden en cada celular.</p></section>${panelTiquete(a)}`;
   };
@@ -91,17 +90,13 @@
         await K.rpc('rem_guardar_mantenimiento', { p_placa: x.placa, p_cada: cada, p_ultimo_km: ult, p_ultima_fecha: $('#m-fec', f).value || null, p_nota: v(f, '#m-nota') }); await guardado('Mantenimiento guardado.');
       }, true));
     }
-    else if (k === 'cliente') K.abrir(`<h2 id="dlg-t">${x ? 'Cliente' : 'Nuevo cliente'}</h2>${campo('a-nom', 'Nombre', x?.nombre, 'maxlength="80"')}${campo('a-dir', 'Dirección', x?.direccion, 'maxlength="120"')}${campo('a-ciu', 'Ciudad', x ? x.ciudad : 'Cartagena', 'maxlength="60"')}${campo('a-tel', 'Teléfono', x?.telefono, 'maxlength="40" type="tel"')}${campo('a-map', 'Enlace de Google Maps (opcional)', x?.mapa, 'maxlength="1200" inputmode="url"')}${x ? `<details><summary class="enlace">Qué se le pide al entregar</summary>${POD.map(([k, t]) => elegir('e-' + k, t, x['pod_' + k] || '', [['', 'Lo de Ajustes'], ...PIDE])).join('')}</details>` : ''}${activo}${K.pie('Guardar')}`, async (f) => {
-      const mapa = C.enlaceMapa(v(f, '#a-map')); if (mapa == null) throw new Error('MAPA_NO_VALIDO');
-      const cli = await K.rpc('rem_guardar_cliente', { p_id: x?.id ?? null, p_nombre: v(f, '#a-nom'), p_direccion: v(f, '#a-dir'), p_ciudad: v(f, '#a-ciu'), p_telefono: v(f, '#a-tel'), p_activo: act(f) });
-      if (mapa !== (x?.mapa || '')) await K.rpc('rem_mapa_cliente', { p_id: x?.id ?? cli.id, p_mapa: mapa });
-      if (x && POD.some(([k]) => (x['pod_' + k] || '') !== $('#e-' + k, f).value)) await K.rpc('rem_pod_cliente', { p_id: x.id, p_firma: x.pod_firma ?? null, ...Object.fromEntries(POD.map(([k]) => ['p_' + k, $('#e-' + k, f).value || null])) });
-      await guardado('Cliente guardado.');
-    }, true);
-    else K.abrir(`<h2 id="dlg-t">${x ? 'Servicio' : 'Nuevo servicio'}</h2>${campo('a-nom', 'Nombre', x?.nombre, 'maxlength="80"')}${campo('a-uni', 'Se mide en', x?.unidad, 'maxlength="12" placeholder="m³, galones, viajes"')}${conTope ? campo('a-tope', 'Cantidad normal por entrega, máximo (opcional)', x?.tope_cantidad ? num(x.tope_cantidad) : '', 'inputmode="decimal" maxlength="10"') + '<p class="nota">Si el conductor escribe más, se le pregunta si está seguro.</p>' : ''}${activo}${K.pie('Guardar')}`, async (f) => {
+    else {
+      const { f: fs } = K.abrir(`<h2 id="dlg-t">${x ? 'Editar servicio' : 'Nuevo servicio'}</h2>${campo('a-nom', 'Nombre', x?.nombre, 'maxlength="80"')}${campo('a-uni', 'Se mide en', x?.unidad, 'maxlength="12" placeholder="m³, galones, viajes"')}${conTope ? campo('a-tope', 'Cantidad normal por entrega, máximo (opcional)', x?.tope_cantidad ? num(x.tope_cantidad) : '', 'inputmode="decimal" maxlength="10"') + '<p class="nota">Si el conductor escribe más, se le pregunta si está seguro.</p>' : ''}${activo}${x ? '<button type="button" class="enlace enlace--rojo" data-borrar>Eliminar servicio</button>' : ''}${K.pie('Guardar')}`, async (f) => {
       const tope = conTope && v(f, '#a-tope') ? K.cantidadDe(v(f, '#a-tope'), v(f, '#a-uni')) : null; if (conTope && v(f, '#a-tope') && !tope) throw new Error('AJUSTE_NO_VALIDO');
       const s = await K.rpc('rem_guardar_servicio', { p_id: x?.id ?? null, p_nombre: v(f, '#a-nom'), p_unidad: v(f, '#a-uni'), p_activo: act(f) }); if (conTope && Number(x?.tope_cantidad || 0) !== Number(tope || 0)) await K.rpc('rem_tope_servicio', { p_id: s.id, p_tope: tope }); await guardado('Servicio guardado.');
     }, true);
+      $('[data-borrar]', fs)?.addEventListener('click', () => K.abrir(`<h2 id="dlg-t">¿Eliminar ${esc(x.nombre)}?</h2><p>Deja de salir al asignar y se borran sus precios. Las entregas ya hechas no cambian. No se puede deshacer.</p>${K.pie('Eliminar')}`, async () => { await K.rpc('rem_borrar_servicio', { p_id: x.id }); await guardado('Servicio eliminado.'); }, true));
+    }
   };
 
   K.abrirVehiculo = (placa) => editar('vehiculo', placa);

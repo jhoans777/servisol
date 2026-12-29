@@ -202,3 +202,4 @@ a.btn{text-decoration:none}
 @media screen{.solo-papel{display:none!important}}
 @media (min-width:1024px){.chips--fila{margin:0;padding:2px 0;flex-wrap:wrap}}
 @media print{.fila__d b,.fila__d small{white-space:normal!important}.dias i{-webkit-print-color-adjust:exact;print-color-adjust:exact}.rep-sec{break-inside:auto}#rep-abiertas,#sesion{display:none!important}}
+.cl-texto{white-space:pre-wrap;overflow-wrap:anywhere;font:500 14px/1.5 "Inter",sans-serif;background:var(--fondo);border-radius:12px;padding:12px;margin:0 0 12px}

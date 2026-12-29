@@ -145,7 +145,6 @@
         <button type="button" class="adm__tab" data-mod="usuarios">${ic('usuarios')}<span>Usuarios</span></button>
       </div>
       <div class="adm__der">
-        <button type="button" class="adm__edit" data-editar aria-pressed="false">${ic('lapiz')}<span>Editar página</span></button>
         <button type="button" class="adm__ver" data-cliente title="Ver la página como la ven los clientes">${ic('ojo')}<span>Ver como cliente</span></button>
         <button type="button" class="tema-btn" data-tema-btn aria-label="Cambiar modo claro u oscuro"><svg class="luna" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
         <div class="adm__cuenta">
@@ -164,12 +163,12 @@
         <div id="tablero"></div>
       </div>
     </section>
+    <button type="button" class="pag-editar" id="pag-editar" aria-pressed="false">${ic('lapiz')}<span>Editar página</span></button>
     <button type="button" class="adm-volver" id="adm-volver" hidden>${ic('lapiz')}Volver al modo administrador</button>`);
     adm = $('#adm'); hub = $('#hub');
 
     adm.addEventListener('click', (e) => {
       const t = e.target.closest('[data-mod]'); if (t) return irModulo(t.dataset.mod);
-      if (e.target.closest('[data-editar]')) return alternarEdicion();
       if (e.target.closest('[data-cliente]')) return verComoCliente(true);
       if (e.target.closest('[data-menu]')) return menuCuenta();
       if (e.target.closest('[data-salir]')) return salir();
@@ -177,6 +176,7 @@
     hub.addEventListener('click', (e) => { const t = e.target.closest('[data-mod]'); if (t) irModulo(t.dataset.mod); });
     window.SERVISOL_TEMA?.pausar(false);
     $('#adm-volver').addEventListener('click', () => verComoCliente(false));
+    $('#pag-editar').addEventListener('click', () => alternarEdicion());
   };
   // Una sola vez: si se cierra sesión y entra otra persona, no se repiten
   document.addEventListener('click', (e) => { if (adm && !e.target.closest('.adm__cuenta')) menuCuenta(false); });
@@ -235,7 +235,7 @@
     document.head.appendChild(sc);
   }));
   const alternarEdicion = async (forzar) => {
-    const btn = $('[data-editar]', adm);
+    const btn = $('#pag-editar');
     const activar = forzar ?? !html.hasAttribute('data-editando');
     try {
       ocupado(btn, true);
@@ -252,7 +252,7 @@
   const verComoCliente = async (si) => {
     if (si && html.hasAttribute('data-editando')) {
       const ed = await cargarEditor(); if ((await ed.salir()) === false) return;
-      const btn = $('[data-editar]', adm); btn.setAttribute('aria-pressed', 'false'); $('span', btn).textContent = 'Editar página';
+      const btn = $('#pag-editar'); btn.setAttribute('aria-pressed', 'false'); $('span', btn).textContent = 'Editar página';
     }
     if (si) mostrarInicio(false);
     html.toggleAttribute('data-admin', !si);
@@ -309,7 +309,7 @@
   const pintarSesion = () => {
     const btn = $('[data-ingresar]'), txt = btn && $('span', btn);
     // Se empieza siempre de cero, por si antes había otra persona
-    tablero?.cerrar(); adm?.remove(); hub?.remove(); $('#adm-volver')?.remove(); portal?.remove();
+    tablero?.cerrar(); adm?.remove(); hub?.remove(); $('#adm-volver')?.remove(); $('#pag-editar')?.remove(); portal?.remove();
     adm = hub = tablero = portal = null;
     ['data-sesion', 'data-admin', 'data-hub'].forEach((a) => html.removeAttribute(a));
     mostrarPortal(false); window.SERVISOL_TEMA?.pausar(true);

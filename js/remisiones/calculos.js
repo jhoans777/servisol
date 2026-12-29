@@ -172,6 +172,15 @@
   // Dónde estuvo por última vez: solo se sabe cuando entrega o avisa un problema
   const ultimoLugar = (rems, problemas = []) => [...rems.map((r) => ({ lat: r.lat, lng: r.lng, en: r.entregado_en })), ...problemas.map((p) => ({ lat: p.lat, lng: p.lng, en: p.hecho_en }))]
     .filter((x) => x.lat != null).sort((a, b) => new Date(b.en) - new Date(a.en))[0] || null;
+  /* Agua cargada en el Llenadero contra lo entregado (rem_cargas, SQL 99). El Llenadero anota m³ enteros: menos de 1 m³ no es diferencia. null: nada que avisar */
+  const avisoCarga = (c) => {
+    const m = (n) => `${Number(n).toLocaleString('es-CO')} m³`, no = c.cargado == null, quien = `${c.conductor}, ${c.cliente}`;
+    if (c.estado === 'en_curso') return no ? ['amb', 'Salió sin anotar la carga de agua', `${quien}. Falta en el Llenadero`] : null;
+    if (c.estado === 'cancelada') return no ? null : ['mal', 'Cargó agua de una entrega cancelada', `${quien}: ${m(c.cargado)}`];
+    if (c.estado !== 'entregada') return null;
+    if (no) return ['mal', 'Entregó agua sin anotar la carga', `${quien}: ${m(c.entregado)}. Falta en el Llenadero`];
+    const dif = red(c.cargado - c.entregado); return Math.abs(dif) < 1 ? null : ['mal', dif > 0 ? `Faltan ${m(dif)} de agua` : `Entregó ${m(-dif)} de más`, `${quien}: cargó ${m(c.cargado)} y entregó ${m(c.entregado)}`];
+  };
   const enVivo = (d, ajustes, ahora = Date.now()) => {
     const asig = d.asignaciones || [], aj = conAjustes(ajustes), hoy = diaDe(ahora), porSalida = grupo(d.remisiones, (r) => r.salida_id), orden = { ruta: 0, taller: 1, base: 2, inactivo: 3 };
     const ultimaDe = (id) => (porSalida.get(id) || []).reduce((a, r) => (!a || r.entregado_en > a.entregado_en ? r : a), null);
@@ -188,6 +197,7 @@
     const al = [], poner = (tipo, nivel, titulo, texto, ir) => al.push({ tipo, nivel, titulo, texto, ir });
     const carro = (p) => d.vehiculos.find((v) => v.placa === p);
     for (const f of d.fallas || []) poner('falla', f.grave ? 'mal' : 'amb', f.en_ruta ? (f.grave ? 'No puede seguir' : 'Problema en ruta') : f.grave ? 'Falla grave' : 'Falla reportada', `${f.conductor_nombre}: ${f.fallas.join(', ')}${f.nota ? '. ' + f.nota : ''}`, { falla: f.id, placa: f.placa });
+    for (const c of d.cargas || []) { const w = avisoCarga(c); if (w) poner('carga', w[0], w[1], w[2], { carga: c.id, placa: c.placa }); }
     for (const c of d.correcciones || []) poner('correccion', 'mal', `Piden corregir la No. ${c.numero}`, `${c.conductor_nombre}: ${c.nota}`, { correccion: c.id });
     for (const s of d.abiertas) {
       const dias = entreDias(diaDe(s.salio_en), hoy), u = ultimaDe(s.id), sin = ahora - new Date(u ? u.entregado_en : s.salio_en);
@@ -224,7 +234,7 @@
     const e = (String(t).match(/https?:\/\/[^\s"<>]+/i) || [''])[0].replace(/^http:/i, 'https:');
     return e.length <= 1000 && /^https:\/\/(maps\.app\.goo\.gl\/|goo\.gl\/maps\/|maps\.google\.com(\.[a-z]{2})?[/?]|(www\.)?google\.com(\.[a-z]{2})?\/maps)/i.test(e) ? e : null;
   };
-  const api = { enlaceMapa, kmEscrito, kmRaro, cantidad, cantidadNormal, planDe, camino, ultimoLugar, AJUSTES, conAjustes, normal, diaDe, masDias, entreDias, red, suma, grupo, claveCliente, duracion, codigoProvisional, unidades, recorrido, topes, alertasKm, textoKm, mantenimiento, repetida,
+  const api = { avisoCarga, enlaceMapa, kmEscrito, kmRaro, cantidad, cantidadNormal, planDe, camino, ultimoLugar, AJUSTES, conAjustes, normal, diaDe, masDias, entreDias, red, suma, grupo, claveCliente, duracion, codigoProvisional, unidades, recorrido, topes, alertasKm, textoKm, mantenimiento, repetida,
     vencimiento, VENCE, vigentes, EDADES, edad, cartera, inactivos, rentabilidad, kmPorGalon, ESTADOS, enVivo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.RemCalculos = api;

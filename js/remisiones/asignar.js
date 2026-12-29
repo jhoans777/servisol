@@ -6,7 +6,9 @@
     const { $, esc, num, plata, hoyStr, sinTildes } = window.Zona, C = window.RemCalculos, caja = $('#asignar');
     const ESTADO = { pendiente: ['Pendiente', 'co'], en_curso: ['En curso', 'tr'], entregada: ['Entregada', 'ok'], cancelada: ['Cancelada', 'mal'] };
     const dia = (f) => { const n = C.entreDias(hoyStr(), f); return n === 0 ? 'Hoy' : n === 1 ? 'Mañana' : n === -1 ? 'Ayer' : f.split('-').reverse().join('/'); };
-    const fila = (a) => `<button type="button" class="fila fila--btn" data-trabajo="${esc(a.id)}"><span class="fila__d"><b>${esc(a.cliente)}</b><small>${esc([dia(a.fecha), a.cantidad ? `${num(a.cantidad)} ${a.unidad}` : '', a.servicio, a.conductor_nombre].filter(Boolean).join(' · '))}</small></span>
+    // El agua que se carga en el Llenadero (SQL 99): si ya cargó, cuánto
+    const carga = (a) => { if (!a.del_llenadero || !['pendiente', 'en_curso'].includes(a.estado)) return ''; const c = (K.vivo().cargas || []).find((x) => x.id === a.id); return c?.cargado != null ? `<span class="badge badge--ok">Cargó ${num(c.cargado)} m³</span>` : '<span class="badge badge--co">Falta cargar</span>'; };
+    const fila = (a) => `<button type="button" class="fila fila--btn" data-trabajo="${esc(a.id)}"><span class="fila__d"><b>${esc(a.cliente)}</b><small>${esc([dia(a.fecha), a.cantidad ? `${num(a.cantidad)} ${a.unidad}` : '', a.servicio, a.conductor_nombre].filter(Boolean).join(' · '))}</small>${carga(a)}</span>
       <span class="fila__v">${a.placa ? K.chapa(a.placa) : ''}${['pendiente', 'en_curso'].includes(a.estado) && !(a.conductor && a.placa) ? `<span class="badge badge--mal">Falta ${a.placa ? 'conductor' : 'carro'}</span>` : ''}${a.prioridad === 'alta' ? '<span class="badge badge--mal">Urgente</span>' : ''}</span></button>`;
     const pintar = () => {
       const l = K.vivo().asignaciones, g = (e, t) => { const x = l.filter((a) => a.estado === e); return x.length || e === 'pendiente' ? `<section class="panel"><h2>${t}<small>${num(x.length)}</small></h2><div class="lista">${x.map(fila).join('') || '<p class="vacio">No hay entregas pendientes.</p>'}</div></section>` : ''; };

@@ -695,3 +695,12 @@ Archivo `98-remisiones-km-por-servicio.sql`. Va después del 97. Se puede repeti
 - **El gerente ve la razón** en la salida, en la alerta de kilómetros y en la auditoría.
 - **Con el mismo carro** puede hacer varios servicios seguidos sin volver a poner el km. Si el siguiente va en otro carro, primero escribe en cuánto dejó el que lleva.
 - **Al volver a la base** escribe en cuánto dejó el carro.
+
+### El agua potable de Entregas sale del Llenadero (99)
+Archivo `99-agua-entregas-llenadero.sql`. Va después del 98. Se puede repetir; no borra datos. Córralo **antes** de publicar la página: péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las cuatro filas.
+- **Qué servicio**: «agua potable» queda marcado solo. Se cambia en **Entregas → Ajustes → Servicios** («Se carga en el Llenadero»). Tiene que medirse en m³.
+- **En el Llenadero**, Despacho muestra **Entregas por cargar**. El empleado toca el viaje, carga el carro y guarda: descuenta los m³ con el medidor y queda en $ 0 como «Entrega». Se cobra solo en Entregas.
+- **Un viaje se carga una sola vez**. Si se equivocó, anula el despacho y el viaje vuelve a salir.
+- **Al gerente de Entregas** le sale en **En vivo** si el carro salió sin anotar la carga, si entregó otra cantidad (1 m³ o más) o si cargó para una entrega cancelada.
+
+Si vuelve a correr el 76, corra otra vez el 99 al final.

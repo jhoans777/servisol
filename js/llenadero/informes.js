@@ -252,7 +252,7 @@ window.LlenInformes = (() => {
 
   /* ---------- Facturas por fecha ---------- */
   const diaFacturas = () => $('#rf-dia').value || M.todayStr();
-  const grupos = () => window.LlenComprobantes.agrupar(S().disp, diaFacturas(), M.normEmpresa);
+  const grupos = () => window.LlenComprobantes.agrupar(S().disp.filter((d) => !d.entrega), diaFacturas(), M.normEmpresa);
   const cargarFacturas = async () => {
     const mio = ++vezFac, f = diaFacturas(); facCargando = true; pintarFacturas();
     let mal = false;

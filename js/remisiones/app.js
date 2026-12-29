@@ -77,6 +77,8 @@
     FALTA_MANTENIMIENTO: 'Escriba cada cuántos km se hace (de 100 a 500.000) y en qué km fue el último.',
     FALTA_QUIEN: 'Elija el conductor.',
     FALTA_CARRO: 'Elija el vehículo.',
+    LLENADERO_SOLO_M3: 'El Llenadero mide en m³. Ponga «m³» en «Se mide en».',
+    CARGA_SIN_TERMINAR: 'Esa entrega todavía no ha terminado.',
     CARRO_NO_ASIGNADO: 'Ese carro no se lo han asignado para hoy. Hable con su gerente.',
     NO_ASIGNADA: 'Esa entrega no la tiene asignada. Hable con su gerente.',
     MAPA_NO_VALIDO: 'Ese no es un enlace de Google Maps. En Google Maps toque Compartir → Copiar enlace y péguelo.',
@@ -111,7 +113,7 @@
     NUMERO_USADO: 'Ese número es menor que el de una entrega ya hecha.',
   };
   const sinInstalar = Z.sinInstalar;
-  const deServidor = Z.errores(ERRORES, { etiqueta: 'Entregas', instalar: 'Falta instalar Entregas en Supabase (archivos 17, 18, 72, 77, 78, 79, 83, 96, 97 y 98).' }), textoError = (e) => e?.texto || deServidor(e);
+  const deServidor = Z.errores(ERRORES, { etiqueta: 'Entregas', instalar: 'Falta instalar Entregas en Supabase (archivos 17, 18, 72, 77, 78, 79, 83, 96, 97, 98 y 99).' }), textoError = (e) => e?.texto || deServidor(e);
   const rpc = (nombre, datos) => Z.rpc(sb, nombre, datos, 15000);
   const ventana = Z.ventana(textoError), { dlg, pie } = ventana;
   const abrir = (...a) => { guardia(); return ventana.abrir(...a); };
@@ -462,7 +464,7 @@
       : falta ? `<p class="nota nota--0">Este servicio es para otro día (${paraCuando(a.fecha).toLowerCase()}).</p>`
       : `${s ? `<p class="nota nota--0">Va en otro carro. Primero se escribe en cuánto dejó el ${esc(placaTxt(s.placa))}.</p>` : ''}<button type="button" class="btn btn--rojo btn--bloque btn--alto" data-servicio="${esc(a.id)}">${ic('viaje')}<span>${s ? `Cambiar al ${esc(placaTxt(a.placa))}` : 'Salir a este servicio'}</span></button>`;
     return `<article class="tarjeta proxima"><small class="proxima__t">${va && a.estado === 'en_curso' ? 'Va para' : 'Próximo servicio'}${l.length > 1 ? ` · faltan ${l.length}` : ''}</small><b class="proxima__c">${esc(a.cliente)}</b>${etqTrabajo(a) ? `<div class="chips">${etqTrabajo(a)}</div>` : ''}
-        ${queLleva(a) ? `<p class="proxima__q">${esc(queLleva(a))}</p>` : ''}${dir ? `<p>${esc(dir)}</p>` : ''}${a.nota ? `<p class="alerta">${esc(a.nota)}</p>` : ''}
+        ${queLleva(a) ? `<p class="proxima__q">${esc(queLleva(a))}</p>` : ''}${dir ? `<p>${esc(dir)}</p>` : ''}${a.nota ? `<p class="alerta">${esc(a.nota)}</p>` : ''}${a.del_llenadero ? '<p class="nota nota--0">El agua se carga en el Llenadero. Pida que la anoten antes de salir.</p>' : ''}
         ${!va && a.placa ? `<div class="ruta"><small>${esc(deCarro(a.placa) || 'Carro')}</small>${chapa(a.placa)}</div>` : ''}
         ${mapa || a.telefono ? `<div class="${mapa && a.telefono ? 'dos' : ''}">${mapa ? `<a class="btn btn--claro btn--bloque btn--alto" href="${esc(mapa)}" target="_blank" rel="noopener" data-voy="${esc(a.id)}">${ic('mapa')}<span>Cómo llegar</span></a>` : ''}
           ${a.telefono ? `<a class="btn btn--claro btn--bloque btn--alto" href="tel:${esc(a.telefono.replace(/[^0-9+]/g, ''))}" aria-label="Llamar al cliente">${ic('llamar')}<span>Llamar</span></a>` : ''}</div>` : ''}
@@ -705,7 +707,7 @@
   // Los documentos (SOAT y demás) no se usan: V.documentos queda vacío
   let pidiendoV = null;
   const cargarVivo = () => (pidiendoV = pidiendoV || (async () => {
-    try { const [a, b] = await Promise.all([rpc('rem_vivo'), rpc('rem_vivo_operacion')]); V = { ...V, ...a, ...b }; vistoEn = Date.now(); }
+    try { const [a, b] = await Promise.all([rpc('rem_vivo'), rpc('rem_vivo_operacion')]), cargas = await rpc('rem_cargas').catch((e) => { console.warn('[Entregas] cargas', e); return V.cargas || []; }); V = { ...V, ...a, ...b, cargas }; vistoEn = Date.now(); }
     catch (e) { console.warn('[Entregas] en vivo', e); if (sinInstalar(e)) fallo(textoError(e)); }
     finally { pidiendoV = null; }
     ponerAlDia(); $('#h-abiertas').innerHTML = abiertasHtml();
@@ -795,7 +797,17 @@
     const va = (taller) => async (e) => { ocupado(e.currentTarget, true); const b = e.currentTarget; try { await rpc('rem_atender_falla', { p_id: x.id, p_taller: taller }); $('#dlg').close(); refrescar(taller ? 'Quedó en mantenimiento.' : 'Falla atendida.'); } catch (err) { $('.estado', f).textContent = textoError(err); ocupado(b, false); } };
     $('[data-taller-ya]', f).addEventListener('click', va(true)); $('[data-lista]', f).addEventListener('click', va(false));
   };
-  const verAlerta = (ir) => { if (ir.falla) verFalla([...V.fallas, ...(V.problemas || [])].find((x) => x.id === ir.falla)); else if (ir.tab) irA(ir.tab); else if (ir.correccion) verCorreccion(V.correcciones.find((x) => x.id === ir.correccion)); else if (ir.documento) docs.abrir(ir.documento); };
+  // El agua que cargó en el Llenadero contra la que entregó (SQL 99)
+  const verCarga = (c) => {
+    if (!c) return;
+    const fin = !['pendiente', 'en_curso'].includes(c.estado), m3 = (n) => (n == null ? 'Sin anotar' : `${num(n)} m³`);
+    abrir(`<h2 id="dlg-t">Agua de ${esc(c.cliente)}</h2>${co([['Entrega', c.numero ? `No. ${c.numero}` : { cancelada: 'Cancelada', en_curso: 'En curso' }[c.estado] || 'Pendiente'], ['Conductor', c.conductor], ['Carro', placaTxt(c.placa)], ['Asignado', c.asignado ? m3(c.asignado) : ''],
+      ['Cargó en el Llenadero', m3(c.cargado)], ['Entregó', c.entregado == null ? '' : m3(c.entregado)], ['Lo anotó', c.anoto && `${c.anoto} · ${cuando(c.cargado_en)}`]])}
+      <p class="nota">${c.cargado == null ? 'Pídale al Llenadero que anote la carga: todavía le sale en «Entregas por cargar».' : 'En el Llenadero queda lo que cargó. Al cliente se le cobra lo que se entregó.'}</p>${fin ? pie('Ya lo revisé', 'Cerrar') : '<div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button></div>'}`, async () => {
+      if (!fin) return false; await rpc('rem_carga_revisada', { p_id: c.id }); refrescar('Quedó revisada.');
+    }, true);
+  };
+  const verAlerta = (ir) => { if (ir.carga) verCarga(V.cargas.find((x) => x.id === ir.carga)); else if (ir.falla) verFalla([...V.fallas, ...(V.problemas || [])].find((x) => x.id === ir.falla)); else if (ir.tab) irA(ir.tab); else if (ir.correccion) verCorreccion(V.correcciones.find((x) => x.id === ir.correccion)); else if (ir.documento) docs.abrir(ir.documento); };
   const anularRem = (r) => pedirMotivo(`¿Anular la entrega No. ${r.numero}?`, 'El número no se vuelve a usar.', 'Anular', async (m) => { await rpc('rem_anular', { p_id: r.id, p_motivo: m }); refrescar('Entrega anulada.'); });
   const verRemision = (r) => {
     if (!r) return;

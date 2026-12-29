@@ -222,7 +222,7 @@
   function valores(d) {
     const v = Number(d.valor) || 0, e = estadoPago(d), sin = M.sinMedidor(d);
     return [d.numero == null ? 'Pendiente' : Number(d.numero), d.fecha, M.nowTime(d.ts), d.placa, String(d.emp || 'Particular').replace(/\s+/g, ' ').trim(), conductorOf(d), d.vale || '', Number(d.m3) || 0,
-      d.modo === 'Crédito' ? 'Crédito' : d.medio === 'Transferencia' ? 'Transferencia' : 'Efectivo', e,
+      d.entrega ? 'Entrega' : d.modo === 'Crédito' ? 'Crédito' : d.medio === 'Transferencia' ? 'Transferencia' : 'Efectivo', e,
       e === 'Contado' ? v : 0, M.pagado(d), e === 'Contado' ? 0 : v - M.pagado(d),
       sin ? 'Sin medidor' : Number(d.ini), sin ? 'Sin medidor' : Number(d.fin), d.operador || 'Sin registrar'];
   }

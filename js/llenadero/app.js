@@ -114,9 +114,11 @@
   const leerComunes = () => Promise.all([
     traerTodo('llen_placas', 'placa'),
     sb.from('llen_config').select('clave, valor').then(({ data, error }) => { if (error) throw error; return data; }),
+    // El agua que asignó el gerente en Entregas y falta cargar (supabase/99). Si falla, se deja la última lista y lo demás sigue
+    Z.rpc(sb, 'llen_viajes', {}, 15000).catch((e) => { if (esRed(e) || SS.sesionVencida(e)) throw e; console.warn('[Llenadero] viajes:', e); return filas.viajes || []; }),
   ]);
-  const ponerComunes = ([placas, config]) => {
-    filas.placas = placas; filas.config = Object.fromEntries(config.map((c) => [c.clave, c.valor]));
+  const ponerComunes = ([placas, config, viajes]) => {
+    filas.placas = placas; filas.viajes = viajes; filas.config = Object.fromEntries(config.map((c) => [c.clave, c.valor]));
   };
   const leerCompleta = async () => {
     const desde = inicioVentana();
@@ -225,6 +227,7 @@
     medio: r.modo === 'Crédito' ? 'N/A - Crédito abierto' : (r.medio || 'Efectivo'),
     valor: Number(r.valor) || 0, operador: r.operador || 'Sin registrar', editadoPor: r.editado_por || null,
     pago: r.pago_credito_id ?? null, // crédito: null = pendiente por cobrar (supabase/55)
+    entrega: r.entrega_id || null, // agua para un viaje de Entregas: va en $ 0 (supabase/99)
     motivoValor: r.motivo_valor || '', // por qué se cobró menos de la tarifa (supabase/76)
     porAdmin: !!r.por_admin, // lo registró un administrador o gerente en el turno de otra persona: no va a esa caja (supabase/71 y 84)
     abonado: Number(r.abonado) || 0, // crédito: lo que ya pagaron de este viaje (supabase/68)
@@ -273,6 +276,7 @@
         // Administrador sin turno abierto: sus despachos quedan en el registro del día, sin caja. El gerente sí abre turno (supabase/95)
         : adm ? { id: idAdm, fecha: M.todayStr(), ini: null, end: null, abiertoEn: Date.parse(M.todayStr() + 'T00:00:00-05:00'), operador: 'Administración', admin: true } : null,
       disp: [...desp.values()].sort((a, b) => a.ts - b.ts),
+      viajes: (filas.viajes || []).filter((v) => ![...desp.values()].some((d) => d.entrega === v.id)),
       gastos: [...gas.values()].sort((a, b) => a.ts - b.ts),
       cierres: turnos.filter((x) => x.cerrado_en && (abierto || !adm || x.id !== idAdm)).map(mapCierre).sort((a, b) => b.cerradoEn - a.cerradoEn),
       plates: [...placas.values()].sort((a, b) => a.placa.localeCompare(b.placa)),
@@ -298,8 +302,8 @@
   };
   const conLimite = (p) => Promise.race([p, new Promise((_, mal) => setTimeout(() => mal(new Error('timeout')), 25000))]);
   const filaDesp = (d) => {
-    const { id, turno_id, creado_en, fecha, placa, empresa, conductor, vale, autorizada, ini, fin, m3, modo, medio, valor, operador, editado_por, actualizado_en, motivo_valor = '' } = d;
-    return { id, turno_id, creado_en, fecha, placa, empresa, conductor, vale, autorizada, ini, fin, m3, modo, medio, valor, operador, editado_por, actualizado_en, motivo_valor };
+    const { id, turno_id, creado_en, fecha, placa, empresa, conductor, vale, autorizada, ini, fin, m3, modo, medio, valor, operador, editado_por, actualizado_en, motivo_valor = '', entrega_id } = d;
+    return { id, turno_id, creado_en, fecha, placa, empresa, conductor, vale, autorizada, ini, fin, m3, modo, medio, valor, operador, editado_por, actualizado_en, motivo_valor, ...(entrega_id ? { entrega_id } : {}) };
   };
   const enviar = async (op) => {
     let r;
@@ -326,7 +330,7 @@
     : op.t === 'placa' ? `la placa ${op.d.placa}` : op.t === 'despBorrar' || op.t === 'despAnular' ? 'la anulación de un despacho' : op.t === 'gastoBorrar' ? 'el borrado de un gasto'
     : op.t === 'placaBorrar' ? `el borrado de la placa ${op.placa}` : op.t === 'turno' ? 'la lectura del turno' : 'un cambio';
   const porQueRechazo = (e) => /DESPACHO_PAGADO/.test(e.message) ? 'Ya está incluido en un pago de la empresa: un gerente debe anular ese pago primero.'
-    : /TURNO_|SIN_TURNO|SOLO_JEFE|MES_CERRADO|DESPACHO_ANULADO|FALTA_MOTIVO/.test(e.message) ? textoCaja(e) : /cerrado/.test(e.message) || e.code === '42501' ? 'El turno ya estaba cerrado o no tiene permiso.' : 'Revise los datos.';
+    : /TURNO_|SIN_TURNO|SOLO_JEFE|MES_CERRADO|DESPACHO_ANULADO|FALTA_MOTIVO|VIAJE_/.test(e.message) ? textoCaja(e) : /cerrado/.test(e.message) || e.code === '42501' ? 'El turno ya estaba cerrado o no tiene permiso.' : 'Revise los datos.';
   /* El servidor contestó que no. Lo hecho sin señal pasa a la bandeja de revisión del administrador (supabase/86); si no se puede, se queda aquí.
      Lo que se rechaza en el momento, con internet, también se queda hasta que la persona lo corrija. */
   const retener = async (op, e) => {
@@ -542,7 +546,7 @@
   const calc = () => {
     const i = $('#ini').value, f = $('#fin').value, m = M.calcularM3(i, f), p = placaDe($('#placa').value), auto = m ? valorCalculado(m, p, modoDe(p)) : 0;
     const manual = $('#valor').value;
-    return { p, m, auto, val: ui.valorOtro && esEntero(manual) ? Number(manual) : auto, i, f };
+    return { p, m, auto: ui.viaje ? 0 : auto, val: ui.viaje ? 0 : ui.valorOtro && esEntero(manual) ? Number(manual) : auto, i, f };
   };
   const finAnterior = () => {
     const l = listaTurno();
@@ -560,16 +564,34 @@
     if (document.activeElement !== inp) inp.value = ui.m3 || m || '';
   };
 
+  /* --- Agua para las entregas: el gerente asigna el viaje en Entregas y aquí se carga. Va en $ 0: se cobra allá. --- */
+  const sinRaya = (t) => String(t || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  const cuandoViaje = (v) => { const h = M.todayStr(); return v.entregada ? '<span class="badge badge--mal">Ya entregó</span>' : v.fecha > h ? '<span class="badge">Mañana</span>' : v.fecha < h ? '<span class="badge badge--co">Atrasada</span>' : v.urgente ? '<span class="badge badge--mal">Urgente</span>' : ''; };
+  const pintarViajes = () => {
+    const el = $('#viajes'), v = ui.viaje, l = S.viajes; el.hidden = !puede() || (!v && (!l.length || !!ui.editId)); if (el.hidden) return;
+    el.innerHTML = v ? `<div class="tarjeta viaje-ya"><small>Agua para una entrega</small><b>${esc(v.cliente)}</b><p>${v.m3 ? `El gerente asignó ${M.num(v.m3)} m³. ` : ''}Queda en $ 0: se cobra en Entregas.</p>${ui.editId ? '' : '<button type="button" class="enlace" data-viaje-no>No es esta entrega</button>'}</div>`
+      : `<div class="tarjeta"><div class="paso"><b>Entregas por cargar</b><small>${l.length}</small></div><div class="lista">${l.map((x) => `<button type="button" class="fila viaje" data-viaje="${esc(x.id)}"><span class="chapa">${esc(M.normPlate(x.placa))}</span><span class="fila__d"><b>${esc(x.cliente)}</b><small>${esc([x.descripcion, x.conductor].filter(Boolean).join(' · '))}</small></span><span class="fila__v"><b>${x.m3 ? `${M.num(x.m3)} m³` : 'Sin cantidad'}</b>${cuandoViaje(x)}</span></button>`).join('')}</div></div>`;
+  };
+  const elegirViaje = (id) => {
+    const v = S.viajes.find((x) => x.id === id); if (!v) return pintarDespacho();
+    limpiarFormulario(); ui.viaje = v; ui.empTocado = true; ui.m3 = Math.round(Number(v.m3)) || null; $('#placa').value = M.normPlate(v.placa); $('#m3').value = ui.m3 || '';
+    pintarDespacho(); $('#paso2').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  };
+
   const pintarDespacho = () => {
-    const sinTurno = !puede();
+    const sinTurno = !puede(), viaje = ui.viaje;
+    // Mientras se escogía, otra persona pudo anotar esa carga
+    if (viaje && !ui.editId && S.disp.some((d) => d.entrega === viaje.id)) { limpiarFormulario(); avisar('Esa entrega ya quedó anotada.', 'mal'); return pintarDespacho(); }
+    pintarViajes();
     if (!ui.iniManual && !ui.editId && S.turno && document.activeElement !== $('#ini')) {
       const sug = sugerida(); $('#ini').value = sug == null ? '' : String(sug);
     }
     ponerFinal();
     const placa = $('#placa').value, c = calc(), p = c.p, ok = !sinTurno && (!!p || sinGuion(placa).length >= 5);
     const credito = !!p && p.modo === 'credito';
-    if (!credito) { if (ok) ui.modo = 'Contado'; else if (ui.modo === 'Crédito') ui.modo = null; }
-    $('#placa').disabled = sinTurno;
+    if (!credito || viaje) { if (ok) ui.modo = 'Contado'; else if (ui.modo === 'Crédito') ui.modo = null; }
+    $('#placa').disabled = sinTurno || !!viaje;
+    $('#paso3').hidden = $('#guardar-imprimir').hidden = !!viaje; $('[data-nueva-placa]', $('#paso1')).hidden = !!viaje;
     ver3(c.m);
     $('#paso1').classList.toggle('paso-bloq', sinTurno);
     $('#paso2').classList.toggle('paso-bloq', !ok);
@@ -577,15 +599,15 @@
     $('#guardar').disabled = $('#guardar-imprimir').disabled = !(ok && c.m > 0);
     $('.paso__n', $('#paso1')).className = 'paso__n' + (ok ? ' ok' : '');
     $('.paso__n', $('#paso1')).textContent = ok ? '✓' : '1';
-    $('#placa-limpiar').hidden = !placa;
+    $('#placa-limpiar').hidden = !placa || !!viaje;
 
-    $('#placa-estado').innerHTML = p
+    $('#placa-estado').innerHTML = viaje ? `<b>${esc(viaje.descripcion || 'Carro de Servisol')}</b><span class="badge badge--ok">Entrega</span>` : p
       ? `<b>${esc(p.empresa)}${p.color ? ` <small>(${esc(p.color)})</small>` : ''}</b><span class="badge ${credito ? 'badge--cr' : 'badge--co'}">${credito ? 'Crédito' : 'Solo contado'}</span> <span class="badge badge--ok">Autorizada</span>`
       : ok ? '<span class="badge badge--mal">No autorizada · paga de contado</span>' : '';
 
     // Sugerencias: placas que coinciden, o las más usadas recientemente
     let sug = [];
-    if (!p && !sinTurno) {
+    if (!p && !sinTurno && !viaje) {
       const q = sinGuion(placa);
       if (q) sug = S.plates.filter((x) => sinGuion(x.placa).includes(q)).slice(0, 8);
       else {
@@ -599,9 +621,12 @@
     const repetidos = listaTurno().filter((d) => d.placa === placa && d.id !== ui.editId);
     const ult = repetidos[repetidos.length - 1];
     $('#placa-avisos').innerHTML = repetidos.length
-      ? `<div class="alerta">Este carro ya cargó ${repetidos.length} ${repetidos.length === 1 ? 'vez' : 'veces'} en el turno. Último: ${hora(ult.ts)} · ${ult.m3} m³ (${ult.modo}).</div>` : '';
+      ? `<div class="alerta">Este carro ya cargó ${repetidos.length} ${repetidos.length === 1 ? 'vez' : 'veces'} en el turno. Último: ${hora(ult.ts)} · ${ult.m3} m³ (${ult.entrega ? 'Entrega' : ult.modo}).</div>` : '';
+    // Escribieron la placa a mano y ese carro tiene agua asignada: se ofrece, para que no quede como venta
+    const suyos = viaje || ui.editId ? [] : S.viajes.filter((x) => sinRaya(x.placa) === sinRaya(placa));
+    if (suyos.length) $('#placa-avisos').insertAdjacentHTML('beforeend', suyos.map((x) => `<div class="alerta"><b>Este carro tiene una entrega por cargar:</b> ${esc(x.cliente)}${x.m3 ? `, ${M.num(x.m3)} m³` : ''}. <button type="button" class="enlace" data-viaje="${esc(x.id)}">Es esa entrega</button></div>`).join(''));
     // Capacidad del tanque: solo informa; no cambia los m³ ni la lectura del medidor
-    $('#placa-capacidad').innerHTML = sinTurno ? '' : window.LlenPlacas.tarjetaDespacho(placa, p);
+    $('#placa-capacidad').innerHTML = sinTurno || viaje ? '' : window.LlenPlacas.tarjetaDespacho(placa, p);
 
     // Lecturas
     $('#rapidos').innerHTML = p?.vol > 0 && esEntero(c.i) ? `<button type="button" data-sumar="${p.vol}" aria-pressed="${c.m === p.vol}" title="Lo que lleva normalmente">Habitual: ${p.vol} m³</button>` : '';
@@ -613,6 +638,7 @@
       else if (Number(c.i) < pf) av += `<div class="alerta">La lectura inicial (${M.num(c.i)}) es menor que la final del carro anterior (${M.num(pf)}).</div>`;
     }
     if (p?.vol && c.m && c.m !== p.vol) av += `<div class="alerta alerta--info">Este carro lleva normalmente ${p.vol} m³ (hoy registra ${c.m} m³).</div>`;
+    if (viaje?.m3 && c.m && Math.abs(c.m - Number(viaje.m3)) >= 1) av += `<div class="alerta">El gerente asignó ${M.num(viaje.m3)} m³ y va a anotar ${M.num(c.m)} m³. Si el carro cargó eso, guárdelo así.</div>`;
     if (c.m > 100) av += `<div class="alerta">Son ${M.num(c.m)} m³. Revise que la cantidad esté bien.</div>`;
     $('#lectura-avisos').innerHTML = av;
 
@@ -639,17 +665,17 @@
     if (!ui.empTocado && document.activeElement !== $('#emp')) $('#emp').value = S.nombres[placa] || (p ? p.empresa : '');
 
     $('#editando').innerHTML = (ui.editId ? '<div class="alerta alerta--info"><b>Corrigiendo un despacho.</b> <button type="button" class="enlace" data-cancelar-edicion>Cancelar</button></div>' : '') + ultimoHtml();
-    $('#guardar span').textContent = ui.editId ? 'Guardar cambios' : 'Guardar despacho';
+    $('#guardar span').textContent = ui.editId ? 'Guardar cambios' : viaje ? 'Guardar carga' : 'Guardar despacho';
   };
 
   // Tras guardar: la remisión del último despacho, a la mano
   const ultimoHtml = () => {
     const d = !ui.editId && ui.ultimo && S.disp.find((x) => x.id === ui.ultimo);
-    return d ? `<div class="alerta alerta--info ultimo"><span>Guardado: <b>${esc(d.placa)}</b> · ${d.m3} m³ · ${plata(d.valor)}</span><button type="button" class="btn btn--pet btn--chico" data-rem="${esc(d.id)}">${ic('impresora')}<span>Generar factura</span></button></div>` : '';
+    return d ? `<div class="alerta alerta--info ultimo"><span>Guardado: <b>${esc(d.placa)}</b> · ${d.m3} m³ · ${d.entrega ? `entrega a ${esc(d.ec)}` : plata(d.valor)}</span>${d.entrega ? '' : `<button type="button" class="btn btn--pet btn--chico" data-rem="${esc(d.id)}">${ic('impresora')}<span>Generar factura</span></button>`}</div>` : '';
   };
 
   const limpiarFormulario = () => {
-    ui.editId = null; ui.iniManual = false; ui.m3 = null; ui.valorOtro = false; ui.empTocado = false; ui.modo = null;
+    ui.editId = null; ui.viaje = null; ui.iniManual = false; ui.m3 = null; ui.valorOtro = false; ui.empTocado = false; ui.modo = null;
     ui.medio = 'Efectivo'; // «Transferencia» se escoge en cada venta: no queda puesta para el carro siguiente
     ['#placa', '#m3', '#fin', '#valor', '#valor-motivo', '#emp', '#vale'].forEach((s) => { $(s).value = ''; });
     $('#ini').value = '';
@@ -657,7 +683,7 @@
 
   const guardarDespacho = () => {
     if (!puede()) return avisar(porQueNo(), 'mal');
-    const placa = $('#placa').value, c = calc(), p = c.p;
+    const placa = $('#placa').value, c = calc(), viaje = ui.viaje, p = viaje ? null : c.p;
     if (!(p || sinGuion(placa).length >= 5)) return avisar('Escriba la placa (mínimo 5 letras y números).', 'mal');
     if (!c.m && !esEntero(c.f)) return avisar('Escriba cuántos m³ lleva.', 'mal');
     if (!esEntero(c.i) || !esEntero(c.f)) return avisar('Las lecturas deben ser números enteros.', 'mal');
@@ -668,22 +694,22 @@
     const viejo = ui.editId ? S.disp.find((d) => d.id === ui.editId) : null, bajo = c.val < c.auto, motivoValor = bajo ? $('#valor-motivo').value.trim() : '';
     if (bajo && !esAdmin) return avisar(ERR_CAJA.SOLO_JEFE_VALOR, 'mal');
     if (bajo && motivoValor.length < 3) { avisar('Escriba por qué cobra menos de la tarifa.', 'mal'); return $('#valor-motivo').focus(); }
-    const empTxt = $('#emp').value.trim(), empresa = p ? p.empresa : (empTxt || 'Particular');
+    const empTxt = viaje ? viaje.cliente : $('#emp').value.trim(), empresa = viaje ? 'Entregas' : p ? p.empresa : (empTxt || 'Particular');
     const ahora = new Date().toISOString();
     const d = {
       id: viejo ? viejo.id : nuevoId('D'), turno_id: viejo ? viejo.turnoId : S.turno.admin ? turnoAdmin(M.todayStr()) : S.turno.id,
       creado_en: viejo ? new Date(viejo.ts).toISOString() : ahora, fecha: viejo ? viejo.fecha : M.todayStr(),
-      placa, empresa, conductor: empTxt || empresa, vale: $('#vale').value.trim(), autorizada: !!p,
-      ini: Number(c.i), fin: Number(c.f), m3: c.m, modo: ui.modo, medio: ui.modo === 'Contado' ? ui.medio : null, valor: c.val,
-      operador: viejo ? viejo.operador : yo.nombre, editado_por: viejo ? yo.nombre : null, actualizado_en: ahora, motivo_valor: motivoValor,
+      placa, empresa, conductor: empTxt || empresa, vale: viaje ? 'Para entrega' : $('#vale').value.trim(), autorizada: !!p || !!viaje,
+      ini: Number(c.i), fin: Number(c.f), m3: c.m, modo: ui.modo, medio: ui.modo === 'Contado' && !viaje ? ui.medio : null, valor: c.val,
+      operador: viejo ? viejo.operador : yo.nombre, editado_por: viejo ? yo.nombre : null, actualizado_en: ahora, motivo_valor: motivoValor, ...(viaje ? { entrega_id: viaje.id } : {}),
     };
     const ops = [{ t: 'desp', nuevo: !viejo, d }];
-    if (empTxt && empTxt !== 'Particular' && !(p && empTxt === p.empresa) && S.nombres[placa] !== empTxt) ops.push({ t: 'nombre', placa, nombre: empTxt });
+    if (!viaje && empTxt && empTxt !== 'Particular' && !(p && empTxt === p.empresa) && S.nombres[placa] !== empTxt) ops.push({ t: 'nombre', placa, nombre: empTxt });
     const editando = !!viejo;
     ui.ultimo = d.id;
     limpiarFormulario();
     encolar(...ops);
-    avisar(editando ? 'Despacho corregido.' : `Despacho guardado: ${c.m} m³${navigator.onLine ? '' : ' (se sube cuando vuelva la señal)'}`, 'ok');
+    avisar(editando ? 'Despacho corregido.' : `${viaje ? 'Carga para entrega guardada' : 'Despacho guardado'}: ${c.m} m³${navigator.onLine ? '' : ' (se sube cuando vuelva la señal)'}`, 'ok');
     if (editando) irA('turno'); else { window.scrollTo({ top: 0, behavior: 'smooth' }); }
     return d.id;
   };
@@ -692,10 +718,11 @@
     const d = S.disp.find((x) => x.id === id); if (!d) return;
     if (d.turnoId !== S.turno?.id) return avisar('Ese despacho es de un turno cerrado: ya no se puede cambiar.', 'mal');
     if (!puede() || (d.porAdmin && !esAdmin)) return avisar(d.porAdmin && puede() ? 'Ese despacho lo registró la administración: solo un administrador o un gerente lo cambia.' : porQueNo(), 'mal');
+    ui.viaje = d.entrega ? { id: d.entrega, cliente: d.ec, m3: null, placa: d.placa, descripcion: '' } : null;
     ui.editId = id; ui.iniManual = true; ui.m3 = null; ui.empTocado = true; ui.modo = d.modo;
     if (d.modo === 'Contado') ui.medio = d.medio === 'Transferencia' ? 'Transferencia' : 'Efectivo';
     $('#placa').value = d.placa; $('#ini').value = d.ini; $('#fin').value = d.fin; $('#emp').value = d.ec; $('#vale').value = d.vale || '';
-    const auto = valorCalculado(d.m3, placaDe(d.placa), d.modo); ui.valorOtro = d.valor !== auto; $('#valor').value = ui.valorOtro ? d.valor : ''; $('#valor-motivo').value = d.motivoValor;
+    const auto = valorCalculado(d.m3, placaDe(d.placa), d.modo); ui.valorOtro = !d.entrega && d.valor !== auto; $('#valor').value = ui.valorOtro ? d.valor : ''; $('#valor-motivo').value = d.motivoValor;
     irA('despacho');
   };
   // No se borra: queda tachado con el motivo, quién y cuándo (supabase/76)
@@ -728,6 +755,11 @@
 
   const eventosDespacho = () => {
     const placa = $('#placa');
+    $('[data-vista="despacho"]').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-viaje],[data-viaje-no]'); if (!b) return;
+      if (b.dataset.viaje) return elegirViaje(b.dataset.viaje);
+      limpiarFormulario(); pintarDespacho();
+    });
     placa.addEventListener('clientes-listos', () => pintarDespacho());
     placa.addEventListener('input', () => {
       const pos = placa.value.length; placa.value = M.normPlate(placa.value); ui.empTocado = false; ui.valorOtro = false;
@@ -779,9 +811,9 @@
      2 · TURNO Y CIERRE
      ========================================================= */
   const kpi = (t, v, e, os = false) => `<div class="kpi${os ? ' kpi--os' : ''}"><small>${t}</small><b>${v}</b>${e ? `<em>${e}</em>` : ''}</div>`;
-  const badgePago = (d) => d.modo === 'Crédito' ? (d.pago != null ? '<span class="badge badge--ok">Crédito pagado</span>' : `<span class="badge badge--cr">${d.abonado > 0 ? 'Crédito con abono' : 'Crédito'}</span>`)
+  const badgePago = (d) => d.entrega ? '<span class="badge badge--ok">Entrega</span>' : d.modo === 'Crédito' ? (d.pago != null ? '<span class="badge badge--ok">Crédito pagado</span>' : `<span class="badge badge--cr">${d.abonado > 0 ? 'Crédito con abono' : 'Crédito'}</span>`)
     : d.medio === 'Transferencia' ? '<span class="badge badge--tr">Transf.</span>' : '<span class="badge badge--co">Efectivo</span>';
-  const botonRem = (d) => `<button type="button" class="rem-btn" data-rem="${esc(d.id)}" aria-label="Generar factura de ${esc(d.placa)}">${ic('impresora')}<span>Generar factura</span></button>`;
+  const botonRem = (d) => d.entrega ? '' : `<button type="button" class="rem-btn" data-rem="${esc(d.id)}" aria-label="Generar factura de ${esc(d.placa)}">${ic('impresora')}<span>Generar factura</span></button>`;
   const filaDespacho = (d, acciones) => `
     <div class="fila"><span class="chapa">${esc(d.placa)}</span>
       <div class="fila__d"><b>${esc(d.ec || d.emp)}</b><small>${hora(d.ts)} · ${esc(d.operador)}${d.vale ? ' · ' + esc(d.vale) : ''}${d.porAdmin ? ' · administración' : ''}${d.pend ? ' · <span class="pendiente">por subir</span>' : ''}</small></div>
@@ -815,7 +847,7 @@
     }
     const st = M.stats(S, S.turno.id), nEmp = Object.keys(st.by).length;
     $('#turno-kpis').innerHTML =
-      kpi('Agua despachada', `${M.num(st.reg)} m³`, `${st.count} despacho${st.count === 1 ? '' : 's'}`, true) +
+      kpi('Agua despachada', `${M.num(st.reg)} m³`, `${st.count} despacho${st.count === 1 ? '' : 's'}${st.ent ? ` · ${M.num(st.ent)} m³ para entregas` : ''}`, true) +
       kpi('Recaudo contado', plata(st.total), `Efectivo ${M.num(st.ef)} · Transf. ${M.num(st.tr)}`) +
       kpi('A crédito', plata(st.crVal), `${nEmp} empresa${nEmp === 1 ? '' : 's'}`) +
       kpi('Gastos', plata(st.gas), S.turno.admin ? 'Sin turno no hay gastos' : `Efectivo en caja ${plata(st.efn)}`);
@@ -864,6 +896,8 @@
     SOLO_JEFE_VALOR: 'Solo un gerente o un administrador puede cobrar menos de la tarifa.',
     SOLO_JEFE_CREDITO: 'Solo un gerente o un administrador autoriza a una placa para crédito.',
     DESPACHO_ANULADO: 'Ese despacho ya estaba anulado.',
+    VIAJE_YA_CARGADO: 'Otra persona ya anotó la carga de esa entrega.',
+    VIAJE_NO_EXISTE: 'Esa entrega ya no está en la lista. Actualice la página.',
     MES_CERRADO: 'Ese mes ya está cerrado: no se puede cambiar.',
     MEDIDOR_NO_CUADRA: 'Diga por qué no cuadra el medidor. Si no sabe, toque «No sé».',
     FECHA_NO_VALIDA: 'Esa fecha no es válida.',

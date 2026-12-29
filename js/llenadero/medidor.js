@@ -115,7 +115,7 @@
     const operadores = {};
     const adm = {};
     let admEf = 0, admM3 = 0;
-    let reg = 0, cr = 0, co = 0, crVal = 0, crPag = 0, coVal = 0, ef = 0, tr = 0, gap = 0, hist = 0;
+    let ent = 0, reg = 0, cr = 0, co = 0, crVal = 0, crPag = 0, coVal = 0, ef = 0, tr = 0, gap = 0, hist = 0;
     let prev = null;
 
     list.forEach(function (d) {
@@ -124,6 +124,7 @@
       const norm = normEmpresa(d.emp) || 'particular';
       const emp = nombres[norm] || (nombres[norm] = String(d.emp || 'Particular').replace(/\s+/g, ' ').trim());
       reg += m3;
+      if (d.entrega) ent += m3; // agua para los viajes de Entregas, en $ 0
       const op = d.operador || 'Sin registrar';
       operadores[op] = (operadores[op] || 0) + 1;
 
@@ -190,6 +191,7 @@
       last: last,
       dif: dif,
       reg: reg,
+      ent: ent,
       hist: hist,
       desc: ti === null ? 0 : dif - (reg - hist),
       gap: gap,

@@ -157,6 +157,15 @@
 
       <!-- 2 · TURNO -->
       <section class="vista" data-vista="turno" aria-label="Turno y cierre" hidden>
+        <!-- Solo administrador y gerente: cierre-dia.js lo quita de la página para el operador -->
+        <div class="seg seg--pet" id="t-sub" role="group" aria-label="Qué ver" hidden>
+          <button type="button" data-sub="turno" aria-pressed="true">Turno</button>
+          <button type="button" data-sub="dia" aria-pressed="false">Cierre del día</button>
+        </div>
+        <div class="vista__g" id="t-dia">
+          <div class="dia"><button type="button" id="dia-ant" aria-label="Día anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><b id="dia-t" aria-live="polite"></b><button type="button" id="dia-sig" aria-label="Día siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div>
+          <div class="vista__g" id="dia-cuerpo"></div>
+        </div>
         <div id="t-saldo"></div>
         <button type="button" class="btn btn--claro btn--bloque" id="t-revisar" hidden>Consignaciones y saldos</button>
         <div class="kpis" id="turno-kpis"></div>
@@ -209,8 +218,9 @@
             <details class="inf-previa"><summary>Ver el mensaje</summary><pre class="wa-prev" id="t-previa"></pre></details>
           </div>
         </div>
+        <div id="t-mias"></div>
         <button type="button" class="accion" id="t-ultimo" hidden><span class="accion__ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span><span class="accion__d"><b>Último turno cerrado</b><small id="t-ultimo-d"></small></span><span class="accion__fl" aria-hidden="true">›</span></button>
-        <div class="flot" id="t-cerrar" hidden><div class="flot-dos"><button type="button" class="btn btn--claro btn--alto" id="t-consignar">Consignar plata</button><button type="button" class="btn btn--pet btn--alto" id="cerrar-turno">Consignar y cerrar</button></div></div>
+        <div class="flot" id="t-cerrar" hidden><div class="flot-dos"><button type="button" class="btn btn--claro btn--alto" id="t-consignar">Consignar</button><button type="button" class="btn btn--pet btn--alto" id="cerrar-turno">Hacer cierre</button></div></div>
       </section>
 
       <!-- 3 · CLIENTES -->
@@ -731,8 +741,8 @@
       <li><b>Si pagan por transferencia,</b> escójala en esa venta y mande el comprobante por el grupo.</li>
       <li><b>Si se equivocó,</b> corrija el despacho. Si no debía existir, anúlelo y escriba el motivo.</li>
       <li><b>Anote los gastos</b> pagados con la plata de la caja.</li>
-      <li><b>Consigne y tome la foto</b> del comprobante. Si no hay señal, queda como «Falta la foto» y la sube luego.</li>
-      <li><b>Al terminar,</b> escriba la lectura final y toque «Consignar y cerrar». Si el medidor no cuadra, diga por qué.</li>
+      <li><b>Toque «Consignar»</b> cuando meta el efectivo en la caja fuerte. Si lo lleva al banco o a un corresponsal, tome la foto del comprobante.</li>
+      <li><b>Al terminar,</b> escriba la lectura final y toque «Hacer cierre». Si falta plata por consignar, le avisa y escribe la razón. Si el medidor no cuadra, diga por qué.</li>
     </ol>
     <h3 data-guia-jefe>Todos los días, gerente o administrador</h3>
     <ol data-guia-jefe>
@@ -741,6 +751,7 @@
       <li><b>Transferencias (Reportes → Cuentas del mes):</b> compárelas con el grupo y el banco, y marque si llegaron.</li>
       <li><b>Reportes → Cuentas del mes:</b> mire las fotos y confirme las consignaciones que ya vio en el banco. Confirmar es del administrador.</li>
     </ol>
+    <p data-guia-jefe><b>Turno → Cierre del día:</b> muestra el efectivo, los gastos, lo consignado y lo que falta. Debe quedar en $ 0. Si usted recibió efectivo, consígnelo ahí.</p>
     <h3 data-guia-jefe>Al terminar el mes</h3>
     <ol data-guia-jefe>
       <li>En <b>Cuentas del mes</b> revise turnos sin cerrar, transferencias, consignaciones, fotos y la plata que falta.</li>
@@ -802,6 +813,7 @@
 <script src="js/tiquete-termico.js"></script>
 <script src="js/impresora.js"></script>
 <script src="js/turnos-caja.js"></script>
+<script src="js/llenadero/cierre-dia.js"></script>
 <script src="js/llenadero/app.js"></script>
 </body>
 </html>

@@ -357,7 +357,7 @@
     });
     return vaciando;
   };
-  // Consignar y cerrar: con todo subido, para que la caja esté completa
+  // Consignar y hacer cierre: con todo subido, para que la caja esté completa
   const cajaCompleta = async () => {
     if (Q.lista().length) await vaciar();
     if (Q.lista().length) avisar('Hay entradas o salidas por enviar. Espere la señal y toque «Enviar ahora» antes de tocar la caja.', 'mal');
@@ -1056,7 +1056,7 @@
     if ('reimpCierre' in x.dataset) return imprimir(tirillaCierre(d.t, true, d.c.consignaciones));
     const k = d.c.consignaciones?.find((y) => y.id === x.dataset.reimpConsig); if (k) imprimir(caja.tiquete(k, true, d.c));
   };
-  const ventanaConsignar = async (id) => {
+  const ventanaConsignar = async (id) => { // un solo botón: recibe lo del turno y lo de turnos anteriores
     if (!(await cajaCompleta())) return;
     await cargar(); // con lo último de la caja
     const t = id ? turnoDe(id)?.t : null;
@@ -1069,13 +1069,13 @@
     aviso.hidden = !cargado || !t;
     if (aviso.hidden) return;
     const txt = `Su ${nombreTurno(t).toLowerCase()} ya terminó. Consigne y ciérrelo antes de las ${hora(t.vence_en)}; si no, se cierra solo y lo que falte queda en su saldo.${espera ? ` Si no ha llegado su relevo, puede seguir cobrando hasta las ${hora(ms(t.hasta) + ESPERA)}` : ''}`;
-    const x = `<div><b>No olvide cerrar su turno</b><p>${txt}</p></div><button type="button" class="btn btn--rojo" data-cerrar-turno="${esc(t.id)}">Consignar y cerrar</button>`;
+    const x = `<div><b>No olvide cerrar su turno</b><p>${txt}</p></div><button type="button" class="btn btn--rojo" data-cerrar-turno="${esc(t.id)}">Hacer cierre</button>`;
     if (aviso.dataset.x !== x) { aviso.innerHTML = x; aviso.dataset.x = x; }
     // Si está escribiendo o con una ventana abierta no se interrumpe: sale en el siguiente repaso
     if (dlg.open || document.hidden || document.activeElement?.matches('input,textarea,select') || localStorage.getItem('parq_cierre_avisado') === t.id) return;
     localStorage.setItem('parq_cierre_avisado', t.id);
     abrir(`<h2 id="dlg-t">No olvide cerrar su turno</h2><p>${txt}</p>
-      <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Más tarde</button><button type="button" class="btn btn--rojo" data-cerrar-turno="${esc(t.id)}">Consignar y cerrar</button></div>`, null, true);
+      <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Más tarde</button><button type="button" class="btn btn--rojo" data-cerrar-turno="${esc(t.id)}">Hacer cierre</button></div>`, null, true);
   };
   // Qué puede hacer quien no está en un turno: abrirlo, entrar al que hay o esperar
   const tarjetaAbrir = (nota) => {
@@ -1097,12 +1097,12 @@
     const kpisDe = (x) => `<div class="kpis">${kpi('Por consignar', menos(x.pendiente), 'De este turno', true) + kpi('Efectivo esperado', menos(x.debe), 'Efectivo menos gastos') + kpi('Consignado', plata(x.consignado), plural(x.consignaciones.filter((k) => !k.anulado).length, 'consignación', 'consignaciones'))}${kpi('Transferencias', plata(x.transferencias), carros(x.carros_tr))}${kpi('Tarjeta', plata(x.tarjeta), carros(x.carros_tj))}${kpi('Cobrado en el turno', plata(x.efectivo + x.transferencias + (x.tarjeta || 0)), carros(x.carros_ef + x.carros_tr + (x.carros_tj || 0)))}${x.abonos_n ? kpi('Abonos de empresas', plata(x.abonos), 'Ya están sumados') : ''}${kpi('Gastos', plata(x.gastos), plural(x.lista.length, 'gasto', 'gastos'))}</div>`;
     const gente = t && Object.entries(t.por_persona || {});
     const cabeza = !t ? '' : `<div class="tarjeta turno-cab"><div><b>${esc(nombreTurno(t))}</b><small>${esc(t.participantes?.join(' y ') || t.nombre)} · desde ${esc(cuando(t.abierto_en))} · termina a las ${hora(t.hasta)}</small>${t.base ? `<small>Base en la caja: ${plata(t.base)} (no se consigna)</small>` : ''}</div><span class="badge badge--ok">Abierto</span></div>`;
-    // Los que ya terminaron: solo consignar y cerrar
+    // Los que ya terminaron: solo consignar y hacer cierre. Con un turno nuevo abierto, el botón de consignar es el de abajo y este se consigna desde su cierre
     const gracia = porCerrar().map((g) => `<div class="tarjeta turno-cab"><div><b>${esc(nombreTurno(g))}</b><small>Terminó. Se cierra solo a las ${hora(g.vence_en)}</small></div><span class="badge badge--co">Falta cerrar</span></div>${kpisDe(g)}
       ${g.consignaciones.length ? `<div class="tarjeta lista">${g.consignaciones.map((k) => filaConsig(k, g.id)).join('')}</div>` : ''}
-      <div class="flot-dos"><button type="button" class="btn btn--claro btn--alto" data-consignar="${esc(g.id)}"${g.pendiente <= 0 && !e.saldo.total ? ' disabled' : ''}>Consignar plata</button><button type="button" class="btn btn--rojo btn--alto" data-cerrar-turno="${esc(g.id)}">Consignar y cerrar</button></div>`).join('');
+      <div class="flot-dos">${mio ? '' : `<button type="button" class="btn btn--claro btn--alto" data-consignar="${esc(g.id)}"${g.pendiente <= 0 && !e.saldo.total ? ' disabled' : ''}>Consignar</button>`}<button type="button" class="btn btn--rojo btn--alto" data-cerrar-turno="${esc(g.id)}">Hacer cierre</button></div>`).join('');
     $('#turno-caja').innerHTML = !cargado ? '<p class="vacio">Cargando…</p>'
-      : `${caja.bloqueSaldo(mio ? t.pendiente : null)}${gracia}${mio ? cabeza + (yaTermino() ? '<button type="button" class="btn btn--claro btn--bloque" data-abrir-turno>Sigo yo: abrir el turno nuevo</button>' : '') : tarjetaAbrir('Para registrar carros y cobrar hay que abrirlo.')}`
+      : `${caja.bloqueSaldo(mio ? t.pendiente : null, !mio && !gracia)}${gracia}${mio ? cabeza + (yaTermino() ? '<button type="button" class="btn btn--claro btn--bloque" data-abrir-turno>Sigo yo: abrir el turno nuevo</button>' : '') : tarjetaAbrir('Para registrar carros y cobrar hay que abrirlo.')}`
         + (ve && !mio ? cabeza : '') + (ve ? kpisDe(t) + (gente.length > 1 ? `<div class="tarjeta">${gente.map(([n, v]) => linea(`Efectivo que cobró ${esc(n)}`, plata(v))).join('')}</div>` : '') : '')
         + (jefe ? `<button type="button" class="btn btn--claro btn--bloque" data-revisar-caja>Consignaciones y saldos${e?.por_verificar ? ` · ${num(e.por_verificar)} por verificar` : ''}</button>` : '');
     $('#turno-gastos').hidden = !ve; $('#form-gasto').hidden = !mio;
@@ -2029,7 +2029,7 @@
       arriba: `<p>${esc(nombreTurno(t))}</p>${linea('Cobrado en efectivo · ' + carros(t.carros_ef), plata(t.efectivo))}${linea('Gastos', menos(-t.gastos))}${linea('Transferencias · ' + carros(t.carros_tr), plata(t.transferencias))}${linea('Tarjeta · ' + carros(t.carros_tj), plata(t.tarjeta))}${t.abonos_n ? linea('De eso, abonos de empresas', plata(t.abonos)) : ''}`,
       nota: t.participantes?.length > 1 ? 'El turno se cierra para las dos personas.' : '',
       tiqueteCierre: (x) => tirillaCierre(x, false),
-      repetir: (d) => { ventanaCierre(id, 'Entraron cobros o gastos nuevos. Revise el total.', { ...d, valor: null }); return true; },
+      repetir: (d, cambio) => ventanaCierre(id, cambio ? 'Entraron cobros o gastos nuevos. Revise el total.' : '', d),
     }, aviso, previo);
   };
 

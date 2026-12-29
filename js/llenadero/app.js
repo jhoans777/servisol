@@ -425,7 +425,7 @@
     $('#pestanas-arriba').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#red').addEventListener('click', () => { vaciar(); if (extra.listo) cargarClientes(true); if (vista === 'placas') LlenPlacas.alAbrir(); if (vista === 'reportes') LlenInformes.alAbrir(); cargar(true).then((ok) => { if (ok) { construir(); pintar(); avisar('Datos actualizados.'); } }); });
     Z.menuCuenta(); window.Firma?.iniciar(sb, yo, { empleados: true }); LlenSoporte.iniciar({ sb: () => sb, avisar }); eventosGuia();
-    eventosDespacho(); eventosTurno(); eventosPlacas(); eventosReportes();
+    eventosDespacho(); eventosTurno(); eventosPlacas(); eventosReportes(); eventosCierreDia();
   };
 
   const TITULOS = { despacho: 'Llenadero', turno: 'Turno de hoy', placas: 'Clientes', reportes: 'Reportes' };
@@ -798,7 +798,7 @@
   };
 
   const pintarTurno = () => {
-    LlenInformes.pintarTurno();
+    LlenInformes.pintarTurno(); LlenCierreDia.pintar();
     const registra = puede(), conCaja = !!S.turno && !S.turno.admin, mio = !!S.turno?.mio;
     pintarSaldo();
     $('#t-abierto').hidden = !S.turno; $('#turno-kpis').hidden = !S.turno;
@@ -843,8 +843,8 @@
     }).join('') : '<p class="vacio">Sin despachos a crédito en este turno.</p>';
   };
 
-  /* ---------- Caja del turno (71): consignar, consignar y cerrar, saldos ----------
-     Se lee del servidor (llen_cuentas). Consignar y cerrar siempre necesitan conexión y subir antes la cola.
+  /* ---------- Caja del turno (71): consignar, hacer cierre, saldos ----------
+     Se lee del servidor (llen_cuentas). Consignar y hacer cierre siempre necesitan conexión y subir antes la cola.
      Las ventanas y el tiquete están en js/turnos-caja.js, igual que en el Parqueadero. */
   const TT = window.TiqueteTermico;
   const { abrir, pie } = Z.ventana((e) => textoCaja(e));
@@ -858,11 +858,14 @@
     TURNO_DE_OTRO: 'El turno abierto es de otra persona.',
     SIN_PERMISO: 'No tiene permiso para hacer esto.',
     NO_EXISTE: 'Esa consignación ya no existe.',
+    YA_ARREGLADO: 'Eso ya estaba arreglado. Cierre y vuelva a abrir la lista.',
+    CAMBIO_EL_VALOR: 'Ese valor cambió mientras tanto. Cierre y vuelva a abrir la lista.',
     SOLO_JEFE_VALOR: 'Solo un gerente o un administrador puede cobrar menos de la tarifa.',
     SOLO_JEFE_CREDITO: 'Solo un gerente o un administrador autoriza a una placa para crédito.',
     DESPACHO_ANULADO: 'Ese despacho ya estaba anulado.',
     MES_CERRADO: 'Ese mes ya está cerrado: no se puede cambiar.',
     MEDIDOR_NO_CUADRA: 'Diga por qué no cuadra el medidor. Si no sabe, toque «No sé».',
+    FECHA_NO_VALIDA: 'Esa fecha no es válida.',
     FALTA_FOTO: 'Falta la foto del comprobante. Tómela o, si no puede ahora, toque el botón otra vez: queda como «Falta la foto» y la sube después.',
   };
   const textoBaseCaja = Z.errores(ERR_CAJA, { etiqueta: 'Llenadero', instalar: 'Falta instalar en Supabase el archivo 71 (turnos obligatorios y saldos).',
@@ -870,13 +873,14 @@
   const textoCaja = (e) => window.TurnosCaja.textoError(e, plata) || textoBaseCaja(e);
   const releer = async () => { caja = null; const ok = await cargar(true); construir(); await leerEstado(); if (S.turno && !S.turno.admin) await cargarCaja(); pintar(); return ok; };
   const TC = window.TurnosCaja.crear({ punto: 'llenadero', sb: () => sb, abrir, pie, avisar, textoError: textoCaja, alCambiar: () => releer(), foto: window.LlenSoporte });
-  document.addEventListener('soporte-puesto', (e) => { const k = e.detail.tipo === 'consignacion' && caja?.consignaciones?.find((x) => x.id === e.detail.id); if (k) k.soporte = e.detail.ruta; });
+  document.addEventListener('soporte-puesto', (e) => { if (e.detail.tipo === 'consignacion') for (const k of [...(caja?.consignaciones || []), ...(TC.estado()?.mias || [])]) if (k.id === e.detail.id) k.soporte = e.detail.ruta; });
   let estadoEn = 0;
   // Saldo de la persona y cierre de lo vencido (respaldo del reloj de Supabase)
   const leerEstado = async () => { const antes = TC.estado(), en = estadoEn = Date.now(); await TC.cargar(); if (TC.estado() !== antes) lecturaEn = en; if (vista === 'turno') pintarSaldo(); if (!S.turno || S.turno.admin) pintarMedidor(); };
   const pintarSaldo = () => {
     const e = TC.estado(), c = S.turno?.mio && caja?.turno === S.turno.id && !caja.error ? caja.pendiente : null;
-    $('#t-saldo').innerHTML = e?.sinInstalar ? `<div class="alerta alerta--mal">${esc(textoCaja({ code: 'PGRST202' }))}</div>` : TC.bloqueSaldo(c);
+    $('#t-saldo').innerHTML = e?.sinInstalar ? `<div class="alerta alerta--mal">${esc(textoCaja({ code: 'PGRST202' }))}</div>` : TC.bloqueSaldo(c, !S.turno?.mio);
+    $('#t-mias').innerHTML = TC.bloqueMias();
     const b = $('#t-revisar'); b.hidden = !esAdmin || !e || !!e.sinInstalar;
     b.textContent = `Consignaciones y saldos${e?.por_verificar ? ` · ${M.num(e.por_verificar)} por verificar` : ''}`;
   };
@@ -902,7 +906,7 @@
       b.disabled = !navigator.onLine; return;
     }
     const n = c.consignaciones.filter((k) => !k.anulado).length;
-    $('#caja-kpis').innerHTML = kpi('Por consignar', menos(c.pendiente), 'De este turno', true) + kpi('Efectivo esperado', menos(c.debe), 'Efectivo menos gastos')
+    $('#caja-kpis').innerHTML = kpi('Por consignar', plata(Math.max(0, c.pendiente)), c.pendiente < 0 ? `Los gastos pasan el efectivo por ${plata(-c.pendiente)}` : 'De este turno', true) + kpi('Efectivo esperado', menos(c.debe), 'Efectivo menos gastos')
       + kpi('Consignado', plata(c.consignado), `${n} ${n === 1 ? 'consignación' : 'consignaciones'}`) + (S.turno.base ? kpi('Base', plata(S.turno.base), 'Se queda en la caja') : '')
       + (c.administracion ? kpi('Cobró administración', plata(c.administracion), 'No está en esta caja') : '');
     nota.hidden = !cola().length; nota.textContent = cola().length ? `Hay ${cola().length} cambio(s) por subir: la caja se actualiza cuando suban.` : '';
@@ -920,9 +924,9 @@
     const c = await leerCaja(S.turno.id); caja = c; cajaEn = Date.now(); pintarCaja();
     return { ...c, id: S.turno.id, base: S.turno.base };
   };
-  const consignar = async (soloSaldo = false) => {
+  const consignar = async () => { // un solo botón: recibe lo del turno y lo de turnos anteriores
     if (!(await listoParaCaja('consignar'))) return;
-    try { await leerEstado(); TC.consignar(soloSaldo === true || !S.turno?.mio ? null : await turnoCaja()); } catch (e) { avisar(textoCaja(e), 'mal'); }
+    try { await leerEstado(); TC.consignar(S.turno?.mio ? await turnoCaja() : null); } catch (e) { avisar(textoCaja(e), 'mal'); }
   };
   // Tirilla de cierre de un turno ya cerrado (lo guardado en su resumen)
   const datosCierre = (c) => {
@@ -935,7 +939,7 @@
   const imprimirCierre = (id, copia) => {
     const c = S.cierres.find((x) => x.turnoId === id), d = c && datosCierre(c);
     if (!d) return avisar('Ese turno se cerró antes de la caja con consignaciones: no tiene tiquete de cierre.', 'mal');
-    TT.imprimir(TT.cierre({ ...d, copia }));
+    TC.imprimir(TT.cierre({ ...d, copia }));
   };
 
   const guardarLectura = (campo, el) => {
@@ -949,11 +953,11 @@
 
   const cerrarTurno = async (aviso = '', previo = {}) => {
     if (!S.turno?.mio) return;
-    if (!(await listoParaCaja('cerrar el turno'))) return;
+    if (!(await listoParaCaja('hacer el cierre'))) return;
     const st = M.stats(S, S.turno.id);
     const necesitaFin = st.count > 0 || st.ti != null;
     if (necesitaFin && !st.hasEnd) { avisar(ERR_CAJA.FALTA_LECTURA, 'mal'); $('#t-fin').focus(); return; }
-    let t;
+    let t, medidor = previo.medidor || ''; // se conserva si va a consignar y vuelve
     try { await leerEstado(); t = await turnoCaja(); } catch (e) { return avisar(textoCaja(e), 'mal'); }
     const { disp, byPend, ...resumen } = st;
     resumen.operador = yo.nombre;
@@ -965,14 +969,17 @@
       arriba: `${linea('Agua despachada', `${M.num(st.reg)} m³`)}${pideMedidor ? '' : linea('Descuadre del medidor', '0 m³')}
         ${linea('Efectivo', plata(t.efectivo))}${linea('Transferencias', plata(t.transferencias))}${linea('A crédito', plata(t.credito))}${linea('Gastos', menos(-t.gastos))}${pideMedidor ? `
         <div class="cuadre cuadre--mal" id="cm-medidor">${ic('mal')}<div><b>El medidor no cuadra: ${M.signed(st.desc)} m³</b><p>Fue de ${M.num(st.ti)} a ${M.num(st.last)}: ${M.num(st.dif)} m³. Usted anotó ${M.num(st.reg)} m³. Mire otra vez el medidor: si escribió mal la lectura, cancele y corríjala.</p></div></div>
-        <label for="cm-motivo">¿Por qué no cuadra el medidor?</label><input id="cm-motivo" class="campo" autocomplete="off" maxlength="200" value="${esc(previo.medidor || '')}">
+        <label for="cm-motivo">¿Por qué no cuadra el medidor?</label><input id="cm-motivo" class="campo" autocomplete="off" maxlength="200" value="${esc(medidor)}">
         <div class="chips">${(st.desc > 0 ? ['Faltó anotar un carro', 'Hubo una fuga', 'Se purgó la línea', 'No sé'] : ['Anoté agua de más', 'La lectura inicial estaba mal', 'No sé']).map((x) => `<button type="button" class="chip" data-cm="${x}">${x}</button>`).join('')}</div>` : ''}`,
-      alAbrir: (f) => f.addEventListener('click', (e) => { const b = e.target.closest('[data-cm]'); if (b) $('#cm-motivo').value = b.dataset.cm; }),
+      alAbrir: (f) => {
+        f.addEventListener('click', (e) => { const b = e.target.closest('[data-cm]'); if (b) medidor = $('#cm-motivo').value = b.dataset.cm; });
+        f.addEventListener('input', (e) => { if (e.target.id === 'cm-motivo') medidor = e.target.value; });
+      },
       antes: (f) => { if (!pideMedidor) return; const m = $('#cm-motivo', f).value.trim(); if (m.length < 3) { $('#cm-motivo', f).focus(); throw new Error('MEDIDOR_NO_CUADRA'); } resumen.motivoMedidor = m; },
       nota: 'Después de cerrar ya no se pueden cambiar sus despachos ni gastos. El siguiente turno lo abre quien reciba.',
       tiqueteCierre: (x) => TT.cierre(datosCierre(mapCierre(x))),
       alTerminar: () => { ui.ultimo = null; LlenInformes.abrirCerrado(t.id); }, // sigue el resumen para WhatsApp y Excel
-      repetir: (d) => { cerrarTurno(ERR_CAJA.VALOR_CAMBIO, { ...d, valor: null, medidor: resumen.motivoMedidor }); return true; },
+      repetir: (d, cambio) => cerrarTurno(cambio ? ERR_CAJA.VALOR_CAMBIO : '', { ...d, medidor }),
     }, typeof aviso === 'string' ? aviso : '', previo);
   };
 
@@ -1005,8 +1012,9 @@
     });
     const alTocar = (id, hacer) => $(id).addEventListener('click', async (e) => { const b = e.currentTarget; ocupado(b, true); try { await hacer(); } finally { ocupado(b, false); } });
     alTocar('#cerrar-turno', () => cerrarTurno()); alTocar('#t-consignar', () => consignar()); alTocar('#t-revisar', () => TC.abrirPanel());
-    $('#t-saldo').addEventListener('click', (e) => { if (e.target.closest('[data-tc-saldo]')) consignar(true); });
-    $('#consigs').addEventListener('click', (e) => { const x = e.target.closest('[data-reimp-consig]'), k = x && caja?.consignaciones?.find((y) => y.id === x.dataset.reimpConsig); if (k) TT.imprimir(TC.tiquete(k, true, caja)); });
+    $('#t-saldo').addEventListener('click', (e) => { if (e.target.closest('[data-tc-saldo]')) consignar(); });
+    $('#consigs').addEventListener('click', (e) => { const x = e.target.closest('[data-reimp-consig]'), k = x && caja?.consignaciones?.find((y) => y.id === x.dataset.reimpConsig); if (k) TC.reimprimir(k, caja); });
+    $('#t-mias').addEventListener('click', (e) => { const x = e.target.closest('[data-tc-mia]'), k = x && TC.estado()?.mias?.find((y) => y.id === x.dataset.tcMia); if (k) TC.reimprimir(k); });
   };
 
   /* =========================================================
@@ -1088,12 +1096,15 @@
      ========================================================= */
   // Lo que se hizo sin señal y el servidor no pudo guardar: lo revisa un administrador o un gerente
   const porRevisar = SS.bandeja({ punto: 'llenadero', rpc: (n, d) => Z.rpc(sb, n, d, 20000), abrir, pie, textoError: textoCaja, el: $('#por-revisar') });
-  SS.bloquear(() => navigator.onLine, '[data-tab="reportes"],#cerrar-turno,#t-consignar,#t-revisar,[data-tc-saldo],#t-xlsx,#rs-xlsx,[data-rd-xlsx],[data-cuenta="empresas"],[data-ver-precios],[data-ver-tarifas],[data-precio],#fp-borrar,'
+  SS.bloquear(() => navigator.onLine, '[data-tab="reportes"],[data-sub="dia"],[data-dia-guardar],[data-dia-anular],#cerrar-turno,#t-consignar,#t-revisar,[data-tc-saldo],#t-xlsx,#rs-xlsx,[data-rd-xlsx],[data-cuenta="empresas"],[data-ver-precios],[data-ver-tarifas],[data-precio],#fp-borrar,'
     + '[data-emp-pagar],[data-emp-pagar-de],[data-emp-anular],[data-emp-anular-ant],#form-pago,#form-anular,#form-cli,#form-cap,#form-tarifas,#form-precio,#form-historico,#mc-guardar,#ch-abrir,[data-m-cerrar],[data-m-confirmar],[data-m-reabrir],[data-cap-nueva],[data-cap-reactivar],[data-vehiculo]', avisar);
   const eventosReportes = () => LlenInformes.iniciar({
     sb: () => sb, S: () => S, jefe: () => esAdmin, yo: () => yo, avisar, ic, preguntar, alConfirmar: () => leerEstado(), hora, badgePago, botonRem, traerTodo, tiene, leerPeriodo, leerDia, leerTurnos, irA, visible: () => vista === 'reportes',
     tieneCierre: (id) => !!S?.cierres.find((c) => c.turnoId === id)?.resumen?.caja, imprimirCierre: (id, copia) => imprimirCierre(id, copia),
   });
+
+  const eventosCierreDia = () => LlenCierreDia.iniciar({ rpc: (n, d) => Z.rpc(sb, n, d, 20000), jefe: () => esAdmin, admin: () => !!TC.estado()?.admin, avisar, abrir, pie, verTurno: (id, b) => LlenInformes.abrirCerrado(id, b),
+    textoError: (e) => (Z.sinInstalar(e) ? 'Falta instalar en Supabase el archivo 94 (cierre del día).' : textoCaja(e)) });
 
   /* ---------- Resumen del día de una empresa, en PDF ---------- */
   const dlgComp = $('#dlg-comp');

@@ -33,6 +33,12 @@ test('cargando, cero y sin datos se distinguen', () => {
   assert.match(l, /\$ 0/); assert.match(l, /Sin datos/); assert.match(l, /\$ 1\.250\.000/); assert.match(l, /Acumulado total/);
   assert.match(I.cuerpo('parqueadero', datos(), 'Hoy'), /Sin datos/);
 });
+test('cierres por revisar: cuánto deben los turnos cerrados', () => {
+  const a = datos(); Object.assign(a.llenadero, { cierres_revisar: 2, saldo_cerrados: 45000 });
+  assert.match(I.cuerpo('llenadero', a, 'Hoy'), /Turnos cerrados que deben \$ 45\.000 por consignar/);
+  Object.assign(a.llenadero, { cierres_revisar: 0, saldo_cerrados: 0 });
+  assert.match(I.cuerpo('llenadero', a, 'Hoy'), /Ningún turno cerrado debe plata/);
+});
 test('si falla la nómina, el personal se sigue viendo (y al revés)', () => {
   const a = datos(); a.nomina = { ok: false };
   assert.match(I.cuerpo('personal', a, 'Hoy'), /5 en nómina general · 2 en Servi 10/);

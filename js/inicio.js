@@ -91,7 +91,7 @@
         fila('Vendido', F30, V(d.vendido_30, plata)),
         fila('Turno abierto', VIVO, t ? esc(t.operador) : 'Ninguno', t ? `${t.de_ayer ? '<b>Tiene ventas de días anteriores: falta cerrarlo.</b> ' : ''}Desde ${momento(t.abierto_en)}` : '', t?.de_ayer ? 'ojo' : ''),
         fila('Efectivo por consignar', VIVO, t ? V(t.por_consignar, plata) : SIN, t && !hay(t.por_consignar) ? 'Falta instalar las consignaciones' : ''),
-        fila('Cierres por revisar', F30, V(d.cierres_revisar), hay(d.cierres_revisar) ? 'Lo contado no dio lo esperado' : 'Falta instalar las consignaciones', Number(d.cierres_revisar) > 0 ? 'ojo' : ''),
+        fila('Cierres por revisar', VIVO, V(d.cierres_revisar), !hay(d.cierres_revisar) ? 'Falta instalar las consignaciones' : Number(d.saldo_cerrados) > 0 ? `Turnos cerrados que deben ${plata(d.saldo_cerrados)} por consignar` : 'Ningún turno cerrado debe plata', Number(d.cierres_revisar) > 0 ? 'ojo' : ''),
         fila('Medidor contra despachado', 'Último turno cerrado', m ? (Number(m.diferencia) === 0 ? 'Cuadra' : `${Number(m.diferencia) > 0 ? '+' : ''}${num(m.diferencia)} m³`) : SIN,
           m ? `Medidor ${num(m.medidor)} · despachado ${num(m.despachado)} m³` : '', m && Number(m.diferencia) !== 0 ? 'ojo' : ''));
     },

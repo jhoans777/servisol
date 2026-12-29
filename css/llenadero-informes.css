@@ -137,3 +137,14 @@
 .flot-dos{display:flex;gap:8px}.flot-dos .btn{flex:1;width:auto;justify-content:center}
 .vista__g{display:flex;flex-direction:column;gap:12px}
 #t-abierto[hidden],#t-gastos[hidden],#t-lecturas[hidden],#t-caja[hidden],#turno-kpis[hidden],#form-gasto[hidden],#t-saldo:empty{display:none}
+
+/* Turno → Cierre del día (cierre-dia.js) */
+[data-vista="turno"]:not([data-sub="dia"])>#t-dia,[data-vista="turno"][data-sub="dia"]>:not(#t-sub):not(#t-dia){display:none!important}
+.dia{display:flex;align-items:center;justify-content:space-between;background:var(--sup);border-radius:16px;box-shadow:0 0 0 1px var(--borde)}
+.dia b{font:600 14.5px "Sora",sans-serif;text-align:center}
+.dia button{width:48px;height:48px;border:0;background:none;color:var(--tinta);display:grid;place-items:center}
+.dia button:disabled{opacity:.25}.dia svg{width:20px;height:20px}
+#t-dia .fila--btn{width:100%;border-width:1px 0 0;border-style:solid;border-color:var(--sep);background:none;color:inherit;text-align:left}
+#t-dia .fila--btn:first-child{border-top:0}#t-dia .fila small{display:block;overflow-wrap:anywhere}#t-dia .fila__v .badge{margin-top:3px}#t-dia .cuadre{margin-top:10px}
+.dia-guardado{flex:1 0 100%;display:flex;justify-content:space-between;align-items:center;gap:10px}
+#dlg [data-tc-ir]{margin:10px 0 4px}

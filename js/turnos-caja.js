@@ -1,4 +1,4 @@
-/* Servisol Group · Caja de los turnos: consignar, consignar y cerrar, saldos y verificación (supabase/71).
+/* Servisol Group · Caja de los turnos: consignar, hacer cierre, saldos y verificación (supabase/71).
    Lo usan igual el Llenadero y el Parqueadero. Va después de zona.js y tiquete-termico.js, y antes del app.js de cada página.
      const caja = TurnosCaja.crear({ punto, sb, abrir, pie, avisar, textoError, alCambiar, foto })
    foto (opcional, js/llenadero/soporte.js): pide la foto del comprobante al consignar. El Parqueadero no la usa.
@@ -7,6 +7,7 @@
   'use strict';
   const nodo = typeof module !== 'undefined' && module.exports;
   const MEDIOS = ['Buzón / Caja fuerte', 'Corresponsal', 'Banco', 'Entrega a encargado'];
+  const CAJA_FUERTE = MEDIOS[0];
   const H = 36e5, BOG = 5 * H; // Colombia no cambia de hora: siempre UTC − 5
   const FRANJAS = { dia: 'Día', noche: 'Noche' };
 
@@ -30,6 +31,11 @@
     if (valor + saldo > 0 && !MEDIOS.includes(medio)) return 'FALTA_DESTINO';
     return '';
   };
+  // Lo que se avisa al hacer el cierre con plata sin consignar. null: queda en $ 0.
+  // Pendiente negativo: los gastos pasaron el efectivo. Eso no es un sobrante, es plata que puso alguien
+  const diferencia = (pendiente, plata) => !pendiente ? null
+    : pendiente < 0 ? { tono: 'amb', titulo: `Los gastos pasaron el efectivo por ${plata(-pendiente)}`, texto: 'Queda anotado para que administración lo revise. Escriba de dónde salió esa plata: si la puso usted o si salió de la base.' }
+      : { tono: 'mal', titulo: `Falta consignar ${plata(pendiente)}`, texto: 'Consigne antes de cerrar. Si no tiene la plata, escriba la razón: queda en su saldo por consignar.' };
   // «Pendiente turnos anteriores: $X + Turno actual: $Y»
   const textoPendiente = (anteriores, actual, plata) => !anteriores ? '' : `Pendiente turnos anteriores: ${plata(anteriores)}${actual == null ? '' : ` + Turno actual: ${plata(actual)}`}`;
 
@@ -37,6 +43,7 @@
     CONSIGNACION_REPETIDA: 'Esa consignación ya había quedado guardada con otro valor. Cierre y revise la lista antes de hacer otra.',
     NADA_PENDIENTE: 'No hay efectivo de este turno para consignar.',
     FALTA_DESTINO: 'Elija a dónde va la plata.',
+    FALTA_RAZON: 'Falta consignar: escriba la razón para poder cerrar.',
     TURNO_LLENO: 'Este turno ya tiene 2 personas.',
     TURNO_VENCIDO: 'Su turno ya terminó. Consigne y ciérrelo. Para seguir registrando, abra el turno nuevo.',
     TURNO_CERRADO: 'Ese turno ya se cerró. Lo que faltó quedó en su saldo por consignar.',
@@ -45,6 +52,7 @@
     LECTURA_MENOR: 'La lectura final no puede ser menor que la inicial.',
     YA_ANULADA: 'Esa consignación ya está anulada.',
   };
+  const CIERRE_SIN_RED = 'No llegó respuesta del servidor. Toque el botón otra vez; si el turno ya había quedado cerrado, no se repite.';
   const SIN_RED = 'No llegó respuesta del servidor: todavía NO imprima nada. Toque el botón otra vez; si ya había quedado guardada, no se duplica.';
 
   const crear = (o) => {
@@ -80,102 +88,118 @@
         medio: k.medio, comprobante: k.comprobante, estado: k.estado, observacion: k.observacion, nota: k.nota, anulado: k.anulado, motivo: k.motivo, copia });
     };
     // Uno o dos tiquetes ya guardados, cada uno con su botón: [{ nombre, lista }]
-    const ver = (titulo, tiquetes, arriba = '') => {
+    const ver = (titulo, tiquetes, arriba = '', seguir = '') => {
       const { f } = o.abrir(`<h2 id="dlg-t">${titulo}</h2>${arriba}${tiquetes.map((t, i) => `${TT.html(t.lista)}<button type="button" class="btn btn--pet btn--bloque" data-tc-imp="${i}">Imprimir ${t.nombre}</button>`).join('')}
-        <p class="estado" role="alert"></p><div class="dlg__acc dlg__acc--uno"><button type="button" class="btn btn--claro" data-cerrar>Listo</button></div>`, null, true);
+        <p class="estado" role="alert"></p><div class="dlg__acc${seguir ? '' : ' dlg__acc--uno'}"><button type="button" class="btn btn--claro" data-cerrar>Listo</button>${seguir ? `<button type="button" class="btn btn--rojo" data-tc-seguir>${seguir}</button>` : ''}</div>`, null, true);
       f.addEventListener('click', (e) => { const b = e.target.closest('[data-tc-imp]'); if (b) imprimir(tiquetes[b.dataset.tcImp].lista); });
       return f;
     };
 
     const fila = (k, acciones = '') => {
       const [tono, txt] = INSIGNIA[k.estado] || INSIGNIA.pendiente;
-      if (o.foto && !k.anulado) acciones = o.foto.boton('consignacion', k.id, k.soporte) + acciones;
+      if (o.foto && !k.anulado) acciones = o.foto.boton('consignacion', k.id, k.soporte, k.medio === CAJA_FUERTE) + acciones;
       return `<div class="fila fila--caja"><div class="fila__d"><b${k.anulado ? ' class="tachado"' : ''}>${esc(codigo(k))}</b><small>${esc(cuando(k.creado_en))} · ${esc(k.nombre)}${k.medio ? ' · ' + esc(k.medio) : ''}${k.comprobante ? ' ' + esc(k.comprobante) : ''}</small>
           ${k.nota ? `<small>${esc(k.nota)}</small>` : ''}${Number(k.saldo_anterior) ? `<small>${plata(k.saldo_anterior)} son de turnos anteriores</small>` : ''}${k.anulado ? `<small>Anulada: ${esc(k.motivo)}</small>` : k.observacion ? `<small>${esc(k.observacion)}</small>` : ''}</div>
         <div class="fila__v"><b${k.anulado ? ' class="tachado"' : ''}>${plata(k.valor)}</b><span class="badge badge--${tono}">${txt}</span></div>
         ${acciones ? `<div class="fila__acc">${acciones}</div>` : ''}</div>`;
     };
 
-    /* ---------- Consignar y cerrar ----------
-       t: { id, pendiente, debe, consignado, base } del turno, o null si solo se paga saldo anterior.
-       x (cerrar): { titulo, arriba, nota, funcion, datos, tiqueteCierre(turno), alGuardar(turno)?: lo que se muestra encima de los tiquetes } */
-    const ventana = (t, x, aviso = '', previo = {}) => {
-      const cerrar = !!x, debe = est?.saldo?.total || 0, id = intento || (intento = raiz.crypto.randomUUID()), pend = t ? Number(t.pendiente) : 0;
-      let enDuda = false, foto = previo.foto || null, sinFoto = false; // sinFoto: ya se le avisó que falta
-      const campo = (cual, rot, todo) => `<label for="tc-${cual}">${rot}</label><input id="tc-${cual}" class="campo campo--num" inputmode="numeric" autocomplete="off" value="${previo[cual] != null ? num(previo[cual]) : ''}">
+    const conPuntos = (f) => f.addEventListener('input', (e) => { if (e.target.matches('.campo--num')) { const v = soloNum(e.target.value).slice(0, 9); e.target.value = v ? num(v) : ''; } });
+    const cortada = (e) => /network|fetch|timeout|abort|load failed/i.test(e?.message || '');
+
+    /* ---------- Consignar ----------
+       t: { id, pendiente, debe, consignado, base } del turno, o null si solo se paga saldo anterior. Ya trae puesto todo lo que hay y la caja fuerte.
+       La caja fuerte no da comprobante: ahí no se pide número ni foto. seguir(): vuelve al cierre desde donde se vino a consignar */
+    const ventanaConsignar = (t, seguir) => {
+      const debe = est?.saldo?.total || 0, id = intento || (intento = raiz.crypto.randomUUID()), pend = t ? Number(t.pendiente) : 0;
+      let enDuda = false, foto = null, sinFoto = false; // sinFoto: ya se le avisó que falta
+      const campo = (cual, rot, todo, v) => `<label for="tc-${cual}">${rot}</label><input id="tc-${cual}" class="campo campo--num" inputmode="numeric" autocomplete="off" value="${v ? num(v) : ''}">
         <button type="button" class="enlace" data-tc-todo="${cual}">Todo (${plata(todo)})</button>`;
-      const { f } = o.abrir(`<h2 id="dlg-t">${cerrar ? x.titulo || 'Consignar y cerrar turno' : 'Consignar plata'}</h2>${x?.arriba || ''}
-        ${t ? `${linea('Efectivo esperado', menos(t.debe))}${linea('Ya consignado', plata(t.consignado))}${t.base ? linea('Base: se queda en la caja', plata(t.base)) : ''}
-          <div class="resultado"><div><small>Por consignar de este turno</small><b>${menos(pend)}</b></div></div>` : ''}
+      const { f } = o.abrir(`<h2 id="dlg-t">Consignar</h2>
+        ${t ? `${linea('Efectivo esperado', menos(t.debe))}${linea('Ya consignado', plata(t.consignado))}${t.base ? linea('Base: se queda en la caja', plata(t.base)) : ''}` : ''}
         ${debe ? `<div class="alerta">${esc(textoPendiente(debe, t ? pend : null, plata))}</div>` : ''}
-        ${t && (pend > 0 || cerrar) ? campo('valor', '¿Cuánto consigna de este turno?', Math.max(0, pend)) : ''}
-        ${debe ? campo('saldo', '¿Cuánto consigna de turnos anteriores?', debe) : ''}
-        <div id="tc-dif" aria-live="polite"></div>
-        <div id="tc-con-motivo" hidden><label for="tc-motivo">Motivo</label><input id="tc-motivo" class="campo" autocomplete="off" maxlength="150" placeholder="¿Por qué no es el valor completo?" value="${esc(previo.motivo || '')}"></div>
-        <div id="tc-destino"><label for="tc-medio">¿A dónde va la plata?</label><select id="tc-medio" class="campo">${MEDIOS.map((m) => `<option${m === previo.medio ? ' selected' : ''}>${m}</option>`).join('')}</select>
-          <label for="tc-comp">N.° de comprobante (opcional)</label><input id="tc-comp" class="campo" autocomplete="off" maxlength="60" value="${esc(previo.comprobante || '')}">
-          <label for="tc-nota">Nota (opcional)</label><input id="tc-nota" class="campo" autocomplete="off" maxlength="200" value="${esc(previo.nota || '')}">${o.foto ? `<div id="tc-foto">${o.foto.campo('Foto del comprobante')}</div>` : ''}</div>
-        ${x?.nota ? `<p class="nota">${x.nota}</p>` : ''}${o.pie(cerrar ? 'Consignar y cerrar' : 'Consignar')}`, async () => {
-        x?.antes?.(f); // lo propio de cada puesto; si falta algo, avisa con un error
-        const d = leer(), mal = revisar({ ...d, cerrar, pendiente: pend, saldoDebe: debe });
-        if (d.escrito === '' && cerrar && pend !== 0) throw new Error('VALOR_NO_VALIDO');
-        if (mal) throw new Error(mal);
-        if (o.foto && !foto && !sinFoto && d.valor + d.saldo > 0) { sinFoto = true; throw new Error('FALTA_FOTO'); }
-        let r;
-        try {
-          r = cerrar ? await rpc(x.funcion, { ...x.datos, p_id: t.id, p_consig: id, p_esperado: pend, p_valor: d.valor, p_saldo: d.saldo, p_medio: d.medio, p_comprobante: d.comprobante, p_nota: d.nota, p_motivo: d.motivo })
-            : { consignacion: await rpc('turnos_consignar', { p_punto: o.punto, p_id: id, p_turno: t?.id || null, p_valor: d.valor, p_saldo: d.saldo, p_medio: d.medio, p_comprobante: d.comprobante, p_nota: d.nota }) };
-        } catch (e) {
-          if (/network|fetch|timeout|abort|load failed/i.test(e?.message || '')) { enDuda = true; throw new Error('CONSIGNA_SIN_RESPUESTA'); }
-          enDuda = false; intento = null;
-          if (/VALOR_CAMBIO/.test(e?.message)) { await o.alCambiar(true); if (await x.repetir(d)) return false; }
-          throw e;
-        }
+        ${pend > 0 ? campo('valor', '¿Cuánto consigna de este turno?', pend, pend) : ''}
+        ${debe ? campo('saldo', '¿Cuánto consigna de turnos anteriores?', debe, pend > 0 ? 0 : debe) : ''}
+        <label for="tc-medio">¿A dónde va la plata?</label><select id="tc-medio" class="campo">${MEDIOS.map((m) => `<option>${m}</option>`).join('')}</select>
+        <div id="tc-soporte"><label for="tc-comp">N.° de comprobante (opcional)</label><input id="tc-comp" class="campo" autocomplete="off" maxlength="60">${o.foto ? `<div id="tc-foto">${o.foto.campo('Foto del comprobante')}</div>` : ''}</div>
+        <label for="tc-nota">Nota (opcional)</label><input id="tc-nota" class="campo" autocomplete="off" maxlength="200">${o.pie('Consignar')}`, async () => {
+        const n = (s) => Number(soloNum($(s, f)?.value || '') || 0), valor = n('#tc-valor'), saldo = n('#tc-saldo'), medio = $('#tc-medio', f).value, caja = medio === CAJA_FUERTE;
+        const mal = revisar({ valor, saldo, medio, pendiente: pend, saldoDebe: debe }); if (mal) throw new Error(mal);
+        if (o.foto && !caja && !foto && !sinFoto) { sinFoto = true; throw new Error('FALTA_FOTO'); }
+        let k;
+        try { k = await rpc('turnos_consignar', { p_punto: o.punto, p_id: id, p_turno: t?.id || null, p_valor: valor, p_saldo: saldo, p_medio: medio, p_comprobante: caja ? '' : $('#tc-comp', f).value.trim(), p_nota: $('#tc-nota', f).value.trim() }); }
+        catch (e) { enDuda = cortada(e); if (enDuda) throw new Error('CONSIGNA_SIN_RESPUESTA'); intento = null; throw e; }
         enDuda = false; intento = null;
         o.alCambiar(true); // se actualiza por detrás: el tiquete ya quedó guardado y sale de una vez
-        const lista = [];
-        if (r.consignacion) lista.push({ nombre: 'consignación', lista: tiquete(r.consignacion, false) });
-        if (cerrar) lista.push({ nombre: 'cierre', lista: x.tiqueteCierre(r.turno) });
-        ver(cerrar ? 'Turno cerrado' : 'Consignación guardada', lista, `${r.consignacion ? `<p>Imprima el tiquete y grápelo con la plata.</p>${!o.foto ? '' : foto ? '<p class="nota" data-tc-foto role="status">Subiendo la foto…</p>' : '<div class="alerta">Falta la foto del comprobante. Súbala desde la lista de consignaciones.</div>'}` : ''}${cerrar && x.alGuardar ? x.alGuardar(r.turno) : ''}`);
-        if (r.consignacion && foto && o.foto) {
-          const decir = (t) => { const e = $('[data-tc-foto]'); if (e) e.textContent = t; };
-          o.foto.poner('consignacion', r.consignacion.id, foto).then(() => decir('Foto guardada.'), (e) => { const t = `La consignación sí quedó guardada. ${o.foto.mensaje(e)}`; decir(t); o.avisar(t, 'mal'); });
+        const conFoto = o.foto && !caja && foto;
+        const v = ver('Consignación guardada', [{ nombre: 'consignación', lista: tiquete(k, false) }], `<p>Imprima el tiquete y grápelo con la plata.</p>${!o.foto || caja ? '' : foto ? '<p class="nota" data-tc-foto role="status">Subiendo la foto…</p>'
+          : `<div class="alerta">Falta la foto del comprobante. Súbala en la pestaña Turno, en «${valor ? 'Caja del turno' : 'Mis consignaciones'}».</div>`}`, seguir && 'Seguir con el cierre');
+        if (seguir) $('[data-tc-seguir]', v).addEventListener('click', seguir);
+        if (conFoto) {
+          const decir = (x) => { const e = $('[data-tc-foto]'); if (e) e.textContent = x; };
+          o.foto.poner('consignacion', k.id, foto).then(() => decir('Foto guardada.'), (e) => { const x = `La consignación sí quedó guardada. ${o.foto.mensaje(e)}`; decir(x); o.avisar(x, 'mal'); });
         }
-        if (x?.alTerminar) $('#dlg').addEventListener('close', () => x.alTerminar(r), { once: true });
         return false;
       });
-      const leer = () => {
-        const n = (s) => { const i = $(s, f); return i ? soloNum(i.value) : ''; };
-        return { escrito: n('#tc-valor'), valor: Number(n('#tc-valor') || 0), saldo: Number(n('#tc-saldo') || 0), medio: $('#tc-medio', f).value, comprobante: $('#tc-comp', f).value.trim(), nota: $('#tc-nota', f).value.trim(), foto, motivo: $('#tc-motivo', f).value.trim() };
-      };
-      const pintar = () => {
-        const d = leer(), dif = d.valor - pend, hay = cerrar && d.escrito !== '' && dif !== 0;
-        $('#tc-con-motivo', f).hidden = !hay; $('#tc-destino', f).hidden = cerrar && d.escrito !== '' && d.valor + d.saldo === 0;
-        $('#tc-dif', f).innerHTML = !cerrar || d.escrito === '' ? '' : !dif ? `<div class="cuadre cuadre--ok"><div><b>${pend ? 'Consigna todo · queda en $ 0' : 'No queda nada por consignar'}</b></div></div>`
-          : `<div class="cuadre cuadre--${dif < 0 ? 'mal' : 'amb'}"><div><b>${dif < 0 ? 'Faltan' : 'Sobran'} ${plata(Math.abs(dif))}</b><p>${dif < 0 ? 'Queda en su saldo por consignar, para revisar. No se descuenta del sueldo.' : 'Queda anotado para revisar.'} Escriba por qué.</p></div></div>`;
-      };
-      f.addEventListener('input', (e) => { if (e.target.matches('.campo--num')) { const v = soloNum(e.target.value).slice(0, 9); e.target.value = v ? num(v) : ''; } pintar(); });
-      f.addEventListener('click', (e) => { const b = e.target.closest('[data-tc-todo]'); if (b) { $(`#tc-${b.dataset.tcTodo}`, f).value = num(b.dataset.tcTodo === 'valor' ? Math.max(0, pend) : debe); pintar(); } });
-      if (cerrar && previo.valor == null && pend <= 0) $('#tc-valor', f).value = '0';
-      if (aviso) $('.estado', f).textContent = aviso;
-      x?.alAbrir?.(f);
-      if (o.foto) { o.foto.activar($('#tc-foto', f), (b) => { foto = b; }); if (foto) { const m = $('[data-foto-m]', f); m.hidden = false; m.textContent = 'Foto lista.'; } }
+      const pintar = () => { $('#tc-soporte', f).hidden = $('#tc-medio', f).value === CAJA_FUERTE; };
+      conPuntos(f); $('#tc-medio', f).addEventListener('change', pintar); pintar();
+      f.addEventListener('click', (e) => { const b = e.target.closest('[data-tc-todo]'); if (b) $(`#tc-${b.dataset.tcTodo}`, f).value = num(b.dataset.tcTodo === 'valor' ? pend : debe); });
+      if (o.foto) o.foto.activar($('#tc-foto', f), (b) => { foto = b; });
       // Si se cierra sin saber si quedó, se vuelve a leer del servidor. Mientras no se pueda leer, el id se conserva: repetirla no la duplica
       f.closest('dialog').addEventListener('close', () => { if (enDuda) o.alCambiar(true).then((ok) => { if (ok) intento = null; }); }, { once: true });
-      pintar();
     };
-    const consignar = (t) => {
+    const consignar = (t, seguir) => {
       if ((!t || Number(t.pendiente) <= 0) && !est?.saldo?.total) return o.avisar(ERRORES.NADA_PENDIENTE, 'mal');
-      ventana(t, null);
+      ventanaConsignar(t, seguir);
+    };
+
+    /* ---------- Hacer cierre ----------
+       No recibe plata: si falta por consignar lo avisa, y se cierra solo con la razón escrita.
+       x: { arriba, nota, funcion, datos, tiqueteCierre(turno), repetir(previo), alAbrir, antes, alGuardar(turno)?: lo que se muestra encima del tiquete, alTerminar }
+       repetir(previo, aviso): vuelve a leer la caja y abre otra vez el cierre con lo ya escrito */
+    const cerrar = (t, x, aviso = '', previo = {}) => {
+      const pend = Number(t.pendiente), dif = diferencia(pend, plata), debe = est?.saldo?.total || 0;
+      const { f } = o.abrir(`<h2 id="dlg-t">Hacer cierre</h2>${x.arriba || ''}
+        ${linea('Efectivo esperado', menos(t.debe))}${linea('Ya consignado', plata(t.consignado))}${t.base ? linea('Base: se queda en la caja', plata(t.base)) : ''}
+        ${!dif ? '<div class="cuadre cuadre--ok"><div><b>Todo consignado · queda en $ 0</b></div></div>' : `<div class="cuadre cuadre--${dif.tono}" role="alert"><div><b>${dif.titulo}</b><p>${dif.texto}</p></div></div>
+          ${pend > 0 ? '<button type="button" class="btn btn--pet btn--bloque" data-tc-ir>Consignar ahora</button>' : ''}
+          <label for="tc-motivo">${pend > 0 ? '¿Por qué no hay plata para consignar?' : '¿De dónde salió esa plata?'}</label><input id="tc-motivo" class="campo" autocomplete="off" maxlength="150" placeholder="Escriba la razón" value="${esc(previo.motivo || '')}">`}
+        ${debe ? `<div class="alerta">Además debe ${plata(debe)} de turnos anteriores. Puede cerrar y consignarlos después.</div>` : ''}
+        ${x.nota ? `<p class="nota">${x.nota}</p>` : ''}${o.pie(pend > 0 ? 'Cerrar sin consignar' : 'Hacer cierre')}`, async () => {
+        x.antes?.(f); // lo propio de cada puesto; si falta algo, avisa con un error
+        const motivo = escrito(), mal = revisar({ cerrar: true, pendiente: pend, motivo });
+        if (mal) { $('#tc-motivo', f).focus(); throw new Error('FALTA_RAZON'); }
+        let r;
+        try { r = await rpc(x.funcion, { ...x.datos, p_id: t.id, p_consig: null, p_esperado: pend, p_valor: 0, p_saldo: 0, p_medio: null, p_comprobante: '', p_nota: '', p_motivo: motivo }); }
+        catch (e) {
+          if (cortada(e)) throw new Error('CIERRE_SIN_RESPUESTA');
+          if (/VALOR_CAMBIO/.test(e?.message)) { await o.alCambiar(true); x.repetir({ motivo }, true); return false; }
+          throw e;
+        }
+        o.alCambiar(true);
+        ver('Turno cerrado', [{ nombre: 'cierre', lista: x.tiqueteCierre(r.turno) }], x.alGuardar ? x.alGuardar(r.turno) : '');
+        if (x.alTerminar) $('#dlg').addEventListener('close', () => x.alTerminar(r), { once: true });
+        return false;
+      });
+      const escrito = () => $('#tc-motivo', f)?.value.trim() || '';
+      $('[data-tc-ir]', f)?.addEventListener('click', () => consignar(t, () => x.repetir({ motivo: '' }, false)));
+      if (aviso) $('.estado', f).textContent = aviso;
+      x.alAbrir?.(f);
     };
 
     /* ---------- Saldo de turnos anteriores ---------- */
-    const bloqueSaldo = (actual) => {
+    // boton: false cuando ya hay uno de «Consignar» en pantalla; ese también recibe lo de turnos anteriores
+    const bloqueSaldo = (actual, boton = true) => {
       const s = est?.saldo; if (!s?.total) return '';
       return `<div class="tarjeta saldo-ant"><b>${esc(textoPendiente(s.total, actual, plata))}</b>${actual > 0 ? linea('En total por consignar', plata(s.total + actual)) : ''}
         ${s.turnos.map((t) => linea(`Turno ${esc(turnoTxt(t))} · ${esc(cuando(t.abierto_en))}`, plata(t.saldo))).join('')}
-        <button type="button" class="btn btn--claro btn--bloque" data-tc-saldo>Consignar saldo anterior</button></div>`;
+        ${boton ? '<button type="button" class="btn btn--claro btn--bloque" data-tc-saldo>Consignar</button>' : ''}</div>`;
     };
+
+    // Las de turnos ya cerrados y las que solo pagaron saldo (supabase/93): aquí se sube la foto que faltó y se reimprime
+    const bloqueMias = () => !est?.mias?.length ? '' : `<h2 class="t-sec">Mis consignaciones <small>de los últimos 31 días</small></h2>
+      <div class="tarjeta lista">${est.mias.map((k) => fila(k, `<button type="button" class="enlace" data-tc-mia="${esc(k.id)}">Reimprimir</button>`)).join('')}</div>`;
+    const reimprimir = (k, c) => imprimir(tiquete(k, true, c));
 
     /* ---------- Administración: verificar, saldos, cierre forzado, base y papel ---------- */
     let panel = null;
@@ -188,6 +212,8 @@
         <button type="button" class="enlace" data-tc="${todas ? 'pocas' : 'todas'}">${todas ? 'Ver solo las que faltan por verificar' : 'Ver también las verificadas'}</button>
         <h3 class="t-sec">Saldo por persona</h3><div class="lista">${panel.saldos.map((p) => `<div class="fila"><div class="fila__d"><b>${esc(p.nombre)}</b></div><div class="fila__v"><b>${plata(p.total)}</b></div></div>
           ${p.turnos.map((t) => `<div class="cuenta-l"><span>Turno ${esc(turnoTxt(t))} · ${esc(cuando(t.abierto_en))} ${adm ? b('ajustar', t.turno, 'Ajustar') : ''}</span><b>${plata(t.saldo)}</b></div>`).join('')}`).join('') || '<p class="vacio">Nadie debe plata por consignar.</p>'}</div>
+        ${panel.favores?.length ? `<h3 class="t-sec">Gastos que pasaron el efectivo</h3><div class="lista">${panel.favores.map((t) => `<div class="fila fila--caja"><div class="fila__d"><b>${esc(t.nombre)}</b><small>Turno ${esc(turnoTxt(t))} · ${esc(cuando(t.abierto_en))}${t.motivo ? ` · ${esc(t.motivo)}` : ''}</small></div>
+          <div class="fila__v"><b>${plata(t.valor)}</b></div>${adm ? `<div class="fila__acc">${b('favor', t.turno, 'Ya se arregló')}</div>` : ''}</div>`).join('')}</div>` : ''}
         <h3 class="t-sec">Turnos sin cerrar</h3><div class="lista">${panel.turnos.map((t) => `<div class="fila fila--caja"><div class="fila__d"><b>${esc(t.nombre)}</b><small>Turno ${esc(turnoTxt(t))} · desde ${esc(cuando(t.abierto_en))}${t.estado === 'en_gracia' ? ' · ya terminó, falta cerrar' : ''}${t.vence_en ? ` · se cierra solo ${esc(cuando(t.vence_en).toLowerCase())}` : ''}</small></div>
           <div class="fila__v"><b>${menos(t.pendiente)}</b></div>${adm ? `<div class="fila__acc">${b('forzar', t.id, 'Forzar cierre')}</div>` : ''}</div>`).join('') || '<p class="vacio">No hay turnos abiertos.</p>'}</div>
         ${!adm ? '<p class="nota">Solo un administrador puede verificar, anular o ajustar.</p>' : `<h3 class="t-sec">Caja y papel</h3>${linea('Base que se queda en la caja', plata(est.base))}${linea('Papel', '80 mm')}${b('config', '', 'Cambiar la base')}`}
@@ -214,8 +240,13 @@
       if (tc === 'forzar') return o.abrir(`<h2 id="dlg-t">¿Forzar el cierre?</h2><p>El turno se cierra ya, con lo que tenga. Lo que falte por consignar queda en el saldo de la persona.${llen ? ' La lectura final se calcula con lo despachado.' : ''}</p>${motivo('Motivo')}${o.pie('Forzar cierre')}`, async () => {
         await rpc('turnos_forzar_cierre', { p_punto: o.punto, p_turno: id, p_motivo: elMotivo() }); return volver(todas, 'Turno cerrado.');
       }, true);
+      if (tc === 'favor') {
+        const t = panel.favores.find((y) => y.turno === id);
+        return o.abrir(`<h2 id="dlg-t">¿Ya se arregló?</h2><p>En el turno de ${esc(t.nombre)} los gastos pasaron el efectivo por ${plata(t.valor)}. Anótelo cuando ya le devolvió la plata, o si salió de la base. No cambia las ventas ni los gastos.</p>${motivo('¿Cómo se arregló?')}${o.pie('Guardar')}`, async () => {
+          await rpc('llen_favor_arreglado', { p_turno: id, p_esperado: Number(t.valor), p_motivo: elMotivo() }); return volver(todas, 'Quedó arreglado.');
+        }, true);
+      }
       const n = (s) => { const v = soloNum($(s).value); if (v === '') throw new Error('VALOR_NO_VALIDO'); return Number(v); };
-      const conPuntos = (f) => f.addEventListener('input', (e) => { if (e.target.matches('.campo--num')) { const v = soloNum(e.target.value).slice(0, 9); e.target.value = v ? num(v) : ''; } });
       if (tc === 'ajustar') {
         const t = panel.saldos.flatMap((p) => p.turnos).find((y) => y.turno === id);
         const { f } = o.abrir(`<h2 id="dlg-t">Ajustar saldo</h2><p>Úselo cuando ya revisó la novedad. Hoy quedan ${plata(t.saldo)} por consignar de ese turno.</p><label for="tc-q">¿En cuánto debe quedar?</label><input id="tc-q" class="campo campo--num" inputmode="numeric" autocomplete="off" value="0">${motivo('Motivo')}${o.pie('Guardar')}`, async () => {
@@ -227,17 +258,18 @@
       }, true); conPuntos(f);
     };
 
-    return { cargar, estado: () => est, consignar, cerrar: ventana, tiquete, ver, fila, bloqueSaldo, abrirPanel, codigo };
+    return { cargar, estado: () => est, consignar, cerrar, tiquete, ver, fila, bloqueSaldo, bloqueMias, reimprimir, imprimir, abrirPanel, codigo };
   };
 
   // Errores que traen un número. Devuelve el texto, o null si no es de aquí
   const textoError = (e, plata) => {
     const m = String(e?.message || '');
     if (m.includes('CONSIGNA_SIN_RESPUESTA')) return SIN_RED;
+    if (m.includes('CIERRE_SIN_RESPUESTA')) return CIERRE_SIN_RED;
     let k = /CONSIGNACION_MAYOR pendiente=(-?\d+)/.exec(m); if (k) return `No puede consignar más de lo que falta de este turno: ${plata(k[1])}.`;
     k = /SALDO_MAYOR saldo=(\d+)/.exec(m); return k ? `No puede consignar más de lo que debe de turnos anteriores: ${plata(k[1])}.` : null;
   };
 
-  const api = { MEDIOS, FRANJAS, ERRORES, franja, vence, revisar, textoPendiente, textoError, crear };
+  const api = { MEDIOS, CAJA_FUERTE, FRANJAS, ERRORES, franja, vence, revisar, diferencia, textoPendiente, textoError, crear };
   if (nodo) module.exports = api; else raiz.TurnosCaja = api;
 })(typeof window !== 'undefined' ? window : globalThis);

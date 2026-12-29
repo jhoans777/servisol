@@ -85,7 +85,7 @@
       { t: plata(valor), c: true, g: true, n: true },
       ...(viejo && delTurno ? [{ a: 'De este turno', b: plata(valor - viejo) }, { a: 'De turnos anteriores', b: plata(viejo) }] : []),
       { raya: true },
-      ...(delTurno ? [Number(d.queda) < 0 ? { a: 'Sobrante', b: plata(-Number(d.queda)), n: true } : { a: 'Saldo pendiente', b: plata(d.queda), n: true }] : []),
+      ...(delTurno ? [Number(d.queda) < 0 ? { a: 'Sobrante', b: plata(sobrante(d.queda, valor - viejo)), n: true } : { a: 'Saldo pendiente', b: plata(d.queda), n: true }] : []),
       ...(abonos.length ? [{ t: 'Abona a turnos anteriores:', n: true }, ...abonos.map((x) => ({ a: `${turnoDe(x)} ${fecha(x.abierto_en)}`, b: plata(x.valor) }))] : []),
       ...(viejo || Number(d.saldoAntes) ? [{ a: 'Saldo anterior', b: plata(d.saldoQueda), n: true }] : []),
       { raya: true },
@@ -100,6 +100,8 @@
     ];
   };
 
+  // Lo que se consignó de más. Si los gastos ya pasaban el efectivo, esa parte no es sobrante
+  const sobrante = (queda, valor) => Math.max(0, Math.min(-Number(queda || 0), valor));
   /* Diferencia del conteo de los cierres de antes del 71: 'Cuadra exacto', 'Todo consignado', 'Faltan $ x' o 'Sobran $ x' */
   const diferencia = (pendiente, contado, consignado) => {
     const x = Number(contado || 0) - Number(pendiente || 0);
@@ -117,6 +119,7 @@
     const pendiente = d.pendiente != null ? Number(d.pendiente) : neto - consignado;
     const contado = d.contado == null ? null : Number(d.contado);
     const l = d.lecturas, turno = turnoDe(d);
+    const deMas = pendiente < 0 ? lista.reduce((s, k) => s + sobrante(k.foto?.queda, k.valor), 0) : 0, gastosDeMas = pendiente < 0 && neto - consignado < 0 ? Math.max(0, -pendiente - deMas) : 0;
     return [
       ...encabezado(d.sede, 'CIERRE DE TURNO', '', d.copia),
       ...(turno ? [{ a: 'Turno', b: turno }] : []),
@@ -148,8 +151,9 @@
       { a: 'Total consignado', b: plata(d.consignado ?? consignado), n: true },
       { raya: true },
       ...(d.saldo ? [
-        { t: pendiente > 0 ? 'SALDO PENDIENTE' : pendiente < 0 ? 'SOBRANTE' : 'SALDO PENDIENTE', c: true, n: true },
-        { t: plata(Math.abs(pendiente)), c: true, g: true, n: true },
+        ...(gastosDeMas ? [{ t: 'GASTOS SOBRE EL EFECTIVO', c: true, n: true }, { t: plata(gastosDeMas), c: true, g: true, n: true }] : []),
+        ...(!gastosDeMas || deMas ? [{ t: pendiente < 0 ? 'SOBRANTE' : 'SALDO PENDIENTE', c: true, n: true },
+          { t: plata(gastosDeMas ? deMas : Math.abs(pendiente)), c: true, g: true, n: true }] : []),
         ...(d.motivo ? [{ t: `Motivo: ${d.motivo}` }] : []),
       ] : [
         { a: 'Pendiente mano', b: plata(pendiente), n: true },

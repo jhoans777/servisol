@@ -650,3 +650,17 @@ Archivo `92-firma-empleados.sql`. Va después del 91. Se puede repetir; no cambi
 - Cada quien usa solo la suya.
 
 Si vuelve a correr el 54, corra otra vez el 92 al final.
+
+### Llenadero: la caja después de cerrar (93)
+Archivo `93-llenadero-caja-despues-del-cierre.sql`. Va después del 92. Se puede repetir; no borra datos ni cambia cierres. Córralo **antes** de publicar la página: péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las cuatro filas.
+- **Mis consignaciones** (pestaña Turno): el empleado ve las suyas de los últimos 31 días aunque ya haya cerrado. Ahí sube la foto que faltó y reimprime.
+- **Gastos que pasaron el efectivo**: quedan en **Turno → Consignaciones y saldos** hasta que el administrador toque «Ya se arregló» y escriba cómo.
+- **Inicio → Cierres por revisar**: cuenta solo los turnos cerrados que todavía deben, y dice cuánto.
+
+Si vuelve a correr el 66, el 67, el 68 o el 71, corra otra vez el 93 al final.
+
+### Llenadero: el cierre del día (94)
+Archivo `94-llenadero-cierre-del-dia.sql`. Va después del 93. Se puede repetir; no borra datos ni cambia cierres. Córralo **antes** de publicar la página: péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las tres filas.
+- **Turno → Cierre del día** (administradores y gerentes): efectivo, gastos, lo consignado y lo que falta de cada día. Queda en $ 0 cuando todo está consignado. Las transferencias y los créditos no entran.
+- **Efectivo que recibió un administrador o gerente**: lo consigna ahí mismo cuando lo mete en la caja fuerte. No entra a la caja de ningún turno.
+- **Consignar** y **Hacer cierre** son dos botones aparte, también en el Parqueadero. Si al cerrar falta plata, avisa y pide la razón. Esto es solo de la página.

@@ -59,6 +59,18 @@ test('todo consignado deja el saldo en $ 0; el sobrante se dice sin negativos', 
   assert.match(T.texto(T.consignacion({ ...consig, valor: 425000, queda: -5000 })), /Sobrante\s+\$ 5\.000/);
 });
 
+test('cierre con gastos por encima del efectivo: no sale como sobrante', () => {
+  const b = { ...cierreBase, saldo: true, efectivo: 50000, gastos: 80000 };
+  const a = T.texto(T.cierre({ ...b, pendiente: -30000, consignado: 0, consignaciones: [] }));
+  assert.match(a, /GASTOS SOBRE EL EFECTIVO/); assert.match(a, /\$ 30\.000/); assert.ok(!/SOBRANTE|SALDO PENDIENTE/.test(a));
+  // Además consignó 10.000 que no eran del turno
+  const m = T.texto(T.cierre({ ...b, pendiente: -40000, consignado: 10000, consignaciones: [{ numero: 1, valor: 10000, foto: { queda: -40000 } }] }));
+  assert.match(m, /GASTOS SOBRE EL EFECTIVO[^S]*\$ 30\.000[^S]*SOBRANTE[^G]*\$ 10\.000/);
+  // Consignó de más, sin gastos de más: sigue siendo sobrante
+  const s = T.texto(T.cierre({ ...b, gastos: 0, pendiente: -5000, consignado: 55000, consignaciones: [{ numero: 1, valor: 55000, foto: { queda: -5000 } }] }));
+  assert.match(s, /SOBRANTE/); assert.ok(!s.includes('GASTOS SOBRE'));
+});
+
 test('estados de la consignación: confirmada, con diferencia y anulada', () => {
   assert.ok(T.texto(T.consignacion({ ...consig, estado: 'confirmada' })).includes('CONFIRMADA'));
   tiene(T.texto(T.consignacion({ ...consig, estado: 'con_diferencia', observacion: 'Faltaron 2 mil' })), ['CON DIFERENCIA', 'Faltaron 2 mil']);

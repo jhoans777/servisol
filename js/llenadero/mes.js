@@ -36,13 +36,14 @@
   // Las transferencias por día, la más nueva primero
   const porDia = (l) => { const m = new Map(); for (const t of l) { if (!m.has(t.fecha)) m.set(t.fecha, []); m.get(t.fecha).push(t); } return [...m].sort(([a], [b]) => (a < b ? 1 : -1)); };
   // Lo que hay que mirar antes de cerrar el mes: [listo, texto]
+  const sinFoto = (k) => !k.soporte && !/Caja fuerte/.test(k.medio || ''); // la caja fuerte no da comprobante
   const revision = (h, rv = null) => {
-    const vivas = h.consignaciones.filter((k) => !k.anulado), pend = vivas.filter((k) => k.estado === 'pendiente').length, sin = vivas.filter((k) => !k.soporte).length, dif = vivas.filter((k) => k.estado === 'con_diferencia').length;
+    const vivas = h.consignaciones.filter((k) => !k.anulado), pend = vivas.filter((k) => k.estado === 'pendiente').length, sin = vivas.filter(sinFoto).length, dif = vivas.filter((k) => k.estado === 'con_diferencia').length;
     const n = (x, uno, varios) => `${x} ${x === 1 ? uno : varios}`;
     return [[!h.turnos_abiertos, h.turnos_abiertos ? n(h.turnos_abiertos, 'turno sin cerrar', 'turnos sin cerrar') : 'Todos los turnos están cerrados', true],
       [!pend, pend ? `${n(pend, 'consignación', 'consignaciones')} por confirmar` : 'Consignaciones confirmadas', true],
       [!dif, dif ? `${n(dif, 'consignación', 'consignaciones')} con diferencia` : 'Ninguna consignación con diferencia'],
-      [!sin, sin ? `${n(sin, 'consignación', 'consignaciones')} sin foto` : 'Todas tienen foto'],
+      [!sin, sin ? `${n(sin, 'consignación', 'consignaciones')} sin foto` : 'No falta ninguna foto'],
       [!(h.falta > 0), h.falta > 0 ? `Faltan $ ${num(h.falta)} por consignar` : 'No falta efectivo por consignar'],
       ...(rv ? revisionMes(rv, n) : [])];
   };
@@ -94,7 +95,7 @@
   const filaConsig = (k) => `<tr class="${k.anulado ? 'm-anulada' : ''}">
       <td class="m-chk">${admin() && k.estado === 'pendiente' ? `<input type="checkbox" data-m-marca="${esc(k.id)}"${marcadas.has(k.id) ? ' checked' : ''} aria-label="Escoger ${esc(k.codigo)}">` : ''}</td>
       <td><b>${fecha(dia(k.creado_en))}</b><small>C-${dos(k.numero)}</small></td><td>${esc(k.nombre)}<small>${esc([k.medio, k.comprobante].filter(Boolean).join(' · '))}</small>${k.anulado ? `<small>Anulada: ${esc(k.motivo)}</small>` : k.observacion ? `<small>${esc(k.observacion)}</small>` : ''}</td>
-      <td class="n"><b>${plata(k.valor)}</b></td><td class="m-est">${k.anulado ? '' : Foto.boton('consignacion', k.id, k.soporte)}<span class="badge badge--${INS[k.estado]}">${ESTADO[k.estado]}</span></td></tr>`;
+      <td class="n"><b>${plata(k.valor)}</b></td><td class="m-est">${k.anulado ? '' : Foto.boton('consignacion', k.id, k.soporte, !sinFoto(k))}<span class="badge badge--${INS[k.estado]}">${ESTADO[k.estado]}</span></td></tr>`;
   const filaPago = (p) => `<tr class="${p.estado !== 'activo' ? 'm-anulada' : ''}">
       <td><b>${fecha(p.fecha)}</b><small>${p.numero ? `No. ${dos(p.numero)}` : 'Saldo a favor'}</small></td><td>${esc(p.empresa)}<small>${esc([p.metodo, p.referencia].filter(Boolean).join(' · '))}</small>${p.estado !== 'activo' ? `<small>Anulado: ${esc(p.motivo)}</small>` : p.nota ? `<small>${esc(p.nota)}</small>` : ''}</td>
       <td>${esc(queEs(p))}${p.interno ? '<small>No es plata nueva</small>' : ''}</td><td class="n"><b>${plata(p.valor)}</b></td><td class="m-est">${p.estado !== 'activo' || p.interno ? '' : Foto.boton(p.tipo, p.id, p.soporte, true)}</td></tr>`;
@@ -228,7 +229,7 @@
       }
       if (d.mTodas != null) { const p = h.consignaciones.filter((k) => k.estado === 'pendiente'); marcadas = new Set(marcadas.size === p.length ? [] : p.map((k) => k.id)); return pintar(); }
       if (d.mConfirmar != null) {
-        const l = h.consignaciones.filter((k) => marcadas.has(k.id)), sin = l.filter((k) => !k.soporte).length;
+        const l = h.consignaciones.filter((k) => marcadas.has(k.id)), sin = l.filter(sinFoto).length;
         if (!(await ctx.preguntar(`¿Confirmar ${plural(l.length, 'consignación', 'consignaciones')}?`, `Suman ${plata(l.reduce((a, k) => a + Number(k.valor), 0))}. Confirme solo si ya vio esa plata en el banco o en la caja.${sin ? ` Ojo: ${plural(sin, 'no tiene', 'no tienen')} foto.` : ''}`, 'Confirmar'))) return;
         return hacer(b, async () => { await rpc(ctx.sb(), 'llen_confirmar_varias', { p_ids: l.map((k) => k.id) }, 30000); marcadas.clear(); ctx.alConfirmar(); }, 'Consignaciones confirmadas.');
       }

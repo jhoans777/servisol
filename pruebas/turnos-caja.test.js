@@ -36,14 +36,38 @@ test('consignar plata (parcial): no más de lo que hay y con destino', () => {
   assert.strictEqual(C.revisar({ ...b, valor: 40000, medio: 'Otro' }), 'FALTA_DESTINO');
 });
 
-test('consignar y cerrar: en $ 0, con faltante o con sobrante', () => {
-  const b = { cerrar: true, pendiente: 100000, medio: 'Banco' };
-  assert.strictEqual(C.revisar({ ...b, valor: 100000 }), '');
-  assert.strictEqual(C.revisar({ ...b, valor: 90000 }), 'FALTA_MOTIVO');
-  assert.strictEqual(C.revisar({ ...b, valor: 90000, motivo: 'Vuelto mal dado' }), '');
-  assert.strictEqual(C.revisar({ ...b, valor: 105000, motivo: 'Propina' }), '');
-  assert.strictEqual(C.revisar({ cerrar: true, pendiente: 0, valor: 0 }), '', 'sin plata no pide destino');
-  assert.strictEqual(C.revisar({ ...b, valor: 0, medio: '', motivo: 'No alcancé a ir' }), '', 'cierra sin consignar: queda en saldo');
+test('hacer cierre: en $ 0 cierra; con plata sin consignar pide la razón', () => {
+  const b = { cerrar: true, pendiente: 100000 };
+  assert.strictEqual(C.revisar({ cerrar: true, pendiente: 0 }), '');
+  assert.strictEqual(C.revisar(b), 'FALTA_MOTIVO');
+  assert.strictEqual(C.revisar({ ...b, motivo: ' a ' }), 'FALTA_MOTIVO');
+  assert.strictEqual(C.revisar({ ...b, motivo: 'Se prestó para un repuesto' }), '');
+  assert.strictEqual(C.revisar({ cerrar: true, pendiente: -5000 }), 'FALTA_MOTIVO');
+});
+
+test('aviso del cierre: lo que falta, o los gastos que pasaron el efectivo', () => {
+  assert.strictEqual(C.diferencia(0, plata), null);
+  assert.strictEqual(C.diferencia(100000, plata).titulo, 'Falta consignar $ 100.000');
+  const g = C.diferencia(-50000, plata);
+  assert.strictEqual(g.titulo, 'Los gastos pasaron el efectivo por $ 50.000');
+  assert.ok(!/sobra/i.test(g.titulo + g.texto));
+});
+
+test('un solo botón de consignar y otro de hacer cierre en cada página', () => {
+  for (const p of ['llenadero', 'parqueadero']) {
+    const h = fs.readFileSync(path.join(__dirname, `../${p}.html`), 'utf8');
+    assert.strictEqual(h.match(/>Consignar</g).length, 1, p);
+    assert.strictEqual(h.match(/>Hacer cierre</g).length, 1, p);
+    assert.ok(!/Consignar y cerrar|Consignar plata/.test(h), p);
+  }
+});
+
+test('cierre del día: suma turnos y jefes, y queda en $ 0 al consignar todo', () => {
+  const { cuentas } = require('../js/llenadero/cierre-dia.js');
+  const t = { efectivo: 800000, gastos: 70000, consignado: 300000, falta: 430000, cerrado: false }, j = { efectivo: 50000, consignado: 0, falta: 50000 };
+  assert.deepStrictEqual(cuentas({ turnos: [t], jefes: [j] }), { efectivo: 850000, gastos: 70000, consignado: 300000, falta: 480000, abiertos: 1, otros: 0 });
+  assert.strictEqual(cuentas({ turnos: [{ ...t, consignado: 730000, falta: 0, cerrado: true }], jefes: [{ ...j, consignado: 50000, falta: 0 }] }).falta, 0);
+  assert.strictEqual(cuentas({ turnos: [{ efectivo: 32000, gastos: 82000, consignado: 0, falta: 0, cerrado: true }], jefes: [] }).otros, 50000, 'los gastos de más no bajan lo de otros');
 });
 
 test('saldo de turnos anteriores: aparte del turno actual y sin pasarse', () => {
@@ -60,7 +84,7 @@ test('saldo de turnos anteriores: aparte del turno actual y sin pasarse', () => 
 
 test('la página y el SQL 71 usan los mismos destinos y los mismos códigos de error', () => {
   for (const m of C.MEDIOS) assert.ok(sql.includes(`'${m}'`), m);
-  for (const e of Object.keys(C.ERRORES)) assert.ok(sql.includes(e), e);
+  for (const e of Object.keys(C.ERRORES).filter((x) => x !== 'FALTA_RAZON')) assert.ok(sql.includes(e), e);
 });
 
 test('el SQL 71 no borra registros de plata ni descuenta del sueldo', () => {

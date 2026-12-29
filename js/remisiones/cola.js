@@ -20,8 +20,8 @@
     }
     return null;
   };
-  // Lo menor: si el servidor no lo quiere, se suelta sin molestar al conductor (el cliente se guarda otra vez con la entrega)
-  const menor = (op) => ['cliente', 'impresion', 'trabajo'].includes(op.t);
+  // Lo menor: si el servidor no lo quiere, se suelta sin molestar al conductor. «cliente» y «correccion» ya no se hacen: son las que dejó guardadas la versión anterior
+  const menor = (op) => ['cliente', 'correccion', 'impresion', 'trabajo'].includes(op.t);
   const entregasDe = (salida, ops) => ops.filter((x) => x.t === 'remision' && x.d.salida === salida);
   // Solo se puede descartar una salida que quedó vacía. Nunca una entrega.
   const puedeDescartar = (op, ops) => op.t === 'salir' && !entregasDe(op.d.id, ops).length;

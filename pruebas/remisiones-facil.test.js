@@ -48,6 +48,7 @@ test('En vivo: avance de lo asignado, para dónde va y el recorrido en orden', (
 test('En vivo: avisa el carro cambiado, lo atrasado y la vuelta con los mismos km', () => {
   const tipos = (x) => vivo(x).alertas.map((a) => a.tipo);
   assert.deepEqual(tipos({ asignaciones: [as('a1', { placa: 'BBB222' })] }), ['otrocarro']);
+  assert.deepEqual(tipos({ asignaciones: [as('a1', { placa: 'BBB222' }), as('a2', { placa: 'AAA111' })] }), [], 'con entregas en los dos carros es normal');
   assert.deepEqual(tipos({ asignaciones: [as('a1', { fecha: '2026-12-08' })] }), ['atrasadas']);
   const c = { ...sal, id: 's0', estado: 'cerrada', km_final: 10 };
   assert.deepEqual(tipos({ km: [{ ...c, entregas: 2 }] }), ['km']); assert.deepEqual(tipos({ km: [{ ...c, entregas: 0 }] }), []);
@@ -76,4 +77,11 @@ test('enlace de Google Maps: saca el enlace de lo que se pega y no acepta otras 
   assert.equal(C.enlaceMapa('Bodega Demo https://maps.app.goo.gl/AbC123?g_st=aw'), 'https://maps.app.goo.gl/AbC123?g_st=aw');
   for (const x of ['https://www.google.com/maps/place/Demo/@10.3,-75.4,17z', 'https://www.google.com.co/maps?q=10.3,-75.4', 'https://maps.google.com/?q=10.3,-75.4', 'https://goo.gl/maps/abc']) assert.equal(C.enlaceMapa(x), x);
   for (const x of ['Calle 5', 'javascript:alert(1)', 'https://ejemplo.test/maps', 'https://google.com.ejemplo.test/maps', 'https://maps.app.goo.gl.ejemplo.test/x']) assert.equal(C.enlaceMapa(x), null, x);
+});
+
+test('el conductor no escoge carro, no crea clientes ni pide correcciones: ni en la página ni en el SQL 96', () => {
+  const app = leer('js/remisiones/app.js'), sql = leer('supabase/96-remisiones-solo-asignadas.sql');
+  for (const x of ['data-carro', 'Cliente nuevo', 'data-pedir', 'data-anular-mia', 'Otra entrega']) assert.ok(!app.includes(x), x);
+  for (const x of ['CARRO_NO_ASIGNADO', 'NO_ASIGNADA', 'FALTA_CARRO', 'TRABAJO_CERRADO']) assert.ok(sql.includes(`'${x}'`) && app.includes(`${x}:`), x);
+  assert.ok(Q.menor({ t: 'correccion' }) && Q.menor({ t: 'cliente' }), 'lo que dejó la versión anterior no tranca la cola');
 });

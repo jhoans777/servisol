@@ -10,22 +10,12 @@
 .cab-paso{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px}
 .cab-paso h2{font-size:21px}
 .tarjeta label:not(:first-child),.tarjeta .etq:not(:first-child){margin-top:14px}
-.carros{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
-.carros button{min-height:64px;padding:8px;border:0;border-radius:14px;background:var(--fondo);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;box-shadow:inset 0 0 0 1px var(--borde);transition:transform 160ms var(--ease-out)}
-.carros button:active{transform:scale(.97)}
-.carros button[aria-pressed=true]{background:var(--tinte);box-shadow:inset 0 0 0 2px var(--pet-t)}
-.carros small{font-size:12px;color:var(--tinta-suave);overflow-wrap:anywhere}
 .con-u{position:relative}
 .con-u span{position:absolute;right:16px;top:50%;transform:translateY(-50%);font-weight:600;color:var(--tinta-suave);pointer-events:none}
 .ruta{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .ruta small{display:block;color:var(--tinta-suave);font-size:13px}
 .ruta b{font:600 19px "Sora",sans-serif}
 .acc{display:grid;gap:10px;margin-top:4px}
-.item{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:8px;align-items:end}
-.item+.item{margin-top:12px;padding-top:12px;border-top:1px solid var(--sep)}
-.item .enlace{grid-column:1/-1;justify-self:start;padding:0;font-size:13px}
-.item .campo--num{font-size:18px;height:46px;padding-right:46px}
-.tarjeta .item label{margin:0 0 5px}
 .lista-num{text-align:center;padding:14px 0 2px}
 .lista-num svg{width:46px;height:46px;color:var(--ok);margin:0 auto 4px}
 .lista-num small{display:block;color:var(--tinta-suave)}
@@ -47,8 +37,6 @@ textarea.campo{height:auto;min-height:76px;padding:10px 14px;resize:vertical;fon
 .panel h2 .btn{flex:none}
 .campo.falta{border-color:var(--mal)}
 .pasos-falta{margin:0;padding-left:18px}
-.carros button:disabled{opacity:.55;cursor:not-allowed}
-.carros button:disabled:active{transform:none}
 .confirma-km{margin-top:12px}
 .cab-paso small,.lista-num b+small{margin-top:2px}
 /* Salidas sin cerrar: siempre a la vista del jefe */
@@ -83,7 +71,6 @@ textarea.campo{height:auto;min-height:76px;padding:10px 14px;resize:vertical;fon
   .vista[data-vista=viaje],.vista[data-vista=historial],.vista[data-vista=ajustes]{max-width:680px}
   .vista[data-vista=reportes]{max-width:860px}
 }
-@media (max-width:479px){.item{grid-template-columns:minmax(0,1fr)}}
 /* Imprimir o guardar en PDF: solo el reporte, siempre en claro */
 @media print{
   @page{size:letter;margin:14mm}
@@ -159,13 +146,13 @@ textarea.campo{height:auto;min-height:76px;padding:10px 14px;resize:vertical;fon
 .atras{width:48px;height:48px;border:0;border-radius:14px;background:var(--sup);box-shadow:inset 0 0 0 1px var(--linea);display:grid;place-items:center;color:inherit;flex:none}
 .atras svg{width:24px;height:24px}.atras:active{transform:scale(.96)}
 .atras+h2{flex:1}
-.carros.falta,.chips.falta,#n-rev.falta{outline:2px solid var(--mal);outline-offset:4px;border-radius:14px}
+.chips.falta,#n-rev.falta{outline:2px solid var(--mal);outline-offset:4px;border-radius:14px}
 .chips--gr .chip{min-height:52px;padding:0 16px;font-size:16px}
 .chips--gr+.marca{margin-top:14px}
 /* El conductor lee al sol y con afán: letra más grande y botones más altos */
 .app--conductor .tabs button{font-size:14px}
 .app--conductor .tabs button svg{width:24px;height:24px}
-.app--conductor .nota,.app--conductor .ruta small,.app--conductor .fila__d small,.app--conductor .carros small{font-size:14.5px}
+.app--conductor .nota,.app--conductor .ruta small,.app--conductor .fila__d small{font-size:14.5px}
 .app--conductor .fila__d b{font-size:16px;white-space:normal}
 .app--conductor .fila{padding:13px 0}
 .app--conductor .badge{font-size:13.5px}

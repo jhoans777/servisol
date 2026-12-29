@@ -56,7 +56,7 @@
     // Solo cuenta si lo tocó el jefe, no cuando se vuelve a dibujar
     caja.addEventListener('click', (e) => { const s = e.target.closest('[data-grupo]>summary'); if (s) verBase = !s.parentElement.open; });
 
-    const taller = (placa, entra, motivo = '') => K.abrir(entra ? `<h2 id="dlg-t">¿Pasar a mantenimiento?</h2><p>Los conductores no lo podrán escoger hasta que usted lo saque.</p><label for="x-motivo">Motivo</label><input id="x-motivo" class="campo" maxlength="200" autocomplete="off" value="${esc(motivo)}">${K.pie('Pasar a mantenimiento')}`
+    const taller = (placa, entra, motivo = '') => K.abrir(entra ? `<h2 id="dlg-t">¿Pasar a mantenimiento?</h2><p>Los conductores no podrán salir en él hasta que usted lo saque.</p><label for="x-motivo">Motivo</label><input id="x-motivo" class="campo" maxlength="200" autocomplete="off" value="${esc(motivo)}">${K.pie('Pasar a mantenimiento')}`
       : `<h2 id="dlg-t">¿Ya está listo?</h2><p>El vehículo vuelve a estar disponible.</p>${K.pie('Sí, ya está listo')}`, async (f) => {
       const m = entra ? $('#x-motivo', f).value.trim() : null; if (entra && m.length < 3) throw new Error('FALTA_MOTIVO');
       await K.rpc('rem_taller', { p_placa: placa, p_entra: entra, p_motivo: m }); K.refrescar(entra ? 'Quedó en mantenimiento.' : 'Vehículo disponible.');

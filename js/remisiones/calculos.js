@@ -65,9 +65,6 @@
     const l = rems.filter((r) => r.estado !== 'anulada').flatMap((r) => r.items).filter((i) => normal(i.servicio) === normal(servicio)).map((i) => Number(i.cantidad));
     return l.length >= 3 ? Math.max(...l) * 3 : null;
   };
-  // Los clientes a los que más les ha entregado
-  const frecuentes = (rems, cuantos = 5) => [...grupo(rems.filter((r) => r.estado !== 'anulada'), claveCliente).values()].filter((l) => l.length > 1)
-    .sort((a, b) => b.length - a.length).slice(0, cuantos).map((l) => l[0].cliente);
 
   /* ---------- Kilómetros y mantenimiento ---------- */
   const recorrido = (s) => (s.estado === 'cerrada' && s.km_final != null ? s.km_final - s.km_inicial : 0);
@@ -199,7 +196,8 @@
     }
     for (const s of d.abiertas) {
       const otra = asig.find((a) => ['pendiente', 'en_curso'].includes(a.estado) && a.fecha <= hoy && a.conductor === s.conductor && a.placa && a.placa !== s.placa);
-      if (otra) poner('otrocarro', 'amb', 'Salió en otro carro', `${s.conductor_nombre} tiene entregas asignadas con el ${otra.placa}`, { salida: s.id, placa: s.placa });
+      // Con entregas en los dos carros es normal: hace primero las de uno
+      if (otra && !asig.some((a) => a.conductor === s.conductor && a.placa === s.placa && a.estado !== 'cancelada')) poner('otrocarro', 'amb', 'Salió en otro carro', `${s.conductor_nombre} tiene entregas asignadas con el ${otra.placa}`, { salida: s.id, placa: s.placa });
     }
     const viejas = asig.filter((a) => a.estado === 'pendiente' && a.fecha < hoy).length;
     if (viejas) poner('atrasadas', 'amb', 'Entregas atrasadas', `${viejas} ${viejas === 1 ? 'entrega de un día anterior sigue' : 'entregas de días anteriores siguen'} sin hacer`, { tab: 'asignar' });
@@ -225,7 +223,7 @@
     const e = (String(t).match(/https?:\/\/[^\s"<>]+/i) || [''])[0].replace(/^http:/i, 'https:');
     return e.length <= 1000 && /^https:\/\/(maps\.app\.goo\.gl\/|goo\.gl\/maps\/|maps\.google\.com(\.[a-z]{2})?[/?]|(www\.)?google\.com(\.[a-z]{2})?\/maps)/i.test(e) ? e : null;
   };
-  const api = { enlaceMapa, kmEscrito, kmRaro, cantidad, cantidadNormal, frecuentes, planDe, camino, ultimoLugar, AJUSTES, conAjustes, normal, diaDe, masDias, entreDias, red, suma, grupo, claveCliente, duracion, codigoProvisional, unidades, recorrido, topes, alertasKm, textoKm, mantenimiento, repetida,
+  const api = { enlaceMapa, kmEscrito, kmRaro, cantidad, cantidadNormal, planDe, camino, ultimoLugar, AJUSTES, conAjustes, normal, diaDe, masDias, entreDias, red, suma, grupo, claveCliente, duracion, codigoProvisional, unidades, recorrido, topes, alertasKm, textoKm, mantenimiento, repetida,
     vencimiento, VENCE, vigentes, EDADES, edad, cartera, inactivos, rentabilidad, kmPorGalon, ESTADOS, enVivo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.RemCalculos = api;

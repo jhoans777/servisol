@@ -580,7 +580,7 @@ Archivos `81-remisiones-facil.sql`, `82-remisiones-avisos.sql` y `functions/avis
 
 **La ubicación** solo se sabe cuando el conductor entrega o avisa un problema. La página no puede seguir un carro en movimiento; para eso se necesita un GPS en el carro.
 
-Si vuelve a correr el 77, 78 o 79, corra otra vez el 81 y el 83 al final.
+Si vuelve a correr el 77, 78 o 79, corra otra vez el 81, el 83 y el 96 al final.
 
 ### Entregas: cliente nuevo y Google Maps al asignar (83)
 Archivo `83-remisiones-asignar.sql`. Va después del 82. Se puede repetir; no borra datos. Córralo **antes** de publicar la página: péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las tres filas.
@@ -670,3 +670,12 @@ Archivo `95-llenadero-gerente-con-turno.sql`. Va después del 94. Se puede repet
 - **El gerente del llenadero** abre su turno, consigna el efectivo y hace el cierre como cualquier empleado. Conserva reportes, créditos, precios y clientes.
 - **Si el turno abierto es de otra persona**, puede registrar en él; ese efectivo no entra a la caja de esa persona y lo consigna en **Turno → Cierre del día**.
 - El administrador sigue sin turno. En el Parqueadero no cambia nada.
+
+### Entregas: el gerente decide y el conductor hace lo asignado (96)
+Archivo `96-remisiones-solo-asignadas.sql`. Va después del 95. Se puede repetir; no borra datos. Córralo **antes** de publicar la página, y publique enseguida: péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en las cuatro filas.
+- **Asignar**: hay que poner el conductor y el carro. A las que estaban sin uno de los dos les sale «Falta conductor» o «Falta carro» en la lista.
+- **El conductor** sale con el carro que le asignaron y solo hace esas entregas: confirma la cantidad, no cambia cliente, dirección ni servicio.
+- **Ya no puede** crear clientes, pedir correcciones ni anular su salida. Eso lo hace el gerente.
+- **Sigue pudiendo** imprimir, corregir el km de salida, terminar el día y trabajar sin señal. Lo que entregó sin señal nunca se pierde: si no cuadra con lo asignado, llega y queda «por revisar».
+
+Si vuelve a correr el 72, 77, 78 u 83, corra otra vez el 96 al final.

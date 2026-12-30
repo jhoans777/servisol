@@ -51,7 +51,7 @@
       letra(tam, true);
       p.splitTextToSize(limpio(b) || '-', W - M - x).forEach((l) => { p.text(l, W - M, y, { align: 'right' }); y += 4.6; });
     };
-    const L = window.LLEN_LOGO; // a color: js/llenadero/logo.js
+    const L = window.LLEN_LOGO; // a color: js/logo-servicom.js
     p.addImage(L.datos, 'PNG', (W - 46) / 2, 4, 46, 46 * L.alto / L.ancho, 'logo', 'FAST'); y = 4 + 46 * L.alto / L.ancho + 5;
     (lineasDe(o).length ? lineasDe(o) : EMPRESA).forEach((l, i) => centro(l, i ? 8.5 : 9.5, !i, i ? 3.9 : 4.4));
     y += 2; raya();

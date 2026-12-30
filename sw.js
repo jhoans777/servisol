@@ -9,19 +9,19 @@
 'use strict';
 const LETRAS = 'servisol-letras-1';
 const ARCHIVOS = ['entregas.html', 'remisiones.html', 'manifest.json', 'css/zona.css', 'css/barra.css', 'css/remisiones.css', 'js/tema.js', 'js/vendor/supabase-2.120.0.js', 'js/vendor/jspdf-3.0.4.js', 'js/supabase.js', 'js/barra.js', 'js/zona.js',
-  'js/empresa.js', 'js/qr.js', 'js/logo-termico.js', 'js/llenadero/logo.js', 'js/tiquete-termico.js', 'js/impresora.js', 'js/parqueadero/excel.js', 'js/parqueadero/avisos.js', 'js/remisiones/calculos.js', 'js/remisiones/cola.js', 'js/remisiones/tiquete.js', 'js/remisiones/evidencia.js', 'js/remisiones/asignar.js', 'js/remisiones/documentos.js', 'js/remisiones/ventas.js', 'js/remisiones/clientes.js',
+  'js/empresa.js', 'js/qr.js', 'js/logo-termico.js', 'js/logo-servicom.js', 'js/tiquete-termico.js', 'js/impresora.js', 'js/parqueadero/excel.js', 'js/parqueadero/avisos.js', 'js/remisiones/calculos.js', 'js/remisiones/cola.js', 'js/remisiones/tiquete.js', 'js/remisiones/evidencia.js', 'js/remisiones/asignar.js', 'js/remisiones/documentos.js', 'js/remisiones/ventas.js', 'js/remisiones/clientes.js',
   'js/remisiones/reportes.js', 'js/remisiones/vivo.js', 'js/remisiones/ajustes.js', 'js/remisiones/app.js', 'img/logo-servisol-nav.png', 'img/favicon.png', 'img/apple-touch-icon.png'];
 const COMUNES = ['css/zona.css', 'css/barra.css', 'js/tema.js', 'js/vendor/supabase-2.120.0.js', 'js/supabase.js', 'js/barra.js', 'js/zona.js', 'js/sin-senal.js', 'js/mi-turno.js', 'js/empresa.js', 'js/tiquete-termico.js', 'js/turnos-caja.js', 'js/parqueadero/excel.js',
   'img/logo-servisol-nav.png', 'img/favicon.png', 'img/apple-touch-icon.png'];
 const ARCHIVOS_LLENADERO = ['llenadero.html', 'js/logo-termico.js', 'manifest-llenadero.json', 'css/llenadero-placas.css', 'css/llenadero-remision.css', 'css/llenadero-empresas.css', 'css/llenadero-informes.css', 'css/llenadero-mes.css', 'js/vendor/jspdf-3.0.4.js', 'js/firma.js', 'js/impresora.js',
-  'js/llenadero/medidor.js', 'js/llenadero/reportes.js', 'js/llenadero/precios.js', 'js/llenadero/logo.js', 'js/llenadero/comprobantes.js', 'js/llenadero/remision.js', 'js/llenadero/capacidad.js', 'js/llenadero/empresa-campo.js', 'js/llenadero/placas.js', 'js/llenadero/cuenta.js',
+  'js/llenadero/medidor.js', 'js/llenadero/reportes.js', 'js/llenadero/precios.js', 'js/logo-servicom.js', 'js/llenadero/comprobantes.js', 'js/llenadero/remision.js', 'js/llenadero/capacidad.js', 'js/llenadero/empresa-campo.js', 'js/llenadero/placas.js', 'js/llenadero/cuenta.js',
   'js/llenadero/soporte.js', 'js/llenadero/pago-viajes.js', 'js/llenadero/empresas.js', 'js/llenadero/nuevo-cliente.js', 'js/llenadero/carpeta.js', 'js/llenadero/pagos-recientes.js', 'js/llenadero/mes.js', 'js/llenadero/informes.js', 'js/llenadero/cierre-dia.js', 'js/llenadero/app.js', ...COMUNES];
 const ARCHIVOS_PARQUEADERO = ['parqueadero.html', 'manifest-parqueadero.json', 'css/parqueadero.css', 'js/parqueadero/cobro.js', 'js/parqueadero/cuenta-cobro.js', 'js/parqueadero/reparto.js', 'js/parqueadero/turnos.js', 'js/parqueadero/excel-turnos.js',
   'js/parqueadero/respaldo.js', 'js/parqueadero/recibo.js', 'js/impresora.js', 'js/parqueadero/avisos.js', 'js/parqueadero/reportes.js', 'js/parqueadero/reporte-dia.js', 'js/parqueadero/app.js', ...COMUNES];
 // Al cambiar una lista se sube el número de su copia
 const PAGINAS = {
-  'entregas.html': { copia: 'servisol-remisiones-5', archivos: ARCHIVOS },
-  'llenadero.html': { copia: 'servisol-llenadero-5', archivos: ARCHIVOS_LLENADERO },
+  'entregas.html': { copia: 'servisol-remisiones-6', archivos: ARCHIVOS },
+  'llenadero.html': { copia: 'servisol-llenadero-6', archivos: ARCHIVOS_LLENADERO },
   'parqueadero.html': { copia: 'servisol-parqueadero-5', archivos: ARCHIVOS_PARQUEADERO },
 };
 const PAGINA = Object.keys(PAGINAS).find((p) => self.registration.scope.endsWith('/' + p)) || 'entregas.html';

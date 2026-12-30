@@ -26,7 +26,7 @@
     s.onerror = () => { lib = null; s.remove(); mal(new Error('sin conexión')); };
     document.head.appendChild(s);
   }));
-  const LOGO = window.LLEN_LOGO; // logo.js
+  const LOGO = window.LLEN_LOGO; // js/logo-servicom.js en el Llenadero; js/llenadero/logo.js en Nómina y Parqueadero
 
   const letra = (p, t, color, estilo = 'normal') => { p.setFont('helvetica', estilo); p.setFontSize(t); p.setTextColor(...color); };
   const corta = (p, t, ancho) => {

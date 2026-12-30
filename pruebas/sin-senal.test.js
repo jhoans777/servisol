@@ -70,7 +70,7 @@ const trabajador = (archivo, scope, { red = (u) => resp(u), viejas = [] } = {}) 
 const lista = (n) => { const t = trabajador('sw.js', 'x'); return vm.runInContext(`PAGINAS['${n}']`, t.cx); };
 
 test('sw.js: cada página tiene su copia con versión, completa y sin tocar las otras', async () => {
-  assert.equal(lista('entregas.html').copia, 'servisol-remisiones-3', 'la copia de Entregas');
+  assert.equal(lista('entregas.html').copia, 'servisol-remisiones-4', 'la copia de Entregas');
   for (const [p, copia] of [['llenadero.html', 'servisol-llenadero-'], ['parqueadero.html', 'servisol-parqueadero-']]) {
     const { archivos, copia: c } = lista(p); assert.match(c, new RegExp(`^${copia}\\d+$`));
     for (const f of archivos) assert.ok(fs.existsSync(path.join(__dirname, '..', f)), f);

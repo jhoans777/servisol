@@ -1,0 +1,40 @@
+/* Servisol Group · Barra oscura del personal en el celular (js/barra.js). Va de última. Por encima de 700 px la barra queda como siempre */
+.bm,.bm__menu,.adm .bm__tema{display:none}
+@media (max-width:700px){
+  html[data-admin]{--adm:58px}
+  .adm{height:var(--adm);padding:0 6px;gap:2px}
+  .adm .adm__logo,.adm .adm__tabs,.adm .adm__ver,.adm .adm__der>.tema-btn{display:none}
+  .bm{display:flex;flex:1 1 auto;min-width:0;justify-content:space-between;gap:2px}
+  .bm .bm__tab{flex:1 1 auto;flex-direction:column;justify-content:center;gap:3px;min-width:44px;height:50px;padding:0 2px;border-radius:12px;font:600 11px/1.2 "Inter",system-ui,sans-serif;letter-spacing:-.01em;white-space:nowrap}
+  .bm .bm__tab span{position:static;width:auto;height:auto;overflow:visible;clip:auto;clip-path:none}
+  .bm .bm__tab svg{width:21px;height:21px}
+  .bm__mas svg{fill:currentColor}
+  .bm .bm__mas[aria-expanded="true"],.bm .bm__mas--aqui{background:rgba(127,160,166,.28)}
+
+  /* Menú «Más»: filas de 50 px */
+  .bm__menu:not([hidden]){display:grid;position:absolute;top:calc(100% + 8px);right:8px;left:8px;padding:8px;gap:2px;max-height:calc(100dvh - var(--adm) - 24px);overflow:auto;
+    border-radius:18px;background:#fff;color:#16252b;box-shadow:0 0 0 1px rgba(22,37,43,.12),0 18px 40px -16px rgba(11,40,45,.5);transform-origin:top right;animation:bm-abre 160ms ease-out}
+  .bm__menu .bm__op{display:flex;align-items:center;justify-content:flex-start;gap:14px;width:100%;height:auto;min-height:50px;padding:0 14px;border:0;border-radius:12px;background:none;color:inherit;font:500 16px/1.25 "Inter",system-ui,sans-serif;text-align:left;text-decoration:none;cursor:pointer}
+  .bm__menu .bm__op span{position:static;width:auto;height:auto;overflow:visible;clip:auto;clip-path:none}
+  .bm__menu .bm__op svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:#0e7c86}
+  .bm__menu .bm__op[aria-current]{background:#e8f4f5;color:#0b4f56;font-weight:600}
+  .bm__menu .bm__op:active{background:#e8f4f5}
+  html[data-tema="oscuro"] .bm__menu{background:#0f282d;color:#e2eef0;box-shadow:0 0 0 1px rgba(207,233,236,.13),0 18px 40px -16px rgba(0,0,0,.7)}
+  html[data-tema="oscuro"] .bm__menu .bm__op svg{color:#5cc3cc}
+  html[data-tema="oscuro"] .bm__menu .bm__op[aria-current],html[data-tema="oscuro"] .bm__menu .bm__op:active{background:rgba(127,160,166,.2);color:#fff}
+
+  /* La cuenta: círculo de 36 px dentro de 44 px para el dedo */
+  .adm .adm__der,.adm .cuenta{flex:none;margin-left:2px}
+  .adm .adm__av,.adm .cuenta .av{width:44px;height:44px;border:4px solid transparent;background-clip:padding-box;box-shadow:none}
+  .adm .cuenta .av{background-color:#cfe9ec;color:#0b2a30}
+  .s10 .adm .cuenta .av{background-color:#c8161d!important;color:#fff!important}
+  .adm .cuenta__menu{color:var(--tinta);font-size:14px}
+  .adm .cuenta__menu a,.adm .cuenta__menu button,.adm .adm__menu button{min-height:44px}
+  .adm .cuenta__menu a{display:flex;align-items:center}
+  .adm .bm__tema{display:block}
+  .adm .bm__tema .sol,html[data-tema="oscuro"] .adm .bm__tema .luna{display:none}
+  html[data-tema="oscuro"] .adm .bm__tema .sol{display:inline}
+}
+@keyframes bm-abre{from{opacity:0;transform:scale(.97)}}
+@media (prefers-reduced-motion:reduce){.bm__menu:not([hidden]){animation:none}}
+@media print{.adm{display:none!important}html[data-admin]{--adm:0px!important}}

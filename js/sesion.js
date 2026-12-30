@@ -135,6 +135,10 @@
   const html = document.documentElement;
 
   const ROLES = { admin: 'Administrador', gerente: 'Gerente', empleado: 'Empleado' };
+  let piezasBarra = null;
+  const cargarBarra = () => piezasBarra || (piezasBarra = Promise.all([['link', { rel: 'stylesheet', href: 'css/barra.css' }], ['script', { src: 'js/barra.js' }]].map(([t, p]) => new Promise((ok, mal) => {
+    const e = Object.assign(document.createElement(t), p); e.onload = ok; e.onerror = () => { e.remove(); piezasBarra = null; mal(new Error('sin barra')); }; document.head.appendChild(e);
+  }))));
   const construirAdmin = () => {
     if (adm) return;
     // Modo claro/oscuro: solo para la zona de trabajo (la página pública sigue clara)
@@ -179,6 +183,8 @@
     });
     hub.addEventListener('click', (e) => { const t = e.target.closest('[data-mod]'); if (t) irModulo(t.dataset.mod); });
     window.SERVISOL_TEMA?.pausar(false);
+    // En celular: nombres debajo de los íconos y «Más». Se carga solo para el administrador
+    const mia = adm; cargarBarra().then(() => { if (adm === mia) window.Barra.armar(mia); }).catch(() => {}); // sin eso queda la barra de siempre
     $('#adm-volver').addEventListener('click', () => verComoCliente(false));
     $('#pag-editar').addEventListener('click', () => alternarEdicion());
   };

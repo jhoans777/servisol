@@ -186,7 +186,7 @@ window.Zona = (() => {
     const admin = yo.rol === 'admin', tiene = (a) => admin || a === actual || (yo.apps || []).includes(a);
     const tab = (href, i, t, a) => `<a class="adm__tab" href="${href}"${a === actual ? ' aria-current="page"' : ''}>${ic(i)}<span>${t}</span></a>`;
     document.documentElement.setAttribute('data-admin', '');
-    const adm = $('#adm'); adm.hidden = false;
+    const adm = $('#adm'); adm.hidden = false; window.Barra?.soltar();
     adm.innerHTML = `
       <img class="adm__logo" src="img/logo-servisol-nav.png" alt="Servisol" width="1120" height="450">
       <div class="adm__tabs">
@@ -195,6 +195,7 @@ window.Zona = (() => {
         ${APPS.filter(([a]) => tiene(a)).map(([a, t]) => tab(a + '.html', a, t, a)).join('')}
         ${tab('usuarios.html', 'usuarios', 'Usuarios', 'usuarios')}
       </div>${der}`;
+    window.Barra?.armar(adm); // en celular: nombres debajo de los íconos y «Más» (js/barra.js)
   };
   // Inicial, nombre y nivel en el botón de la cuenta
   const cuenta = (yo, rol) => {

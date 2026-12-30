@@ -422,7 +422,7 @@
     }
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#red').addEventListener('click', async () => { if (vista === 'horario') cargarSemana(); else if (vista === 'reportes') reportes.leer(); if (await cargar(LISTAS)) avisar('Lista actualizada.'); else avisar('No se pudo actualizar.', 'mal'); });
-    Z.menuCuenta();
+    Z.menuCuenta(); window.Firma?.iniciar(sb, yo);
     eventosPlaca(); eventosAdentro(); eventosTurno(); eventosHorario(); eventosMensuales(); eventosTarifas(); eventosCreditos();
     if (jefe) reportes.eventos(); else $('[data-vista=reportes]').remove();
   };
@@ -958,13 +958,19 @@
   if (window.ServisolAndroid?.elegir) { const b = $('#elegir-impresora'); b.hidden = false; b.addEventListener('click', () => window.ServisolAndroid.elegir().catch((e) => avisar(e.message, 'mal'))); }
   const verRecibo = (e, k) => {
     if (!e || !R2) return;
-    const lista = k === 'entrada' ? R2.entrada(e, tarifaDe(e.vehiculo)) : R2.pago(e);
+    // La firma de quien está conectado sale sola; si no la ha registrado, queda la raya y se le ofrece
+    const F = window.Firma, armar = () => { const m = F?.mia() || null; return k === 'entrada' ? R2.entrada(e, tarifaDe(e.vehiculo), m) : R2.pago(e, m); };
+    let lista = armar();
     const enlace = (t) => `https://wa.me/${numeroWa(t) || ''}?text=${encodeURIComponent(R2.mensaje(lista))}`; // sin número, WhatsApp pide el contacto
-    const { f } = abrir(`<h2 id="dlg-t">${k === 'entrada' ? 'Recibo de entrada' : 'Recibo de pago'}</h2>${htmlRecibo(lista)}
+    const { f } = abrir(`<h2 id="dlg-t">${k === 'entrada' ? 'Recibo de entrada' : 'Recibo de pago'}</h2><div id="rc-previa">${htmlRecibo(lista)}</div>
+      <button type="button" class="enlace" id="rc-firma"${F?.puede() && !F.mia() ? '' : ' hidden'}>Registrar mi firma para que salga en el recibo</button>
       <label for="rc-tel">Celular del cliente (opcional)</label><input id="rc-tel" class="campo" type="tel" inputmode="tel" autocomplete="off" maxlength="25" placeholder="300 123 4567">
       <a class="btn btn--wa btn--bloque" id="rc-wa" href="${esc(enlace(''))}" target="_blank" rel="noopener">${ic('wa')}<span>Enviar por WhatsApp</span></a>
       <p class="estado" role="alert"></p><div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button><button type="submit" class="btn btn--pet">Imprimir</button></div>`,
     async () => { await imprimir(lista); return false; }, true);
+    $('#rc-firma', f).addEventListener('click', () => F.abrir());
+    const alFirmar = () => { if (!f.isConnected) return document.removeEventListener('mi-firma', alFirmar); lista = armar(); $('#rc-previa', f).innerHTML = htmlRecibo(lista); $('#rc-firma', f).hidden = !!F.mia(); };
+    document.addEventListener('mi-firma', alFirmar);
     const tel = $('#rc-tel', f), wa = $('#rc-wa', f), est = $('.estado', f); $('button[type=submit]', f).focus({ preventScroll: true }); // que no salte el teclado del celular
     tel.addEventListener('input', () => { wa.href = enlace(tel.value); est.textContent = ''; });
     tel.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); wa.click(); } }); // aquí Enter envía, no imprime

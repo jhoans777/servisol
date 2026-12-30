@@ -14,6 +14,9 @@
   const nodo = typeof module !== 'undefined' && module.exports;
   const C = nodo ? require('./cobro.js') : raiz.ParqCobro;
   const EMPRESA = nodo ? require('../empresa.js') : raiz.SERVISOL_EMPRESA;
+  const T = () => (nodo ? require('../tiquete-termico.js') : raiz.TiqueteTermico);
+  // La firma va solo en el papel: en el mensaje de WhatsApp no sale
+  const firmar = (titulo, quien, firma) => [{ raya: true, papel: true }, ...T().espacioFirma(titulo, quien, firma).map((r) => ({ ...r, papel: true }))];
   const ANCHO = 32;
   const TZ = { timeZone: 'America/Bogota' };
 
@@ -41,8 +44,8 @@
     ? [{ t: e.objeto || 'Objeto', c: true, g: true, n: true }, { a: 'Lo deja', b: e.nombre || '' }]
     : [{ t: C.mostrar(e.placa), c: true, g: true, n: true }, { a: 'Vehículo', b: TIPO[e.vehiculo] || 'Carro' }];
 
-  /* Al entrar. tarifa: { dia, hora } del tipo de vehículo */
-  const entrada = (e, tarifa = {}) => [
+  /* Al entrar. tarifa: { dia, hora } del tipo de vehículo. firma: { trazos, nombre } de quien está conectado (js/firma.js) */
+  const entrada = (e, tarifa = {}, firma = null) => [
     ...encabezado('RECIBO DE ENTRADA', e),
     ...queEs(e),
     { a: 'Entró', b: fecha(e.entrada_en) },
@@ -52,6 +55,7 @@
     ...(e.vehiculo === 'objeto'
       ? [{ t: `Tarifa: ${plata(tarifa.dia)} por día` }]
       : [{ t: `Tarifa: ${plata(tarifa.dia)} el día` }, ...(tarifa.hora ? [{ t: `o ${plata(tarifa.hora)} la hora (menos de 10 h)` }] : [])]),
+    ...firmar('Registrado por', e.entrada_por_nombre, firma),
     { raya: true },
     { t: 'Presente este recibo para retirar su vehículo.', c: true },
     { t: 'Si lo pierde, se le pedirá la cédula de quien retira el vehículo.', c: true },
@@ -60,7 +64,7 @@
   ];
 
   /* Al cobrar la salida. Si el cobro se cambió a mano, solo se muestra el total que pagó */
-  const pago = (e) => {
+  const pago = (e, firma = null) => {
     const en = Date.parse(e.entrada_en), sa = Date.parse(e.salida_en);
     const igual = !e.corregido && !e.cobro_anulado && e.calculado != null && Number(e.calculado) === Number(e.cobrado);
     const detalle = [], vd = Number(e.valor_dia || 0), vhr = Number(e.valor_hora || 0);
@@ -81,6 +85,7 @@
       { a: 'Pagó con', b: e.medio || '' },
       { a: 'Cobró', b: corto(e.salida_por_nombre) },
       ...(e.recibo_perdido ? [{ raya: true }, { t: 'Sin recibo de entrada. Retiró:', c: true }, { t: e.retira_nombre, c: true, n: true }, { t: `C.C. ${e.retira_cedula}`, c: true }] : []),
+      ...firmar('Cobrado por', e.salida_por_nombre, firma),
       { raya: true },
       { t: 'Gracias por su visita.', c: true },
       { t: 'No es factura de venta', c: true },
@@ -96,7 +101,7 @@
     out.push(l); return out;
   };
   const texto = (lista) => lista.flatMap((r) => {
-    if (r.logo) return [];
+    if (r.logo || r.firma) return [];
     if (r.raya) return ['-'.repeat(ANCHO)];
     if (r.a != null) {
       const a = String(r.a), b = String(r.b ?? ''), hueco = ANCHO - a.length - b.length;
@@ -109,6 +114,7 @@
   const mensaje = (lista) => {
     const out = [], fuerte = (r, t) => (r.g ? `*${t}*` : t);
     for (const r of lista) {
+      if (r.papel) continue;
       if (r.logo) out.push(`*${r.nombre}*`);
       else if (r.raya) out.push('');
       else if (r.a === '') out[out.length - 1] += ` ${r.b}`; // la hora, debajo de la fecha en el papel

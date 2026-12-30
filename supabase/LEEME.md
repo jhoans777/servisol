@@ -742,3 +742,9 @@ Pegue `103-portal-pagos.sql` en **SQL Editor → New query**, dele **Run** y rev
 - El efectivo no se reporta en el portal. La foto del comprobante es obligatoria y queda en la carpeta privada `portal-comprobantes`.
 - Después del 103, la fila «con sesión solo se llaman las 13 previstas» del 102 dice `false`: es normal, ahora son 21 y las revisa el 103.
 - Si vuelve a correr el 100, corra otra vez el 101, el 102 y el 103.
+
+### Todo el personal registra su firma (104)
+Pegue `104-firma-todos.sql` en **SQL Editor → New query**, dele **Run** y revise que las 4 filas digan `true`. Va después del 92 y **antes** de publicar la página. Se puede repetir y no toca las firmas guardadas.
+- «Mi firma» sale en el menú de la cuenta de todas las páginas. Cada quien usa solo la suya.
+- Sale sola en los recibos del Llenadero, Servicios y Parqueadero que imprima esa persona. Si no la ha registrado, queda la raya para firmar a mano.
+- Si vuelve a correr el 54 o el 92, corra otra vez el 104.

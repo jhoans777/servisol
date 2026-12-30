@@ -1,10 +1,20 @@
-/* Servisol Group · "Mi firma": cada quien dibuja la suya y sale en los documentos que genera con su usuario (remisión del Llenadero y
-   certificado de Nómina). La tienen gerentes, administradores y los empleados del Llenadero (supabase/54-firmas.sql y 92). El trazo se guarda como texto "M x y L x y…".
+/* Servisol Group · "Mi firma": cada quien dibuja la suya y sale en los documentos que genera con su usuario (recibos del Llenadero,
+   Servicios y Parqueadero, y certificado de Nómina). La tiene todo el personal (supabase/54-firmas.sql, 92 y 104). La propia queda guardada en el aparato
+   para que salga sin señal; se borra al cerrar sesión. El trazo se guarda como texto "M x y L x y…".
    Solo se puede usar la firma de quien está conectado. Avisa los cambios con el evento "mi-firma". */
 window.Firma = (() => {
   'use strict';
   const FORMA = /^(M\d{1,4} \d{1,4}(L\d{1,4} \d{1,4})*)+$/, ANCHO = 900, ALTO = 300, MAX = 20000;
   let sb = null, yo = null, mia = null, leida = false;
+  // La página principal no carga js/zona.js: esto es lo poco que se usa de allá
+  const BASICA = {
+    esc: (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
+    avisar: (t) => (window.SERVISOL_AVISAR ? window.SERVISOL_AVISAR(t) : alert(t)),
+    ocupado: (b, si) => (si ? b.setAttribute('aria-busy', 'true') : b.removeAttribute('aria-busy')),
+    rpc: async (c, nombre, datos, espera) => { const { data, error } = await Promise.race([c.rpc(nombre, datos), new Promise((_, mal) => setTimeout(() => mal(new Error('timeout')), espera))]); if (error) throw error; return data; },
+    errores: (lista) => (e) => lista[Object.keys(lista).find((k) => String(e?.message || e).includes(k))] || 'No se pudo guardar. Revise la conexión e intente de nuevo.',
+  };
+  const Z = () => window.Zona || BASICA;
 
   /* ---------- El trazo ---------- */
   const leer = (t) => (FORMA.test(t || '') ? t.slice(1).split('M').map((s) => s.split('L').map((p) => p.split(' ').map(Number))) : []);
@@ -40,31 +50,38 @@ window.Firma = (() => {
   };
 
   /* ---------- Guardar y leer la mía ---------- */
-  const poner = (t) => { mia = FORMA.test(t || '') ? t : null; document.dispatchEvent(new Event('mi-firma')); };
+  const claveDe = () => 'firma_' + yo.id;
+  const enAparato = () => { try { return localStorage.getItem(claveDe()); } catch { return null; } };
+  const poner = (t) => {
+    const n = FORMA.test(t || '') ? t : null, cambio = n !== mia; mia = n;
+    try { if (n) localStorage.setItem(claveDe(), n); else localStorage.removeItem(claveDe()); } catch {}
+    if (cambio) document.dispatchEvent(new Event('mi-firma'));
+  };
   const cargar = async () => {
-    try { const t = await window.Zona.rpc(sb, 'mi_firma', {}, 15000); leida = true; poner(t); }
+    const quien = yo;
+    try { const t = await Z().rpc(sb, 'mi_firma', {}, 15000); if (quien !== yo) return; leida = true; poner(t); }
     catch (e) { console.warn('[Firma]', e); }
   };
-  const error = (e) => window.Zona.errores({ SIN_PERMISO: yo?.rol === 'empleado' ? 'Su usuario todavía no puede guardar la firma. Avísele al administrador.' : 'Su usuario no puede guardar la firma.', FIRMA_NO_VALIDA: 'No se pudo leer la firma. Dibújela de nuevo.' },
-    { etiqueta: 'Firma', instalar: 'Falta instalar las firmas en Supabase (archivo 54).' })(e);
+  const error = (e) => Z().errores({ SIN_PERMISO: yo?.rol === 'empleado' ? 'Su usuario todavía no puede guardar la firma. Avísele al administrador.' : 'Su usuario no puede guardar la firma.', FIRMA_NO_VALIDA: 'No se pudo leer la firma. Dibújela de nuevo.' },
+    { etiqueta: 'Firma', instalar: 'Falta instalar las firmas en Supabase (archivos 54, 92 y 104).' })(e);
 
   /* ---------- Ventana ---------- */
   let dlg = null;
   const abrir = async () => {
-    const { esc, avisar, ocupado } = window.Zona;
+    const { esc, avisar, ocupado } = Z();
     if (!leida) await cargar();
     if (!dlg) {
-      dlg = document.createElement('dialog'); dlg.className = 'dlg'; dlg.setAttribute('aria-labelledby', 'firma-t'); document.body.append(dlg);
+      dlg = document.createElement('dialog'); dlg.className = 'dlg firma-dlg'; dlg.setAttribute('aria-labelledby', 'firma-t'); document.body.append(dlg);
       dlg.addEventListener('click', (e) => { if (e.target.closest('[data-cerrar]')) dlg.close(); });
     }
     const guardar = async (b, t, dicho) => {
       const est = dlg.querySelector('.estado'); est.textContent = ''; ocupado(b, true);
-      try { await window.Zona.rpc(sb, 'guardar_mi_firma', { p_trazos: t }, 15000); leida = true; poner(t); dlg.close(); avisar(dicho, 'ok'); }
+      try { await Z().rpc(sb, 'guardar_mi_firma', { p_trazos: t }, 15000); leida = true; poner(t); dlg.close(); avisar(dicho, 'ok'); }
       catch (e) { est.textContent = error(e); } finally { ocupado(b, false); }
     };
     const ver = () => {
       dlg.innerHTML = `<div class="dlg__caja"><h2 id="firma-t">Mi firma</h2>
-        <p>Sale en las remisiones del Llenadero${yo.rol === 'empleado' ? '' : ' y en los certificados de Nómina'} que usted genere con su usuario.</p>
+        <p>Sale en los recibos del Llenadero, Servicios y Parqueadero${yo.rol === 'empleado' ? '' : ' y en los certificados de Nómina'} que usted genere con su usuario.</p>
         <svg class="firma-hoja" viewBox="0 0 100 40" role="img" aria-label="Firma guardada de ${esc(yo.nombre)}"><path d="M12 33H88" stroke="#9aa9ad" stroke-width=".3"/>${svg(mia, 14, 5, 72, 27, 0.6)}</svg>
         <p class="firma-nombre">${esc(yo.nombre)}</p>
         <p class="estado" role="alert"></p>
@@ -111,15 +128,22 @@ window.Firma = (() => {
     if (!leida) dlg.querySelector('.estado').textContent = 'No se pudo revisar si ya tiene una firma guardada. Revise la conexión.';
   };
 
-  /* Se llama al entrar: agrega "Mi firma" al menú de la cuenta. Los empleados, solo donde la página lo pide (Llenadero) */
-  const iniciar = (cliente, perfil, { empleados = false } = {}) => {
-    if (yo || !['admin', 'gerente', ...(empleados ? ['empleado'] : [])].includes(perfil?.rol)) return;
-    sb = cliente; yo = perfil;
+  // De quién es la firma en esta página. Primero la guardada en el aparato (sirve sin señal) y enseguida la del servidor
+  const usar = (cliente, perfil) => {
+    if (yo?.id === perfil.id) return;
+    sb = cliente; yo = perfil; leida = false; mia = null;
+    try { Object.keys(localStorage).filter((k) => k.startsWith('firma_') && k !== claveDe()).forEach((k) => localStorage.removeItem(k)); } catch {}
+    const t = enAparato(); if (FORMA.test(t || '')) { mia = t; document.dispatchEvent(new Event('mi-firma')); }
+    return cargar();
+  };
+  /* Se llama al entrar: agrega "Mi firma" al menú de la cuenta */
+  const iniciar = (cliente, perfil) => {
+    if (yo || !['admin', 'gerente', 'empleado'].includes(perfil?.rol)) return;
     const b = document.createElement('button'); b.type = 'button'; b.className = 'cuenta__firma'; b.textContent = 'Mi firma';
     b.addEventListener('click', () => { document.getElementById('cuenta-menu').hidden = true; document.getElementById('av').setAttribute('aria-expanded', 'false'); abrir(); });
     document.querySelector('#cuenta-menu [data-salir]').before(b);
     window.addEventListener('online', () => { if (!leida) cargar(); });
-    cargar();
+    usar(cliente, perfil);
   };
-  return { iniciar, abrir, svg, pdf, puede: () => !!yo, mia: () => (mia ? { trazos: mia, nombre: yo.nombre } : null) };
+  return { iniciar, usar, abrir, ruta, svg, pdf, puede: () => !!yo, mia: () => (mia ? { trazos: mia, nombre: yo.nombre } : null) };
 })();

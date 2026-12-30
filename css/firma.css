@@ -1,0 +1,23 @@
+/* Servisol Group · Ventana «Mi firma» en la página principal, que no carga css/zona.css (la pone js/sesion.js al tocar «Mi firma») */
+.firma-dlg{border:0;padding:0;margin:auto;border-radius:24px;width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:#fff;color:#16252b;box-shadow:0 30px 80px -20px rgba(8,58,63,.5)}
+.firma-dlg::backdrop{background:rgba(8,40,45,.45)}
+.firma-dlg .dlg__caja{padding:22px;display:flex;flex-direction:column}
+.firma-dlg h2{font-size:20px;margin:0 0 8px}
+.firma-dlg p{margin:4px 0 0;color:#4f6169;font-size:15px;line-height:1.5}
+.firma-dlg .firma-hoja{display:block;width:100%;aspect-ratio:5/2;background:#fff;border:1px solid #cfdadd;border-radius:14px;margin-top:12px}
+.firma-dlg canvas.firma-hoja{touch-action:none;cursor:crosshair}
+.firma-dlg .firma-nombre{text-align:center;margin-top:8px;font-weight:600;color:#16252b}
+.firma-dlg .firma-acc{display:flex;justify-content:space-between;gap:12px}
+.firma-dlg .enlace{background:none;border:0;min-height:44px;padding:8px 0;color:#0b4f56;font:600 14px "Inter",system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.firma-dlg .enlace--rojo{color:#c8161d}
+.firma-dlg .firma-quitar{display:block;margin:12px auto 0}
+.firma-dlg .estado{margin-top:8px;font-size:14px;font-weight:500;color:#a8121a}
+.firma-dlg .estado:empty{display:none}
+.firma-dlg .dlg__acc{display:flex;gap:10px;margin-top:20px}
+.firma-dlg .dlg__acc button{flex:1;min-height:48px;padding:0 14px;border:0;border-radius:999px;font:600 15px "Inter",system-ui,sans-serif;cursor:pointer;background:#c8161d;color:#fff}
+.firma-dlg .dlg__acc [data-cerrar]{background:#fff;color:#16252b;box-shadow:inset 0 0 0 1px #cfdadd}
+.firma-dlg [aria-busy="true"]{opacity:.6;pointer-events:none}
+html[data-tema="oscuro"][data-admin] .firma-dlg{background:#0f282d;color:#e2eef0}
+html[data-tema="oscuro"][data-admin] .firma-dlg :is(p,.firma-nombre){color:#c5d6d9}
+html[data-tema="oscuro"][data-admin] .firma-dlg .enlace:not(.enlace--rojo){color:#5cc3cc}
+html[data-tema="oscuro"][data-admin] .firma-dlg :is(.enlace--rojo,.estado){color:#ff8f8f}

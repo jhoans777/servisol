@@ -115,7 +115,7 @@
           <button type="button" data-salir class="rojo">Cerrar sesión</button>
         </div>
       </div>`);
-    Z.menuCuenta('.adm__der');
+    Z.menuCuenta('.adm__der'); window.Firma?.iniciar(sb, yo);
     $('[data-mio]').addEventListener('click', () => { $('#cuenta-menu').hidden = true; abrir(yo.id); });
     $('#us-sub').textContent = esAdm()
       ? 'Administradores, gerentes y empleados con acceso. Cree cuentas, asigne puestos, cambie claves y bloquee.'

@@ -428,7 +428,7 @@
     $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#pestanas-arriba').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#red').addEventListener('click', () => { vaciar(); if (extra.listo) cargarClientes(true); if (vista === 'placas') LlenPlacas.alAbrir(); if (vista === 'reportes') LlenInformes.alAbrir(); cargar(true).then((ok) => { if (ok) { construir(); pintar(); avisar('Datos actualizados.'); } }); });
-    Z.menuCuenta(); window.Firma?.iniciar(sb, yo, { empleados: true }); LlenSoporte.iniciar({ sb: () => sb, avisar }); eventosGuia();
+    Z.menuCuenta(); window.Firma?.iniciar(sb, yo); LlenSoporte.iniciar({ sb: () => sb, avisar }); eventosGuia();
     eventosDespacho(); eventosTurno(); eventosPlacas(); eventosReportes(); eventosCierreDia();
   };
 

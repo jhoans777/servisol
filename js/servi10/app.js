@@ -146,7 +146,7 @@
     Z.cuenta(yo, yo.rol === 'admin' ? 'Administrador' : 'Gerente · Servi 10');
     Z.pestanas([['cuadro', 'Cuadro'], ['bomberos', 'Personal'], ['turnos', 'Turnos'], ['nomina', 'Nómina'], ['valores', 'Parámetros'], ['inventario', 'Inventario']], ic);
     Z.barraAdmin(yo, 'servi10');
-    Z.menuCuenta();
+    Z.menuCuenta(); window.Firma?.iniciar(sb, yo);
     $('#titulo-sub').textContent = Z.hoyLargo();
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#red').addEventListener('click', async () => { await guardarPendientes(); const ok = (await cargar()) && (await cargarCuadro()) && (await cargarVac()) && (await cargarNom()) && (await window.S10Inv.cargar()); avisar(ok ? 'Información actualizada.' : 'No se pudo actualizar.', ok ? '' : 'mal'); });

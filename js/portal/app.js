@@ -392,6 +392,6 @@
       Z.barraAdmin(yo, 'portal', `<div class="adm__der">${window.SERVISOL_TEMA ? SERVISOL_TEMA.boton('tema-btn--barra') : ''}
         <button type="button" class="adm__av" id="av" aria-haspopup="true" aria-expanded="false" aria-label="Mi cuenta">${esc((yo.nombre.trim()[0] || '?').toUpperCase())}</button>
         <div class="adm__menu" id="cuenta-menu" hidden><b>${esc(yo.nombre)}</b><small>${yo.rol === 'admin' ? 'Administrador' : 'Gerente'}</small><button type="button" data-salir class="rojo">Cerrar sesión</button></div></div>`);
-      Z.menuCuenta('.adm__der'); window.SERVISOL_TEMA?.aplicar(); mostrar('app'); await cargar(); await cargarPagos();
+      Z.menuCuenta('.adm__der'); window.Firma?.iniciar(sb, yo); window.SERVISOL_TEMA?.aplicar(); mostrar('app'); await cargar(); await cargarPagos();
     } });
 })();

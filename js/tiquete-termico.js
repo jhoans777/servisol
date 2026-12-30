@@ -61,6 +61,13 @@
     ...paraFirmar(), { t: '______________________' }, { t: 'Entrega' },
     ...paraFirmar(), { t: '______________________' }, { t: 'Recibe' },
   ];
+  /* La firma registrada de quien imprime (o el espacio para firmar a mano) con su nombre debajo. `quien`: el que hizo el trabajo.
+     Pueden ser distintos: la firma lleva siempre el nombre de su dueño */
+  const espacioFirma = (titulo, quien, firma) => [
+    ...(firma ? [{ firma: firma.trazos }] : paraFirmar()),
+    { t: '______________________________', c: true },
+    { t: firma && quien && firma.nombre !== quien ? `Firma: ${firma.nombre}` : `${titulo}${firma || quien ? `: ${firma?.nombre || quien}` : ''}`, c: true },
+  ];
   const pie = () => [{ raya: true }, { t: 'No es factura de venta', c: true }];
   const responsable = (nombre, cedula) => [{ t: `Responsable: ${nombre || ''}` }, ...(cedula ? [{ a: 'C.C.', b: cedula }] : [])];
 
@@ -175,7 +182,7 @@
 
   /* El servicio (remisión): el tiquete que se le da al cliente.
      d: { numero, provisional, fecha, salida, cliente, direccion, ciudad, conductor, placa, km, items: [{ servicio, cantidad, unidad }],
-          observaciones, recibe, cedula, firmada, lineas (encabezado de Ajustes), qr, copia, anulada } */
+          observaciones, recibe, cedula, firmada, lineas (encabezado de Ajustes), qr, firma: { trazos, nombre } de quien lo imprime, copia, anulada } */
   const remision = (d) => [
     { logo: true },
     ...(d.lineas?.length ? d.lineas : [0, 1, 4].map((i) => EMPRESA.lineas?.[i]).filter(Boolean)).map((t, i) => ({ t, c: true, ...(i ? {} : { n: true }) })),
@@ -199,6 +206,7 @@
     ...d.items.map((i) => ({ a: i.servicio, b: `${num(i.cantidad)} ${i.unidad}`, n: true })),
     { raya: true },
     ...(d.observaciones ? [{ t: `Obs: ${d.observaciones}` }, { raya: true }] : []),
+    ...espacioFirma('Despachado por', d.conductor, d.firma),
     ...(d.firmada ? [{ t: 'Firmada en el celular', c: true }] : [...paraFirmar(), { t: '____________________________' }, { t: 'Recibe (firma)' }]),
     { t: `Nombre: ${d.recibe || '____________________'}` },
     { t: `C.C.: ${d.cedula || '______________________'}` },
@@ -238,10 +246,7 @@
       { raya: true },
       ...(d.observaciones ? [{ t: `Obs: ${d.observaciones}` }] : []),
       ...(otro ? dato('Despachó', d.despacho) : []),
-      ...(d.firma ? [{ firma: d.firma.trazos }] : paraFirmar()),
-      { t: '______________________________', c: true },
-      // Quien despachó y quien firma pueden ser distintos: la firma lleva siempre el nombre de su dueño
-      { t: otro ? `Firma: ${d.firma.nombre}` : `Despachado por${d.firma || d.despacho ? `: ${d.firma?.nombre || d.despacho}` : ''}`, c: true },
+      ...espacioFirma('Despachado por', d.despacho, d.firma),
       ...paraFirmar(),
       { t: '______________________________', c: true },
       { t: 'Recibido por (firma y sello)', c: true },
@@ -309,7 +314,7 @@
     setTimeout(async () => { await Promise.race([listo, new Promise((ok) => setTimeout(ok, 1500))]); fr.contentWindow.focus(); fr.contentWindow.print(); setTimeout(() => fr.remove(), 60000); }, 100);
   };
 
-  const api = { ANCHO_MM, LETRAS, anchoDe, ancho, logo: LOGO, lugarDe, consignacion, cierre, remision, despacho, sencillo, diferencia, texto, html, imprimir, numero, plata };
+  const api = { ANCHO_MM, LETRAS, anchoDe, ancho, logo: LOGO, lugarDe, consignacion, cierre, remision, despacho, espacioFirma, sencillo, diferencia, texto, html, imprimir, numero, plata };
   if (nodo) module.exports = api;
   else raiz.TiqueteTermico = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -95,7 +95,7 @@ window.Zona = (() => {
   const sesion = (o) => {
     let sb = null;
     const form = $('#form-entrar');
-    const borrar = () => { if (o.cache) Object.keys(localStorage).filter((k) => k.startsWith(o.cache)).forEach((k) => localStorage.removeItem(k)); };
+    const borrar = () => { if (o.cache) Object.keys(localStorage).filter((k) => k.startsWith(o.cache)).forEach((k) => localStorage.removeItem(k)); Object.keys(localStorage).filter((k) => k.startsWith('firma_')).forEach((k) => localStorage.removeItem(k)); }; // la firma (js/firma.js) no se queda en el aparato
     const conSesion = async (user) => {
       let p = null;
       const k = (o.cache || 'zona_') + 'perfil_' + user.id;

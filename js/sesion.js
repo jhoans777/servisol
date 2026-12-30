@@ -135,6 +135,18 @@
   const html = document.documentElement;
 
   const ROLES = { admin: 'Administrador', gerente: 'Gerente', empleado: 'Empleado' };
+  // «Mi firma»: la misma ventana de los módulos (js/firma.js). Se carga solo al tocarla
+  let piezasFirma = null;
+  const abrirFirma = async () => {
+    const quien = perfil;
+    try {
+      await (piezasFirma ||= Promise.all([['link', { rel: 'stylesheet', href: 'css/firma.css' }], ['script', { src: 'js/firma.js' }]].map(([t, p]) => new Promise((ok, mal) => {
+        const e = Object.assign(document.createElement(t), p); e.onload = ok; e.onerror = () => { e.remove(); mal(new Error('sin firma')); }; document.head.appendChild(e);
+      }))));
+      const sb = await obtenerCliente(); if (!quien || perfil !== quien) return;
+      await window.Firma.usar(sb, quien); if (perfil === quien) await window.Firma.abrir();
+    } catch { piezasFirma = null; avisar('No se pudo abrir «Mi firma». Revise la conexión.'); }
+  };
   let piezasBarra = null;
   const cargarBarra = () => piezasBarra || (piezasBarra = Promise.all([['link', { rel: 'stylesheet', href: 'css/barra.css' }], ['script', { src: 'js/barra.js' }]].map(([t, p]) => new Promise((ok, mal) => {
     const e = Object.assign(document.createElement(t), p); e.onload = ok; e.onerror = () => { e.remove(); piezasBarra = null; mal(new Error('sin barra')); }; document.head.appendChild(e);
@@ -159,6 +171,7 @@
           <button type="button" class="adm__av" data-menu aria-expanded="false" aria-haspopup="true" aria-label="Mi cuenta"></button>
           <div class="adm__menu" hidden>
             <b data-nombre></b><small>${ROLES[perfil.rol]}</small>
+            <button type="button" data-firma>Mi firma</button>
             <button type="button" data-salir>Cerrar sesión</button>
           </div>
         </div>
@@ -179,6 +192,7 @@
       const t = e.target.closest('[data-mod]'); if (t) return irModulo(t.dataset.mod);
       if (e.target.closest('[data-cliente]')) return verComoCliente(true);
       if (e.target.closest('[data-menu]')) return menuCuenta();
+      if (e.target.closest('[data-firma]')) { menuCuenta(false); return abrirFirma(); }
       if (e.target.closest('[data-salir]')) return salir();
     });
     hub.addEventListener('click', (e) => { const t = e.target.closest('[data-mod]'); if (t) irModulo(t.dataset.mod); });
@@ -284,7 +298,8 @@
     <section class="portal" id="portal" hidden aria-labelledby="portal-t">
       <header class="portal__enc">
         <img src="img/logo-servisol-nav.png" alt="Servisol" width="1120" height="450">
-        <div><button type="button" class="portal__ver" data-ver-pagina>Ver la página</button>
+        <div><button type="button" class="portal__ver" data-firma>Mi firma</button>
+        <button type="button" class="portal__ver" data-ver-pagina>Ver la página</button>
         <button type="button" class="portal__salir" data-salir>Cerrar sesión</button></div>
       </header>
       <div class="portal__in">
@@ -302,6 +317,7 @@
     </section>`);
     portal = $('#portal');
     portal.addEventListener('click', (e) => {
+      if (e.target.closest('[data-firma]')) return abrirFirma();
       if (e.target.closest('[data-salir]')) return salir();
       if (e.target.closest('[data-ver-pagina]')) { mostrarPortal(false); scrollTo(0, 0); }
     });
@@ -364,6 +380,7 @@
       if (ed && (await ed.salir()) === false) return;
     }
     try { await (await obtenerCliente()).auth.signOut(); } catch {}
+    Object.keys(localStorage).filter((k) => k.startsWith('firma_')).forEach((k) => localStorage.removeItem(k)); // la firma no se queda en el aparato
     perfil = null; pintarSesion(); avisar('Sesión cerrada.');
   };
 

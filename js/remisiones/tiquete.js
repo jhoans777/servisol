@@ -13,10 +13,13 @@
   const placaTxt = (p) => String(p).replace(/^([A-Z]{3})(\d{3})$/, '$1-$2');
   const lineasDe = (o) => o?.ajustes?.tiquete_lineas || [];
 
+  // La firma registrada de quien está conectado (js/firma.js): va en «Despachado por»
+  const mia = () => window.Firma?.mia() || null;
+
   /* ---------- Tiquete térmico ---------- */
   const lista = (r, o = {}) => {
     const l = TT.remision({ numero: r.numero, provisional: r.codigo_provisional, fecha: r.entregado_en, salida: r.salio_en, cliente: r.cliente, direccion: r.direccion, ciudad: r.ciudad,
-      conductor: r.conductor_nombre, placa: placaTxt(r.placa), km: o.km, items: r.items, observaciones: r.observaciones, recibe: r.recibe_nombre, cedula: r.recibe_cedula, firmada: !!r.firma_url,
+      conductor: r.conductor_nombre, placa: placaTxt(r.placa), km: o.km, items: r.items, observaciones: r.observaciones, recibe: r.recibe_nombre, cedula: r.recibe_cedula, firmada: !!r.firma_url, firma: mia(),
       lineas: lineasDe(o), qr: o.ajustes?.tiquete_qr === false ? '' : enlace(r), copia: o.copia, anulada: r.estado === 'anulada' });
     return o.ajustes?.tiquete_ascii ? TT.sencillo(l) : l;
   };
@@ -76,9 +79,11 @@
     letra(9); p.text('Observaciones:', M, y); y += 4.6;
     letra(9, true); p.splitTextToSize(limpio(r.observaciones) || '-', ANCHO).forEach((l) => { p.text(l, M, y); y += 4.6; });
     raya();
-    [['Despachado por', ''], ['Transportado por', ''], [o?.firma ? 'Recibido por' : 'Recibido por (firma y sello)', [r.recibe_nombre, r.recibe_cedula && `C.C. ${r.recibe_cedula}`].filter(Boolean).join(' · ')]].forEach(([t, quien], i) => {
+    const F = mia(), suya = F && F.nombre !== r.conductor_nombre ? `Firma: ${F.nombre}` : r.conductor_nombre;
+    [['Despachado por', suya], ['Transportado por', ''], [o?.firma ? 'Recibido por' : 'Recibido por (firma y sello)', [r.recibe_nombre, r.recibe_cedula && `C.C. ${r.recibe_cedula}`].filter(Boolean).join(' · ')]].forEach(([t, quien], i) => {
       const alto = i === 2 ? 20 : 13;
       if (i === 2 && o?.firma) { try { p.addImage(o.firma, 'JPEG', M + 10, y + 1, 45, 18); } catch (e) { console.warn('[Servicios] firma', e); } }
+      if (i === 0 && F) { window.Firma.pdf(p, F.trazos, M + 10, y - 1, 50, 13); p.setDrawColor(0); }
       y += alto;
       p.setLineWidth(0.3); p.line(M, y, W - M, y);
       letra(8.5); p.text(t, M, y + 4); y += 6;
@@ -102,11 +107,11 @@
   /* ---------- Imagen: respaldo para WhatsApp cuando el celular no comparte PDF ---------- */
   const imagen = async (r, o = {}) => {
     const ls = lista(r, o), mm = o.ajustes?.papel_mm || 58, w = TT.anchoDe(mm), E = 2, L = 9.65, H = 21, M0 = 14, qr = ls.find((x) => x.qr)?.qr;
-    const reng = ls.flatMap((x) => (x.qr || x.logo ? [] : TT.texto([x], w).split('\n').map((t) => ({ t, n: x.n })))), lado = qr ? 130 : 0;
+    const reng = ls.flatMap((x) => (x.qr || x.logo ? [] : x.firma ? [{ f: x.firma, t: '' }, { t: '' }, { t: '' }] : TT.texto([x], w).split('\n').map((t) => ({ t, n: x.n })))), lado = qr ? 130 : 0;
     const G = window.LOGO_TERMICO, aw = 230, ah = Math.round(aw * G.alto / G.ancho), top = M0 + ah + 10, dib = new Image(); dib.src = G.png; await dib.decode();
     const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = (w * L + M0 * 2) * E; c.height = (reng.length * H + top + M0 + (qr ? lado + 14 : 0)) * E;
     g.scale(E, E); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000'; g.textBaseline = 'top'; g.drawImage(dib, (w * L + M0 * 2 - aw) / 2, M0, aw, ah);
-    reng.forEach((x, i) => { g.font = `${x.n ? 700 : 400} 16px Consolas, "Roboto Mono", monospace`; [...x.t].forEach((l, j) => g.fillText(l, M0 + j * L, top + i * H)); });
+    reng.forEach((x, i) => { if (x.f) { g.lineWidth = 2; g.lineCap = g.lineJoin = 'round'; g.stroke(new Path2D(window.Firma.ruta(x.f, M0 + w * L / 2 - 110, top + i * H, 220, H * 3 + 12))); } g.font = `${x.n ? 700 : 400} 16px Consolas, "Roboto Mono", monospace`; [...x.t].forEach((l, j) => g.fillText(l, M0 + j * L, top + i * H)); });
     if (qr) { const m = window.ServisolQR.matriz(qr), e = lado / m.length, x0 = (w * L + M0 * 2 - lado) / 2, y0 = reng.length * H + top + 7; m.forEach((f, j) => f.forEach((n, i) => { if (n) g.fillRect(x0 + i * e, y0 + j * e, e + 0.3, e + 0.3); })); }
     const b = await new Promise((ok) => c.toBlob(ok, 'image/png'));
     return new File([b], `${nombre(r)}.png`, { type: 'image/png' });

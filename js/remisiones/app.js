@@ -371,7 +371,9 @@
     if (jefe) Z.barraAdmin(yo, 'remisiones');
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; if (b.dataset.tab !== primera()) guardia(); irA(b.dataset.tab); });
     $('#red').addEventListener('click', async () => { if ((await Promise.all([reintentar(), jefe && cargarVivo()]))[0]) avisar('Lista actualizada.'); else avisar('No se pudo actualizar.', 'mal'); });
-    Z.menuCuenta();
+    Z.menuCuenta(); window.Firma?.iniciar(sb, yo);
+    document.addEventListener('mi-firma', () => { if (envio?.donde.isConnected && $('[data-envio]', envio.donde)) { $('[data-envio]', envio.donde).outerHTML = botonesEnvio(); prepararEnvio(envio.r, envio.donde); } }); // el PDF ya armado se hace de nuevo con la firma
+    document.addEventListener('click', (e) => { if (e.target.closest('[data-crear-firma]')) window.Firma.abrir(); });
     $('#titulo-sub').textContent = Z.hoyLargo();
     eventosViaje(); eventosHistorial(); if (jefe) eventosJefe();
   };
@@ -553,11 +555,12 @@
   };
   const botonesEnvio = () => `<div class="acc" data-envio><button type="button" class="btn btn--pet btn--bloque btn--alto" data-imprimir>${ic('imprimir')}<span>Imprimir tiquete</span></button>
     <button type="button" class="btn btn--claro btn--bloque btn--alto" data-compartir disabled>${ic('wa')}<span>Compartir con el cliente</span></button>
-    <a class="enlace" data-ver-pdf target="_blank" rel="noopener" hidden>Ver PDF</a><p class="estado" role="alert"></p></div>`;
+    <a class="enlace" data-ver-pdf target="_blank" rel="noopener" hidden>Ver PDF</a>${window.Firma?.puede() && !window.Firma.mia() ? '<button type="button" class="enlace" data-crear-firma>Registrar mi firma para que salga en el tiquete</button>' : ''}<p class="estado" role="alert"></p></div>`;
   /* El PDF se arma antes de tocar el botón: el celular solo deja compartir justo al tocar */
-  let urlPdf = null;
+  let urlPdf = null, envio = null; // envio: lo que se está mostrando, por si cambia la firma
   const prepararEnvio = async (r, donde) => {
     const caja = $('[data-envio]', donde); if (!r || !caja) return;
+    envio = { r, donde };
     const bi = $('[data-imprimir]', caja); bi.dataset.imprimir = r.id; if (vecesDe(r)) $('span', bi).textContent = 'Reimprimir (COPIA)';
     bi.addEventListener('click', () => imprimirRem(r));
     try {

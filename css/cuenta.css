@@ -1,0 +1,18 @@
+/* Servisol Group · Portal: la cuenta de un cliente (js/portal/cuenta.js). Va encima de zona.css */
+.cta-c{display:grid;grid-template-columns:1fr 1fr;gap:10px 20px;margin-top:14px}
+.cta-c>div{min-width:0}
+.cta-c__debe{grid-column:1/-1}
+.cta-c small{display:block;font-size:13px;color:var(--tinta-suave)}
+.cta-c b{display:block;font:600 18px "Sora",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.cta-c__debe b{font-size:30px}
+.cta-c__mal b{color:var(--mal)}
+.cta-l{display:flex;flex-direction:column}
+.cta-f{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;width:100%;min-height:56px;padding:12px 0;border:0;border-top:1px solid var(--sep);background:none;color:var(--tinta);text-align:left;font-family:inherit;font-size:15px}
+.cta-f:first-child{border-top:0}
+.cta-f>span{min-width:0;overflow-wrap:anywhere}
+.cta-f b{font-weight:600}
+.cta-f small{display:block;margin-top:2px;font-size:13px;color:var(--tinta-suave)}
+.cta-f__v{display:grid;justify-items:end;gap:4px;flex:none;font-variant-numeric:tabular-nums}
+.cta-f__ver{color:var(--pet-t);font-weight:600;font-size:14px}
+button.cta-f:active{background:var(--sobre)}
+@media (hover:hover){button.cta-f:hover{background:var(--sobre)}}

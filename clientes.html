@@ -13,6 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/zona.css">
+<link rel="stylesheet" href="css/cuenta.css">
 <link rel="stylesheet" href="css/clientes.css">
 </head>
 <body>
@@ -75,16 +76,25 @@
     <h1 id="cl-hola" tabindex="-1"></h1>
     <p class="cl-emp" id="cl-emp"></p>
     <div class="seg cl-seg" id="cl-seg" role="group" aria-label="Qué quiere ver" hidden></div>
-    <section class="cl-mods" id="cl-mods" aria-live="polite"></section>
+    <p class="cl-total" id="cl-total" hidden></p>
+    <section class="cl-mods" id="cl-mods"></section>
     <p class="cl-ayuda">¿Algo no está bien? <a class="cl-wa" target="_blank" rel="noopener">Escríbanos por WhatsApp</a></p>
   </main>
 </div>
+
+<!-- Un servicio: detalle, foto y tiquete -->
+<dialog class="dlg" id="dlg-serv" aria-labelledby="sv-t"></dialog>
+
+<!-- Reportar un pago -->
+<dialog class="dlg" id="dlg-pago" aria-labelledby="pg-t"></dialog>
+<div class="aviso" id="aviso" role="status" aria-live="polite" hidden></div>
 
 <footer class="cl-pie" id="cl-pie"><a href="politica-de-datos.html">Política de tratamiento de datos</a></footer>
 
 <script src="js/supabase.js"></script>
 <script src="js/datos.js"></script>
 <script src="js/vendor/supabase-2.120.0.js"></script>
+<script src="js/portal/cuenta.js"></script>
 <script src="js/clientes/app.js"></script>
 </body>
 </html>

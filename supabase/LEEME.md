@@ -726,3 +726,19 @@ Pegue `101-entregas-se-llama-servicios.sql` en **SQL Editor → New query**, del
 Después pegue de nuevo `functions/portal/index.ts` en **Edge Functions → portal** y dele **Deploy**.
 - Cambia solo lo que se lee. Por dentro sigue igual: la página `entregas.html` (la usan la app instalada y los QR ya impresos), la clave `entregas` y las tablas `rem_*`.
 - Si vuelve a correr el 82, el 99 o el 100, corra otra vez el 101.
+
+### El cliente ve su cuenta: portal, fase 2 (102)
+Pegue `102-portal-cuentas.sql` en **SQL Editor → New query**, dele **Run** y revise que las 5 filas digan `true`. Va después del 101 y **antes** de publicar la página. Se puede repetir y no borra nada.
+- El cliente ve sus servicios y sus viajes a crédito de una vez, pero **sin precios ni deuda** hasta que un encargado de ese módulo toque **Portal → el cliente → Revisar cuenta → Mostrar**.
+- La aprobación se pierde si cambian la ficha, si quitan y vuelven a poner el módulo, o si le cambian el nombre a la empresa en el Llenadero.
+- Un servicio sin precio sale como «Precio por confirmar» y no suma en la deuda.
+- La fila «con sesión solo se llaman las 8 previstas» del 100 ya no aplica: ahora son 13 y las revisa el 102.
+- Si vuelve a correr el 100, corra otra vez el 101 y el 102.
+
+### El cliente reporta sus pagos: portal, fase 3 (103)
+Pegue `103-portal-pagos.sql` en **SQL Editor → New query**, dele **Run** y revise que las 4 filas digan `true`. Va después del 102 y **antes** de publicar la página. Se puede repetir y no borra nada.
+- Reportar **no baja la deuda**: baja cuando un encargado de ese módulo lo aprueba en **Portal → Pagos por revisar**. Ahí queda anotado en Servicios o en el Llenadero, de lo más viejo a lo más nuevo, y lo que sobre queda a favor.
+- Para deshacer un pago aprobado, anúlelo en Servicios o en el Llenadero, como siempre. El cliente lo ve «Anulado».
+- El efectivo no se reporta en el portal. La foto del comprobante es obligatoria y queda en la carpeta privada `portal-comprobantes`.
+- Después del 103, la fila «con sesión solo se llaman las 13 previstas» del 102 dice `false`: es normal, ahora son 21 y las revisa el 103.
+- Si vuelve a correr el 100, corra otra vez el 101, el 102 y el 103.

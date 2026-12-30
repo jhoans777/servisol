@@ -17,6 +17,24 @@
 .cl-mod h2 svg{width:24px;height:24px;color:var(--petroleo)}
 .cl-mod p{margin:10px 0 0;overflow-wrap:anywhere}
 .cl-mod .cl-prox{color:var(--tinta-suave);font-size:14.5px}
+.cl-mod [data-cta] .seg{margin-top:18px}
+.cl-mod [data-cta] .btn{margin-top:12px}
+.cl-mod [data-lista]{margin-top:10px}
+.cl-total{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 14px;margin:18px 0 0;padding:16px 18px;border-radius:18px;background:var(--petroleo-hondo);color:#fff}
+.cl-total[hidden]{display:none}
+.cl-total b{font:600 24px "Sora",sans-serif;font-variant-numeric:tabular-nums}
+.cl-dl{display:grid;gap:10px;margin:16px 0 0}
+.cl-dl div{display:flex;justify-content:space-between;gap:16px}
+.cl-dl dt{color:var(--tinta-suave);flex:none}
+.cl-dl dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere;min-width:0}
+.cl-h3{margin:20px 0 2px;font-size:15px}
+.cl-cancelar{padding:6px 0;color:var(--mal);font-weight:600;font-size:13.5px;text-align:right}
+.cl-mini{display:block;width:100%;max-height:220px;object-fit:contain;margin:6px 0 10px;border-radius:14px;background:var(--fondo)}
+.cl-mini[hidden]{display:none}
+#dlg-pago .btn--rojo,#dlg-pago [data-cerrar]{margin-top:10px}
+.cl-foto{margin-top:16px}
+.cl-foto img{display:block;width:100%;max-height:50vh;object-fit:contain;border-radius:14px;background:var(--fondo)}
+#dlg-serv .btn{margin-top:10px}
 .cl-ayuda{margin:22px 0 0;color:var(--tinta-suave);font-size:14.5px}
 .cl-wa{color:var(--pet-t);font-weight:600}
 .cl-enlace{border:0;background:none;padding:10px;font-family:inherit}
@@ -24,5 +42,5 @@
 .cl-pie a{color:var(--tinta-suave)}
 /* En las pantallas de entrar, la política va sobre la caja blanca */
 body:has(.entrar:not([hidden])) .cl-pie{background:var(--sup)}
-@media (min-width:760px){.cl-in{padding-top:40px}.cl-in h1{font-size:32px}.cl-mods{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+@media (min-width:760px){.cl-in{padding-top:40px}.cl-in h1{font-size:32px}
   body:has(.entrar:not([hidden])) .cl-pie{background:var(--petroleo-noche)}body:has(.entrar:not([hidden])) .cl-pie a{color:#9fd2d7}}

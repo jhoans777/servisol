@@ -14,6 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/zona.css">
 <link rel="stylesheet" href="css/usuarios.css">
+<link rel="stylesheet" href="css/cuenta.css">
 <link rel="stylesheet" href="css/portal.css">
 </head>
 <body>
@@ -62,6 +63,7 @@
       <button type="button" class="btn btn--rojo" data-nuevo>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Nuevo cliente</span></button>
     </header>
+    <section class="po-pagos" id="po-pagos" hidden></section>
     <div class="us-barra">
       <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
         <input id="po-buscar" placeholder="Buscar por nombre, NIT o persona" autocomplete="off" aria-label="Buscar cliente"></div>
@@ -89,6 +91,7 @@
 
 <script src="js/supabase.js"></script>
 <script src="js/zona.js"></script>
+<script src="js/portal/cuenta.js"></script>
 <script src="js/portal/app.js"></script>
 </body>
 </html>

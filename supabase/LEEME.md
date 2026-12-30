@@ -748,3 +748,8 @@ Pegue `104-firma-todos.sql` en **SQL Editor → New query**, dele **Run** y revi
 - «Mi firma» sale en el menú de la cuenta de todas las páginas. Cada quien usa solo la suya.
 - Sale sola en los recibos del Llenadero, Servicios y Parqueadero que imprima esa persona. Si no la ha registrado, queda la raya para firmar a mano.
 - Si vuelve a correr el 54 o el 92, corra otra vez el 104.
+
+### Nómina cuenta desde el 1 de enero de 2027 (105)
+Pegue `105-nomina-desde-enero.sql` en **SQL Editor → New query**, dele **Run** y revise que las 3 filas digan `true`. Va después del 62. Se puede repetir y no borra nada.
+- La primera quincena que sale pendiente es la del 1 al 15 de enero. Diciembre de 2026 se pagó por fuera de la página.
+- Si vuelve a correr el 51 o el 62, corra otra vez el 105.

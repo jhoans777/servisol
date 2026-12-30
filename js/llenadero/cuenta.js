@@ -10,7 +10,7 @@ window.LlenCuenta = (() => {
   const W = 215.9, H = 279.4, m = 14, A = W - 2 * m, der = W - m, FIN = H - 15;
   const plata = (n) => `$ ${num(n)}`;
   const fecha = (f) => String(f || '').split('-').reverse().join('/');
-  const PIE = 'Documento interno de Servisol Group. No reemplaza la factura electrónica de venta.';
+  const PIE = 'Documento interno de Servicom Industriales S.A.S. No reemplaza la factura electrónica de venta.';
 
   /* ---------- Piezas. h = { k: lápiz, y: renglón actual, pagina(): hoja nueva } ---------- */
   const cabe = (h, alto) => { if (h.y + alto > FIN) { h.pagina(); h.y = m; return false; } return true; };
@@ -143,7 +143,7 @@ window.LlenCuenta = (() => {
     }
     cabe(h, 30); h.y += 4;
     const an = A / 2, yl = h.y + 20;
-    [['RECIBIDO POR (SERVISOL GROUP)', m], ['ENTREGADO POR (CLIENTE)', m + an]].forEach(([t, x], i) => {
+    [['RECIBIDO POR (SERVICOM INDUSTRIALES)', m], ['ENTREGADO POR (CLIENTE)', m + an]].forEach(([t, x], i) => {
       k.texto(t, x + 2.5, h.y + 4, 6.4, true, SUAVE);
       k.linea(x + 10, yl, x + an - 10, yl, NEGRO, 0.25);
       const firma = !i && r.firma;

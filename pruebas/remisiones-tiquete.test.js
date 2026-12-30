@@ -16,7 +16,7 @@ test('58 mm: ningún renglón pasa de 32 letras; en 80 mm, de 42', () => {
 
 test('lleva todo lo de la remisión y la hora de Colombia', () => {
   const t = texto();
-  for (const x of ['SERVISOL GROUP', 'NIT', 'No. 4352', 'Provisional PROV-7F3A', '21 dic 2026', '2:05', '7:00', 'Obra: Vía Mamonal', 'AAA-111', '84.210', '7,5 m³', '1.200 galones', 'garita', 'Nombre:', 'C.C.:', 'No es factura de venta']) assert.ok(t.includes(x), x);
+  for (const x of ['SERVICOM INDUSTRIALES S.A.S.', 'NIT 900.614.330-6', 'SERVICIO', 'No. 4352', 'Provisional PROV-7F3A', '21 dic 2026', '2:05', '7:00', 'Obra: Vía Mamonal', 'AAA-111', '84.210', '7,5 m³', '1.200 galones', 'garita', 'Nombre:', 'C.C.:', 'No es factura de venta']) assert.ok(t.includes(x), x);
   assert.ok(!/COPIA|ANULADA|\$/.test(t));
   assert.ok(T.html(T.remision(d)).includes('<svg'));
 });
@@ -35,9 +35,17 @@ test('al reimprimir dice *** COPIA ***; el encabezado se puede cambiar', () => {
 test('letra sencilla: sin tildes, ñ, ³ ni °, y sigue cabiendo', () => {
   const l = T.sencillo(T.remision({ ...d, copia: true })), t = T.texto(l, 32);
   assert.ok(/^[\x20-\x7e\n]*$/.test(t));
-  for (const x of ['ENTREGA', 'Nandu de la Pena', '7,5 m3', '30o', '*** COPIA ***']) assert.ok(t.includes(x), x);
+  for (const x of ['SERVICIO', 'Nandu de la Pena', '7,5 m3', '30o', '*** COPIA ***']) assert.ok(t.includes(x), x);
   assert.ok(t.split('\n').every((x) => x.length <= 32));
   assert.ok(l.some((x) => x.qr === d.qr), 'el QR se conserva');
+});
+
+test('el logo va de primero, centrado y del mismo dibujo en el papel y en la pantalla', () => {
+  const L = require('../js/logo-termico.js'), b = Buffer.from(I.escpos(T.remision(d), 80)), i = b.indexOf(Buffer.from([0x1d, 0x76, 0x30, 0]));
+  assert.equal(L.ancho, 384, 'cabe en 58 y en 80 mm'); assert.equal(i, 8, 'antes que el texto'); assert.deepEqual([...b.slice(5, 8)], [0x1b, 0x61, 1]);
+  assert.deepEqual([b.readUInt16LE(i + 4) * 8, b.readUInt16LE(i + 6)], [L.ancho, L.alto]);
+  assert.ok(b.subarray(i + 8, i + 8 + L.ancho / 8 * L.alto).equals(Buffer.from(L.puntos, 'base64')));
+  assert.ok(T.html(T.remision(d)).includes(L.png)); assert.ok(!T.html(T.cierre({ consignaciones: [] })).includes('r-logo'), 'el cierre sigue igual');
 });
 
 test('puente de la impresora: bytes ESC/POS, y si el puente falla usa el navegador', async () => {
@@ -47,7 +55,7 @@ test('puente de la impresora: bytes ESC/POS, y si el puente falla usa el navegad
   assert.ok(Buffer.from(b).includes(Buffer.from([0x1d, 0x76, 0x30, 0])), 'el QR va como dibujo');
   assert.deepEqual([j.version, j.anchoMm, j.letras, j.qr], [1, 58, 32, d.qr]);
   const va = []; I.registrar({ nombre: 'prueba', imprimir: (x) => { va.push(JSON.parse(x)); } });
-  assert.equal(await I.imprimir(T.remision(d)), 'puente'); assert.equal(va[0].lineas[0].trim(), 'SERVISOL GROUP');
+  assert.equal(await I.imprimir(T.remision(d)), 'puente'); assert.equal(va[0].lineas[0].trim(), 'SERVICOM INDUSTRIALES S.A.S.');
   const antes = T.imprimir; let n = 0; T.imprimir = () => { n++; }; I.registrar({ imprimir: () => false });
   assert.equal(await I.imprimir(T.remision(d)), 'navegador'); assert.equal(n, 1); T.imprimir = antes; I.registrar(null);
 });

@@ -5,7 +5,7 @@
      2. ServisolImpresora.registrar({ nombre, imprimir })  ← imprimir recibe el mismo texto JSON
    `imprimir` devuelve (o promete) false si no pudo; entonces se usa el navegador.
    El JSON: { version: 1, anchoMm: 58, letras: 32, lineas: ['…'], qr: '…' | null, escpos: 'base64' }
-     escpos  son los bytes listos para mandar por Bluetooth (ESC/POS): letra CP850, negrilla, centrado, y el QR y la firma como dibujo.
+     escpos  son los bytes listos para mandar por Bluetooth (ESC/POS): letra CP850, negrilla, centrado, y el logo, el QR y la firma como dibujo.
              En 80 mm (DigitalPos DIG-E200I) termina cortando el papel; la de 58 mm no tiene cuchilla. */
 (function (raiz) {
   'use strict';
@@ -19,6 +19,12 @@
     const ancho = Math.ceil(w / 8), out = [0x1d, 0x76, 0x30, 0, ancho & 255, ancho >> 8, h & 255, h >> 8];
     for (let y = 0; y < h; y++) for (let b = 0; b < ancho; b++) { let v = 0; for (let i = 0; i < 8; i++) if (negro(b * 8 + i, y)) v |= 128 >> i; out.push(v); }
     return out;
+  };
+  // El logo (js/logo-termico.js) ya viene en puntos de 8 en 8. Si la página no lo cargó, el tiquete sale sin él
+  const dibujoLogo = () => {
+    const L = nodo ? require('./logo-termico.js') : raiz.LOGO_TERMICO; if (!L) return [];
+    const b = nodo ? Buffer.from(L.puntos, 'base64') : Uint8Array.from(atob(L.puntos), (c) => c.charCodeAt(0));
+    return dibujo(L.ancho, L.alto, (x, y) => b[y * L.ancho / 8 + (x >> 3)] & (128 >> (x & 7)));
   };
   const dibujoQr = (texto) => {
     const m = Q().matriz(texto), e = Math.max(3, Math.floor(200 / (m.length + 4))), n = (m.length + 4) * e;
@@ -39,6 +45,7 @@
   const escpos = (lista, anchoMm = 58) => {
     const w = T().anchoDe(anchoMm), out = [0x1b, 0x40, 0x1b, 0x74, 2]; // empezar de cero, letra CP850
     for (const r of lista) {
+      if (r.logo) { const l = dibujoLogo(); if (l.length) out.push(0x1b, 0x61, 1, ...l, 10, 0x1b, 0x61, 0); continue; }
       if (r.qr) { out.push(0x1b, 0x61, 1, ...dibujoQr(r.qr), 10, 0x1b, 0x61, 0); continue; }
       if (r.firma) { out.push(0x1b, 0x61, 1, ...dibujoFirma(r.firma), 0x1b, 0x61, 0); continue; }
       // La letra grande es solo más alta: así siguen cabiendo las mismas letras por renglón

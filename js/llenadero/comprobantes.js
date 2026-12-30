@@ -255,7 +255,7 @@
     k.caja(m, yF, A, M.altoFirmas, { r: 2.5, borde: BORDE });
 
     // Pie
-    k.texto('Documento de control interno de despacho de Servisol Group. No reemplaza la factura electrónica de venta.', m, Y(M.pie), M.etq - 0.2, false, SUAVE);
+    k.texto('Documento de control interno de despacho de Servicom Industriales S.A.S. No reemplaza la factura electrónica de venta.', m, Y(M.pie), M.etq - 0.2, false, SUAVE);
     if (copia) k.texto(copia, der, Y(M.pie), M.etq + 0.8, true, PET, 'right');
   };
   const dibujarHoja = (k, r, doble) => {

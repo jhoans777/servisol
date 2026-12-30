@@ -6,10 +6,10 @@
     nombre: 'Servisol Group',
     lineas: ['SERVICOM INDUSTRIALES S.A.S.', 'NIT 900.614.330-6', 'Br. Arroz Barato Cl 71 56 116', 'Zona Industrial Mamonal',
       'Cartagena, Bolívar', '3105017944 - 3105016930', '3105036080'],
-    // Remisión de despacho del Llenadero: solo datos de Servisol. Lo que esté vacío no se imprime.
+    // Papeles del Llenadero (remisión, comprobantes y cuentas de las empresas). Lo que esté vacío no se imprime.
     servisol: {
-      razon: 'Servisol Group S.A.S.', // razón social
-      nit: '900.438.941',
+      razon: 'SERVICOM INDUSTRIALES S.A.S.', // razón social: la misma en todos los recibos (Servisol Group es la marca)
+      nit: '900.614.330-6',
       direccion: 'Barrio Arroz Barato', // la del llenadero
       telefonos: ['310 501 7944'],
     },

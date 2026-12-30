@@ -5,6 +5,7 @@
      { raya: true }                      línea punteada
      { a: 'Efectivo', b: '$ 20.000' }    dato a la izquierda y valor a la derecha
      { qr: 'https://…' }                 código QR (necesita js/qr.js; en texto plano no sale)
+     { logo: true }                      el logo en blanco y negro (necesita js/logo-termico.js; en texto plano no sale)
      { firma: 'M x y L x y…' }           firma dibujada (necesita js/firma.js; en texto plano no sale)
    Plantillas:
      consignacion(d)  la que se grapa con la plata (lleva el código CON-LLEN-… o CON-PARQ-…)
@@ -18,6 +19,7 @@
   'use strict';
   const nodo = typeof module !== 'undefined' && module.exports;
   const EMPRESA = (nodo ? require('./empresa.js') : raiz.SERVISOL_EMPRESA) || { nombre: 'Servisol Group', lineas: [] };
+  const LOGO = () => (nodo ? require('./logo-termico.js') : raiz.LOGO_TERMICO);
   const ANCHO_MM = 58;
   const LETRAS = { 58: 32, 80: 42 };
   const TZ = { timeZone: 'America/Bogota' };
@@ -171,15 +173,15 @@
     ];
   };
 
-  /* La entrega (remisión): el tiquete que se le da al cliente.
+  /* El servicio (remisión): el tiquete que se le da al cliente.
      d: { numero, provisional, fecha, salida, cliente, direccion, ciudad, conductor, placa, km, items: [{ servicio, cantidad, unidad }],
           observaciones, recibe, cedula, firmada, lineas (encabezado de Ajustes), qr, copia, anulada } */
   const remision = (d) => [
-    { t: EMPRESA.nombre.toUpperCase(), c: true, g: true, n: true },
-    ...(d.lineas?.length ? d.lineas : [0, 1, 4].map((i) => EMPRESA.lineas?.[i]).filter(Boolean)).map((t) => ({ t, c: true })),
+    { logo: true },
+    ...(d.lineas?.length ? d.lineas : [0, 1, 4].map((i) => EMPRESA.lineas?.[i]).filter(Boolean)).map((t, i) => ({ t, c: true, ...(i ? {} : { n: true }) })),
     { raya: true },
     ...(d.copia ? [{ t: '*** COPIA ***', c: true, g: true, n: true }] : []),
-    { t: 'ENTREGA', c: true, n: true },
+    { t: 'SERVICIO', c: true, n: true },
     { t: d.numero ? `No. ${d.numero}` : d.provisional, c: true, g: true, n: true },
     ...(d.numero && d.provisional ? [{ t: `Provisional ${d.provisional}`, c: true }] : []),
     ...(d.numero ? [] : [{ t: 'Número provisional: el oficial se asigna al enviarse.', c: true }]),
@@ -212,7 +214,8 @@
     // Un dato largo va en su propio renglón; vacío, queda la raya para escribirlo a mano
     const dato = (a, b) => (b ? (`${a} ${b}`.length > LETRAS[80] ? [{ t: `${a}:` }, { t: b, n: true }] : [{ a, b }]) : [{ a, b: '____________________' }]);
     return [
-      { t: String(E.razon || EMPRESA.nombre).toUpperCase(), c: true, g: true, n: true },
+      { logo: true },
+      { t: String(E.razon || EMPRESA.nombre).toUpperCase(), c: true, n: true },
       ...(E.nit ? [{ t: `NIT ${E.nit}`, c: true, n: true }] : []),
       { t: 'LLENADERO DE AGUA', c: true, n: true },
       { t: [E.direccion, d.ciudad].filter(Boolean).join(' - '), c: true },
@@ -266,7 +269,7 @@
   };
   const texto = (lista, ancho = anchoDe(mmActual)) => lista.flatMap((r) => {
     if (r.raya) return ['-'.repeat(ancho)];
-    if (r.qr || r.firma) return [];
+    if (r.qr || r.firma || r.logo) return [];
     if (r.a != null) {
       const a = String(r.a), b = String(r.b ?? ''), hueco = ancho - a.length - b.length;
       return hueco >= 1 ? [a + ' '.repeat(hueco) + b] : [...partir(a, ancho), ...partir(b, ancho).map((x) => ' '.repeat(Math.max(0, ancho - x.length)) + x)];
@@ -288,7 +291,7 @@
     estilo();
     return `<div class="recibo"${mmActual >= 80 ? ' style="max-width:360px"' : ''}>${lista.map((r) => {
       const k = `${r.c ? ' r-c' : ''}${r.g ? ' r-g' : ''}${r.n ? ' r-n' : ''}`;
-      return r.raya ? '<hr>' : r.firma ? `<svg class="r-firma" viewBox="0 0 50 14" style="display:block;width:50mm;max-width:80%;margin:6px auto -8px" role="img" aria-label="Firma">${raiz.Firma ? raiz.Firma.svg(r.firma, 1, 1, 48, 12, 0.5, '#000') : ''}</svg>` : r.qr ? `<div class="r-qr" style="width:104px;margin:8px auto">${(nodo ? require('./qr.js') : raiz.ServisolQR).svg(r.qr)}</div>` : r.a != null ? `<div class="r-dos${k}"><span>${esc(r.a)}</span><span>${esc(r.b)}</span></div>` : `<div class="${k.trim()}">${String(r.t).trim() ? esc(r.t) : '&nbsp;'}</div>`;
+      return r.raya ? '<hr>' : r.logo ? (LOGO() ? `<img class="r-logo" src="${LOGO().png}" width="${LOGO().ancho}" height="${LOGO().alto}" alt="Servisol Group" style="display:block;width:48mm;max-width:100%;height:auto;margin:0 auto 6px">` : '') : r.firma ? `<svg class="r-firma" viewBox="0 0 50 14" style="display:block;width:50mm;max-width:80%;margin:6px auto -8px" role="img" aria-label="Firma">${raiz.Firma ? raiz.Firma.svg(r.firma, 1, 1, 48, 12, 0.5, '#000') : ''}</svg>` : r.qr ? `<div class="r-qr" style="width:104px;margin:8px auto">${(nodo ? require('./qr.js') : raiz.ServisolQR).svg(r.qr)}</div>` : r.a != null ? `<div class="r-dos${k}"><span>${esc(r.a)}</span><span>${esc(r.b)}</span></div>` : `<div class="${k.trim()}">${String(r.t).trim() ? esc(r.t) : '&nbsp;'}</div>`;
     }).join('')}</div>`;
   };
   // Los rollos de 80 mm imprimen 72 mm: con 68 mm de texto y los márgenes no se corta a los lados
@@ -301,7 +304,9 @@
     d.write(`<!doctype html><html><head><meta charset="utf-8"><style>@page { size: ${anchoMm}mm auto; margin: 2mm }body{margin:0;width:${anchoMm >= 80 ? 68 : anchoMm - 4}mm;font:${anchoMm >= 80 ? 11 : 10}px/1.35 Consolas,ui-monospace,monospace;color:#000}
       .recibo{all:unset;display:block;max-width:none!important}.r-c{text-align:center}.r-g{font-size:15px}.r-n{font-weight:700}.r-dos{display:flex;justify-content:space-between;gap:6px}.r-dos span:last-child{text-align:right}hr{border:0;border-top:1px dashed #000;margin:4px 0}</style></head><body>${html(lista)}</body></html>`);
     d.close();
-    setTimeout(() => { fr.contentWindow.focus(); fr.contentWindow.print(); setTimeout(() => fr.remove(), 60000); }, 100);
+    // El logo tiene que estar listo antes de abrir la impresión; si falla, sale sin él
+    const listo = Promise.all([...d.images].map((i) => i.decode().catch(() => {})));
+    setTimeout(async () => { await Promise.race([listo, new Promise((ok) => setTimeout(ok, 1500))]); fr.contentWindow.focus(); fr.contentWindow.print(); setTimeout(() => fr.remove(), 60000); }, 100);
   };
 
   const api = { ANCHO_MM, LETRAS, anchoDe, ancho, lugarDe, consignacion, cierre, remision, despacho, sencillo, diferencia, texto, html, imprimir, numero, plata };

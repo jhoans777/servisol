@@ -51,8 +51,9 @@
       letra(tam, true);
       p.splitTextToSize(limpio(b) || '-', W - M - x).forEach((l) => { p.text(l, W - M, y, { align: 'right' }); y += 4.6; });
     };
-    centro('Servisol Group', 16, true, 6);
-    (lineasDe(o).length ? lineasDe(o) : EMPRESA).forEach((l) => centro(l, 8.5, false, 3.9));
+    const L = window.LLEN_LOGO; // a color: js/llenadero/logo.js
+    p.addImage(L.datos, 'PNG', (W - 46) / 2, 4, 46, 46 * L.alto / L.ancho, 'logo', 'FAST'); y = 4 + 46 * L.alto / L.ancho + 5;
+    (lineasDe(o).length ? lineasDe(o) : EMPRESA).forEach((l, i) => centro(l, i ? 8.5 : 9.5, !i, i ? 3.9 : 4.4));
     y += 2; raya();
     centro(`SERVICIO ${titulo(r)}`, 14, true, 6);
     if (!r.numero) centro('Número provisional: el oficial se asigna al enviarse.', 8.5, false, 3.9);
@@ -101,11 +102,12 @@
   /* ---------- Imagen: respaldo para WhatsApp cuando el celular no comparte PDF ---------- */
   const imagen = async (r, o = {}) => {
     const ls = lista(r, o), mm = o.ajustes?.papel_mm || 58, w = TT.anchoDe(mm), E = 2, L = 9.65, H = 21, M0 = 14, qr = ls.find((x) => x.qr)?.qr;
-    const reng = ls.flatMap((x) => (x.qr ? [] : TT.texto([x], w).split('\n').map((t) => ({ t, n: x.n })))), lado = qr ? 130 : 0;
-    const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = (w * L + M0 * 2) * E; c.height = (reng.length * H + M0 * 2 + (qr ? lado + 14 : 0)) * E;
-    g.scale(E, E); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000'; g.textBaseline = 'top';
-    reng.forEach((x, i) => { g.font = `${x.n ? 700 : 400} 16px Consolas, "Roboto Mono", monospace`; [...x.t].forEach((l, j) => g.fillText(l, M0 + j * L, M0 + i * H)); });
-    if (qr) { const m = window.ServisolQR.matriz(qr), e = lado / m.length, x0 = (w * L + M0 * 2 - lado) / 2, y0 = reng.length * H + M0 + 7; m.forEach((f, j) => f.forEach((n, i) => { if (n) g.fillRect(x0 + i * e, y0 + j * e, e + 0.3, e + 0.3); })); }
+    const reng = ls.flatMap((x) => (x.qr || x.logo ? [] : TT.texto([x], w).split('\n').map((t) => ({ t, n: x.n })))), lado = qr ? 130 : 0;
+    const G = window.LOGO_TERMICO, aw = 230, ah = Math.round(aw * G.alto / G.ancho), top = M0 + ah + 10, dib = new Image(); dib.src = G.png; await dib.decode();
+    const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = (w * L + M0 * 2) * E; c.height = (reng.length * H + top + M0 + (qr ? lado + 14 : 0)) * E;
+    g.scale(E, E); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000'; g.textBaseline = 'top'; g.drawImage(dib, (w * L + M0 * 2 - aw) / 2, M0, aw, ah);
+    reng.forEach((x, i) => { g.font = `${x.n ? 700 : 400} 16px Consolas, "Roboto Mono", monospace`; [...x.t].forEach((l, j) => g.fillText(l, M0 + j * L, top + i * H)); });
+    if (qr) { const m = window.ServisolQR.matriz(qr), e = lado / m.length, x0 = (w * L + M0 * 2 - lado) / 2, y0 = reng.length * H + top + 7; m.forEach((f, j) => f.forEach((n, i) => { if (n) g.fillRect(x0 + i * e, y0 + j * e, e + 0.3, e + 0.3); })); }
     const b = await new Promise((ok) => c.toBlob(ok, 'image/png'));
     return new File([b], `${nombre(r)}.png`, { type: 'image/png' });
   };

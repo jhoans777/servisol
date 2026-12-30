@@ -126,7 +126,7 @@ test('remisión del Llenadero en 80 mm: datos, firma y nombres', () => {
   const d = { numero: '000123', fecha: '28/12/2026', entrega: '2:35 p. m.', salida: '', senor: 'Empresa de Ejemplo con un nombre bastante largo S.A.S.', ciudad: 'Cartagena', conductor: 'Conductor de Ejemplo con Nombre Muy Largo', placa: 'ABC123',
     m3: 10, valor: 80000, descripcion: 'Suministro de agua', observaciones: 'Vale 456', despacho: 'Ana Ejemplo' };
   const l = T.despacho(d), t = T.texto(l, 42);
-  tiene(t, ['SERVISOL GROUP S.A.S.', 'NIT 900.438.941', 'No. 000123', 'ABC123', '10 m³', '$ 80.000', 'Vale 456', 'Despachado por: Ana Ejemplo', 'Recibido por']);
+  tiene(t, ['SERVICOM INDUSTRIALES S.A.S.', 'NIT 900.614.330-6', 'No. 000123', 'ABC123', '10 m³', '$ 80.000', 'Vale 456', 'Despachado por: Ana Ejemplo', 'Recibido por']);
   assert.ok(t.split('\n').every((x) => x.length <= 42), 'cabe en 80 mm');
   assert.ok(!t.includes('Hora salida'), 'la hora vacía no sale');
   const suya = T.despacho({ ...d, firma: { trazos: 'M0 0L9 9', nombre: 'Ana Ejemplo' } });

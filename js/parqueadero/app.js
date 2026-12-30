@@ -1413,17 +1413,18 @@
     $('#sem-modo').hidden = !jefe; $$('#sem-modo [data-modo]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.modo === modoH)));
     if (document.activeElement !== $('#sem-mes')) $('#sem-mes').value = mes;
     $('#sem-acc').hidden = !jefe || !s; $$('#sem-acc [data-solo-semana]').forEach((b) => { b.hidden = largo; }); $$('#sem-acc [data-no-mes]').forEach((b) => { b.hidden = esMes; });
-    pintarPaleta();
+    pintarPaleta(); if (jefe) repSigue();
     if (!s) { ['#sem-hoy', '#sem-resumen'].forEach((x) => poner($(x), '')); cuadroH.clave = ''; return poner($('#sem-cuadro'), `<p class="vacio">${esc(errSem) || 'Cargando…'}</p>`); }
     const nom = (id) => s.personas.find((p) => p.id === id)?.nombre || 'otra persona';
     const cuenta = (a) => a.dia < hoy || s.personas.find((p) => p.id === a.persona)?.activa !== false; // lo futuro de quien ya no trabaja no cubre
     const idx = T.indice(s.agenda), av = jefe ? T.avisos(s.agenda, dias, nom, cuenta) : new Map();
-    const diasMes = T.diasDe(mes), listo = jefe && mesListo();
+    // Las cuentas son de lo que se ve: la quincena o, en Semana y Mes, el mes
+    const diasR = esQ ? dias : T.diasDe(mes), cuentasDe = esQ ? tit : nombreMes(mes), listo = jefe && mesListo();
     const filas = [...s.personas.filter((p) => p.empleado), ...s.personas.filter((p) => !p.empleado)];
-    const hayNov = listo && filas.some((p) => T.resumen(idx, p.id, diasMes).novedades), COLS = hayNov ? COLS_R : COLS_R.slice(0, -1);
+    const hayNov = listo && filas.some((p) => T.resumen(idx, p.id, diasR).novedades), COLS = hayNov ? COLS_R : COLS_R.slice(0, -1);
     const res = new Map(jefe ? filas.map((p) => {
       if (!listo) return [p.id, COLS.map(() => '…')];
-      const r = T.resumen(idx, p.id, diasMes);
+      const r = T.resumen(idx, p.id, diasR);
       return [p.id, COLS.map(([k]) => k === 'nov' ? `${r.V}·${r.P}·${r.F}${r.I ? ` +${r.I} inc.` : ''}` : String(r[k]))];
     }) : []);
 
@@ -1459,7 +1460,7 @@
       const fila = (p) => `<tr${p.id === yo.id ? ' class="yo"' : ''}><th scope="row" title="${esc(p.nombre)}">${jefe && p.activa ? `<button type="button" data-persona="${esc(p.id)}" aria-label="Agendar varios días a ${esc(p.nombre)}">${esc(conEmoji(p))}${doble(p)}</button>` : esc(conEmoji(p))}</th>${dias.map((d) => td(T.clave(p.id, d))).join('')}${jefe ? COLS.map((_, i) => td(`${p.id}|r${i}`)).join('') : ''}</tr>`;
       const dondeIba = cuadroH.vista === modoH + dias[0] ? $('.hs-rueda', caja)?.scrollLeft : null;
       escrito.delete(caja);
-      caja.innerHTML = !filas.length ? '<p class="vacio">No hay empleados ni celadores para agendar.</p>' : `<div class="tarjeta hs-caja"><div class="hs-rueda"><table class="hs hs--${modoH}${jefe ? ' hs--jefe' : ''}" style="--n:${dias.length}"><thead><tr><th class="hs__v"></th>${dias.map((d) => `<th scope="col" class="${d === hoy ? 'hoy' : ''}${letra(d) === 6 ? ' dom' : ''}">${LET[letra(d)]}<br>${Number(d.slice(8))}</th>`).join('')}${jefe ? COLS.map(([k, t, n]) => `<th scope="col" class="rs rs--${k}" title="${n} en ${nombreMes(mes)}">${t}</th>`).join('') : ''}</tr></thead>
+      caja.innerHTML = !filas.length ? '<p class="vacio">No hay empleados ni celadores para agendar.</p>' : `<div class="tarjeta hs-caja"><div class="hs-rueda"><table class="hs hs--${modoH}${jefe ? ' hs--jefe' : ''}" style="--n:${dias.length}"><thead><tr><th class="hs__v"></th>${dias.map((d) => `<th scope="col" class="${d === hoy ? 'hoy' : ''}${letra(d) === 6 ? ' dom' : ''}">${LET[letra(d)]}<br>${Number(d.slice(8))}</th>`).join('')}${jefe ? COLS.map(([k, t, n]) => `<th scope="col" class="rs rs--${k}" title="${n}: ${cuentasDe}">${t}</th>`).join('') : ''}</tr></thead>
         <tbody>${filas.map(fila).join('')}</tbody>
         ${jefe ? `<tfoot><tr><th scope="row">Estado del día</th>${dias.map((d) => td(`e|${d}`)).join('')}${COLS.map(() => '<td class="rs"></td>').join('')}</tr></tfoot>` : ''}</table></div></div>`;
       const rueda = $('.hs-rueda', caja), h = rueda && $('thead .hoy', rueda);
@@ -1476,8 +1477,8 @@
     poner($('#sem-resumen'), (lav.length ? `<details class="alerta hor-av"${$('#sem-resumen .hor-av')?.open ? ' open' : ''}><summary>${plural(lav.length, 'aviso', 'avisos')} del horario</summary>${lav.slice(0, 30).map(([d, t]) => `<p>${esc(fechaLarga(d))} · ${esc(t)}</p>`).join('')}${lav.length > 30 ? `<p>Y ${lav.length - 30} más.</p>` : ''}</details>` : '')
       + (leyenda ? `<div class="ley">${leyenda}</div>` : '')
       + (jefe && !s.horarios.length ? '<div class="tarjeta"><div class="paso"><b>Primero, los turnos de las 24 horas</b></div><p class="nota nota--0">Para usar la paleta, cree los de 12 horas: Día y Noche. Después puede cambiarlos en Editar turnos.</p><div class="sem-acc sem-acc--2"><button type="button" class="btn btn--pet" data-preparar="2">2 turnos de 12 horas</button><button type="button" class="btn btn--claro" data-preparar="3">3 turnos de 8 horas</button></div></div>' : '')
-      + (jefe && filas.length ? `<div class="res-movil"><h2 class="t-sec">Resumen de ${nombreMes(mes)}</h2><div class="tarjeta hs-caja"><table class="res"><thead><tr><th></th>${COLS.map(([, t, n]) => `<th scope="col" title="${n}">${t}</th>`).join('')}</tr></thead><tbody>${filas.map((p) => `<tr><th scope="row">${esc(conEmoji(p))}</th>${res.get(p.id).map((v, i) => `<td${esTotal(i) ? ' class="rs--t"' : ''}>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
-        <p class="nota nota--0">Un día queda en OK con 1 persona de día y 2 de noche: una en el parqueadero y otra en la bomba. Los sábados, domingos, festivos, 24 y 31 de diciembre va también una de día en la bomba (☀️). En cada puesto va una sola persona a la vez, sea empleado o celador: si hay dos, el día sale en rojo con «Dos». Toque el Estado del día para llenar o cambiar los puestos. Las cuentas son de ${nombreMes(mes)}; cada turno suma completo en el día en que empieza, y quien hace dos turnos el mismo día suma 2. 👮 ⛽ es el celador de la bomba (Servi 10).${usados.has('C1') || usados.has('C3') ? ' 👮 P es un celador en el parqueadero: ya no se pone, solo sale en los días que lo tenían.' : ''}${usados.has('X') ? ' Los turnos de otra duración también suman en Turnos.' : ''}</p>` : '')
+      + (jefe && filas.length ? `<div class="res-movil"><h2 class="t-sec">Resumen ${esQ ? 'del' : 'de'} ${cuentasDe}</h2><div class="tarjeta hs-caja"><table class="res"><thead><tr><th></th>${COLS.map(([, t, n]) => `<th scope="col" title="${n}">${t}</th>`).join('')}</tr></thead><tbody>${filas.map((p) => `<tr><th scope="row">${esc(conEmoji(p))}</th>${res.get(p.id).map((v, i) => `<td${esTotal(i) ? ' class="rs--t"' : ''}>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
+        <p class="nota nota--0">Un día queda en OK con 1 persona de día y 2 de noche: una en el parqueadero y otra en la bomba. Los sábados, domingos, festivos, 24 y 31 de diciembre va también una de día en la bomba (☀️). En cada puesto va una sola persona a la vez, sea empleado o celador: si hay dos, el día sale en rojo con «Dos». Toque el Estado del día para llenar o cambiar los puestos. Las cuentas son ${esQ ? 'del' : 'de'} ${cuentasDe}; cada turno suma completo en el día en que empieza, y quien hace dos turnos el mismo día suma 2. 👮 ⛽ es el celador de la bomba (Servi 10).${usados.has('C1') || usados.has('C3') ? ' 👮 P es un celador en el parqueadero: ya no se pone, solo sale en los días que lo tenían.' : ''}${usados.has('X') ? ' Los turnos de otra duración también suman en Turnos.' : ''}</p>` : '')
       + (jefe && !s.personas.some((p) => p.celador) ? '<p class="nota nota--0">Para agendar celadores, créelos en <a href="usuarios.html">Usuarios</a> con el puesto Celador.</p>' : ''));
 
     // Jefe: quién está disponible hoy. Los demás: su semana, día por día
@@ -1508,7 +1509,13 @@
      Se pide solo al abrirlo (y al cambiar el horario si está abierto): el repaso de cada minuto no lo toca.
      Lo que cuenta es lo que diga el servidor (parq_quincena, archivo 62): aquí solo se muestra. */
   let rep = null, repDatos = null, repError = '', turnoRep = 0, tRep = 0; // rep: { mes: 'AAAA-MM', q: 1 | 2 }
-  const repDeHoy = () => { const h = hoyStr(); return { mes: h.slice(0, 7), q: Number(h.slice(8)) <= 15 ? 1 : 2 }; };
+  // El reporte sigue a la quincena que se ve en el horario; en él se puede escoger otra, hasta que se cambie de fecha arriba
+  let repDe = '';
+  const repSigue = () => {
+    const v = modoH === 'quincena' ? quiH : modoH === 'mes' ? { mes: mesH, q: 1 } : qDe(masDias(elLunes(), 3)), k = v.mes + v.q;
+    if (k === repDe) return;
+    repDe = k; rep = { ...v }; repDatos = null; if ($('#sem-quincena').open) cargarRep();
+  };
   const repArgs = () => { const [a, m] = rep.mes.split('-').map(Number); return { p_anio: a, p_mes: m, p_quincena: rep.q }; };
   const repTitulo = (r = repDatos) => `${Number(r.desde.slice(8))} al ${Number(r.hasta.slice(8))} de ${nombreMes(r.desde.slice(0, 7))}`;
   const repCambio = () => { if (!$('#sem-quincena')?.open) return; clearTimeout(tRep); tRep = setTimeout(async () => { await cola; cargarRep(); }, 1200); };
@@ -1949,7 +1956,7 @@
       caja.addEventListener('pointerover', (e) => { if (arrastra && e.buttons === 1) pinta(e.target.closest('[data-celda]')); else arrastra = false; });
       document.addEventListener('pointerup', () => { arrastra = false; });
       $('#sem-quincena').hidden = false;
-      $('#sem-quincena').addEventListener('toggle', () => { if ($('#sem-quincena').open) { rep ||= repDeHoy(); cargarRep(); } });
+      $('#sem-quincena').addEventListener('toggle', () => { if ($('#sem-quincena').open) { repSigue(); cargarRep(); } });
       $('#sem-quincena').addEventListener('change', (e) => { if (e.target.id === 'rep-mes' && /^20\d{2}-\d{2}$/.test(e.target.value)) irRep({ ...rep, mes: e.target.value }); });
       $('#sem-mes').addEventListener('change', (e) => {
         const m = e.target.value; if (!/^20\d{2}-\d{2}$/.test(m)) return;

@@ -36,3 +36,9 @@ test('placas parecidas: un solo error, no más', () => {
   for (const [a, b] of [['CAS060', 'CAS06O'], ['CAS060', 'CSA060'], ['CAS060', 'CAS0660'], ['CAS060', 'CAS06'], ['CAS060', 'BAS060']]) assert.ok(C.parecidas(a, b) && C.parecidas(b, a), a + ' ' + b);
   for (const [a, b] of [['CAS060', 'CAS060'], ['CAS060', 'CAS172'], ['CAS060', 'BAT060'], ['R4045', 'ABC123'], ['CAS', 'CAT']]) assert.ok(!C.parecidas(a, b), a + ' ' + b);
 });
+
+test('Horarios: el cuadro y el reporte de Nómina son de la quincena que se ve', () => {
+  const a = require('fs').readFileSync(require('path').join(__dirname, '..', 'js/parqueadero/app.js'), 'utf8'), ok = require('node:assert').ok;
+  ok(a.includes('const diasR = esQ ? dias : T.diasDe(mes)') && a.includes('const r = T.resumen(idx, p.id, diasR);'), 'no suma el mes en Quincena');
+  ok(a.includes("const v = modoH === 'quincena' ? quiH") && a.includes('if (jefe) repSigue();') && !a.includes('repDeHoy'), 'el reporte no abre en la quincena de hoy');
+});

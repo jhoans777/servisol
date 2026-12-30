@@ -1,0 +1,38 @@
+/* Servisol Group · Portal de clientes (pantalla interna). Va encima de zona.css y usuarios.css */
+.po-fila__m{display:flex;flex-wrap:wrap;gap:6px}
+.po-modulo{display:grid;gap:10px;padding:12px;border-radius:14px;box-shadow:inset 0 0 0 1px var(--linea)}
+.po-modulo:has(>.us-casilla input:checked){box-shadow:inset 0 0 0 2px var(--petroleo)}
+.po-modulo>.us-casilla,.po-modulo>.us-casilla:has(input:checked){box-shadow:none;background:none;padding:0;font-size:15px}
+.po-modulo--ajeno{opacity:.75}
+.po-modulos{display:grid;gap:10px}
+.po-ficha{display:grid;gap:8px;min-width:0}
+.po-ficha[hidden]{display:none}
+.po-ficha__sel{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:var(--tinte);font-size:14.5px;overflow-wrap:anywhere}
+.po-ficha__sel small{display:block;color:var(--tinta-suave)}
+.po-ficha__res{display:grid;gap:2px;max-height:228px;overflow-y:auto;border-radius:12px;box-shadow:inset 0 0 0 1px var(--borde)}
+.po-ficha__res:empty{display:none}
+.po-ficha__res button,.po-ficha__res p{margin:0;padding:11px 12px;border:0;background:none;text-align:left;font-size:14.5px;color:var(--tinta);overflow-wrap:anywhere}
+.po-ficha__res button+button{border-top:1px solid var(--sep)}
+.po-ficha__res button:disabled{color:var(--tinta-suave)}
+.po-ficha__res button small{display:block;color:var(--tinta-suave);font-size:12.5px}
+.po-ficha__res .po-ficha__nueva{color:var(--pet-t);font-weight:600}
+@media (hover:hover){.po-ficha__res button:not(:disabled):hover{background:var(--sobre)}}
+.po-linea{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.po-personas{display:grid;gap:10px}
+.po-persona{display:grid;gap:8px;padding:12px;border-radius:14px;box-shadow:inset 0 0 0 1px var(--linea)}
+.po-persona__c{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.po-persona__c>div{min-width:0;overflow-wrap:anywhere}
+.po-persona b{display:block}
+.po-persona small{color:var(--tinta-suave)}
+.po-persona details summary{cursor:pointer;color:var(--pet-t);font-weight:600;font-size:13.5px}
+.po-persona details form{display:grid;gap:8px;margin-top:8px}
+.po-persona details .btn{justify-self:start}
+.po-clave{display:grid;gap:14px;padding:18px;border-radius:16px;background:var(--tinte)}
+.po-clave dl{display:grid;gap:12px;margin:0}
+.po-clave dt{font-size:13px;color:var(--tinta-suave)}
+.po-clave dd{margin:2px 0 0;font:600 22px "Sora",sans-serif;overflow-wrap:anywhere;user-select:all}
+.po-hist{display:grid;gap:0;margin:0;padding:0;list-style:none;font-size:13.5px}
+.po-hist li{padding:9px 0;border-top:1px solid var(--sep)}
+.po-hist small{display:block;color:var(--tinta-suave)}
+.po-usuario{display:flex;gap:8px}
+.po-usuario .btn{flex:none;height:46px}

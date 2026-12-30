@@ -31,6 +31,7 @@ window.Zona = (() => {
     nomina: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
     servi10: '<path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h14M8 7h4v4H8zM15 9h1.5A1.5 1.5 0 0 1 18 10.5V16a1.5 1.5 0 0 0 3 0V8l-3-3"/>',
     usuarios: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
+    portal: '<circle cx="8" cy="8" r="3.5"/><path d="M2 20a6 6 0 0 1 12 0M14 5h7v9h-4l-2.5 2.5V14"/>',
     ok: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
   };
   const iconos = (propios = {}) => { const T = { ...IC, ...propios }; return (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${T[n] || ''}</svg>`; };
@@ -179,7 +180,7 @@ window.Zona = (() => {
   };
 
   /* ---------- Barra superior ---------- */
-  const APPS = [['llenadero', 'Llenadero'], ['parqueadero', 'Parqueadero'], ['remisiones', 'Entregas'], ['nomina', 'Nómina'], ['servi10', 'Servi 10']];
+  const APPS = [['llenadero', 'Llenadero'], ['parqueadero', 'Parqueadero'], ['remisiones', 'Entregas'], ['nomina', 'Nómina'], ['servi10', 'Servi 10'], ['portal', 'Clientes']];
   // Barra oscura del administrador y los gerentes. `actual`: la app de esta página. `der`: lo que va a la derecha.
   const barraAdmin = (yo, actual, der = '') => {
     const admin = yo.rol === 'admin', tiene = (a) => admin || a === actual || (yo.apps || []).includes(a);
@@ -253,7 +254,7 @@ window.Zona = (() => {
     return { dlg, abrir, pie };
   };
 
-  // Inicio, Servi 10, Nómina y Usuarios no trabajan sin señal: si alguien los abre así, sale un aviso con «Reintentar» (sw-internet.js)
+  // Inicio, Servi 10, Nómina, Usuarios y Clientes no trabajan sin señal: si alguien los abre así, sale un aviso con «Reintentar» (sw-internet.js)
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw-internet.js', { scope: './' }).catch(() => {});
 
   return { $, $$, esc, soloNum, num, plata, TZ, hoyStr, hora, cuando, plural, sinTildes, hoyLargo,

@@ -45,6 +45,7 @@
         <p class="ingreso__estado" role="alert"></p>
         <button class="btn btn--rojo ingreso__btn" type="submit">Ingresar</button>
         <button class="ingreso__enlace" type="button" data-ir="recuperar">¿Olvidó su contraseña?</button>
+        <a class="ingreso__enlace" href="clientes.html">Soy cliente: entrar a mi cuenta →</a>
       </form>
 
       <form class="ingreso__vista" data-vista="recuperar" novalidate hidden>
@@ -116,6 +117,7 @@
     nomina: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/><path d="M8 6V4h8v2"/>',
     servi10: '<path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h14M8 7h4v4H8zM15 9h1.5A1.5 1.5 0 0 1 18 10.5V16a1.5 1.5 0 0 0 3 0V8l-3-3"/>',
     usuarios: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
+    portal: '<circle cx="8" cy="8" r="3.5"/><path d="M2 20a6 6 0 0 1 12 0M14 5h7v9h-4l-2.5 2.5V14"/>',
     lapiz: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/>',
     ojo: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   };
@@ -126,6 +128,7 @@
     { id: 'remisiones', nombre: 'Entregas', titulo: 'Entregas', txt: 'Salidas de los vehículos, kilometraje y entregas a los clientes.', listo: 'entregas.html' },
     { id: 'nomina', nombre: 'Nómina', titulo: 'Nómina de empleados', txt: 'Datos del personal, pagos y novedades.', listo: 'nomina.html' },
     { id: 'servi10', nombre: 'Servi 10', titulo: 'EDS Servi 10', txt: 'Bomberos, turnos y nómina de la estación de servicio.', listo: 'servi10.html' },
+    { id: 'portal', nombre: 'Clientes', titulo: 'Portal de clientes', txt: 'Las cuentas con las que sus clientes entran a la página.', listo: 'portal.html' },
   ];
   let adm = null, hub = null, tablero = null, portal = null;
   const html = document.documentElement;
@@ -264,8 +267,8 @@
      No pide datos del negocio: solo su perfil y, a los del parqueadero, su próximo turno. */
   const puestosDe = (p) => {
     const apps = p.apps || [];
-    // Nómina y Servi 10 son solo para gerentes: a un empleado esas páginas no lo dejan entrar
-    const l = MODULOS.filter((m) => apps.includes(m.id) && (p.rol === 'gerente' || !['nomina', 'servi10'].includes(m.id)));
+    // Nómina, Servi 10 y el Portal de clientes son solo para gerentes: a un empleado esas páginas no lo dejan entrar
+    const l = MODULOS.filter((m) => apps.includes(m.id) && (p.rol === 'gerente' || !['nomina', 'servi10', 'portal'].includes(m.id)));
     return p.rol === 'gerente' ? [...l, { id: 'usuarios', titulo: 'Usuarios / Mi equipo', txt: 'Cree a los empleados de sus puestos, cambie claves y bloquee cuentas.', listo: 'usuarios.html' }] : l;
   };
   const construirPortal = () => {

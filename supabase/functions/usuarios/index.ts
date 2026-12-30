@@ -20,9 +20,10 @@ const URL = Deno.env.get('SUPABASE_URL')!;
 const secretas = (() => { try { return JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}'); } catch { return {}; } })();
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || secretas.default || Object.values(secretas)[0] as string;
 const DOMINIO_CEDULA = 'personal.servisol.com';
-const APPS_VALIDAS = ['llenadero', 'parqueadero', 'remisiones', 'nomina', 'servi10'];
-// Tienen salarios: solo los gerentes pueden tenerlos (nunca un empleado)
-const SOLO_GERENTES = ['nomina', 'servi10'];
+const APPS_VALIDAS = ['llenadero', 'parqueadero', 'remisiones', 'nomina', 'servi10', 'portal'];
+// Nómina y Servi 10 tienen salarios; «portal» crea las cuentas de los clientes. Solo los gerentes pueden
+// tenerlos (nunca un empleado) y solo el administrador los da o los quita.
+const SOLO_GERENTES = ['nomina', 'servi10', 'portal'];
 const PUESTOS = [...APPS_VALIDAS, 'celador'];
 const ZONAS_VALIDAS = ['llenadero', 'parqueadero', 'remisiones', 'proyecto', 'administracion'];
 const ZONA_APP: Record<string, string | null> = { llenadero: 'llenadero', parqueadero: 'parqueadero', remisiones: 'remisiones', proyecto: null, administracion: null };

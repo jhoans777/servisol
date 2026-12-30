@@ -12,7 +12,8 @@
   const ocultarCedula = (c) => (c ? `CC ••••${String(c).slice(-4)}` : '');
   const fecha = (f) => (f ? new Date(f).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
-  const PUESTOS = { llenadero: 'Llenadero de agua', parqueadero: 'Parqueadero', remisiones: 'Entregas (conductor)', nomina: 'Nómina (solo gerentes)', servi10: 'EDS Servi 10 (solo gerentes)', celador: '👮 Celador' };
+  const PUESTOS = { llenadero: 'Llenadero de agua', parqueadero: 'Parqueadero', remisiones: 'Entregas (conductor)', nomina: 'Nómina (solo gerentes)', servi10: 'EDS Servi 10 (solo gerentes)', portal: 'Portal de clientes (solo gerentes)', celador: '👮 Celador' };
+  const SOLO_ADMIN = ['nomina', 'servi10', 'portal']; // los da y los quita solo el administrador, y solo a gerentes
   const soloCelador = (apps) => apps?.length === 1 && apps[0] === 'celador'; // no entra a la app
   // Modalidad de pago: vive en la ficha de Nómina. Se guarda con usuario_guardar_pago (supabase/62), que revisa el permiso
   const MODALIDADES = { fijo: 'Fijo mensual', diario: 'Trabajador diario', proyecto: 'Temporal (por días, con fechas)', por_turno: 'Por turno' };
@@ -38,7 +39,7 @@
   let sb = null, yo = null, usuarios = [], sel = null; // sel: id del usuario abierto, 'nuevo' o null
   const filtro = { nivel: 'todos', puesto: '', texto: '' };
   const esAdm = () => yo?.rol === 'admin';
-  const misPuestos = () => (esAdm() ? Object.keys(PUESTOS) : [...(yo?.apps || []).filter((a) => PUESTOS[a] && a !== 'nomina' && a !== 'servi10'), ...(yo?.apps?.includes('parqueadero') ? ['celador'] : [])]);
+  const misPuestos = () => (esAdm() ? Object.keys(PUESTOS) : [...(yo?.apps || []).filter((a) => PUESTOS[a] && !SOLO_ADMIN.includes(a)), ...(yo?.apps?.includes('parqueadero') ? ['celador'] : [])]);
 
   /* ---------- Utilidades de interfaz ---------- */
   let tAviso = 0;
@@ -346,8 +347,8 @@
     const fd = new FormData(f), rol = fd.get('rol'), c = $('input[name="apps"][value="celador"]', f);
     if (c) { c.closest('label').hidden = rol === 'gerente'; if (rol === 'gerente') c.checked = false; }
     // Nómina tiene salarios: solo un gerente puede tenerla (y solo el administrador la asigna)
-    // Igual Servi 10: tiene salarios de los bomberos
-    ['nomina', 'servi10'].forEach((k) => {
+    // Igual Servi 10 (salarios de los bomberos) y el Portal (cuentas de los clientes)
+    SOLO_ADMIN.forEach((k) => {
       const n = $(`input[name="apps"][value="${k}"]`, f);
       if (n) { n.closest('label').hidden = rol === 'empleado'; if (rol === 'empleado') n.checked = false; }
     });

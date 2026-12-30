@@ -704,3 +704,19 @@ Archivo `99-agua-entregas-llenadero.sql`. Va después del 98. Se puede repetir; 
 - **Al gerente de Entregas** le sale en **En vivo** si el carro salió sin anotar la carga, si entregó otra cantidad (1 m³ o más) o si cargó para una entrega cancelada.
 
 Si vuelve a correr el 76, corra otra vez el 99 al final.
+
+### Portal de Clientes: perfiles e ingreso (100)
+Primero haga la **fase 0**: `portal-fase-0/LEEME.md` (cierra la tabla vieja, el registro público y `nom_registrado`). Después, en este orden y **antes** de publicar la página:
+1. `100-portal-clientes.sql` (va después del 99; se puede repetir; no borra datos): péguelo completo en **SQL Editor → New query**, dele **Run** y revise que la última consulta muestre `true` en todas las filas.
+2. **Edge Functions → Deploy a new function → Via Editor**. Nombre: `portal` (exactamente así). Pegue todo `functions/portal/index.ts` y dele **Deploy**. Después, en su pestaña **Settings**, apague **Verify JWT with legacy secret** (queda encendido solo; así rechaza a todos) y guarde: debe quedar igual que `usuarios`.
+3. **Edge Functions → usuarios**: pegue de nuevo `functions/usuarios/index.ts` y dele **Deploy**. Sin eso no se puede dar el permiso **Portal de clientes**.
+4. Repita `portal-fase-0/4-revision.sql`: todo en `true`.
+
+- **Quién maneja los perfiles**: el administrador, y los gerentes a los que él les dé **Portal de clientes** en Usuarios. Un gerente solo activa los módulos que maneja; los datos, las personas y la suspensión de un cliente las toca quien maneja todos los módulos de ese cliente.
+- **Módulos**: casillas Entregas y Llenadero, al menos una. Cada una se conecta con la ficha que ya existe allá, y esa ficha no puede ser de dos clientes. Parqueadero queda listo, sin encender.
+- **Usuario**: es de cada persona (su cédula, o el NIT si entra una sola). No se cambia: se crea otro acceso y se suspende el viejo.
+- **Contraseña temporal**: se muestra una sola vez, vence en 72 horas y al entrar el cliente pone la suya.
+- **Suspender**: no borra nada. Desde ese momento no recibe datos, se bloquea la cuenta y se cierran sus sesiones. Al reactivar entra con su misma contraseña.
+- **El cliente entra** por `clientes.html` o por **Ingresar → Soy cliente**. Por ahora ve su empresa y sus módulos; las cuentas llegan en la fase 2.
+
+**Pendiente para la fase 2:** antes de activarle la cuenta a un cliente, el panel debe avisar si tiene **entregas sin precio**, porque no suman en lo que debe y vería un saldo que no es. La cuenta se le muestra solo después de revisarla.

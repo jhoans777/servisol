@@ -100,9 +100,9 @@ test('los avisos del Parqueadero siguen, uno solo por aviso, y no dependen de la
   await assert.rejects(trabajador('sw.js', 'llenadero.html', { red: () => ({ ok: false, status: 500 }) }).lanzar('install'), 'en las otras, una copia incompleta no reemplaza a la buena');
 });
 
-test('Inicio, Servi 10, Nómina y Usuarios: aviso con «Reintentar», y las demás páginas no pasan por ahí', async () => {
+test('Inicio, Servi 10, Nómina, Usuarios y las del Portal: aviso con «Reintentar», y las demás páginas no pasan por ahí', async () => {
   const t = trabajador('sw-internet.js', '', { red: () => { throw new TypeError('Failed to fetch'); } }), ir = (p) => t.lanzar('fetch', { request: { method: 'GET', mode: 'navigate', url: 'https://x.test/' + p } });
-  for (const p of ['', 'index.html#hub', 'servi10.html', 'nomina.html', 'usuarios.html']) { const x = await (await ir(p)).text(); assert.ok(x.includes('Esta sección necesita internet.') && x.includes('Reintentar'), p); }
+  for (const p of ['', 'index.html#hub', 'servi10.html', 'nomina.html', 'usuarios.html', 'portal.html', 'clientes.html']) { const x = await (await ir(p)).text(); assert.ok(x.includes('Esta sección necesita internet.') && x.includes('Reintentar'), p); }
   for (const p of ['entregas.html', 'llenadero.html', 'parqueadero.html']) assert.equal(await ir(p), undefined, p);
   assert.equal(await t.lanzar('fetch', { request: { method: 'GET', mode: 'cors', url: 'https://x.test/js/zona.js' } }), undefined);
   assert.ok(leer('js/zona.js').includes("register('sw-internet.js', { scope: './' })"));

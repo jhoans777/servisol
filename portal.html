@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Portal de clientes · Servisol Group</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b4f56">
+<script src="js/tema.js"></script>
+<link rel="icon" href="img/favicon.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/zona.css">
+<link rel="stylesheet" href="css/usuarios.css">
+<link rel="stylesheet" href="css/portal.css">
+</head>
+<body>
+
+<div class="cargando" id="cargando" role="status"><img src="img/logo-servisol-nav.png" alt="" width="1120" height="450"><span>Cargando…</span></div>
+
+<!-- Entrar -->
+<main class="entrar" id="entrar" hidden>
+  <div class="entrar__arriba">
+    <img src="img/logo-servisol-nav.png" alt="Servisol Group" width="1120" height="450">
+    <h1>Portal de clientes</h1>
+    <p>Administración y gerencia</p>
+  </div>
+  <form class="entrar__caja" id="form-entrar" novalidate>
+    <label for="en-usuario">Correo o cédula</label>
+    <input id="en-usuario" class="campo campo--grande" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+    <label for="en-clave">Contraseña</label>
+    <div class="clave">
+      <input id="en-clave" class="campo campo--grande" type="password" autocomplete="current-password" required>
+      <button type="button" class="clave__ver" data-ver="en-clave" aria-label="Mostrar contraseña">Ver</button>
+    </div>
+    <p class="estado" role="alert"></p>
+    <button type="submit" class="btn btn--rojo btn--bloque">Ingresar</button>
+    <a class="entrar__volver" href="clientes.html">¿Es cliente de Servisol? Entre por aquí →</a>
+  </form>
+</main>
+
+<!-- Sin permiso -->
+<main class="sinpermiso" id="sinpermiso" hidden>
+  <img src="img/logo-servisol-nav.png" alt="Servisol Group" width="1120" height="450">
+  <h1>No tiene el permiso «Portal de clientes»</h1>
+  <p>Lo asigna el administrador en Usuarios, solo a gerentes.</p>
+  <button type="button" class="btn btn--claro" data-salir>Cerrar sesión</button>
+  <a class="entrar__volver" href="index.html">← Volver a la página de Servisol</a>
+</main>
+
+<!-- Aplicación -->
+<div class="app" id="app" hidden>
+  <nav class="adm" id="adm" aria-label="Administración"></nav>
+  <div class="contenido us">
+    <header class="us-cab">
+      <div>
+        <h1>Clientes con acceso</h1>
+        <p>Las cuentas con las que sus clientes entran a la página. Nadie se registra solo: las crea usted.</p>
+      </div>
+      <button type="button" class="btn btn--rojo" data-nuevo>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Nuevo cliente</span></button>
+    </header>
+    <div class="us-barra">
+      <div class="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        <input id="po-buscar" placeholder="Buscar por nombre, NIT o persona" autocomplete="off" aria-label="Buscar cliente"></div>
+      <div class="us-filtros" id="po-filtros" role="group" aria-label="Filtrar"></div>
+    </div>
+    <main class="us-lista" id="po-lista" aria-live="polite"></main>
+  </div>
+</div>
+
+<dialog class="dlg ficha" id="ficha" aria-label="Cliente"></dialog>
+
+<dialog class="dlg dlg--chico" id="dlg-preg">
+  <form class="dlg__caja" method="dialog">
+    <h2 id="pr-t"></h2>
+    <p id="pr-txt"></p>
+    <div id="pr-extra" hidden><label for="pr-motivo">Motivo <small class="opc">(queda en el historial; el cliente no lo ve)</small></label><input id="pr-motivo" class="campo" maxlength="200" autocomplete="off"></div>
+    <div class="dlg__acc">
+      <button value="no" class="btn btn--claro">Cancelar</button>
+      <button value="si" class="btn btn--rojo" id="pr-si">Sí</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="aviso" id="aviso" role="status" aria-live="polite" hidden></div>
+
+<script src="js/supabase.js"></script>
+<script src="js/zona.js"></script>
+<script src="js/portal/app.js"></script>
+</body>
+</html>

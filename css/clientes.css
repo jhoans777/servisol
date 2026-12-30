@@ -1,0 +1,28 @@
+/* Servisol Group · Portal de clientes (lo que ve el cliente). Usa los colores y botones de zona.css */
+.cl{min-height:100dvh;background:var(--fondo)}
+.cl-enc{background:var(--petroleo-hondo);padding-top:env(safe-area-inset-top)}
+.cl-enc__in{max-width:880px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.cl-enc img{height:30px;width:auto;filter:brightness(0) invert(1)}
+.cl-in{max-width:880px;margin:0 auto;padding:26px 16px 32px}
+.cl-in h1{font-size:26px;overflow-wrap:anywhere}
+.cl-in h1:focus{outline:0}
+.cl-emp{margin:4px 0 0;color:var(--tinta-suave);overflow-wrap:anywhere}
+.cl-seg{margin-top:18px;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
+.cl-seg button{font-size:14px;padding:0 6px}
+.cl-seg[hidden]{display:none}
+.cl-mods{display:grid;gap:14px;margin-top:18px}
+.cl-mod{background:var(--sup);border-radius:18px;box-shadow:0 0 0 1px var(--borde);padding:18px;min-width:0}
+.cl-mod[hidden]{display:none}
+.cl-mod h2{display:flex;align-items:center;gap:10px;font-size:18px}
+.cl-mod h2 svg{width:24px;height:24px;color:var(--petroleo)}
+.cl-mod p{margin:10px 0 0;overflow-wrap:anywhere}
+.cl-mod .cl-prox{color:var(--tinta-suave);font-size:14.5px}
+.cl-ayuda{margin:22px 0 0;color:var(--tinta-suave);font-size:14.5px}
+.cl-wa{color:var(--pet-t);font-weight:600}
+.cl-enlace{border:0;background:none;padding:10px;font-family:inherit}
+.cl-pie{padding:16px 16px max(20px,env(safe-area-inset-bottom));text-align:center;font-size:13px;background:var(--fondo)}
+.cl-pie a{color:var(--tinta-suave)}
+/* En las pantallas de entrar, la política va sobre la caja blanca */
+body:has(.entrar:not([hidden])) .cl-pie{background:var(--sup)}
+@media (min-width:760px){.cl-in{padding-top:40px}.cl-in h1{font-size:32px}.cl-mods{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+  body:has(.entrar:not([hidden])) .cl-pie{background:var(--petroleo-noche)}body:has(.entrar:not([hidden])) .cl-pie a{color:#9fd2d7}}

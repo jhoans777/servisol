@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mi cuenta · Servisol Group</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b4f56">
+<link rel="icon" href="img/favicon.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/zona.css">
+<link rel="stylesheet" href="css/clientes.css">
+</head>
+<body>
+
+<div class="cargando" id="cargando" role="status"><img src="img/logo-servisol-nav.png" alt="" width="1120" height="450"><span>Cargando…</span></div>
+
+<!-- Entrar -->
+<main class="entrar" id="entrar" hidden>
+  <div class="entrar__arriba">
+    <img src="img/logo-servisol-nav.png" alt="Servisol Group" width="1120" height="450">
+    <h1>Mi cuenta</h1>
+    <p>Para clientes de Servisol</p>
+  </div>
+  <form class="entrar__caja" id="f-entrar" novalidate>
+    <label for="en-usuario">Usuario</label>
+    <input id="en-usuario" class="campo campo--grande" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="60">
+    <small class="entrar__nota">El que le dio Servisol: su cédula, su NIT o un nombre.</small>
+    <label for="en-clave">Contraseña</label>
+    <div class="clave"><input id="en-clave" class="campo campo--grande" type="password" autocomplete="current-password" maxlength="72"><button type="button" class="clave__ver" data-ver="en-clave" aria-label="Mostrar contraseña">Ver</button></div>
+    <p class="estado" role="alert"></p>
+    <button type="submit" class="btn btn--rojo btn--bloque">Entrar</button>
+    <p class="entrar__pie">¿No tiene cuenta u olvidó la contraseña?<br><a class="cl-wa" target="_blank" rel="noopener">Escríbanos por WhatsApp</a></p>
+    <a class="entrar__volver" href="index.html">← Volver a la página de Servisol</a>
+  </form>
+</main>
+
+<!-- Poner su contraseña (primer ingreso) o cambiarla -->
+<main class="entrar" id="clave" hidden>
+  <div class="entrar__arriba">
+    <img src="img/logo-servisol-nav.png" alt="Servisol Group" width="1120" height="450">
+    <h1 id="cv-t"></h1>
+    <p id="cv-sub"></p>
+  </div>
+  <form class="entrar__caja" id="f-clave" novalidate>
+    <input id="cv-usuario" autocomplete="username" hidden>
+    <div id="cv-actual-caja"><label for="cv-actual" id="cv-actual-t"></label>
+      <div class="clave"><input id="cv-actual" class="campo campo--grande" type="password" autocomplete="current-password" maxlength="72"><button type="button" class="clave__ver" data-ver="cv-actual" aria-label="Mostrar contraseña">Ver</button></div></div>
+    <label for="cv-nueva">Contraseña nueva</label>
+    <div class="clave"><input id="cv-nueva" class="campo campo--grande" type="password" autocomplete="new-password" maxlength="72" aria-describedby="cv-nota"><button type="button" class="clave__ver" data-ver="cv-nueva" aria-label="Mostrar contraseña">Ver</button></div>
+    <small class="entrar__nota" id="cv-nota">Mínimo 8 caracteres. No use su NIT ni su cédula.</small>
+    <label for="cv-repetir">Repita la contraseña nueva</label>
+    <input id="cv-repetir" class="campo campo--grande" type="password" autocomplete="new-password" maxlength="72">
+    <p class="estado" role="alert"></p>
+    <button type="submit" class="btn btn--rojo btn--bloque">Guardar contraseña</button>
+    <button type="button" class="entrar__volver cl-enlace" id="cv-volver"></button>
+  </form>
+</main>
+
+<!-- Su cuenta -->
+<div class="cl" id="app" hidden>
+  <header class="cl-enc"><div class="cl-enc__in">
+    <img src="img/logo-servisol-nav.png" alt="Servisol Group" width="1120" height="450">
+    <div class="cuenta">
+      <button type="button" class="av" id="av" aria-haspopup="true" aria-expanded="false" aria-label="Mi cuenta"></button>
+      <div class="cuenta__menu" id="cuenta-menu" hidden><b id="cu-nombre"></b><small id="cu-empresa"></small>
+        <button type="button" id="cu-clave">Cambiar contraseña</button><button type="button" data-salir>Cerrar sesión</button></div>
+    </div>
+  </div></header>
+  <main class="cl-in">
+    <h1 id="cl-hola" tabindex="-1"></h1>
+    <p class="cl-emp" id="cl-emp"></p>
+    <div class="seg cl-seg" id="cl-seg" role="group" aria-label="Qué quiere ver" hidden></div>
+    <section class="cl-mods" id="cl-mods" aria-live="polite"></section>
+    <p class="cl-ayuda">¿Algo no está bien? <a class="cl-wa" target="_blank" rel="noopener">Escríbanos por WhatsApp</a></p>
+  </main>
+</div>
+
+<footer class="cl-pie" id="cl-pie"><a href="politica-de-datos.html">Política de tratamiento de datos</a></footer>
+
+<script src="js/supabase.js"></script>
+<script src="js/datos.js"></script>
+<script src="js/vendor/supabase-2.120.0.js"></script>
+<script src="js/clientes/app.js"></script>
+</body>
+</html>

@@ -1,9 +1,9 @@
 /* Servisol Group · Aviso «Esta sección necesita internet».
-   Solo para las páginas que no trabajan sin señal: Inicio, Servi 10, Nómina y Usuarios. No guarda nada ni toca sus archivos o datos:
+   Solo para las páginas que no trabajan sin señal: Inicio, Servi 10, Nómina, Usuarios y las del Portal de clientes. No guarda nada ni toca sus archivos o datos:
    con internet pasan igual que siempre; sin internet sale el aviso en vez del error del navegador.
    Lo registra js/zona.js. Entregas, Llenadero y Parqueadero tienen el suyo (sw.js) y no pasan por aquí. */
 'use strict';
-const PAGINAS = ['', 'index.html', 'servi10.html', 'nomina.html', 'usuarios.html'];
+const PAGINAS = ['', 'index.html', 'servi10.html', 'nomina.html', 'usuarios.html', 'portal.html', 'clientes.html'];
 const AVISO = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sin internet · Servisol</title>
 <link rel="icon" href="data:,"><style>
 :root{color-scheme:light;--fondo:#f4f7f7;--sup:#fff;--tinta:#16252b;--suave:#4f6169;--rojo:#c8161d;--borde:rgba(22,37,43,.12)}

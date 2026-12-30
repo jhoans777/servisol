@@ -4,6 +4,7 @@
    Se imprime en rollo de 80 mm (js/tiquete-termico.js); los renglones caben también en 58 mm (32 letras).
    Cada recibo es una lista de renglones:
      { t: 'texto', c: true (centrado), g: true (letra grande), n: true (negrilla) }
+     { logo: 'servi10' }               el logo de EDS Servi 10 (js/parqueadero/logo-servi10.js); en el mensaje va el nombre
      { raya: true }                    línea punteada
      { a: 'Entró', b: '12 dic 7:42 a. m.' }   dato a la izquierda y valor a la derecha
    La misma lista sirve para la vista previa en pantalla, para la impresora y para el mensaje de WhatsApp (mensaje).
@@ -27,9 +28,9 @@
 
   // Hecho sin internet: todavía no tiene número; sale el código provisional (OFF-XXXX)
   const encabezado = (titulo, { numero: n, codigo_sin_senal: prov }) => [
-    { t: EMPRESA.nombre, c: true, g: true, n: true },
+    { logo: 'servi10', nombre: 'EDS Servi 10' },
+    ...EMPRESA.servi10.map((t, i) => ({ t, c: true, ...(i ? {} : { n: true }) })),
     { t: 'Parqueadero', c: true, n: true },
-    ...EMPRESA.lineas.map((t) => ({ t, c: true })),
     { raya: true },
     { t: titulo, c: true, n: true },
     ...(n != null ? [{ t: `N.° ${numero(n)}`, c: true, g: true, n: true }] : prov ? [{ t: prov, c: true, g: true, n: true }, { t: 'Código provisional', c: true }] : []),
@@ -95,6 +96,7 @@
     out.push(l); return out;
   };
   const texto = (lista) => lista.flatMap((r) => {
+    if (r.logo) return [];
     if (r.raya) return ['-'.repeat(ANCHO)];
     if (r.a != null) {
       const a = String(r.a), b = String(r.b ?? ''), hueco = ANCHO - a.length - b.length;
@@ -107,7 +109,8 @@
   const mensaje = (lista) => {
     const out = [], fuerte = (r, t) => (r.g ? `*${t}*` : t);
     for (const r of lista) {
-      if (r.raya) out.push('');
+      if (r.logo) out.push(`*${r.nombre}*`);
+      else if (r.raya) out.push('');
       else if (r.a === '') out[out.length - 1] += ` ${r.b}`; // la hora, debajo de la fecha en el papel
       else if (r.a != null) out.push(fuerte(r, `${r.a}: ${r.b}`));
       else out.push(fuerte(r, r.t));

@@ -5,7 +5,7 @@
      { raya: true }                      línea punteada
      { a: 'Efectivo', b: '$ 20.000' }    dato a la izquierda y valor a la derecha
      { qr: 'https://…' }                 código QR (necesita js/qr.js; en texto plano no sale)
-     { logo: true }                      el logo en blanco y negro (necesita js/logo-termico.js; en texto plano no sale)
+     { logo: true }                      el logo de Servicom en blanco y negro (js/logo-termico.js); { logo: 'servi10' } el de EDS Servi 10 (js/parqueadero/logo-servi10.js). En texto plano no sale
      { firma: 'M x y L x y…' }           firma dibujada (necesita js/firma.js; en texto plano no sale)
    Plantillas:
      consignacion(d)  la que se grapa con la plata (lleva el código CON-LLEN-… o CON-PARQ-…)
@@ -19,7 +19,7 @@
   'use strict';
   const nodo = typeof module !== 'undefined' && module.exports;
   const EMPRESA = (nodo ? require('./empresa.js') : raiz.SERVISOL_EMPRESA) || { nombre: 'Servisol Group', lineas: [] };
-  const LOGO = () => (nodo ? require('./logo-termico.js') : raiz.LOGO_TERMICO);
+  const LOGO = (cual) => (cual === 'servi10' ? (nodo ? require('./parqueadero/logo-servi10.js') : raiz.LOGO_SERVI10) : nodo ? require('./logo-termico.js') : raiz.LOGO_TERMICO);
   const ANCHO_MM = 58;
   const LETRAS = { 58: 32, 80: 42 };
   const TZ = { timeZone: 'America/Bogota' };
@@ -291,7 +291,7 @@
     estilo();
     return `<div class="recibo"${mmActual >= 80 ? ' style="max-width:360px"' : ''}>${lista.map((r) => {
       const k = `${r.c ? ' r-c' : ''}${r.g ? ' r-g' : ''}${r.n ? ' r-n' : ''}`;
-      return r.raya ? '<hr>' : r.logo ? (LOGO() ? `<img class="r-logo" src="${LOGO().png}" width="${LOGO().ancho}" height="${LOGO().alto}" alt="Servicom Industriales" style="display:block;width:48mm;max-width:100%;height:auto;margin:0 auto 6px">` : '') : r.firma ? `<svg class="r-firma" viewBox="0 0 50 14" style="display:block;width:50mm;max-width:80%;margin:6px auto -8px" role="img" aria-label="Firma">${raiz.Firma ? raiz.Firma.svg(r.firma, 1, 1, 48, 12, 0.5, '#000') : ''}</svg>` : r.qr ? `<div class="r-qr" style="width:104px;margin:8px auto">${(nodo ? require('./qr.js') : raiz.ServisolQR).svg(r.qr)}</div>` : r.a != null ? `<div class="r-dos${k}"><span>${esc(r.a)}</span><span>${esc(r.b)}</span></div>` : `<div class="${k.trim()}">${String(r.t).trim() ? esc(r.t) : '&nbsp;'}</div>`;
+      return r.raya ? '<hr>' : r.logo ? (LOGO(r.logo) ? `<img class="r-logo" src="${LOGO(r.logo).png}" width="${LOGO(r.logo).ancho}" height="${LOGO(r.logo).alto}" alt="${LOGO(r.logo).nombre}" style="display:block;width:${LOGO(r.logo).ancho / 8}mm;max-width:100%;height:auto;margin:0 auto 6px">` : '') : r.firma ? `<svg class="r-firma" viewBox="0 0 50 14" style="display:block;width:50mm;max-width:80%;margin:6px auto -8px" role="img" aria-label="Firma">${raiz.Firma ? raiz.Firma.svg(r.firma, 1, 1, 48, 12, 0.5, '#000') : ''}</svg>` : r.qr ? `<div class="r-qr" style="width:104px;margin:8px auto">${(nodo ? require('./qr.js') : raiz.ServisolQR).svg(r.qr)}</div>` : r.a != null ? `<div class="r-dos${k}"><span>${esc(r.a)}</span><span>${esc(r.b)}</span></div>` : `<div class="${k.trim()}">${String(r.t).trim() ? esc(r.t) : '&nbsp;'}</div>`;
     }).join('')}</div>`;
   };
   // Los rollos de 80 mm imprimen 72 mm: con 68 mm de texto y los márgenes no se corta a los lados
@@ -309,7 +309,7 @@
     setTimeout(async () => { await Promise.race([listo, new Promise((ok) => setTimeout(ok, 1500))]); fr.contentWindow.focus(); fr.contentWindow.print(); setTimeout(() => fr.remove(), 60000); }, 100);
   };
 
-  const api = { ANCHO_MM, LETRAS, anchoDe, ancho, lugarDe, consignacion, cierre, remision, despacho, sencillo, diferencia, texto, html, imprimir, numero, plata };
+  const api = { ANCHO_MM, LETRAS, anchoDe, ancho, logo: LOGO, lugarDe, consignacion, cierre, remision, despacho, sencillo, diferencia, texto, html, imprimir, numero, plata };
   if (nodo) module.exports = api;
   else raiz.TiqueteTermico = api;
 })(typeof window !== 'undefined' ? window : globalThis);

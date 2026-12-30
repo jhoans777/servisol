@@ -20,9 +20,9 @@
     for (let y = 0; y < h; y++) for (let b = 0; b < ancho; b++) { let v = 0; for (let i = 0; i < 8; i++) if (negro(b * 8 + i, y)) v |= 128 >> i; out.push(v); }
     return out;
   };
-  // El logo (js/logo-termico.js) ya viene en puntos de 8 en 8. Si la página no lo cargó, el tiquete sale sin él
-  const dibujoLogo = () => {
-    const L = nodo ? require('./logo-termico.js') : raiz.LOGO_TERMICO; if (!L) return [];
+  // El logo (el que diga el renglón) ya viene en puntos de 8 en 8. Si la página no lo cargó, el tiquete sale sin él
+  const dibujoLogo = (cual) => {
+    const L = T().logo(cual); if (!L) return [];
     const b = nodo ? Buffer.from(L.puntos, 'base64') : Uint8Array.from(atob(L.puntos), (c) => c.charCodeAt(0));
     return dibujo(L.ancho, L.alto, (x, y) => b[y * L.ancho / 8 + (x >> 3)] & (128 >> (x & 7)));
   };
@@ -45,7 +45,7 @@
   const escpos = (lista, anchoMm = 58) => {
     const w = T().anchoDe(anchoMm), out = [0x1b, 0x40, 0x1b, 0x74, 2]; // empezar de cero, letra CP850
     for (const r of lista) {
-      if (r.logo) { const l = dibujoLogo(); if (l.length) out.push(0x1b, 0x61, 1, ...l, 10, 0x1b, 0x61, 0); continue; }
+      if (r.logo) { const l = dibujoLogo(r.logo); if (l.length) out.push(0x1b, 0x61, 1, ...l, 10, 0x1b, 0x61, 0); continue; }
       if (r.qr) { out.push(0x1b, 0x61, 1, ...dibujoQr(r.qr), 10, 0x1b, 0x61, 0); continue; }
       if (r.firma) { out.push(0x1b, 0x61, 1, ...dibujoFirma(r.firma), 0x1b, 0x61, 0); continue; }
       // La letra grande es solo más alta: así siguen cabiendo las mismas letras por renglón

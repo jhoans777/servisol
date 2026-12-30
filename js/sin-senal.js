@@ -1,5 +1,5 @@
 /* Servisol Group · Llenadero y Parqueadero sin señal: lo que está guardado en este equipo y falta por enviar.
-   Es el mismo sistema de Entregas (js/remisiones/cola.js), aparte para no tocarlo. Va después de zona.js y antes del app.js de cada página.
+   Es el mismo sistema de Servicios (js/remisiones/cola.js), aparte para no tocarlo. Va después de zona.js y antes del app.js de cada página.
    Cada cosa es un renglón { k, usuario, t, hecho, origen, sinRed, error, … }:
      k        identificador único (UUID); el servidor lo usa para no guardar dos veces lo mismo
      hecho    la hora real en que se hizo, en hora de Colombia

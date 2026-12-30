@@ -124,7 +124,7 @@
       const norm = normEmpresa(d.emp) || 'particular';
       const emp = nombres[norm] || (nombres[norm] = String(d.emp || 'Particular').replace(/\s+/g, ' ').trim());
       reg += m3;
-      if (d.entrega) ent += m3; // agua para los viajes de Entregas, en $ 0
+      if (d.entrega) ent += m3; // agua para los viajes de Servicios, en $ 0
       const op = d.operador || 'Sin registrar';
       operadores[op] = (operadores[op] || 0) + 1;
 

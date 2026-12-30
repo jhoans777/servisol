@@ -1,4 +1,4 @@
-/* Servisol Group · Entregas: pestaña «En vivo» (gerente y administrador).
+/* Servisol Group · Servicios: pestaña «En vivo» (gerente y administrador).
    Arriba el resumen, luego lo que necesita atención, el recorrido de cada carro en ruta y los que están quietos. app.js la actualiza cada 30 segundos; las cuentas están en calculos.js. */
 (() => {
   'use strict';
@@ -20,10 +20,10 @@
       const paso = (x) => (x ? `<li class="camino__${x.tipo}"><time>${esc(cuandoFue(x.en))}</time><span>${esc(x.texto)}</span></li>` : `<li class="camino__mas"><time></time><span>y ${plural(pasos.length - 4, 'parada más', 'paradas más')}</span></li>`);
       return `<article class="tarjeta v-t"><header>${K.chapa(t.v.placa)}<span class="v-t__q"><b>${esc(s.conductor_nombre)}</b><small>${t.v.descripcion ? esc(t.v.descripcion) + ' · ' : ''}lleva ${esc(t.lleva)}</small></span></header>
         ${s.conflicto ? '<p class="alerta alerta--mal">Salió sin señal y choca con otra salida abierta.</p>' : ''}
-        ${p.total ? `<div class="v-av"><span><b>${num(p.hechas)} de ${num(p.total)}</b> entregas asignadas</span><span class="barra" role="img" aria-label="${p.hechas} de ${p.total}"><i style="width:${Math.round(p.hechas / p.total * 100)}%"></i></span></div>` : `<p class="v-av"><b>${plural(t.viajes, 'entrega', 'entregas')}</b></p>`}
+        ${p.total ? `<div class="v-av"><span><b>${num(p.hechas)} de ${num(p.total)}</b> servicios asignados</span><span class="barra" role="img" aria-label="${p.hechas} de ${p.total}"><i style="width:${Math.round(p.hechas / p.total * 100)}%"></i></span></div>` : `<p class="v-av"><b>${plural(t.viajes, 'servicio', 'servicios')}</b></p>`}
         ${sigue ? `<p class="v-va">${sigue.estado === 'en_curso' ? 'Va para' : 'Le sigue'} <b>${esc(sigue.cliente)}</b></p>` : ''}
         <ol class="camino">${corto.map(paso).join('')}</ol>
-        <p class="nota nota--0">${t.ultima ? `Última entrega hace ${esc(t.hace)}` : 'Todavía no ha entregado'}${t.unidades.length ? ` · hoy ${t.unidades.map((u) => `${num(u.total)} ${esc(u.unidad)}`).join(' y ')}` : ''}</p>
+        <p class="nota nota--0">${t.ultima ? `Último servicio hace ${esc(t.hace)}` : 'Todavía no ha entregado'}${t.unidades.length ? ` · hoy ${t.unidades.map((u) => `${num(u.total)} ${esc(u.unidad)}`).join(' y ')}` : ''}</p>
         <div class="v-acc">${tel ? `<a class="btn btn--pet btn--chico" href="tel:${tel}">${K.ic('llamar')}<span>Llamar</span></a>` : ''}${t.lugar ? `<a class="btn btn--claro btn--chico" href="https://www.google.com/maps?q=${Number(t.lugar.lat)},${Number(t.lugar.lng)}" target="_blank" rel="noopener">${K.ic('mapa')}<span>Última ubicación · ${esc(cuandoFue(t.lugar.en))}</span></a>` : ''}<button type="button" class="btn btn--claro btn--chico" data-sal="${esc(s.id)}">Ver salida</button></div></article>`;
     };
     // Los que no están en ruta: un renglón cada uno
@@ -46,7 +46,7 @@
       if (!K.cargado()) { $('#v-ruta').innerHTML = '<p class="vacio">Cargando…</p>'; return; }
       E = C.enVivo({ ...K.vivo(), vehiculos: K.datos().vehiculos }, K.ajustes());
       const abierta = !!$('#v-alertas details')?.open, n = E.alertas.length, r = E.resumen, ruta = E.tarjetas.filter((t) => t.clase === 'ruta');
-      $('#v-resumen').innerHTML = `<div><b>${num(E.cuenta.ruta)}</b><span>en ruta</span></div><div><b>${num(r.hechas)}</b><span>${r.hechas === 1 ? 'entrega hoy' : 'entregas hoy'}</span>${r.faltan ? `<small>${r.faltan === 1 ? 'falta' : 'faltan'} ${num(r.faltan)}</small>` : ''}</div><div class="${n ? (E.alertas[0].nivel === 'mal' ? 'v-res--mal' : 'v-res--amb') : 'v-res--ok'}"><b>${num(n)}</b><span>por atender</span></div>`;
+      $('#v-resumen').innerHTML = `<div><b>${num(E.cuenta.ruta)}</b><span>en ruta</span></div><div><b>${num(r.hechas)}</b><span>${r.hechas === 1 ? 'servicio hoy' : 'servicios hoy'}</span>${r.faltan ? `<small>${r.faltan === 1 ? 'falta' : 'faltan'} ${num(r.faltan)}</small>` : ''}</div><div class="${n ? (E.alertas[0].nivel === 'mal' ? 'v-res--mal' : 'v-res--amb') : 'v-res--ok'}"><b>${num(n)}</b><span>por atender</span></div>`;
       $('#v-alertas').innerHTML = n ? `<section class="panel v-alertas"><h2>Necesita atención</h2><div class="lista">${E.alertas.slice(0, TOPE).map(fila).join('')}</div>
         ${n > TOPE ? `<details${abierta ? ' open' : ''}><summary class="enlace">Ver las otras ${num(n - TOPE)}</summary><div class="lista">${E.alertas.slice(TOPE).map((a, i) => fila(a, i + TOPE)).join('')}</div></details>` : ''}</section>` : '';
       $('#v-ruta').innerHTML = ruta.map(enRuta).join('') || (E.tarjetas.length ? '<p class="tarjeta vacio">Ningún carro está en ruta.</p>' : '<p class="vacio">No hay vehículos. Agréguelos en Ajustes.</p>');

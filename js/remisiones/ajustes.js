@@ -1,5 +1,5 @@
-/* Servisol Group · Entregas: pestaña «Ajustes» (gerente y administrador).
-   Número de entrega, vehículos, servicios, topes de las alertas y tiquete. El servidor revisa cada permiso. */
+/* Servisol Group · Servicios: pestaña «Ajustes» (gerente y administrador).
+   Número de servicio, vehículos, servicios, topes de las alertas y tiquete. El servidor revisa cada permiso. */
 (() => {
   'use strict';
   const Z = window.Zona, C = window.RemCalculos, MANT = window.RemReportes.MANT;
@@ -12,13 +12,13 @@
   const dato = (a, b) => `<div class="co-l"><span>${a}</span><b>${b}</b></div>`;
 
   /* --- Topes de las alertas y tiquete --- */
-  const TOPES = [['km_salto', 'Km sin explicar entre salidas', 'km'], ['km_salida', 'Km en una salida', 'km'], ['horas_sin_entrega', 'Horas en ruta sin entregar', 'h'], ['minutos_repetida', 'Minutos para avisar entrega repetida', 'min'],
+  const TOPES = [['km_salto', 'Km sin explicar entre salidas', 'km'], ['km_salida', 'Km en una salida', 'km'], ['horas_sin_entrega', 'Horas en ruta sin entregar', 'h'], ['minutos_repetida', 'Minutos para avisar servicio repetido', 'min'],
     ['dias_inactivo', 'Días para cliente inactivo', 'días']];
   const panelAlertas = (a) => `<section class="panel"><h2>Alertas<button type="button" class="btn btn--claro btn--chico" data-tope>Cambiar</button></h2>${TOPES.map(([k, t, u]) => dato(t, `${num(a[k])} ${u}`)).join('')}</section>`;
   // Qué se le pide al conductor al entregar
   const PIDE = [['no', 'No se pide'], ['opcional', 'Opcional'], ['obligatorio', 'Obligatorio']], POD = [['foto', 'Foto'], ['gps', 'Ubicación']];
   const panelEntrega = (a) => `<section class="panel"><h2>Comprobante de entrega<button type="button" class="btn btn--claro btn--chico" data-entrega>Cambiar</button></h2>${POD.map(([k, t]) => dato(t, PIDE.find(([x]) => x === a['entrega_' + k])[1])).join('')}<p class="nota">Cada cliente puede tener lo suyo: ábralo en Clientes y toque Editar.</p></section>`;
-  const editarEntrega = () => { const a = K.ajustes(); K.abrir(`<h2 id="dlg-t">Comprobante de entrega</h2>${POD.map(([k, t]) => elegir('e-' + k, t, a['entrega_' + k], PIDE)).join('')}<p class="nota">Si el celular no da la ubicación, la entrega se guarda igual y usted lo ve al abrirla.</p>${K.pie('Guardar')}`, async (f) => {
+  const editarEntrega = () => { const a = K.ajustes(); K.abrir(`<h2 id="dlg-t">Comprobante de entrega</h2>${POD.map(([k, t]) => elegir('e-' + k, t, a['entrega_' + k], PIDE)).join('')}<p class="nota">Si el celular no da la ubicación, el servicio se guarda igual y usted lo ve al abrirla.</p>${K.pie('Guardar')}`, async (f) => {
     await K.rpc('rem_guardar_ajustes', { p: Object.fromEntries(POD.map(([k]) => ['entrega_' + k, $('#e-' + k, f).value])) }); await guardado('Comprobante guardado.');
   }, true); };
   const panelTiquete = (a) => `<section class="panel"><h2>Tiquete impreso<button type="button" class="btn btn--claro btn--chico" data-tiquete>Cambiar</button></h2>${dato('Papel', a.papel_mm + ' mm')}${dato('Letra', a.tiquete_ascii ? 'Sencilla, sin tildes' : 'Con tildes')}${dato('Código QR', a.tiquete_qr ? 'Sí' : 'No')}${dato('Encabezado', a.tiquete_lineas.length ? a.tiquete_lineas.map(esc).join('<br>') : 'El de la empresa')}</section>`;
@@ -27,7 +27,7 @@
     await K.rpc('rem_guardar_ajustes', { p }); await guardado('Alertas guardadas.');
   }); };
   const editarTiquete = () => { const a = K.ajustes(); const { f: g } = K.abrir(`<h2 id="dlg-t">Tiquete impreso</h2>${elegir('q-mm', 'Ancho del papel', a.papel_mm, [[58, '58 mm (GOOJPRT PT-210)'], [80, '80 mm (oficina)']])}
-    <label class="marca"><input type="checkbox" id="q-ascii"${a.tiquete_ascii ? ' checked' : ''}><span>Letra sencilla: sin tildes, ñ ni m³. Úsela si salen símbolos raros.</span></label><label class="marca"><input type="checkbox" id="q-qr"${a.tiquete_qr ? ' checked' : ''}><span>Código QR para comprobar la entrega</span></label>
+    <label class="marca"><input type="checkbox" id="q-ascii"${a.tiquete_ascii ? ' checked' : ''}><span>Letra sencilla: sin tildes, ñ ni m³. Úsela si salen símbolos raros.</span></label><label class="marca"><input type="checkbox" id="q-qr"${a.tiquete_qr ? ' checked' : ''}><span>Código QR para comprobar el servicio</span></label>
     <label for="q-lin" style="margin-top:14px">Encabezado: razón social, NIT y ciudad, uno por renglón (hasta 6)</label><textarea id="q-lin" class="campo" rows="4" placeholder="Vacío: el de la empresa">${esc(a.tiquete_lineas.join('\n'))}</textarea>
     <button type="button" class="enlace" data-prueba>Imprimir una prueba</button>${K.pie('Guardar')}`, async (f) => { await K.rpc('rem_guardar_ajustes', { p: leer(f) }); await guardado('Tiquete guardado.'); });
     const leer = (f) => ({ papel_mm: Number($('#q-mm', f).value), tiquete_ascii: $('#q-ascii', f).checked, tiquete_qr: $('#q-qr', f).checked, tiquete_lineas: $('#q-lin', f).value.split('\n').map((x) => x.trim()).filter(Boolean) });
@@ -38,11 +38,11 @@
     const fila = (k, id, izq, a, b, act) => `<button type="button" class="fila fila--btn" data-ed="${k}" data-id="${esc(id)}">${izq}<span class="fila__d"><b>${esc(a)}</b><small>${esc(b)}</small></span>${act ? '' : '<span class="badge badge--mal">Inactivo</span>'}${K.ic('flecha')}</button>`;
     const panel = (k, t, filas, vacio) => `<section class="panel"><h2>${t}<button type="button" class="btn btn--claro btn--chico" data-ed="${k}">Agregar</button></h2>${k === 'servicio' && filas.length ? '<p class="nota nota--0">Toque uno para editarlo o eliminarlo.</p>' : ''}<div class="lista">${filas.join('') || `<p class="vacio">${cargado ? vacio : 'Cargando…'}</p>`}</div></section>`;
     caja.innerHTML = `
-      <section class="panel"><h2>Número de entrega</h2>${!cargado ? '<p class="vacio">Cargando…</p>' : D.siguiente == null ? '<p class="nota nota--0">Escriba el último número usado del talonario. Servisol sigue desde ahí.</p>' : `<p class="nota nota--0">La próxima entrega será la <b>No. ${D.siguiente}</b>.</p>`}
+      <section class="panel"><h2>Número de servicio</h2>${!cargado ? '<p class="vacio">Cargando…</p>' : D.siguiente == null ? '<p class="nota nota--0">Escriba el último número usado del talonario. Servisol sigue desde ahí.</p>' : `<p class="nota nota--0">El próximo servicio será la <b>No. ${D.siguiente}</b>.</p>`}
         ${K.admin ? `<div class="acc"><button type="button" class="btn btn--${D.siguiente == null ? 'rojo' : 'claro'} btn--chico" data-numero>${D.siguiente == null ? 'Escribir el número' : 'Cambiar'}</button></div>` : D.siguiente == null ? '<p class="nota">Lo escribe un administrador.</p>' : ''}</section>
       ${panel('vehiculo', 'Vehículos', D.vehiculos.map((v) => fila('vehiculo', v.placa, K.chapa(v.placa), v.descripcion || 'Sin descripción', `${num(v.km)} km · Mantenimiento: ${MANT[C.mantenimiento(v).estado].toLowerCase()}`, v.activo)), 'Aún no hay vehículos.')}
-      ${panel('servicio', 'Servicios', D.servicios.map((s) => fila('servicio', s.id, '', s.nombre, 'Se mide en ' + s.unidad + (s.tope_cantidad ? ` · hasta ${num(s.tope_cantidad)} por entrega` : '') + (s.del_llenadero ? ' · se carga en el Llenadero' : ''), s.activo)), 'Aún no hay servicios.')}
-      ${panelEntrega(a)}${panelAlertas(a)}<section class="panel"><h2>Avisos al celular<button type="button" class="btn btn--claro btn--chico" data-avisos>Cambiar</button></h2><p class="nota nota--0">Entregas urgentes hechas y demoras. Se encienden en cada celular.</p></section>${panelTiquete(a)}`;
+      ${panel('servicio', 'Tipos de servicio', D.servicios.map((s) => fila('servicio', s.id, '', s.nombre, 'Se mide en ' + s.unidad + (s.tope_cantidad ? ` · hasta ${num(s.tope_cantidad)} por servicio` : '') + (s.del_llenadero ? ' · se carga en el Llenadero' : ''), s.activo)), 'Aún no hay servicios.')}
+      ${panelEntrega(a)}${panelAlertas(a)}<section class="panel"><h2>Avisos al celular<button type="button" class="btn btn--claro btn--chico" data-avisos>Cambiar</button></h2><p class="nota nota--0">Servicios urgentes hechos y demoras. Se encienden en cada celular.</p></section>${panelTiquete(a)}`;
   };
   caja.addEventListener('click', (e) => {
     const D = K.datos();
@@ -92,13 +92,13 @@
       }, true));
     }
     else {
-      const { f: fs } = K.abrir(`<h2 id="dlg-t">${x ? 'Editar servicio' : 'Nuevo servicio'}</h2>${campo('a-nom', 'Nombre', x?.nombre, 'maxlength="80"')}${campo('a-uni', 'Se mide en', x?.unidad, 'maxlength="12" placeholder="m³, galones, viajes"')}${conTope ? campo('a-tope', 'Cantidad normal por entrega, máximo (opcional)', x?.tope_cantidad ? num(x.tope_cantidad) : '', 'inputmode="decimal" maxlength="10"') + '<p class="nota">Si el conductor escribe más, se le pregunta si está seguro.</p>' : ''}${conLlen ? `<label class="marca"><input type="checkbox" id="a-llen"${x?.del_llenadero ? ' checked' : ''}><span>Se carga en el Llenadero. Al asignarlo, el viaje le sale allá para anotar los m³.</span></label>` : ''}${activo}${x ? '<button type="button" class="enlace enlace--rojo" data-borrar>Eliminar servicio</button>' : ''}${K.pie('Guardar')}`, async (f) => {
+      const { f: fs } = K.abrir(`<h2 id="dlg-t">${x ? 'Editar servicio' : 'Nuevo servicio'}</h2>${campo('a-nom', 'Nombre', x?.nombre, 'maxlength="80"')}${campo('a-uni', 'Se mide en', x?.unidad, 'maxlength="12" placeholder="m³, galones, viajes"')}${conTope ? campo('a-tope', 'Cantidad normal por servicio, máximo (opcional)', x?.tope_cantidad ? num(x.tope_cantidad) : '', 'inputmode="decimal" maxlength="10"') + '<p class="nota">Si el conductor escribe más, se le pregunta si está seguro.</p>' : ''}${conLlen ? `<label class="marca"><input type="checkbox" id="a-llen"${x?.del_llenadero ? ' checked' : ''}><span>Se carga en el Llenadero. Al asignarlo, el viaje le sale allá para anotar los m³.</span></label>` : ''}${activo}${x ? '<button type="button" class="enlace enlace--rojo" data-borrar>Eliminar servicio</button>' : ''}${K.pie('Guardar')}`, async (f) => {
       const tope = conTope && v(f, '#a-tope') ? K.cantidadDe(v(f, '#a-tope'), v(f, '#a-uni')) : null; if (conTope && v(f, '#a-tope') && !tope) throw new Error('AJUSTE_NO_VALIDO');
       const llen = conLlen ? $('#a-llen', f).checked : false; if (llen && !['m³', 'm3'].includes(v(f, '#a-uni').toLowerCase())) throw new Error('LLENADERO_SOLO_M3');
       if (x?.del_llenadero && !llen) await K.rpc('rem_servicio_llenadero', { p_id: x.id, p_si: false }); // primero se quita: así deja cambiar la unidad
       const s = await K.rpc('rem_guardar_servicio', { p_id: x?.id ?? null, p_nombre: v(f, '#a-nom'), p_unidad: v(f, '#a-uni'), p_activo: act(f) }); if (conTope && Number(x?.tope_cantidad || 0) !== Number(tope || 0)) await K.rpc('rem_tope_servicio', { p_id: s.id, p_tope: tope }); if (llen && !x?.del_llenadero) await K.rpc('rem_servicio_llenadero', { p_id: s.id, p_si: true }); await guardado('Servicio guardado.');
     }, true);
-      $('[data-borrar]', fs)?.addEventListener('click', () => K.abrir(`<h2 id="dlg-t">¿Eliminar ${esc(x.nombre)}?</h2><p>Deja de salir al asignar y se borran sus precios. Las entregas ya hechas no cambian. No se puede deshacer.</p>${K.pie('Eliminar')}`, async () => { await K.rpc('rem_borrar_servicio', { p_id: x.id }); await guardado('Servicio eliminado.'); }, true));
+      $('[data-borrar]', fs)?.addEventListener('click', () => K.abrir(`<h2 id="dlg-t">¿Eliminar ${esc(x.nombre)}?</h2><p>Deja de salir al asignar y se borran sus precios. Los servicios ya hechos no cambian. No se puede deshacer.</p>${K.pie('Eliminar')}`, async () => { await K.rpc('rem_borrar_servicio', { p_id: x.id }); await guardado('Servicio eliminado.'); }, true));
     }
   };
 

@@ -148,7 +148,7 @@
 #t-dia .fila--btn:first-child{border-top:0}#t-dia .fila small{display:block;overflow-wrap:anywhere}#t-dia .fila__v .badge{margin-top:3px}#t-dia .cuadre{margin-top:10px}
 .dia-guardado{flex:1 0 100%;display:flex;justify-content:space-between;align-items:center;gap:10px}
 #dlg [data-tc-ir]{margin:10px 0 4px}
-/* Agua para las entregas (Despacho) */
+/* Agua para los servicios (Despacho) */
 .viaje{width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .viaje .fila__v{display:grid;justify-items:end;gap:4px}
 .viaje-ya{display:grid;gap:4px;box-shadow:0 0 0 2px var(--pet-t)}

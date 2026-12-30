@@ -180,7 +180,7 @@ window.Zona = (() => {
   };
 
   /* ---------- Barra superior ---------- */
-  const APPS = [['llenadero', 'Llenadero'], ['parqueadero', 'Parqueadero'], ['remisiones', 'Entregas'], ['nomina', 'Nómina'], ['servi10', 'Servi 10'], ['portal', 'Clientes']];
+  const APPS = [['llenadero', 'Llenadero'], ['parqueadero', 'Parqueadero'], ['remisiones', 'Servicios'], ['nomina', 'Nómina'], ['servi10', 'Servi 10'], ['portal', 'Clientes']];
   // Barra oscura del administrador y los gerentes. `actual`: la app de esta página. `der`: lo que va a la derecha.
   const barraAdmin = (yo, actual, der = '') => {
     const admin = yo.rol === 'admin', tiene = (a) => admin || a === actual || (yo.apps || []).includes(a);

@@ -1,5 +1,5 @@
 /* Servisol Group · Portal de clientes: perfiles (administración y gerencia)
-   - Un cliente tiene uno o varios módulos (Entregas, Llenadero), cada uno conectado a la ficha que ya existe allá.
+   - Un cliente tiene uno o varios módulos (Servicios, Llenadero), cada uno conectado a la ficha que ya existe allá.
    - Lo que abre o cierra cuentas (crear, contraseña, suspender) lo hace la Edge Function "portal"; lo demás, las
      funciones web.portal_* (supabase/100). Las dos vuelven a revisar el permiso: ocultar botones aquí es comodidad.
    - La contraseña temporal se muestra una sola vez y no se guarda en ninguna parte. */
@@ -20,7 +20,7 @@
   const TEXTOS = {
     SIN_PERMISO: 'No tiene permiso para esto.', MODULO_AJENO: 'Ese cliente tiene un módulo que usted no maneja. Pídaselo al administrador.', MODULO_MINIMO: 'Debe quedar al menos un módulo. Si ya no es cliente, suspéndalo.',
     MODULO_NO_DISPONIBLE: 'Ese módulo todavía no está disponible.', FALTA_FICHA: 'Elija con qué ficha se conecta.', FICHA_NOMBRE: 'Ese nombre no sirve para la ficha.', FICHA_NO_EXISTE: 'Esa ficha ya no existe. Búsquela de nuevo.',
-    FICHA_OCUPADA: 'Esa ficha ya está conectada a otro cliente del portal.', portal_vinculos_: 'Esa ficha ya está conectada a otro cliente del portal.', NIT_FALTA: 'Escriba el NIT: es obligatorio para Entregas.', NIT_NO_VALIDO: 'El NIT no es válido. Ejemplo: 900123456-7.',
+    FICHA_OCUPADA: 'Esa ficha ya está conectada a otro cliente del portal.', portal_vinculos_: 'Esa ficha ya está conectada a otro cliente del portal.', NIT_FALTA: 'Escriba el NIT: es obligatorio para Servicios.', NIT_NO_VALIDO: 'El NIT no es válido. Ejemplo: 900123456-7.',
     NIT_REPETIDO: 'Ya hay un cliente del portal con ese NIT.', portal_clientes_nit: 'Ya hay un cliente del portal con ese NIT.', FALTA_RAZON: 'Escriba el nombre o razón social.', FALTA_NOMBRE: 'Escriba el nombre completo.', NO_EXISTE: 'No se encontró. Actualice la lista.',
   };
   const textoError = (e) => (e?.propio ? e.message : Z.errores(TEXTOS, { etiqueta: 'Portal', instalar: 'Falta instalar el portal en Supabase (archivo 100).' })(e));
@@ -169,7 +169,7 @@
     if (!m.mio) return `<div class="po-modulo po-modulo--ajeno"><label class="us-casilla"><input type="checkbox" disabled${si ? ' checked' : ''}>${ic(m.modulo)}<span>${esc(m.nombre)}</span></label><small class="nota">Lo cambia quien maneja ese módulo, o el administrador.</small></div>`;
     return `<div class="po-modulo" data-modulo="${m.modulo}"><label class="us-casilla"><input type="checkbox" data-casilla${si ? ' checked' : ''}>${ic(m.modulo)}<span>${esc(m.nombre)}</span></label>
       ${si ? `<div class="po-ficha__sel" data-actual><span>${esc(v.ficha)}<small>Conectado por ${esc(v.confirmado_por)} · ${cuando(v.confirmado_en)}</small></span><button type="button" class="btn btn--claro btn--chico" data-cambiar>Cambiar</button></div>` : ''}
-      <form data-f="modulo" class="po-ficha" novalidate hidden>${cajaFicha(m.modulo)}${m.modulo === 'entregas' && !c.nit ? '<input name="nit" class="campo" maxlength="20" placeholder="NIT (obligatorio para Entregas)" aria-label="NIT">' : ''}
+      <form data-f="modulo" class="po-ficha" novalidate hidden>${cajaFicha(m.modulo)}${m.modulo === 'entregas' && !c.nit ? '<input name="nit" class="campo" maxlength="20" placeholder="NIT (obligatorio para Servicios)" aria-label="NIT">' : ''}
         <div class="po-linea"><button type="submit" class="btn btn--pet btn--chico">Conectar</button><button type="button" class="btn btn--claro btn--chico" data-no>Cancelar</button></div></form></div>`;
   };
   const fichaCliente = (c) => `${cab(esc(c.razon_social), `${c.nit ? 'NIT ' + esc(c.nit) : 'NIT pendiente'} · ${estado(c.activo)}`)}
@@ -218,7 +218,7 @@
     if (!/^[a-z0-9][a-z0-9._-]{3,39}$/.test(p.usuario)) throw propio('El usuario debe tener de 4 a 40 letras o números, sin espacios ni tildes.');
     return p;
   };
-  const revisarNit = (v, obligatorio) => { const t = String(v || '').replace(/[\s.]/g, ''); if (!t && obligatorio) throw propio('Escriba el NIT: es obligatorio para Entregas.'); if (t && !/^\d{5,12}(-\d)?$/.test(t)) throw propio('El NIT no es válido. Ejemplo: 900123456-7.'); return t; };
+  const revisarNit = (v, obligatorio) => { const t = String(v || '').replace(/[\s.]/g, ''); if (!t && obligatorio) throw propio('Escriba el NIT: es obligatorio para Servicios.'); if (t && !/^\d{5,12}(-\d)?$/.test(t)) throw propio('El NIT no es válido. Ejemplo: 900123456-7.'); return t; };
 
   ficha.addEventListener('change', async (e) => {
     if (e.target.name === 'modulo') {
@@ -275,7 +275,7 @@
     conBoton(b, async () => {
       if (f.id === 'f-nuevo') {
         const ms = fd.getAll('modulo'), mods = {};
-        if (!ms.length) throw propio('Marque al menos un servicio: Entregas, Llenadero o los dos.');
+        if (!ms.length) throw propio('Marque al menos un servicio: Servicios, Llenadero o los dos.');
         for (const m of ms) { mods[m] = datosFicha(m); if (!mods[m]) throw propio(`Busque y elija quién es en ${nombreMod(m)}.`); }
         const razon = String(fd.get('razon_social')).trim(); if (razon.length < 2) throw propio('Escriba el nombre o razón social.');
         const d = { accion: 'crear', razon_social: razon, nit: revisarNit(fd.get('nit'), ms.includes('entregas')), nota: fd.get('nota'), modulos: mods, persona: leerPersona(fd) };

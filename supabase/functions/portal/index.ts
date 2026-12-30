@@ -36,7 +36,7 @@ const TEXTOS: Record<string, [string, number?]> = {
   FICHA_NOMBRE: ['Ese nombre no sirve para la ficha del módulo.'],
   FICHA_NO_EXISTE: ['Esa ficha ya no existe. Búsquela de nuevo.'],
   FICHA_OCUPADA: ['Esa ficha ya está conectada a otro cliente del portal.'],
-  NIT_FALTA: ['Escriba el NIT: es obligatorio para Entregas.'],
+  NIT_FALTA: ['Escriba el NIT: es obligatorio para Servicios.'],
   NIT_NO_VALIDO: ['El NIT no es válido. Ejemplo: 900123456-7.'],
   NIT_REPETIDO: ['Ya hay un cliente del portal con ese NIT. Búsquelo en la lista y actívele el módulo que falta.'],
   portal_clientes_nit: ['Ya hay un cliente del portal con ese NIT. Búsquelo en la lista y actívele el módulo que falta.'],

@@ -11,7 +11,7 @@
   // "900.123.456-7" y "9001234567" son el mismo usuario
   const normalUsuario = (v) => { const t = String(v || '').trim().toLowerCase(); return /^[\d.\s-]+$/.test(t) ? t.replace(/\D/g, '') : t; };
   const IC = { entregas: '<path d="M2 6h12v10H2zM14 10h4l4 3v3h-8"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>', llenadero: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>', parqueadero: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/>' };
-  const PRONTO = { entregas: 'Muy pronto verá aquí sus entregas, sus tiquetes y su cuenta.', llenadero: 'Muy pronto verá aquí sus viajes a crédito y su cuenta.' };
+  const PRONTO = { entregas: 'Muy pronto verá aquí sus servicios, sus tiquetes y su cuenta.', llenadero: 'Muy pronto verá aquí sus viajes a crédito y su cuenta.' };
   const sb = window.supabase.createClient(CFG.url, CFG.clave, { db: { schema: 'web' }, auth: { storageKey: 'servisol-clientes', detectSessionInUrl: false } });
 
   const wa = (window.SERVISOL?.whatsapp || []).find((x) => x.id === 'servicios') || window.SERVISOL?.whatsapp?.[0];
@@ -22,7 +22,7 @@
   const ocupado = (b, si) => { b.disabled = si; si ? b.setAttribute('aria-busy', 'true') : b.removeAttribute('aria-busy'); };
   const SIN_RED = 'No hay conexión. Revise su internet e intente de nuevo.';
   const MOTIVOS = { NO_ES_CLIENTE: 'Esta cuenta no es de un cliente. Si trabaja en Servisol, entre desde la página principal.', PORTAL_SUSPENDIDO: 'Su acceso está suspendido. Comuníquese con Servisol.', CLAVE_VENCIDA: 'Su contraseña temporal venció. Pídale una nueva a Servisol.' };
-  let usuario = '', temporal = '', datos = null, visto = 0, cual = 'todo'; // temporal: solo en memoria, para no pedirla dos veces
+  let usuario = '', temporal = '', datos = null, visto = 0, cual = ''; // temporal: solo en memoria, para no pedirla dos veces
 
   const aEntrar = async (msg = '') => { datos = null; temporal = ''; await sb.auth.signOut({ scope: 'local' }).catch(() => {}); $('#cl-mods').innerHTML = ''; $('#en-clave').value = ''; estado($('#f-entrar'), msg); ver('entrar'); };
   // Pregunta al servidor quién es. Devuelve false si no pudo por la conexión
@@ -41,15 +41,15 @@
     return true;
   };
 
-  /* ---------- Su cuenta: solo los módulos que tiene ---------- */
+  /* ---------- Su cuenta: con un solo módulo se abre directo; con dos o más, escoge cuál ver ---------- */
   const pintar = () => {
-    const ms = datos.modulos; if (!ms.some((m) => m.modulo === cual)) cual = 'todo';
+    const ms = datos.modulos; if (!ms.some((m) => m.modulo === cual)) cual = ms[0]?.modulo;
     $('#av').textContent = datos.nombre.trim()[0].toUpperCase(); $('#cu-nombre').textContent = datos.nombre; $('#cu-empresa').textContent = datos.empresa;
     $('#cl-hola').textContent = `Hola, ${datos.nombre.trim().split(/\s+/)[0]}`;
     $('#cl-emp').textContent = datos.empresa + (datos.nit ? ` · NIT ${datos.nit}` : '');
     const seg = $('#cl-seg'); seg.hidden = ms.length < 2;
-    seg.innerHTML = ms.length < 2 ? '' : [{ modulo: 'todo', nombre: 'Todo' }, ...ms].map((m) => `<button type="button" data-cual="${m.modulo}" aria-pressed="${m.modulo === cual}">${esc(m.nombre)}</button>`).join('');
-    $('#cl-mods').innerHTML = ms.map((m) => `<article class="cl-mod" data-mod="${m.modulo}"${cual === 'todo' || cual === m.modulo ? '' : ' hidden'}><h2><svg viewBox="0 0 24 24" aria-hidden="true">${IC[m.modulo] || ''}</svg>${esc(m.nombre)}</h2><p data-quien>Cargando…</p><p class="cl-prox">${PRONTO[m.modulo] || ''}</p></article>`).join('');
+    seg.innerHTML = ms.length < 2 ? '' : ms.map((m) => `<button type="button" data-cual="${m.modulo}" aria-pressed="${m.modulo === cual}">${esc(m.nombre)}</button>`).join('');
+    $('#cl-mods').innerHTML = ms.map((m) => `<article class="cl-mod" data-mod="${m.modulo}"${cual === m.modulo ? '' : ' hidden'}><h2><svg viewBox="0 0 24 24" aria-hidden="true">${IC[m.modulo] || ''}</svg>${esc(m.nombre)}</h2><p data-quien>Cargando…</p><p class="cl-prox">${PRONTO[m.modulo] || ''}</p></article>`).join('');
     ver('app');
     ms.forEach(async (m) => {
       const { data, error } = await sb.rpc('portal_modulo', { p_modulo: m.modulo }), p = $(`[data-mod="${m.modulo}"] [data-quien]`); if (!p) return;
@@ -57,7 +57,7 @@
       p.textContent = error ? 'No se pudo cargar. Actualice la página.' : `Registrado como ${data.registrado_como}`;
     });
   };
-  $('#cl-seg').addEventListener('click', (e) => { const b = e.target.closest('[data-cual]'); if (!b) return; cual = b.dataset.cual; $$('[data-cual]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); $$('[data-mod]').forEach((x) => { x.hidden = cual !== 'todo' && x.dataset.mod !== cual; }); });
+  $('#cl-seg').addEventListener('click', (e) => { const b = e.target.closest('[data-cual]'); if (!b) return; cual = b.dataset.cual; $$('[data-cual]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); $$('[data-mod]').forEach((x) => { x.hidden = x.dataset.mod !== cual; }); });
   // Al volver a la pestaña: si lo suspendieron o le cambiaron los módulos, se nota sin recargar
   document.addEventListener('visibilitychange', () => { if (!document.hidden && datos && !$('#app').hidden && Date.now() - visto > 60000) inicio(); });
 

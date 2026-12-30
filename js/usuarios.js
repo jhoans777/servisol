@@ -12,7 +12,7 @@
   const ocultarCedula = (c) => (c ? `CC ••••${String(c).slice(-4)}` : '');
   const fecha = (f) => (f ? new Date(f).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
-  const PUESTOS = { llenadero: 'Llenadero de agua', parqueadero: 'Parqueadero', remisiones: 'Entregas (conductor)', nomina: 'Nómina (solo gerentes)', servi10: 'EDS Servi 10 (solo gerentes)', portal: 'Portal de clientes (solo gerentes)', celador: '👮 Celador' };
+  const PUESTOS = { llenadero: 'Llenadero de agua', parqueadero: 'Parqueadero', remisiones: 'Servicios (conductor)', nomina: 'Nómina (solo gerentes)', servi10: 'EDS Servi 10 (solo gerentes)', portal: 'Portal de clientes (solo gerentes)', celador: '👮 Celador' };
   const SOLO_ADMIN = ['nomina', 'servi10', 'portal']; // los da y los quita solo el administrador, y solo a gerentes
   const soloCelador = (apps) => apps?.length === 1 && apps[0] === 'celador'; // no entra a la app
   // Modalidad de pago: vive en la ficha de Nómina. Se guarda con usuario_guardar_pago (supabase/62), que revisa el permiso

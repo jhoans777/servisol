@@ -1,14 +1,14 @@
-/* Servisol Group · Entregas: el comprobante de entrega (quién recibe, foto y ubicación).
+/* Servisol Group · Servicios: el comprobante de entrega (quién recibe, foto y ubicación).
    La firma va con esfero en el tiquete impreso. Las que se hicieron antes en el celular se siguen viendo.
    Lo que se pide sale de Ajustes o, si el cliente tiene lo suyo, del cliente: no · opcional · obligatorio.
-   La ubicación nunca frena una entrega: si el celular no la da, se sigue sin ella.
+   La ubicación nunca frena un servicio: si el celular no la da, se sigue sin ella.
    Las fotos se achican aquí (máximo 1200 px) para que salgan rápido con mala señal. */
 (() => {
   'use strict';
   const C = window.RemCalculos, { $, $$ } = window.Zona;
   const html = () => `<div class="tarjeta comprobante" id="comp"><details><summary><b>Quién recibe</b><small data-que></small></summary>
     <div class="dos dos--txt"><div><label for="p-nom">Nombre</label><input id="p-nom" class="campo" maxlength="80" autocomplete="off"></div><div><label for="p-ced">Cédula</label><input id="p-ced" class="campo" inputmode="numeric" maxlength="20" autocomplete="off"></div></div>
-    <div data-foto><button type="button" class="btn btn--claro btn--bloque btn--alto" data-tomar>Tomar foto</button><input type="file" id="p-foto" accept="image/*" capture="environment" hidden><img class="miniatura" alt="Foto de la entrega" hidden></div>
+    <div data-foto><button type="button" class="btn btn--claro btn--bloque btn--alto" data-tomar>Tomar foto</button><input type="file" id="p-foto" accept="image/*" capture="environment" hidden><img class="miniatura" alt="Foto del servicio" hidden></div>
     </details></div>`;
 
   const aDatos = (c, calidad = 0.72) => c.toDataURL('image/jpeg', calidad);
@@ -23,7 +23,7 @@
       return aDatos(c);
     } finally { URL.revokeObjectURL(url); }
   };
-  // Botón de foto con miniatura. Lo usan la entrega, las fallas, los gastos y los documentos.
+  // Botón de foto con miniatura. Lo usan el servicio, las fallas, los gastos y los documentos.
   const foto = (caja) => {
     const inp = $('input[type=file]', caja), b = $('[data-tomar]', caja), im = $('.miniatura', caja), titulo = b.textContent; let datos = null, leyendo = null;
     b.addEventListener('click', () => inp.click());
@@ -57,7 +57,7 @@
     // { falta } si no está lo obligatorio; null si no hay nada que guardar
     const leer = async () => {
       const d = { recibe: $('#p-nom').value.trim(), cedula: $('#p-ced').value.trim(), foto: pol.foto === 'no' ? null : await laFoto() };
-      if (pol.foto === 'obligatorio' && !d.foto) return { falta: 'Falta la foto de la entrega.', campo: $('[data-tomar]', caja) };
+      if (pol.foto === 'obligatorio' && !d.foto) return { falta: 'Falta la foto del servicio.', campo: $('[data-tomar]', caja) };
       d.gps = pol.gps === 'no' ? null : await gps();
       return d.recibe || d.cedula || d.foto || d.gps ? d : null;
     };
@@ -79,7 +79,7 @@
     throw new Error('network');
   };
   const enlace = async (sb, ruta) => { const { data, error } = await sb.storage.from(CARPETA).createSignedUrl(ruta, 600); if (error) throw error; return data.signedUrl; };
-  // Para poner en el PDF la firma de las entregas viejas
+  // Para poner en el PDF la firma de los servicios viejas
   const comoDatos = async (sb, ruta) => {
     const b = await (await conLimite(fetch(await enlace(sb, ruta)), 8000)).blob();
     return new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = mal; r.readAsDataURL(b); });

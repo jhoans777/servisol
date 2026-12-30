@@ -1,11 +1,11 @@
-/* Servisol Group · Entregas: lo que está guardado en el celular y falta por enviar.
+/* Servisol Group · Servicios: lo que está guardado en el celular y falta por enviar.
    Cada cosa es un renglón { k, usuario, t, d, tarde, error }:
      t      salir · remision · volver · cliente · falla (la revisión del carro) · problema (en ruta) · kmsalida · evidencia · correccion · impresion · trabajo
      d      los datos; las fotos van como texto (data:image/jpeg;base64,…)
      tarde  no se envió en el momento: el servidor lo recibe aunque choque con otra cosa
      error  el servidor contestó que no; se queda guardado y se puede reintentar
    Se guarda en IndexedDB (aguanta fotos y cerrar la app). Si el navegador no lo permite, en localStorage.
-   Regla: una entrega hecha NUNCA se borra de aquí sin que el servidor la haya recibido. */
+   Regla: un servicio hecho NUNCA se borra de aquí sin que el servidor la haya recibido. */
 (function (raiz) {
   'use strict';
   /* ---------- Reglas (sin pantalla; pruebas/remisiones-offline.test.js) ---------- */
@@ -23,7 +23,7 @@
   // Lo menor: si el servidor no lo quiere, se suelta sin molestar al conductor. «cliente» y «correccion» ya no se hacen: son las que dejó guardadas la versión anterior
   const menor = (op) => ['cliente', 'correccion', 'impresion', 'trabajo'].includes(op.t);
   const entregasDe = (salida, ops) => ops.filter((x) => x.t === 'remision' && x.d.salida === salida);
-  // Solo se puede descartar una salida que quedó vacía. Nunca una entrega.
+  // Solo se puede descartar una salida que quedó vacía. Nunca un servicio.
   const puedeDescartar = (op, ops) => op.t === 'salir' && !entregasDe(op.d.id, ops).length;
   const cuantas = (ops) => ops.filter((x) => !['impresion', 'trabajo'].includes(x.t)).length;
   // ¿El servidor contestó que no? (Sin red, tiempo agotado o sesión vencida no es un no.)

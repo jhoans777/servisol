@@ -129,8 +129,8 @@ textarea.campo{height:auto;min-height:76px;padding:10px 14px;resize:vertical;fon
 .v-acc{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:10px}
 .v-acc:empty{display:none}
 .acc .enlace{justify-self:center}
-/* Mi día: entregas asignadas, revisión del carro y comprobante */
-/* La próxima entrega: lo más grande de la pantalla */
+/* Mi día: servicios asignados, revisión del carro y comprobante */
+/* El próximo servicio: lo más grande de la pantalla */
 .proxima{display:grid;gap:10px;box-shadow:0 0 0 2px var(--pet-t)}
 .proxima p{margin:0;overflow-wrap:anywhere}
 .proxima__t{font-size:14px;font-weight:600;color:var(--pet-t)}

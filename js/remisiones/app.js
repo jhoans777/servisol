@@ -1,11 +1,11 @@
-/* Servisol Group · Entregas (salidas de los vehículos, kilometraje y entrega del cliente)
+/* Servisol Group · Servicios (salidas de los vehículos, kilometraje y entrega del cliente)
    - Entra con la misma cuenta de la página. Lo usan el administrador y quien tenga el
      puesto "remisiones" en Usuarios.
    - Los datos están en Supabase (tablas web.rem_*). Todo cambio pasa por funciones del servidor
      (supabase/17, 18, 72, 77, 78, 79, 81 y 82), que revisan el permiso. Ocultar botones aquí es solo comodidad.
    - Lo del conductor se guarda primero en el celular (js/remisiones/cola.js) y luego se envía. El número lo pone
      el servidor; mientras tanto se usa un código provisional (PROV-7F3A) sacado de su UUID.
-   - El conductor ve una entrega a la vez y termina el día. El carro y las entregas los pone el gerente: él no escoge, ni crea clientes, ni pide correcciones (SQL 96). Nunca ve plata.
+   - El conductor ve un servicio a la vez y termina el día. El carro y los servicios los pone el gerente: él no escoge, ni crea clientes, ni pide correcciones (SQL 96). Nunca ve plata.
    - Lo que está escribiendo queda en un borrador: Atrás, recargar o la cámara no se lo borran.
    - Lo del jefe está aparte: vivo.js, asignar.js, ventas.js, documentos.js, reportes.js y ajustes.js. El comprobante de entrega, en evidencia.js. Las cuentas, en calculos.js. */
 (() => {
@@ -63,30 +63,30 @@
     FALTA_CLIENTE: 'Escriba el nombre del cliente.',
     FALTA_SERVICIO: 'Elija el servicio.',
     FALTA_CANTIDAD: 'Escriba la cantidad.',
-    FALTA_NUMERO: 'Falta el número con el que empiezan las entregas. El administrador lo escribe en Ajustes.',
-    TIENE_REMISIONES: 'Esa salida tiene entregas. Primero hay que anularlas.',
+    FALTA_NUMERO: 'Falta el número con el que empiezan los servicios. El administrador lo escribe en Ajustes.',
+    TIENE_REMISIONES: 'Esa salida tiene servicios. Primero hay que anularlos.',
     FALTA_MOTIVO: 'Escriba el motivo.',
     NO_EXISTE: 'Ese registro ya no existe. Actualice la lista.',
     PLACA_NO_VALIDA: 'Esa placa no es válida: use de 3 a 9 letras y números.',
     YA_EXISTE: 'Ya hay uno con ese nombre.',
     NUMERO_NO_VALIDO: 'Escriba un número válido.',
-    YA_FACTURADA: 'Esa entrega ya está facturada. Primero cambie su facturación.',
-    ESTA_ANULADA: 'Esa entrega está anulada.',
+    YA_FACTURADA: 'Ese servicio ya está facturado. Primero cambie su facturación.',
+    ESTA_ANULADA: 'Ese servicio está anulado.',
     FALTA_FACTURA: 'Escriba el número de la factura.',
     FECHA_NO_VALIDA: 'La fecha no puede ser de un día que no ha llegado.',
     FALTA_MANTENIMIENTO: 'Escriba cada cuántos km se hace (de 100 a 500.000) y en qué km fue el último.',
     FALTA_QUIEN: 'Elija el conductor.',
     FALTA_CARRO: 'Elija el vehículo.',
     LLENADERO_SOLO_M3: 'El Llenadero mide en m³. Ponga «m³» en «Se mide en».',
-    CARGA_SIN_TERMINAR: 'Esa entrega todavía no ha terminado.',
+    CARGA_SIN_TERMINAR: 'Ese servicio todavía no ha terminado.',
     CARRO_NO_ASIGNADO: 'Ese carro no se lo han asignado para hoy. Hable con su gerente.',
-    NO_ASIGNADA: 'Esa entrega no la tiene asignada. Hable con su gerente.',
+    NO_ASIGNADA: 'Ese servicio no lo tiene asignado. Hable con su gerente.',
     MAPA_NO_VALIDO: 'Ese no es un enlace de Google Maps. En Google Maps toque Compartir → Copiar enlace y péguelo.',
-    TRABAJO_CERRADO: 'Esa entrega ya se hizo o la canceló el gerente.',
+    TRABAJO_CERRADO: 'Ese servicio ya se hizo o la canceló el gerente.',
     FALTA_FALLA: 'Marque qué tiene el carro.',
     CLIENTE_NO_ESTA: 'Ese cliente no está en la lista. Agréguelo en Clientes.',
     FOTO_NO_SUBE: 'El servidor no recibió la foto.',
-    VARIOS_CLIENTES: 'Escoja entregas de un solo cliente.',
+    VARIOS_CLIENTES: 'Escoja servicios de un solo cliente.',
     FACTURA_DE_OTRO: 'Ese número de factura ya es de otro cliente.',
     FACTURA_COBRADA: 'Esa factura ya está pagada. Primero quite el pago.',
     ESTADO_NO_VALIDO: 'Elija el estado de la facturación.',
@@ -94,9 +94,9 @@
     FALTA_TIPO_CLIENTE: 'Elija si el cliente es a crédito o de contado.',
     DIAS_NO_VALIDOS: 'Escriba en cuántos días paga, de 0 a 365.',
     FALTA_MEDIO: 'Elija cómo pagó.',
-    YA_PAGADA: 'Esa entrega ya está pagada.',
-    PAGO_DE_MAS: 'Es más de lo que falta por pagar de esa entrega.',
-    SERVICIO_EN_USO: 'Hay entregas pendientes con ese servicio. Termínelas o cámbieles el servicio primero.',
+    YA_PAGADA: 'Ese servicio ya está pagado.',
+    PAGO_DE_MAS: 'Es más de lo que falta por pagar de ese servicio.',
+    SERVICIO_EN_USO: 'Hay servicios pendientes con ese servicio. Termínelas o cámbieles el servicio primero.',
     FALTA_CATEGORIA: 'Elija qué fue el gasto.',
     SALIDA_DE_OTRO_CARRO: 'Esa salida es de otro vehículo.',
     FALTA_DUENO: 'Elija de quién es el documento.',
@@ -105,15 +105,15 @@
     ARCHIVO_GRANDE: 'El archivo pesa más de 5 MB.',
     FOTO_NO_VALIDA: 'Ese archivo no es una foto que se pueda leer.',
     PERIODO_NO_VALIDO: 'Elija un período de máximo 400 días.',
-    FALTA_81: 'Falta actualizar Entregas en Supabase (archivo 81). Avísele al administrador.',
+    FALTA_81: 'Falta actualizar Servicios en Supabase (archivo 81). Avísele al administrador.',
     AVISOS_SIN_INSTALAR: 'Falta instalar los avisos en Supabase (archivos 80 y 82, y la función avisos).',
     PERMISO_NEGADO: 'El celular no dio permiso para mostrar avisos. Actívelo en los ajustes del navegador.',
     CELULAR_NO_VALIDO: 'Este navegador no sirve para recibir avisos. Use Chrome en Android o la pantalla de inicio en iPhone.',
     AVISO_NO_SALIO: 'No se pudo enviar el aviso de prueba. Intente otra vez.',
-    NUMERO_USADO: 'Ese número es menor que el de una entrega ya hecha.',
+    NUMERO_USADO: 'Ese número es menor que el de un servicio ya hecho.',
   };
   const sinInstalar = Z.sinInstalar;
-  const deServidor = Z.errores(ERRORES, { etiqueta: 'Entregas', instalar: 'Falta instalar Entregas en Supabase (archivos 17, 18, 72, 77, 78, 79, 83, 96, 97, 98 y 99).' }), textoError = (e) => e?.texto || deServidor(e);
+  const deServidor = Z.errores(ERRORES, { etiqueta: 'Servicios', instalar: 'Falta instalar Servicios en Supabase (archivos 17, 18, 72, 77, 78, 79, 83, 96, 97, 98 y 99).' }), textoError = (e) => e?.texto || deServidor(e);
   const rpc = (nombre, datos) => Z.rpc(sb, nombre, datos, 15000);
   const ventana = Z.ventana(textoError), { dlg, pie } = ventana;
   const abrir = (...a) => { guardia(); return ventana.abrir(...a); };
@@ -230,10 +230,10 @@
   // Toda entrega que se quedó en el celular lleva su código provisional
   const ponerProvisional = async () => { for (const x of cola().filter((o) => o.t === 'remision' && !o.d.prov)) await Q.cambiar(x.k, { d: { ...x.d, prov: C.codigoProvisional(x.d.id) } }); };
   const reintentar = async () => { for (const x of cola().filter((o) => o.error)) await Q.cambiar(x.k, { error: null, tarde: true }); return ponerse(); };
-  // Solo una salida que quedó vacía. Las entregas no se pueden borrar desde aquí.
+  // Solo una salida que quedó vacía. Los servicios no se pueden borrar desde aquí.
   const descartar = (k) => {
     const op = cola().find((x) => x.k === k); if (!op || !Q.puedeDescartar(op, cola())) return;
-    abrir(`<h2 id="dlg-t">¿Quitar esta salida?</h2><p>No tiene entregas. Se quita de este celular para que pueda iniciar otra vez.</p>${pie('Quitar')}`, async () => {
+    abrir(`<h2 id="dlg-t">¿Quitar esta salida?</h2><p>No tiene servicios. Se quita de este celular para que pueda iniciar otra vez.</p>${pie('Quitar')}`, async () => {
       if (!Q.puedeDescartar(op, cola())) return;
       // La revisión del carro sí se envía: puede traer una falla
       for (const x of cola().filter((o) => o.k === k || o.d.salida === op.d.id || o.d.id === op.d.id)) if (x.t === 'falla') await Q.cambiar(x.k, { d: { ...x.d, salida: null } }); else await Q.quitar(x.k);
@@ -339,20 +339,20 @@
   };
   // Cada 30 segundos y al volver a la pestaña: lo propio y, si es jefe, lo de TODOS
   const alDia = () => Promise.all([ponerse(), jefe && cargarVivo(), jefe && vista === 'ventas' && !document.activeElement?.closest('#ventas input') && ven.cargar(), jefe && vista === 'clientes' && !document.activeElement?.closest('#clientes input') && cli.cargar(), jefe && vista === 'reportes' && !document.activeElement?.closest('#reportes select, #reportes input') && rep.cargar()]);
-  // El QR del tiquete abre esa entrega
+  // El QR del tiquete abre ese servicio
   const abrirDelQr = async () => {
     const id = new URLSearchParams(location.search).get('v'); if (!/^[0-9a-f-]{36}$/i.test(id || '')) return;
     history.replaceState(null, '', location.pathname);
-    try { const r = mio().rems.find((x) => x.id === id) || await leer(sb.from('rem_remisiones').select('*').eq('id', id).maybeSingle()); if (r) verRemision(r); else avisar('Esa entrega no está guardada o no es suya.', 'mal'); }
-    catch { avisar('No se pudo buscar la entrega. Revise la señal.', 'mal'); }
+    try { const r = mio().rems.find((x) => x.id === id) || await leer(sb.from('rem_remisiones').select('*').eq('id', id).maybeSingle()); if (r) verRemision(r); else avisar('Ese servicio no está guardado o no es suyo.', 'mal'); }
+    catch { avisar('No se pudo buscar el servicio. Revise la señal.', 'mal'); }
   };
   /* Los avisos al celular (solo jefes): SQL 82 y función "avisos". Usan lo mismo del Parqueadero. */
   const A = window.ParqAvisos, celu = A.celular({ sb: () => sb, rpc, app: 'remisiones', pagina: 'entregas.html', sw: 'sw.js', pre: 'rem_avisos_' });
   const ventanaAvisos = async () => {
-    const falla = { candado: 'Los avisos necesitan la dirección que empieza por https.', inicio: 'En iPhone, toque Compartir → Agregar a inicio, abra Entregas desde ese ícono y enciéndalos ahí.',
+    const falla = { candado: 'Los avisos necesitan la dirección que empieza por https.', inicio: 'En iPhone, toque Compartir → Agregar a inicio, abra Servicios desde ese ícono y enciéndalos ahí.',
       navegador: 'Este navegador no recibe avisos. Use Chrome.', bloqueado: 'Los avisos están bloqueados en este navegador. Permítalos en los ajustes del sitio y recargue.' }[A.impide(window)];
     const { f, vigente } = abrir(`<h2 id="dlg-t">Avisos al celular</h2><label class="marca"><input type="checkbox" data-celu disabled><span>Avisarme en este celular</span></label>
-      <p class="nota">${falla || `Le llega al momento si se hace una entrega urgente o si un carro pasa ${plural(ajustes().horas_sin_entrega, 'hora', 'horas')} sin entregar.`}</p>
+      <p class="nota">${falla || `Le llega al momento si se hace un servicio urgente o si un carro pasa ${plural(ajustes().horas_sin_entrega, 'hora', 'horas')} sin entregar.`}</p>
       <p class="estado" role="alert"></p><div class="dlg__acc"><button type="button" class="btn btn--claro btn--bloque" data-cerrar>Cerrar</button></div>`, () => false, true);
     const caja = $('[data-celu]', f), est = $('.estado', f);
     const leerAviso = async () => { const s = await celu.actual(), r = await rpc('rem_avisos_estado', { p_endpoint: s?.endpoint || null }); if (vigente()) { caja.checked = !!s && r.mio; caja.disabled = !!falla; } };
@@ -366,7 +366,7 @@
   };
   const armar = () => {
     Z.cuenta(yo, yo.rol === 'admin' ? 'Administrador' : yo.rol === 'gerente' ? 'Gerente' : 'Conductor');
-    Z.pestanas(jefe ? [['vivo', 'En vivo'], ['asignar', 'Asignar'], ['historial', 'Historial'], ['clientes', 'Clientes'], ['ventas', 'Ventas'], ['reportes', 'Reportes'], ['ajustes', 'Ajustes']].filter(([x]) => !OCULTAS.includes(x)) : [['viaje', 'Mi día'], ['historial', 'Mis entregas']], ic);
+    Z.pestanas(jefe ? [['vivo', 'En vivo'], ['asignar', 'Asignar'], ['historial', 'Historial'], ['clientes', 'Clientes'], ['ventas', 'Ventas'], ['reportes', 'Reportes'], ['ajustes', 'Ajustes']].filter(([x]) => !OCULTAS.includes(x)) : [['viaje', 'Mi día'], ['historial', 'Mis servicios']], ic);
     $('#app').classList.toggle('app--conductor', !jefe);
     if (jefe) Z.barraAdmin(yo, 'remisiones');
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; if (b.dataset.tab !== primera()) guardia(); irA(b.dataset.tab); });
@@ -415,8 +415,8 @@
   };
   const QUE_BORRADOR = { nueva: 'Estaba por salir a un servicio.', volver: 'Estaba escribiendo en cuánto dejó el carro.' };
   const htmlBorrador = () => { const b = borrador(); if (!b) return ''; const c = b.cliente;
-    return `<div class="alerta borrador"><b>${QUE_BORRADOR[b.paso] || `Tiene una entrega sin guardar${c ? ': ' + esc(c) : '.'}`}</b><div class="acc"><button type="button" class="btn btn--pet btn--bloque btn--alto" data-seguir>Seguir donde iba</button><button type="button" class="enlace" data-olvidar>Borrar lo escrito</button></div></div>`; };
-  const htmlTrabada = () => cola().filter((x) => x.error).map((x) => `<div class="alerta alerta--mal"><b>${{ salir: 'El servidor no recibió la salida.', falla: 'La revisión del carro no se ha podido enviar.', problema: 'El aviso del problema no se ha podido enviar.', kmsalida: 'El cambio del kilometraje no se ha podido enviar.', evidencia: 'La firma o la foto no se ha podido enviar.', correccion: 'El pedido de corrección no se ha podido enviar.', remision: `La entrega de ${esc(x.d.cliente)} no se ha podido enviar.` }[x.t] || 'Algo no se ha podido enviar.'}</b> ${esc(x.error)}
+    return `<div class="alerta borrador"><b>${QUE_BORRADOR[b.paso] || `Tiene un servicio sin guardar${c ? ': ' + esc(c) : '.'}`}</b><div class="acc"><button type="button" class="btn btn--pet btn--bloque btn--alto" data-seguir>Seguir donde iba</button><button type="button" class="enlace" data-olvidar>Borrar lo escrito</button></div></div>`; };
+  const htmlTrabada = () => cola().filter((x) => x.error).map((x) => `<div class="alerta alerta--mal"><b>${{ salir: 'El servidor no recibió la salida.', falla: 'La revisión del carro no se ha podido enviar.', problema: 'El aviso del problema no se ha podido enviar.', kmsalida: 'El cambio del kilometraje no se ha podido enviar.', evidencia: 'La firma o la foto no se ha podido enviar.', correccion: 'El pedido de corrección no se ha podido enviar.', remision: `El servicio de ${esc(x.d.cliente)} no se ha podido enviar.` }[x.t] || 'Algo no se ha podido enviar.'}</b> ${esc(x.error)}
     ${Q.puedeDescartar(x, cola()) ? '' : 'Sigue guardada en este celular y no se pierde. Avísele a su jefe.'}
     <div class="acc"><button type="button" class="btn btn--claro btn--chico" data-reintentar>Intentar de nuevo</button>${Q.puedeDescartar(x, cola()) ? `<button type="button" class="enlace" data-descartar="${x.k}">Quitar salida vacía</button>` : ''}</div></div>`).join('');
   const resumenItems = (r) => r.items.map((i) => `${num(i.cantidad)} ${i.unidad}`).join(' + ');
@@ -438,7 +438,7 @@
     if (['remision', 'volver'].includes(paso) && !m.salida) paso = 'inicio';
     if ((['remision', 'nueva'].includes(paso) && !trabajo) || (paso === 'nueva' && m.salida)) paso = 'inicio';
     const actual = m.rems.find((r) => r.id === verRem);
-    // La entrega lista ya está en pantalla con su número: no hay nada nuevo que dibujar
+    // El servicio lista ya está en pantalla con su número: no hay nada nuevo que dibujar
     const marca = paso === 'lista' && actual?.numero ? `lista-${verRem}-${actual.estado}` : paso;
     if (!forzar && marca !== paso && caja.dataset.paso === marca) return;
     caja.dataset.paso = marca;
@@ -483,14 +483,14 @@
         ${m.trabajos.length ? '' : '<div class="tarjeta"><b class="t-paso">No tiene más servicios</b><p class="nota nota--0">Cuando vuelva a la base, escriba en cuánto dejó el carro.</p></div>'}
         <div class="acc">
           <button type="button" class="btn btn--${m.trabajos.length ? 'claro' : 'rojo'} btn--bloque btn--alto" data-paso="volver">${ic('base')}<span>Ya volví a la base</span></button></div>
-        <h2 class="t-sec">${dias > 0 ? 'Entregas de esa salida' : 'Entregas hechas'} <small>${num(hechas)}</small></h2>
+        <h2 class="t-sec">${dias > 0 ? 'Servicios de esa salida' : 'Servicios hechos'} <small>${num(hechas)}</small></h2>
         <div class="tarjeta lista">${rs.map(filaMia).join('') || '<p class="vacio">Todavía no ha entregado.</p>'}</div>`;
     }
     const activos = D.vehiculos.filter((v) => v.activo).length;
     const falta = [!activos && 'agregar los vehículos', D.siguiente == null && 'escribir el último número del talonario'].filter(Boolean);
     return `${htmlTrabada()}
       <h2 class="t-grande">Hola, ${nombre}</h2>
-      ${falta.length ? `<div class="alerta">${jefe ? 'Antes de empezar falta:' : 'Entregas todavía no está lista. Al administrador le falta:'}<ul class="pasos-falta">${falta.map((x) => `<li>${x}</li>`).join('')}</ul>${jefe ? '<div class="acc"><button type="button" class="btn btn--pet btn--chico" data-tab="ajustes">Ir a Ajustes</button></div>' : ''}</div>` : ''}${htmlBorrador()}
+      ${falta.length ? `<div class="alerta">${jefe ? 'Antes de empezar falta:' : 'Servicios todavía no está listo. Al administrador le falta:'}<ul class="pasos-falta">${falta.map((x) => `<li>${x}</li>`).join('')}</ul>${jefe ? '<div class="acc"><button type="button" class="btn btn--pet btn--chico" data-tab="ajustes">Ir a Ajustes</button></div>' : ''}</div>` : ''}${htmlBorrador()}
       ${htmlProxima(m) || '<div class="tarjeta"><b class="t-paso">No tiene servicios para hoy</b><p class="nota nota--0">Su gerente le asigna los servicios y el carro. Cuando lo haga, aparecen aquí.</p></div>'}`;
   };
 
@@ -519,19 +519,19 @@
 
   /* --- Entrega al cliente --- */
   // El cliente, la dirección y el servicio los puso el gerente: aquí solo se confirma la cantidad
-  const htmlRemision = () => { const a = trabajo; return `<form data-form="remision" class="pila" novalidate>${cab('Entrega')}
+  const htmlRemision = () => { const a = trabajo; return `<form data-form="remision" class="pila" novalidate>${cab('Servicio')}
     <div class="tarjeta proxima"><b class="proxima__c">${esc(a.cliente)}</b>${donde(a) ? `<p>${esc(donde(a))}</p>` : ''}${a.nota ? `<p class="alerta">${esc(a.nota)}</p>` : ''}</div>
     <div class="tarjeta"><label for="r-can">Cantidad de ${esc(a.servicio)}</label><div class="con-u"><input id="r-can" class="campo campo--num" inputmode="decimal" autocomplete="off" maxlength="10" value="${a.cantidad ? num(a.cantidad) : ''}"><span>${esc(a.unidad)}</span></div></div>
     <div class="tarjeta"><label for="r-obs">Observaciones (opcional)</label><textarea id="r-obs" class="campo" maxlength="300" placeholder="8 viajes de 5 m³"></textarea></div>
     ${E.html()}
     <p class="estado" role="alert"></p>
-    <div class="acc"><button type="submit" class="btn btn--rojo btn--bloque btn--alto">Guardar entrega</button><p class="nota nota--0 nota--c">La hora se guarda sola</p></div></form>`; };
+    <div class="acc"><button type="submit" class="btn btn--rojo btn--bloque btn--alto">Guardar servicio</button><p class="nota nota--0 nota--c">La hora se guarda sola</p></div></form>`; };
 
   /* --- Entrega lista --- */
   const htmlLista = (m) => {
     const r = m.rems.find((x) => x.id === verRem);
     if (!r) { paso = 'inicio'; return htmlInicio(m); }
-    return `<div class="lista-num">${ic('ok')}${r.numero ? `<small>Entrega No.</small><b>${r.numero}</b>${r.codigo_provisional ? `<small>Provisional: ${esc(r.codigo_provisional)}</small>` : ''}` : `<small>Código provisional</small><b>${esc(r.codigo_provisional || '')}</b><small>Guardada en este celular</small>`}</div>
+    return `<div class="lista-num">${ic('ok')}${r.numero ? `<small>Servicio No.</small><b>${r.numero}</b>${r.codigo_provisional ? `<small>Provisional: ${esc(r.codigo_provisional)}</small>` : ''}` : `<small>Código provisional</small><b>${esc(r.codigo_provisional || '')}</b><small>Guardada en este celular</small>`}</div>
       ${r.numero ? '' : `<div class="alerta">Se envía sola cuando vuelva la señal y ahí sale el número oficial. Con este código también se puede buscar.</div>${htmlTrabada()}`}
       <div class="tarjeta">${detalle(r)}</div>
       <div class="acc"><button type="button" class="btn btn--rojo btn--bloque btn--alto" data-paso="inicio">${ic('ok')}<span>Listo, seguir</span></button></div>
@@ -546,7 +546,7 @@
   const imprimirRem = async (r) => {
     const n = vecesDe(r), s = [...mio().salidas, mio().salida].find((x) => x?.id === r.salida_id);
     try { if (await window.RemTiquete.imprimir(r, { ajustes: ajustes(), copia: n > 0, km: s?.km_inicial }) !== 'puente' && window.ServisolImpresora.hayPuente()) return; } // en la app: canceló, no cuenta como impreso
-    catch (e) { console.warn('[Entregas] imprimir', e); return avisar('No se pudo imprimir. Use Compartir.', 'mal'); }
+    catch (e) { console.warn('[Servicios] imprimir', e); return avisar('No se pudo imprimir. Use Compartir.', 'mal'); }
     try { localStorage.setItem(claveVeces(), JSON.stringify({ ...Object.fromEntries(Object.entries(veces()).slice(-200)), [r.id]: n + 1 })); } catch {}
     await Q.poner('impresion', { remision: r.id, veces: n + 1 }, true); enviar();
     $$(`[data-imprimir="${r.id}"] span`).forEach((x) => { x.textContent = 'Reimprimir (COPIA)'; });
@@ -571,18 +571,18 @@
         if (va) { try { await navigator.share({ files: [va], title: va.name }); return; } catch (e) { if (e.name === 'AbortError') return; } }
         // En el computador no se puede adjuntar solo: se descarga y se abre WhatsApp
         const d = document.createElement('a'); d.href = url; d.download = f.name; d.click();
-        window.open('https://wa.me/?text=' + encodeURIComponent(`Servisol Group: entrega ${window.RemTiquete.titulo(r)}.`), '_blank', 'noopener');
+        window.open('https://wa.me/?text=' + encodeURIComponent(`Servisol Group: servicio ${window.RemTiquete.titulo(r)}.`), '_blank', 'noopener');
         avisar('El PDF se descargó. Adjúntelo en WhatsApp.');
       });
-    } catch (e) { console.warn('[Entregas] PDF', e); if (caja.isConnected) $('.estado', caja).textContent = 'No se pudo armar el PDF. Puede imprimir el tiquete.'; }
+    } catch (e) { console.warn('[Servicios] PDF', e); if (caja.isConnected) $('.estado', caja).textContent = 'No se pudo armar el PDF. Puede imprimir el tiquete.'; }
   };
 
   /* --- De vuelta en la base --- */
   const htmlVolver = (m) => `<form data-form="volver" class="pila" novalidate>${cab('Dejar el carro')}
     <div class="tarjeta"><div class="ruta"><div><small>Kilometraje al salir</small><b id="v-ini">${num(m.salida.km_inicial)} km</b></div>${chapa(m.salida.placa)}</div>
       <label for="v-km">¿En cuánto dejó el carro?</label><div class="con-u"><input id="v-km" class="campo campo--num" inputmode="numeric" autocomplete="off" data-miles><span>km</span></div></div>
-    <div class="tarjeta recorrido"><small>Recorrido</small><b id="v-rec">–</b><small>${plural(m.rems.filter((r) => r.salida_id === m.salida.id && r.estado === 'vigente').length, 'entrega hecha', 'entregas hechas')}</small></div>
-    ${m.rems.some((r) => r.salida_id === m.salida.id && r.estado === 'vigente') ? '' : '<div class="tarjeta"><label for="v-nota">¿Por qué no hizo entregas?</label><input id="v-nota" class="campo" maxlength="200" autocomplete="off" placeholder="El cliente canceló"></div>'}
+    <div class="tarjeta recorrido"><small>Recorrido</small><b id="v-rec">–</b><small>${plural(m.rems.filter((r) => r.salida_id === m.salida.id && r.estado === 'vigente').length, 'servicio hecho', 'servicios hechos')}</small></div>
+    ${m.rems.some((r) => r.salida_id === m.salida.id && r.estado === 'vigente') ? '' : '<div class="tarjeta"><label for="v-nota">¿Por qué no hizo servicios?</label><input id="v-nota" class="campo" maxlength="200" autocomplete="off" placeholder="El cliente canceló"></div>'}
     <p class="estado" role="alert"></p>
     <div class="acc"><button type="submit" class="btn btn--rojo btn--bloque btn--alto">Guardar</button></div></form>`;
 
@@ -662,12 +662,12 @@
           return r === 'salida' ? corregirSalida(s, km, f) : r === 'no' ? otra(iKm) : null;
         }
         const nota = $('#v-nota')?.value.trim() || '';
-        if ($('#v-nota') && nota.length < 3) return mal('Escriba por qué no hizo entregas.', $('#v-nota'));
+        if ($('#v-nota') && nota.length < 3) return mal('Escriba por qué no hizo servicios.', $('#v-nota'));
         if (dif > topesDe(s.placa).salida) {
           const r = await preguntar(`¿Recorrió ${num(dif)} km?`, `Salió con ${num(s.km_inicial)} y ahora marca ${num(km)}.`, [['no', 'Corregir el de ahora'], ['salida', 'El de la salida quedó mal'], ['si', `Sí, recorrí ${num(dif)} km`]]);
           if (r === 'salida') return corregirSalida(s, km, f); if (r !== 'si') return otra(iKm);
         }
-        if (!dif && hechas && await preguntar(`¿Volvió con los mismos ${num(km)} km?`, `Hizo ${plural(hechas, 'entrega', 'entregas')}, así que el tablero debió cambiar.`, [['no', 'Mirar el tablero otra vez'], ['si', 'Sí, marca lo mismo']]) !== 'si') return otra(iKm);
+        if (!dif && hechas && await preguntar(`¿Volvió con los mismos ${num(km)} km?`, `Hizo ${plural(hechas, 'servicio', 'servicios')}, así que el tablero debió cambiar.`, [['no', 'Mirar el tablero otra vez'], ['si', 'Sí, marca lo mismo']]) !== 'si') return otra(iKm);
         t = 'volver'; d = { id: s.id, km, nota, hora: hora0 };
       } else {
         const a = trabajo, iCant = $('#r-can'), { n: cantidad, falta } = C.cantidad(iCant.value, a.unidad); if (falta) return mal(falta, iCant);
@@ -677,7 +677,7 @@
         // Parecida a una que ya hizo: se pregunta, pero no se bloquea
         const hace = C.repetida({ cliente: a.cliente, items, salida: s.id }, mio().rems, Date.now(), ajustes().minutos_repetida);
         if (hace != null) {
-          const r = await preguntar('¿Es otro viaje?', `${hace ? `Hace ${hace} min` : 'Hace un momento'} ya guardó esta misma entrega.`, [['si', 'Sí, es otro viaje'], ['no', 'No, ya estaba guardada']]);
+          const r = await preguntar('¿Es otro viaje?', `${hace ? `Hace ${hace} min` : 'Hace un momento'} ya guardó este mismo servicio.`, [['si', 'Sí, es otro viaje'], ['no', 'No, ya estaba guardada']]);
           if (r === 'no') { quitarBorrador(); return irPaso('inicio'); } if (r !== 'si') return;
         }
         const ev = await comp.leer(); if (ev?.falta) return mal(ev.falta, ev.campo);
@@ -707,8 +707,8 @@
   // Los documentos (SOAT y demás) no se usan: V.documentos queda vacío
   let pidiendoV = null;
   const cargarVivo = () => (pidiendoV = pidiendoV || (async () => {
-    try { const [a, b] = await Promise.all([rpc('rem_vivo'), rpc('rem_vivo_operacion')]), cargas = await rpc('rem_cargas').catch((e) => { console.warn('[Entregas] cargas', e); return V.cargas || []; }); V = { ...V, ...a, ...b, cargas }; vistoEn = Date.now(); }
-    catch (e) { console.warn('[Entregas] en vivo', e); if (sinInstalar(e)) fallo(textoError(e)); }
+    try { const [a, b] = await Promise.all([rpc('rem_vivo'), rpc('rem_vivo_operacion')]), cargas = await rpc('rem_cargas').catch((e) => { console.warn('[Servicios] cargas', e); return V.cargas || []; }); V = { ...V, ...a, ...b, cargas }; vistoEn = Date.now(); }
+    catch (e) { console.warn('[Servicios] en vivo', e); if (sinInstalar(e)) fallo(textoError(e)); }
     finally { pidiendoV = null; }
     ponerAlDia(); $('#h-abiertas').innerHTML = abiertasHtml();
     if (vista === 'vivo') vivo.pintar(); if (vista === 'asignar') asig.pintar(); if (vista === 'ajustes') aju.pintar(); if (vista === 'reportes') rep.pintar();
@@ -726,7 +726,7 @@
     return `<button type="button" class="fila fila--btn" data-sal="${esc(s.id)}">${chapa(s.placa)}<span class="fila__d"><b>${esc(s.conductor_nombre)}</b><small>Salió ${esc(cuando(s.salio_en))}</small></span><span class="badge badge--${n ? 'mal' : 'co'}">${n ? 'Hace ' + plural(n, 'día', 'días') : 'En ruta'}</span></button>`; }).join('')}</div></section>`;
   // Después de cambiar algo se vuelve a leer lo que está en pantalla
   const refrescar = (t) => { cambio++; cargar(); cargarVivo(); if (vista === 'historial') cargarHistorial(); if (vista === 'reportes') rep.refrescar(); if (vista === 'ventas') ven.cargar(); if (vista === 'clientes') cli.cargar(); avisar(t, 'ok'); };
-  const pintarRecientes = () => { $('#historial').innerHTML = mio().rems.slice(0, 20).map(filaMia).join('') || '<p class="vacio">Todavía no ha hecho entregas.</p>'; };
+  const pintarRecientes = () => { $('#historial').innerHTML = mio().rems.slice(0, 20).map(filaMia).join('') || '<p class="vacio">Todavía no ha hecho servicios.</p>'; };
   const cargarHistorial = async () => {
     const n = ++pedidoH, m = /^\d{4}-(0[1-9]|1[0-2])$/.test($('#h-mes').value) ? $('#h-mes').value : hoyStr().slice(0, 7);
     const [a, b] = m.split('-').map(Number), sig = b === 12 ? `${a + 1}-01` : `${a}-${String(b + 1).padStart(2, '0')}`;
@@ -742,8 +742,8 @@
     const q = sinTildes($('#h-buscar').value.trim()), qp = q.replace(/[^a-z0-9]/g, '');
     const ls = H.lista.filter((x) => !q || [x.cliente, x.numero, x.codigo_provisional, x.conductor_nombre].some((c) => sinTildes(c).includes(q)) || (qp && sinTildes(x.placa).includes(qp)));
     if (H.que === 'remisiones') {
-      $('#h-resumen').textContent = plural(ls.filter((r) => r.estado === 'vigente').length, 'entrega', 'entregas');
-      $('#historial').innerHTML = ls.map(filaRem).join('') || `<p class="vacio">${q ? 'Nada coincide con la búsqueda.' : 'No hay entregas en este mes.'}</p>`;
+      $('#h-resumen').textContent = plural(ls.filter((r) => r.estado === 'vigente').length, 'servicio', 'servicios');
+      $('#historial').innerHTML = ls.map(filaRem).join('') || `<p class="vacio">${q ? 'Nada coincide con la búsqueda.' : 'No hay servicios en este mes.'}</p>`;
     } else {
       const km = ls.reduce((t, s) => t + (s.estado === 'cerrada' ? s.km_final - s.km_inicial : 0), 0);
       $('#h-resumen').textContent = `${plural(ls.filter((s) => s.estado !== 'anulada').length, 'salida', 'salidas')} · ${num(km)} km`;
@@ -762,7 +762,7 @@
     const im = (local, ruta, alt) => (local ? `<img class="miniatura" src="${local}" alt="${alt}">` : ruta ? `<img class="miniatura" data-ruta="${esc(ruta)}" alt="${alt}">` : '');
     const mapa = jefe && r.lat != null ? `<a class="enlace" href="https://www.google.com/maps?q=${Number(r.lat)},${Number(r.lng)}" target="_blank" rel="noopener">Ver dónde se entregó${r.ubicacion_precision ? ` (a ${num(r.ubicacion_precision)} m)` : ''}</a>` : '';
     const p = E.politica(D.ajustes, D.clientes.find((c) => c.id === r.cliente_id)), falta = jefe && r.numero && r.estado === 'vigente' ? [p.foto === 'obligatorio' && !r.foto_entrega_url && 'la foto', p.gps === 'obligatorio' && r.lat == null && 'la ubicación'].filter(Boolean) : [];
-    return `${falta.length ? `<div class="alerta">Falta ${falta.join(' y ')}.</div>` : ''}${im(r.firma, r.firma_url, 'Firma de quien recibió')}${im(r.foto, r.foto_entrega_url, 'Foto de la entrega')}${mapa}`;
+    return `${falta.length ? `<div class="alerta">Falta ${falta.join(' y ')}.</div>` : ''}${im(r.firma, r.firma_url, 'Firma de quien recibió')}${im(r.foto, r.foto_entrega_url, 'Foto del servicio')}${mapa}`;
   };
   /* --- Correcciones: el conductor ya no las pide (SQL 96); las que quedaron pendientes las resuelve el jefe --- */
   const QUE = { cliente: 'El cliente', direccion: 'La dirección', servicio: 'El servicio', cantidad: 'La cantidad', repetida: 'Está repetida', otro: 'Otra cosa' };
@@ -777,13 +777,13 @@
       <label for="o-obs">Observaciones</label><input id="o-obs" class="campo" maxlength="300" autocomplete="off" value="${esc(r.observaciones)}"><label for="o-mot">Motivo</label><input id="o-mot" class="campo" maxlength="200" autocomplete="off" value="${esc(nota.slice(0, 200))}">${pie('Guardar')}`, async (g) => {
       const items = $$('[data-it]', g).map((x) => ({ servicio: $('[data-s]', x).value, unidad: $('[data-s]', x).selectedOptions[0].dataset.u, cantidad: cantidadDe($('[data-c]', x).value, $('[data-s]', x).selectedOptions[0].dataset.u) }));
       if (items.some((i) => !i.cantidad)) throw new Error('FALTA_CANTIDAD');
-      await rpc('rem_corregir_remision', { p_id: r.id, p_cliente: $('#o-cli', g).value, p_direccion: $('#o-dir', g).value, p_ciudad: $('#o-ciu', g).value, p_items: items, p_observaciones: $('#o-obs', g).value, p_motivo: $('#o-mot', g).value }); refrescar('Entrega corregida.');
+      await rpc('rem_corregir_remision', { p_id: r.id, p_cliente: $('#o-cli', g).value, p_direccion: $('#o-dir', g).value, p_ciudad: $('#o-ciu', g).value, p_items: items, p_observaciones: $('#o-obs', g).value, p_motivo: $('#o-mot', g).value }); refrescar('Servicio corregido.');
     });
     return f;
   };
   const verCorreccion = (c) => {
     const r = c.remision, { f } = abrir(`<h2 id="dlg-t">Corregir la No. ${c.numero}</h2>${co([['Pide', c.conductor_nombre], ['Qué está mal', QUE[c.que]], ['Cómo debe quedar', c.nota], ['Cliente', r.cliente], ...r.items.map((i) => [i.servicio, `${num(i.cantidad)} ${i.unidad}`]), ['Entrega', cuando(r.entregado_en)]])}
-      <div class="dlg-acc2"><button type="button" class="btn btn--pet btn--bloque" data-si>Corregir</button><button type="button" class="btn btn--claro btn--bloque" data-anula>Anular la entrega</button><button type="button" class="enlace enlace--rojo" data-no>Rechazar</button></div><div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button></div>`, () => false);
+      <div class="dlg-acc2"><button type="button" class="btn btn--pet btn--bloque" data-si>Corregir</button><button type="button" class="btn btn--claro btn--bloque" data-anula>Anular el servicio</button><button type="button" class="enlace enlace--rojo" data-no>Rechazar</button></div><div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button></div>`, () => false);
     $('[data-si]', f).addEventListener('click', () => corregir(r, c.nota, c.que)); $('[data-anula]', f).addEventListener('click', () => anularRem(r));
     $('[data-no]', f).addEventListener('click', () => pedirMotivo('¿Rechazar el pedido?', 'El conductor ve el motivo.', 'Rechazar', async (m) => { await rpc('rem_resolver_correccion', { p_id: c.id, p_aprobar: false, p_respuesta: m }); refrescar('Pedido rechazado.'); }));
   };
@@ -801,23 +801,23 @@
   const verCarga = (c) => {
     if (!c) return;
     const fin = !['pendiente', 'en_curso'].includes(c.estado), m3 = (n) => (n == null ? 'Sin anotar' : `${num(n)} m³`);
-    abrir(`<h2 id="dlg-t">Agua de ${esc(c.cliente)}</h2>${co([['Entrega', c.numero ? `No. ${c.numero}` : { cancelada: 'Cancelada', en_curso: 'En curso' }[c.estado] || 'Pendiente'], ['Conductor', c.conductor], ['Carro', placaTxt(c.placa)], ['Asignado', c.asignado ? m3(c.asignado) : ''],
+    abrir(`<h2 id="dlg-t">Agua de ${esc(c.cliente)}</h2>${co([['Servicio', c.numero ? `No. ${c.numero}` : { cancelada: 'Cancelada', en_curso: 'En curso' }[c.estado] || 'Pendiente'], ['Conductor', c.conductor], ['Carro', placaTxt(c.placa)], ['Asignado', c.asignado ? m3(c.asignado) : ''],
       ['Cargó en el Llenadero', m3(c.cargado)], ['Entregó', c.entregado == null ? '' : m3(c.entregado)], ['Lo anotó', c.anoto && `${c.anoto} · ${cuando(c.cargado_en)}`]])}
-      <p class="nota">${c.cargado == null ? 'Pídale al Llenadero que anote la carga: todavía le sale en «Entregas por cargar».' : 'En el Llenadero queda lo que cargó. Al cliente se le cobra lo que se entregó.'}</p>${fin ? pie('Ya lo revisé', 'Cerrar') : '<div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button></div>'}`, async () => {
+      <p class="nota">${c.cargado == null ? 'Pídale al Llenadero que anote la carga: todavía le sale en «Servicios por cargar».' : 'En el Llenadero queda lo que cargó. Al cliente se le cobra lo que se entregó.'}</p>${fin ? pie('Ya lo revisé', 'Cerrar') : '<div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button></div>'}`, async () => {
       if (!fin) return false; await rpc('rem_carga_revisada', { p_id: c.id }); refrescar('Quedó revisada.');
     }, true);
   };
   const verAlerta = (ir) => { if (ir.carga) verCarga(V.cargas.find((x) => x.id === ir.carga)); else if (ir.falla) verFalla([...V.fallas, ...(V.problemas || [])].find((x) => x.id === ir.falla)); else if (ir.tab) irA(ir.tab); else if (ir.correccion) verCorreccion(V.correcciones.find((x) => x.id === ir.correccion)); else if (ir.documento) docs.abrir(ir.documento); };
-  const anularRem = (r) => pedirMotivo(`¿Anular la entrega No. ${r.numero}?`, 'El número no se vuelve a usar.', 'Anular', async (m) => { await rpc('rem_anular', { p_id: r.id, p_motivo: m }); refrescar('Entrega anulada.'); });
+  const anularRem = (r) => pedirMotivo(`¿Anular el servicio No. ${r.numero}?`, 'El número no se vuelve a usar.', 'Anular', async (m) => { await rpc('rem_anular', { p_id: r.id, p_motivo: m }); refrescar('Servicio anulado.'); });
   const verRemision = (r) => {
     if (!r) return;
     const vig = r.estado === 'vigente';
-    const { f } = abrir(`<h2 id="dlg-t">${r.numero ? 'Entrega No. ' + r.numero : esc(r.codigo_provisional || 'Entrega por enviar')}</h2>
+    const { f } = abrir(`<h2 id="dlg-t">${r.numero ? 'Servicio No. ' + r.numero : esc(r.codigo_provisional || 'Servicio por enviar')}</h2>
       ${vig ? '' : quienAnulo(r)}${porRevisar(r)}
       ${co([['Código provisional', r.numero && r.codigo_provisional], ['Cliente', r.cliente], ['Dirección', r.direccion], ['Ciudad', r.ciudad], ...(jefe ? [['Teléfono', D.clientes.find((c) => c.id === r.cliente_id)?.telefono], ['Transportador', r.transportador], ['Conductor', r.conductor_nombre]] : []), ['Placa', placaTxt(r.placa)],
         ...r.items.map((i) => [i.servicio, `${num(i.cantidad)} ${i.unidad}`]), ['Salida', r.salio_en && hora(r.salio_en)], ['Entrega', cuando(r.entregado_en)], ['Observaciones', r.observaciones], ['Recibió', [r.recibe_nombre, r.recibe_cedula && 'C.C. ' + r.recibe_cedula].filter(Boolean).join(' · ')], ...(jefe ? [['Veces impreso', r.impresiones_count || '']] : [])])}<div data-fac></div>
       ${comprobante(r)}${r.numero ? '' : '<div class="alerta">El número oficial sale cuando se envíe.</div>'}${avisoCorreccion(r)}${botonesEnvio()}
-      ${jefe && r.numero && vig ? '<div class="dlg-acc2"><button type="button" class="btn btn--claro btn--bloque" data-corregir>Corregir datos</button><button type="button" class="btn btn--claro btn--bloque" data-facturar>Cambiar facturación</button><button type="button" class="enlace enlace--rojo" data-anular>Anular entrega</button></div>' : ''}
+      ${jefe && r.numero && vig ? '<div class="dlg-acc2"><button type="button" class="btn btn--claro btn--bloque" data-corregir>Corregir datos</button><button type="button" class="btn btn--claro btn--bloque" data-facturar>Cambiar facturación</button><button type="button" class="enlace enlace--rojo" data-anular>Anular servicio</button></div>' : ''}
       <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button></div>`, () => false);
     prepararEnvio(r, f); alRevisar(f, r); E.mostrar(sb, f);
     $('[data-corregir]', f)?.addEventListener('click', () => corregir(r));
@@ -838,13 +838,13 @@
     });
     $('[data-anular]', f)?.addEventListener('click', () => anularRem(r));
   };
-  // Las entregas (y los problemas) de una salida, dentro de su ventana
+  // Los servicios (y los problemas) de una salida, dentro de su ventana
   const entregasDe = async (s, f) => {
     const caja = $('[data-entregas]', f); if (!caja) return;
     try {
       const ab = jefe && s.estado === 'abierta', l = ab ? V.remisiones.filter((r) => r.salida_id === s.id) : await leer(sb.from('rem_remisiones').select('*').eq('salida_id', s.id).order('entregado_en', { ascending: false }));
       const pro = (V.problemas || []).filter((x) => x.salida_id === s.id); if (!caja.isConnected) return;
-      caja.innerHTML = l.map(filaRem).join('') + pro.map((x) => `<button type="button" class="fila fila--btn" data-pro="${esc(x.id)}"><span class="punto punto--mal" aria-hidden="true"></span><span class="fila__d"><b>${esc(x.fallas.join(', '))}</b><small>${esc(cuando(x.hecho_en))}${x.atendida_en ? ' · atendido' : ''}</small></span></button>`).join('') || '<p class="vacio">No hizo entregas.</p>';
+      caja.innerHTML = l.map(filaRem).join('') + pro.map((x) => `<button type="button" class="fila fila--btn" data-pro="${esc(x.id)}"><span class="punto punto--mal" aria-hidden="true"></span><span class="fila__d"><b>${esc(x.fallas.join(', '))}</b><small>${esc(cuando(x.hecho_en))}${x.atendida_en ? ' · atendido' : ''}</small></span></button>`).join('') || '<p class="vacio">No hizo servicios.</p>';
       caja.addEventListener('click', (e) => { const b = e.target.closest('[data-rem],[data-pro]'); if (!b) return; if (b.dataset.rem) verRemision(l.find((x) => x.id === b.dataset.rem)); else verFalla(pro.find((x) => x.id === b.dataset.pro)); });
     } catch { if (caja.isConnected) caja.innerHTML = '<p class="vacio">No se pudo cargar.</p>'; }
   };
@@ -855,7 +855,7 @@
       ${co([['Conductor', s.conductor_nombre], ['Servicio', s.servicio], ['Salió', cuando(s.salio_en)], ['Volvió', s.volvio_en && cuando(s.volvio_en)], ['Km al salir', num(s.km_inicial)],
         ['Diferencia con lo último registrado', s.km_salto ? `${s.km_salto > 0 ? '+' : ''}${num(s.km_salto)} km` : ''], ['Por qué cambió el km', s.km_motivo], ['Km al llegar', s.km_final != null ? num(s.km_final) : ''], ['Recorrido', s.km_final != null ? num(s.km_final - s.km_inicial) + ' km' : ''],
         ['Kilometraje revisado', s.km_revisado_en && `${s.km_revisado_por_nombre} · ${cuando(s.km_revisado_en)}`], ['Se envió sin señal', s.sin_senal ? 'Sí' : ''], ['Nota', s.nota_cierre], ['La cerró', s.cerrada_por && s.cerrada_por !== s.conductor ? `${s.cerrada_por_nombre} · ${cuando(s.cerrada_en)}` : '']])}
-      ${s.estado === 'anulada' ? '' : '<h3 class="t-sec">Entregas</h3><div class="lista" data-entregas><p class="vacio">Cargando…</p></div>'}
+      ${s.estado === 'anulada' ? '' : '<h3 class="t-sec">Servicios</h3><div class="lista" data-entregas><p class="vacio">Cargando…</p></div>'}
       ${jefe && s.estado !== 'anulada' ? `<div class="dlg-acc2">${s.estado === 'abierta' ? '<button type="button" class="btn btn--claro btn--bloque" data-km-sal>Corregir km de salida</button>' : ''}<button type="button" class="btn btn--claro btn--bloque" data-km-fix>${s.estado === 'abierta' ? 'Cerrar esta salida' : 'Corregir kilometraje'}</button>${C.alertasKm(s, C.topes(D.ajustes, D.vehiculos.find((v) => v.placa === s.placa))).length && !s.km_revisado_en ? '<button type="button" class="btn btn--claro btn--bloque" data-km-ok>Ya revisé el kilometraje</button>' : ''}
         <button type="button" class="btn btn--claro btn--bloque" data-reasignar>Era otro vehículo</button><button type="button" class="enlace enlace--rojo" data-anular>Anular salida</button></div>` : ''}
       <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button></div>`, () => false);
@@ -868,14 +868,14 @@
     $('[data-km-ok]', f)?.addEventListener('click', () => abrir(`<h2 id="dlg-t">¿Ya revisó el kilometraje?</h2><p>Deja de salir en las alertas. Queda anotado quién lo revisó.</p><label for="x-nota">Qué pasó (opcional)</label><input id="x-nota" class="campo" maxlength="200" autocomplete="off">${pie('Marcar revisado')}`, async (g) => {
       await rpc('rem_revisar_km', { p_id: s.id, p_nota: $('#x-nota', g).value.trim() || null }); refrescar('Quedó revisado.');
     }, true));
-    $('[data-reasignar]', f)?.addEventListener('click', () => abrir(`<h2 id="dlg-t">¿Qué vehículo era?</h2><p>La salida y sus entregas pasan a ese vehículo.</p><label for="x-placa">Vehículo</label><select id="x-placa" class="campo">${D.vehiculos.map((v) => `<option value="${esc(v.placa)}"${v.placa === s.placa ? ' selected' : ''}>${esc(placaTxt(v.placa))}${v.descripcion ? ' · ' + esc(v.descripcion) : ''}</option>`).join('')}</select>
+    $('[data-reasignar]', f)?.addEventListener('click', () => abrir(`<h2 id="dlg-t">¿Qué vehículo era?</h2><p>La salida y sus servicios pasan a ese vehículo.</p><label for="x-placa">Vehículo</label><select id="x-placa" class="campo">${D.vehiculos.map((v) => `<option value="${esc(v.placa)}"${v.placa === s.placa ? ' selected' : ''}>${esc(placaTxt(v.placa))}${v.descripcion ? ' · ' + esc(v.descripcion) : ''}</option>`).join('')}</select>
       <label for="x-motivo">Motivo</label><input id="x-motivo" class="campo" maxlength="200" autocomplete="off">${pie('Guardar')}`, async (g) => {
       const m = $('#x-motivo', g).value.trim(); if (m.length < 3) throw new Error('FALTA_MOTIVO');
       await rpc('rem_reasignar_salida', { p_id: s.id, p_placa: $('#x-placa', g).value, p_motivo: m }); refrescar('Vehículo cambiado.');
     }, true));
     $('[data-km-fix]', f)?.addEventListener('click', () => {
       const ab = s.estado === 'abierta', campo = (id, t, v) => `<label for="${id}">${t}</label><input id="${id}" class="campo campo--num" inputmode="numeric" autocomplete="off" data-miles value="${v ?? ''}">`;
-      abrir(`<h2 id="dlg-t">${ab ? 'Cerrar salida' : 'Corregir kilometraje'}</h2>${ab ? `<p>Salió con ${num(s.km_inicial)} km. Si el conductor tiene entregas sin enviar, llegan después y quedan por revisar.</p>` : campo('k-i', 'Kilometraje al salir', num(s.km_inicial))}
+      abrir(`<h2 id="dlg-t">${ab ? 'Cerrar salida' : 'Corregir kilometraje'}</h2>${ab ? `<p>Salió con ${num(s.km_inicial)} km. Si el conductor tiene servicios sin enviar, llegan después y quedan por revisar.</p>` : campo('k-i', 'Kilometraje al salir', num(s.km_inicial))}
         ${campo('k-f', 'Kilometraje al llegar', ab ? '' : num(s.km_final))}<label for="k-m">${ab ? 'Nota (opcional)' : 'Motivo'}</label><input id="k-m" class="campo" maxlength="200" autocomplete="off">${pie('Guardar')}`, async (g) => {
         const fin = numeroDe($('#k-f', g)), m = $('#k-m', g).value.trim();
         if (ab && fin != null && fin < s.km_inicial) { $('.estado', g).textContent = `Salió con ${num(s.km_inicial)}. Si ese quedó mal, ciérrela después de tocar «Corregir km de salida».`; return false; }
@@ -906,8 +906,8 @@
   /* ---------- Arranque ---------- */
   if (window.ServisolAndroid?.elegir) { const b = $('#elegir-impresora'); b.hidden = false; b.addEventListener('click', () => window.ServisolAndroid.elegir().catch((e) => avisar(e.message, 'mal'))); }
   $('#sesion').addEventListener('click', () => { mostrar('entrar'); $('#en-clave').focus(); });
-  Z.sesion({ etiqueta: 'Entregas', app: 'remisiones', cache: 'rem_', sinSenal: true,
-    // Con entregas por enviar no se cierra la sesión: se quedarían en el celular sin que nadie las vea
+  Z.sesion({ etiqueta: 'Servicios', app: 'remisiones', cache: 'rem_', sinSenal: true,
+    // Con servicios por enviar no se cierra la sesión: se quedarían en el celular sin que nadie las vea
     antesDeSalir: async () => {
       if (yo && Q.cuantas(cola())) await reintentar();
       const n = yo ? Q.cuantas(cola()) : 0;
@@ -919,5 +919,5 @@
       sb = cliente; yo = p; jefe = j; admin = p.rol === 'admin'; await iniciarApp();
     } });
   // Para abrir sin señal. Solo cubre esta página; las demás siguen igual.
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js', { scope: './entregas.html' }).catch((e) => console.warn('[Entregas] sin modo sin señal', e));
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js', { scope: './entregas.html' }).catch((e) => console.warn('[Servicios] sin modo sin señal', e));
 })();

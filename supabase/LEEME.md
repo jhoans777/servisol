@@ -720,3 +720,9 @@ Primero haga la **fase 0**: `portal-fase-0/LEEME.md` (cierra la tabla vieja, el 
 - **El cliente entra** por `clientes.html` o por **Ingresar → Soy cliente**. Por ahora ve su empresa y sus módulos; las cuentas llegan en la fase 2.
 
 **Pendiente para la fase 2:** antes de activarle la cuenta a un cliente, el panel debe avisar si tiene **entregas sin precio**, porque no suman en lo que debe y vería un saldo que no es. La cuenta se le muestra solo después de revisarla.
+
+### «Entregas» ahora se llama «Servicios» (101)
+Pegue `101-entregas-se-llama-servicios.sql` en **SQL Editor → New query**, dele **Run** y revise que las 4 filas digan `true`. Va después del 100, se puede repetir y no toca registros.
+Después pegue de nuevo `functions/portal/index.ts` en **Edge Functions → portal** y dele **Deploy**.
+- Cambia solo lo que se lee. Por dentro sigue igual: la página `entregas.html` (la usan la app instalada y los QR ya impresos), la clave `entregas` y las tablas `rem_*`.
+- Si vuelve a correr el 82, el 99 o el 100, corra otra vez el 101.

@@ -1,4 +1,4 @@
-/* Servisol Group · Entregas, Llenadero y Parqueadero sin señal.
+/* Servisol Group · Servicios, Llenadero y Parqueadero sin señal.
    Cada página se registra aparte y guarda SOLO lo suyo, en su propia copia: entregas.html (y la dirección vieja remisiones.html, que lleva a ella),
    llenadero.html y parqueadero.html. El Parqueadero lo carga desde sw-avisos.js, porque allí también llegan los avisos de mensualidades.
    Las demás páginas (Servi 10, Nómina, Usuarios, Inicio) no pasan por aquí: necesitan internet (sw-internet.js).
@@ -48,7 +48,7 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
 if (PAGINA === 'entregas.html') {
   self.addEventListener('push', (e) => {
     let d = {}; try { d = e.data.json(); } catch {}
-    e.waitUntil(self.registration.showNotification(d.titulo || 'Entregas', { body: d.texto || 'Toque para ver.', icon: 'img/apple-touch-icon.png', badge: 'img/favicon.png', lang: 'es', tag: d.tag || 'remisiones', renotify: true }));
+    e.waitUntil(self.registration.showNotification(d.titulo || 'Servicios', { body: d.texto || 'Toque para ver.', icon: 'img/apple-touch-icon.png', badge: 'img/favicon.png', lang: 'es', tag: d.tag || 'remisiones', renotify: true }));
   });
   self.addEventListener('notificationclick', (e) => {
     e.notification.close();

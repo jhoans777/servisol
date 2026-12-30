@@ -1,4 +1,4 @@
-/* Servisol Group · Entregas: las cuentas y las reglas, sin pantalla.
+/* Servisol Group · Servicios: las cuentas y las reglas, sin pantalla.
    Las revisa pruebas/remisiones-reportes.test.js. Las usan app.js, vivo.js, ventas.js, reportes.js y ajustes.js.
    - Nunca se suman m³ con galones o kg.
    - Los días son de Colombia (cinco horas detrás de UTC, sin horario de verano). */
@@ -75,7 +75,7 @@
     const salto = s.km_salto !== undefined ? s.km_salto : s.km_sugerido > 0 ? s.km_inicial - s.km_sugerido : null, out = [];
     if (salto != null && salto < 0) out.push({ tipo: 'menos', km: salto }); else if (salto > t.salto) out.push({ tipo: 'salto', km: salto });
     if (recorrido(s) > t.salida) out.push({ tipo: 'recorrido', km: recorrido(s) });
-    if (s.entregas > 0 && s.estado === 'cerrada' && s.km_final === s.km_inicial) out.push({ tipo: 'cero', km: 0 }); // entregas solo viene en En vivo
+    if (s.entregas > 0 && s.estado === 'cerrada' && s.km_final === s.km_inicial) out.push({ tipo: 'cero', km: 0 }); // servicios solo viene en En vivo
     return out;
   };
   // estado: sin (no se ha configurado), al_dia, proximo (falta el 10 % o menos) o vencido
@@ -115,7 +115,7 @@
   }).sort((a, b) => b.dias - a.dias || a.cliente.localeCompare(b.cliente, 'es'));
 
   /* ---------- Clientes que dejaron de pedir ----------
-     act: [{ cliente_id, primera, ultima, entregas, unidades }] */
+     act: [{ cliente_id, primera, ultima, servicios, unidades }] */
   const inactivos = (clientes, act, hoy, dias = AJUSTES.dias_inactivo) => {
     const m = new Map(act.map((x) => [x.cliente_id, x]));
     return clientes.filter((c) => c.activo && m.has(c.id)).map((c) => {
@@ -126,7 +126,7 @@
 
   /* ---------- Rentabilidad (solo administrador) ----------
      salidas, remisiones (vigentes), finanzas: [{ remision_id, precio_unitario_snapshot, subtotal_calculado }], gastos (sin anulados)
-     Un gasto con salida se reparte por partes iguales entre las entregas de esa salida. El que no tiene salida es del vehículo y no se le carga a un cliente. */
+     Un gasto con salida se reparte por partes iguales entre los servicios de esa salida. El que no tiene salida es del vehículo y no se le carga a un cliente. */
   const rentabilidad = ({ salidas, remisiones, finanzas, gastos }) => {
     const valor = new Map(), sin = new Set();
     for (const f of finanzas) { if (f.subtotal_calculado == null) sin.add(f.remision_id); valor.set(f.remision_id, red((valor.get(f.remision_id) || 0) + Number(f.subtotal_calculado || 0))); }
@@ -159,7 +159,7 @@
      d: { vehiculos, abiertas, ultimas, remisiones, revisar_remisiones, revisar_salidas, km, fallas, correcciones, documentos } */
   const claseVehiculo = (v, abierta) => (abierta ? 'ruta' : !v.activo ? 'inactivo' : v.en_mantenimiento ? 'taller' : 'base');
   const ESTADOS = { ruta: 'En ruta', taller: 'En mantenimiento', base: 'En base', inactivo: 'Inactivo' };
-  /* Las entregas que el jefe le dejó a esa salida: las hechas en ella y las que faltan para hoy o antes */
+  /* Los servicios que el jefe le dejó a esa salida: los hechos en ella y los que faltan para hoy o antes */
   const planDe = (s, asignaciones, rems, hoy) => {
     const ids = new Set(rems.map((r) => r.id)), suya = (a) => (a.conductor ? a.conductor === s.conductor && (!a.placa || a.placa === s.placa) : a.placa === s.placa);
     const hechas = asignaciones.filter((a) => a.estado === 'entregada' && ids.has(a.remision_id)).length;
@@ -176,7 +176,7 @@
   const avisoCarga = (c) => {
     const m = (n) => `${Number(n).toLocaleString('es-CO')} m³`, no = c.cargado == null, quien = `${c.conductor}, ${c.cliente}`;
     if (c.estado === 'en_curso') return no ? ['amb', 'Salió sin anotar la carga de agua', `${quien}. Falta en el Llenadero`] : null;
-    if (c.estado === 'cancelada') return no ? null : ['mal', 'Cargó agua de una entrega cancelada', `${quien}: ${m(c.cargado)}`];
+    if (c.estado === 'cancelada') return no ? null : ['mal', 'Cargó agua de un servicio cancelado', `${quien}: ${m(c.cargado)}`];
     if (c.estado !== 'entregada') return null;
     if (no) return ['mal', 'Entregó agua sin anotar la carga', `${quien}: ${m(c.entregado)}. Falta en el Llenadero`];
     const dif = red(c.cargado - c.entregado); return Math.abs(dif) < 1 ? null : ['mal', dif > 0 ? `Faltan ${m(dif)} de agua` : `Entregó ${m(-dif)} de más`, `${quien}: cargó ${m(c.cargado)} y entregó ${m(c.entregado)}`];
@@ -202,17 +202,17 @@
     for (const s of d.abiertas) {
       const dias = entreDias(diaDe(s.salio_en), hoy), u = ultimaDe(s.id), sin = ahora - new Date(u ? u.entregado_en : s.salio_en);
       if (dias > 0) poner('abierta', 'mal', 'Salida sin cerrar', `${s.conductor_nombre} salió hace ${dias} ${dias === 1 ? 'día' : 'días'}`, { salida: s.id, placa: s.placa });
-      else if (sin > aj.horas_sin_entrega * 36e5) poner('demora', 'amb', 'Mucho tiempo sin entregar', `${s.conductor_nombre}: ${duracion(sin)} ${u ? 'desde la última entrega' : 'desde que salió'}. Puede estar sin señal.`, { salida: s.id, placa: s.placa });
+      else if (sin > aj.horas_sin_entrega * 36e5) poner('demora', 'amb', 'Mucho tiempo sin entregar', `${s.conductor_nombre}: ${duracion(sin)} ${u ? 'desde el último servicio' : 'desde que salió'}. Puede estar sin señal.`, { salida: s.id, placa: s.placa });
     }
     for (const s of d.abiertas) {
       const otra = asig.find((a) => ['pendiente', 'en_curso'].includes(a.estado) && a.fecha <= hoy && a.conductor === s.conductor && a.placa && a.placa !== s.placa);
-      // Con entregas en los dos carros es normal: hace primero las de uno
-      if (otra && !asig.some((a) => a.conductor === s.conductor && a.placa === s.placa && a.estado !== 'cancelada')) poner('otrocarro', 'amb', 'Salió en otro carro', `${s.conductor_nombre} tiene entregas asignadas con el ${otra.placa}`, { salida: s.id, placa: s.placa });
+      // Con servicios en los dos carros es normal: hace primero las de uno
+      if (otra && !asig.some((a) => a.conductor === s.conductor && a.placa === s.placa && a.estado !== 'cancelada')) poner('otrocarro', 'amb', 'Salió en otro carro', `${s.conductor_nombre} tiene servicios asignados con el ${otra.placa}`, { salida: s.id, placa: s.placa });
     }
     const viejas = asig.filter((a) => a.estado === 'pendiente' && a.fecha < hoy).length;
-    if (viejas) poner('atrasadas', 'amb', 'Entregas atrasadas', `${viejas} ${viejas === 1 ? 'entrega de un día anterior sigue' : 'entregas de días anteriores siguen'} sin hacer`, { tab: 'asignar' });
+    if (viejas) poner('atrasadas', 'amb', 'Servicios atrasados', `${viejas} ${viejas === 1 ? 'servicio de un día anterior sigue' : 'servicios de días anteriores siguen'} sin hacer`, { tab: 'asignar' });
     for (const s of d.revisar_salidas) poner('revisar', 'mal', 'Salida por revisar', s.revision_nota, { salida: s.id, placa: s.placa });
-    for (const r of d.revisar_remisiones) poner('revisar', 'mal', `Entrega No. ${r.numero} por revisar`, r.revision_nota, { remision: r.id, placa: r.placa });
+    for (const r of d.revisar_remisiones) poner('revisar', 'mal', `Servicio No. ${r.numero} por revisar`, r.revision_nota, { remision: r.id, placa: r.placa });
     for (const s of d.km) for (const a of alertasKm(s, topes(aj, carro(s.placa)))) poner('km', ['recorrido', 'cero'].includes(a.tipo) ? 'amb' : 'mal', { recorrido: 'Recorrido muy largo', cero: 'Volvió con los mismos km' }[a.tipo] || 'Kilómetros sin explicar', textoKm(a, s), { salida: s.id, placa: s.placa });
     for (const v of d.vehiculos) { const m = mantenimiento(v); if (v.activo && !v.en_mantenimiento && (m.estado === 'vencido' || m.estado === 'proximo'))
       poner('mantenimiento', m.estado === 'vencido' ? 'mal' : 'amb', m.estado === 'vencido' ? 'Mantenimiento vencido' : 'Mantenimiento próximo', m.estado === 'vencido' ? `Se pasó ${(-m.faltan).toLocaleString('es-CO')} km` : `Le faltan ${m.faltan.toLocaleString('es-CO')} km`, { vehiculo: v.placa, placa: v.placa }); }
@@ -226,7 +226,7 @@
   };
   const porque = (s) => (s.km_motivo ? `. Dijo: «${s.km_motivo}»` : ''); // la razón que escribió al cambiar el km (SQL 98)
   const textoKm = (a, s) => ({ menos: `${s.conductor_nombre} anotó ${(-a.km).toLocaleString('es-CO')} km menos que lo último registrado${porque(s)}`, salto: `${a.km.toLocaleString('es-CO')} km entre la salida anterior y esta (${s.conductor_nombre})${porque(s)}`,
-    cero: `${s.conductor_nombre} hizo ${s.entregas} ${s.entregas === 1 ? 'entrega' : 'entregas'} y anotó 0 km`, recorrido: `${s.conductor_nombre} recorrió ${a.km.toLocaleString('es-CO')} km en una salida` }[a.tipo]);
+    cero: `${s.conductor_nombre} hizo ${s.entregas} ${s.entregas === 1 ? 'servicio' : 'servicios'} y anotó 0 km`, recorrido: `${s.conductor_nombre} recorrió ${a.km.toLocaleString('es-CO')} km en una salida` }[a.tipo]);
 
   // Lo que se pega desde Google Maps, aunque traiga el nombre del lugar: '' si no hay nada, null si no es un enlace de Google Maps. Igual que rem_mapa (SQL 83)
   const enlaceMapa = (t) => {

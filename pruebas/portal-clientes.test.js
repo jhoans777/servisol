@@ -37,3 +37,13 @@ test('«Portal» es solo para gerentes y solo lo da el administrador', () => {
   assert.match(leer('supabase/functions/usuarios/index.ts'), /SOLO_GERENTES = \['nomina', 'servi10', 'portal'\]/);
   assert.match(leer('js/usuarios.js'), /SOLO_ADMIN = \['nomina', 'servi10', 'portal'\]/); assert.match(leer('js/sesion.js'), /\['nomina', 'servi10', 'portal'\]\.includes\(m\.id\)/);
 });
+
+test('el cliente con un solo módulo lo ve directo; con dos escoge, sin «Todo»', () => {
+  assert.ok(!/'todo'|Todo'/.test(cli)); assert.match(cli, /seg\.hidden = ms\.length < 2/); assert.match(cli, /cual = ms\[0\]\?\.modulo/);
+});
+
+test('el módulo se llama «Servicios» en todo lo que se lee (por dentro sigue siendo entregas)', () => {
+  for (const f of ['entregas.html', 'remisiones.html', 'manifest.json', 'js/zona.js', 'js/sesion.js', 'js/usuarios.js', 'js/portal/app.js', 'js/clientes/app.js', 'js/llenadero/app.js', 'js/nomina/calculo.js', ...fs.readdirSync(path.join(__dirname, '../js/remisiones')).map((x) => 'js/remisiones/' + x)])
+    assert.deepEqual(leer(f).match(/.{0,20}(?<![A-Za-z])Entregas(?![A-Za-z]).{0,20}|(una|la|las|esa|esta) servicios?\b/g), null, f);
+  assert.match(leer('manifest.json'), /"start_url": "\.\/entregas\.html"/, 'la app ya instalada sigue abriendo');
+});

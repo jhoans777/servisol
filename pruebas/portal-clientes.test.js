@@ -78,3 +78,9 @@ test('fase 3: el cliente solo reporta; aprobar pasa por las funciones de siempre
   assert.match(ap, /for update/); assert.match(ap, /web\.rem_guardar_pago\(/); assert.match(ap, /web\.llen_registrar_pago\(/); assert.ok(!/insert into web\.(rem|llen)_/.test(s3));
   assert.ok(!/portal_aprobar|portal_rechazar/.test(cli)); assert.ok(!/drop table|truncate|delete from/i.test(s3)); assert.ok(!/for (update|delete|all) to/.test(s3), 'nadie cambia ni borra un comprobante');
 });
+
+test('«Ingresar» también sirve para clientes, con la misma cuenta y la sesión aparte', () => {
+  const s = leer('js/sesion.js'); assert.match(s, /storageKey: 'servisol-clientes'/); assert.match(cli, /storageKey: 'servisol-clientes'/);
+  const d = /'(clientes\.servisol\.com\.co)'/; assert.equal(s.match(d)[1], cli.match(d)[1]); assert.equal(s.match(d)[1], leer('supabase/functions/portal/index.ts').match(d)[1]);
+  assert.ok(!/(localStorage|sessionStorage)\.setItem/.test(s.slice(s.indexOf('const entrarCliente'), s.indexOf('/* ---------- 2.'))), 'la contraseña no se guarda');
+});

@@ -2,6 +2,7 @@
    - Administradores: entran con su correo; si olvidan la clave reciben un código al correo.
    - Empleados: entran con su cédula (correo interno <cedula>@personal.servisol.com);
      si olvidan la clave, el administrador se la cambia.
+   - Clientes: entran con el usuario que les dio Servisol y siguen en clientes.html, con su sesión aparte (js/clientes/app.js).
    - Crear cuentas y cambiar claves lo hace la Edge Function "usuarios" (supabase/functions),
      que comprueba que quien la llama es administrador. Ocultar botones aquí es solo comodidad:
      la seguridad real está en Supabase (RLS + la función). */
@@ -34,8 +35,8 @@
 
       <form class="ingreso__vista" data-vista="entrar" novalidate>
         <h2 id="ingreso-t">Ingresar</h2>
-        <p>Administradores con su correo. Personal con su número de cédula.</p>
-        <label for="in-usuario">Correo o cédula</label>
+        <p>Clientes y personal de Servisol.</p>
+        <label for="in-usuario">Usuario, cédula o correo</label>
         <input id="in-usuario" autocomplete="username" autocapitalize="off" spellcheck="false" required>
         <label for="in-clave">Contraseña</label>
         <div class="ingreso__clave">
@@ -45,7 +46,7 @@
         <p class="ingreso__estado" role="alert"></p>
         <button class="btn btn--rojo ingreso__btn" type="submit">Ingresar</button>
         <button class="ingreso__enlace" type="button" data-ir="recuperar">¿Olvidó su contraseña?</button>
-        <a class="ingreso__enlace" href="clientes.html">Soy cliente: entrar a mi cuenta →</a>
+        <a class="ingreso__enlace" href="clientes.html">¿Ya entró como cliente? Ver mi cuenta →</a>
       </form>
 
       <form class="ingreso__vista" data-vista="recuperar" novalidate hidden>
@@ -55,7 +56,7 @@
         <input id="rc-correo" type="email" autocomplete="email" autocapitalize="off" required>
         <p class="ingreso__estado" role="alert"></p>
         <button class="btn btn--rojo ingreso__btn" type="submit">Enviar código</button>
-        <p class="ingreso__nota">¿Entra con cédula? Pídale al administrador que le cambie la contraseña.</p>
+        <p class="ingreso__nota">¿Es empleado o cliente? Pídale a Servisol que le cambie la contraseña.</p>
         <button class="ingreso__enlace" type="button" data-ir="entrar">← Volver</button>
       </form>
 
@@ -360,24 +361,41 @@
     perfil = null; pintarSesion(); avisar('Sesión cerrada.');
   };
 
-  /* ---------- 1. Entrar ---------- */
+  /* ---------- 1. Entrar ----------
+     El mismo formulario sirve para todos: con correo es personal; con letras o guion es un cliente; con solo números puede ser
+     la cédula de un empleado o la cédula o el NIT de un cliente: se prueba primero como personal. */
+  // La sesión del cliente va aparte (la misma llave de js/clientes/app.js): nunca reemplaza la de un empleado en este equipo
+  const DOMINIO_CLIENTES = 'clientes.servisol.com.co';
+  let sbCliente = null;
+  const entrarCliente = async (usuario, clave) => {
+    await obtenerCliente(); // carga la librería
+    sbCliente = sbCliente || window.supabase.createClient(CFG.url, CFG.clave, { auth: { storageKey: 'servisol-clientes', detectSessionInUrl: false } });
+    const { error } = await sbCliente.auth.signInWithPassword({ email: `${usuario}@${DOMINIO_CLIENTES}`, password: clave });
+    if (!error) { location.assign('clientes.html'); return ''; }
+    return /invalid/i.test(error.message) ? 'Usuario o contraseña incorrectos.' : /banned/i.test(error.message) ? 'Su acceso está suspendido. Comuníquese con Servisol.'
+      : /rate|many/i.test(error.message) ? 'Demasiados intentos. Espere unos minutos.' : 'No se pudo ingresar. Intente de nuevo.';
+  };
   vista('entrar').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.currentTarget, btn = $('button[type=submit]', f);
     const u = $('#in-usuario').value.trim(), clave = $('#in-clave').value;
     const ced = u.replace(/[\s.]/g, '');
-    let email;
+    // "900.123.456-7" y "9001234567" son el mismo usuario de cliente
+    const deCliente = /^[\d.\s-]+$/.test(u) ? u.replace(/\D/g, '') : u.toLowerCase(), puedeCliente = /^[a-z0-9][a-z0-9._-]{3,39}$/.test(deCliente);
+    let email = '';
     if (esCorreo(u)) email = u.toLowerCase();
     else if (/^\d{5,12}$/.test(ced)) email = `${ced}@${CFG.dominioCuentas}`;
-    else { poner(f, 'Escriba su correo o su número de cédula.'); $('#in-usuario').focus(); return; }
+    else if (!puedeCliente) { poner(f, 'Escriba su usuario, su cédula o su correo.'); $('#in-usuario').focus(); return; }
     if (!clave) { poner(f, 'Escriba su contraseña.'); $('#in-clave').focus(); return; }
     ocupado(btn, true); poner(f, '');
     try {
+      if (!email) { poner(f, await entrarCliente(deCliente, clave)); return; }
       const sb = await obtenerCliente();
       // Si escribió una cédula, puede ser la de un administrador: entonces entra con su correo real
       if (!esCorreo(u)) { try { const { data: ca } = await sb.rpc('correo_de_cedula_admin', { p_cedula: ced }); if (ca) email = ca; } catch {} }
       const { data, error } = await window.SERVISOL_SUPA.entrar(sb, email, clave);
       if (error) {
+        if (/invalid/i.test(error.message) && !esCorreo(u) && puedeCliente) { poner(f, await entrarCliente(deCliente, clave)); return; }
         poner(f, /invalid/i.test(error.message) ? 'Usuario o contraseña incorrectos.'
           : /banned/i.test(error.message) ? 'Su cuenta está bloqueada. Hable con el administrador.'
           : 'No se pudo ingresar. Intente de nuevo.');

@@ -16,18 +16,18 @@
     + `${x.referencia ? ` ref. ${x.referencia}` : x.foto ? ' con foto' : ' sin referencia'}${x.repetida ? ' ⚠️ repetida' : ''}${conEstado ? ` ${ESTADO[x.estado] || '⏳ por revisar'}` : ''}`;
   const transferencias = (l, conEstado) => !l.length ? ['No hubo transferencias.'] : [`*Transferencias: ${l.length} por ${plata(total(l))}*`, ...[...l].sort((a, b) => Date.parse(a.en) - Date.parse(b.en)).map((x) => renglon(x, conEstado))];
 
-  /* turnos: [{ quien, franja, efectivo, transferencias, tarjeta, gastos, pendiente }]; admin: { efectivo, transferencias, tarjeta }; revisar: textos */
+  /* turnos: [{ quien, franja, efectivo, transferencias, tarjeta, gastos }]; admin: { efectivo, transferencias, tarjeta }; revisar: textos */
   const dia = ({ fecha, turnos, admin, transfer, revisar = [] }) => {
     const s = (k) => turnos.reduce((t, x) => t + Number(x[k] || 0), 0) + Number(admin?.[k] || 0);
     return [`*Parqueadero · ${fecha}*`, `Total cobrado: *${plata(s('efectivo') + s('transferencias') + s('tarjeta'))}*`,
       `Efectivo ${plata(s('efectivo'))} · Transferencia ${plata(s('transferencias'))}${s('tarjeta') ? ` · Tarjeta ${plata(s('tarjeta'))}` : ''}`, ...(s('gastos') ? [`Gastos ${plata(s('gastos'))}`] : []), '',
-      ...turnos.map((t) => `${t.franja ? t.franja + ', ' : ''}${t.quien}: ${plata(Number(t.efectivo) + Number(t.transferencias) + Number(t.tarjeta || 0))}${t.pendiente > 0 ? ` (falta consignar ${plata(t.pendiente)})` : ''}`),
+      ...turnos.map((t) => `${t.franja ? t.franja + ', ' : ''}${t.quien}: ${plata(Number(t.efectivo) + Number(t.transferencias) + Number(t.tarjeta || 0))}`),
       ...(admin && Number(admin.efectivo) + Number(admin.transferencias) + Number(admin.tarjeta) ? [`Administración y gerencia: ${plata(Number(admin.efectivo) + Number(admin.transferencias) + Number(admin.tarjeta))}`] : []),
       '', ...transferencias(transfer, true), ...(revisar.length ? ['', '*Para revisar*', ...revisar.map((x) => `• ${x}`)] : [])].join('\n');
   };
-  const turno = ({ nombre, quien, efectivo, transferencias: tr, tarjeta, gastos, consignado, pendiente, transfer }) => [`*Parqueadero · ${nombre}*`, quien,
+  const turno = ({ nombre, quien, efectivo, transferencias: tr, tarjeta, gastos, transfer }) => [`*Parqueadero · ${nombre}*`, quien,
     `Efectivo ${plata(efectivo)} · Transferencia ${plata(tr)}${Number(tarjeta) ? ` · Tarjeta ${plata(tarjeta)}` : ''}${Number(gastos) ? ` · Gastos ${plata(gastos)}` : ''}`,
-    `Consignado ${plata(consignado)}${pendiente ? ` · ${pendiente > 0 ? 'Faltó' : 'Sobró'} ${plata(Math.abs(pendiente))}` : ''}`, '', ...transferencias(transfer, false)].join('\n');
+    Number(efectivo) < Number(gastos) ? `Los gastos pasaron el efectivo por ${plata(gastos - efectivo)}` : `Efectivo para entregar ${plata(efectivo - Number(gastos || 0))}`, '', ...transferencias(transfer, false)].join('\n');
   const enlace = (texto) => `https://wa.me/?text=${encodeURIComponent(texto)}`; // sin número: WhatsApp pregunta a qué chat o grupo
 
   const api = { dia, turno, enlace, total };

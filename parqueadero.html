@@ -148,6 +148,7 @@
         </div>
         <div class="placas" id="adentro"></div>
         <h2 class="t-sec"><span id="salieron-t">Salieron hoy</span> <small id="salieron-sub"></small></h2>
+        <div class="seg" id="salieron-ver" role="group" aria-label="Qué salidas ver" hidden><button type="button" data-salieron="turno" aria-pressed="true">Este turno</button><button type="button" data-salieron="dia" aria-pressed="false">Todo el día</button></div>
         <div class="sumas" id="salieron-sumas"></div>
         <div class="tarjeta lista" id="salieron"></div>
       </section>
@@ -201,11 +202,7 @@
           <details class="tarjeta rep" id="sem-quincena" hidden><summary>Reporte quincenal para Nómina</summary><div id="rep-cuerpo"></div></details>
           <div class="vista__g" id="sem-hoy"></div>
         </div>
-        <div class="vista__g" id="turno-consig" hidden>
-          <h2 class="t-sec">Consignaciones <small>cada una con su tiquete</small></h2>
-          <div class="tarjeta lista" id="consigs"></div>
-        </div>
-        <div class="flot" id="turno-cerrar" hidden><div class="flot-dos"><button type="button" class="btn btn--claro btn--alto" data-consignar>Consignar</button><button type="button" class="btn btn--pet btn--alto" data-cerrar-turno>Hacer cierre</button></div></div>
+        <div class="flot" id="turno-cerrar" hidden><button type="button" class="btn btn--pet btn--bloque btn--alto" data-cerrar-turno>Hacer cierre</button></div>
       </section>
 
       <!-- 4 · MENSUALES -->

@@ -50,8 +50,7 @@ window.Zona = (() => {
   // "Ver / Ocultar" en los campos de contraseña
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-ver]'); if (!b) return;
-    const inp = document.getElementById(b.dataset.ver), ver = inp.type === 'password';
-    inp.type = ver ? 'text' : 'password'; b.textContent = ver ? 'Ocultar' : 'Ver';
+    b.textContent = CFG.pc.ver(document.getElementById(b.dataset.ver)) ? 'Ocultar' : 'Ver';
   });
 
   /* ---------- Conexión ---------- */
@@ -113,6 +112,7 @@ window.Zona = (() => {
       }
       const tiene = (p.apps || []).includes(o.app), jefe = p.rol === 'admin' || (p.rol === 'gerente' && tiene);
       if (!(o.puede ? o.puede(p, jefe, tiene) : jefe || tiene)) { mostrar('sinpermiso'); return; }
+      CFG.pc.entro(p.rol);
       await o.alEntrar(sb, p, jefe);
     };
     // Solo con o.sinSenal. No da ningún permiso en el servidor: deja ver y guardar en el celular lo de la última cuenta.
@@ -158,13 +158,18 @@ window.Zona = (() => {
       if (!e.target.closest('[data-salir]')) return;
       if (o.antesDeSalir && !(await o.antesDeSalir())) return;
       try { await sb?.auth.signOut(); } catch {}
+      await CFG.pc.olvidar(sb); // también si no hubo internet: en este equipo no queda abierta
       borrar(); o.alSalir?.();
       if (o.salirA) location.href = o.salirA; else location.reload();
     });
+    CFG.pc.cuidarClave('en-usuario', 'en-clave');
+    const marca = $('#en-recordar')?.closest('label')?.querySelector('span');
+    if (marca && CFG.pc.es()) marca.textContent = 'Mantener la sesión en este computador (a los empleados no se les guarda)';
     // Arranque: si ya había sesión, entra derecho
     (async () => {
       try {
         sb = await cliente();
+        if (await CFG.pc.vencida()) { await CFG.pc.olvidar(sb); borrar(); mostrar('entrar'); $('#en-usuario').focus(); return; }
         // Sin "mantener la sesión": dura solo mientras el navegador esté abierto
         if (localStorage.getItem('llen_recordar') === '0' && !sessionStorage.getItem('llen_viva')) await sb.auth.signOut({ scope: 'local' }).catch(() => {});
         if (o.sinSenal && !navigator.onLine && await entrarSinSenal()) return;

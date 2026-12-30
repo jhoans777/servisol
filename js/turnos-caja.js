@@ -2,12 +2,15 @@
    Lo usan igual el Llenadero y el Parqueadero. Va después de zona.js y tiquete-termico.js, y antes del app.js de cada página.
      const caja = TurnosCaja.crear({ punto, sb, abrir, pie, avisar, textoError, alCambiar, foto })
    foto (opcional, js/llenadero/soporte.js): pide la foto del comprobante al consignar. El Parqueadero no la usa.
+   sinConsignar (Parqueadero): no se consigna ni se muestran saldos; al cerrar solo se dice cuánto efectivo se entrega.
+     El servidor sigue igual: le llega MOTIVO_ENTREGA como razón y guarda sus cuentas, que en esa página no se ven.
    La página decide cuándo se ve; quién puede y cuánta plata es, lo decide siempre el servidor. */
 (function (raiz) {
   'use strict';
   const nodo = typeof module !== 'undefined' && module.exports;
   const MEDIOS = ['Buzón / Caja fuerte', 'Corresponsal', 'Banco', 'Entrega a encargado'];
   const CAJA_FUERTE = MEDIOS[0];
+  const MOTIVO_ENTREGA = 'Efectivo para entregar';
   const H = 36e5, BOG = 5 * H; // Colombia no cambia de hora: siempre UTC − 5
   const FRANJAS = { dia: 'Día', noche: 'Noche' };
 
@@ -158,16 +161,16 @@
        x: { arriba, nota, funcion, datos, tiqueteCierre(turno), repetir(previo), alAbrir, antes, alGuardar(turno)?: lo que se muestra encima del tiquete, alTerminar }
        repetir(previo, aviso): vuelve a leer la caja y abre otra vez el cierre con lo ya escrito */
     const cerrar = (t, x, aviso = '', previo = {}) => {
-      const pend = Number(t.pendiente), dif = diferencia(pend, plata), debe = est?.saldo?.total || 0;
+      const sc = !!o.sinConsignar, pend = Number(t.pendiente), dif = sc && pend >= 0 ? null : diferencia(pend, plata), debe = sc ? 0 : est?.saldo?.total || 0;
       const { f } = o.abrir(`<h2 id="dlg-t">Hacer cierre</h2>${x.arriba || ''}
-        ${linea('Efectivo esperado', menos(t.debe))}${linea('Ya consignado', plata(t.consignado))}${t.base ? linea('Base: se queda en la caja', plata(t.base)) : ''}
-        ${!dif ? '<div class="cuadre cuadre--ok"><div><b>Todo consignado · queda en $ 0</b></div></div>' : `<div class="cuadre cuadre--${dif.tono}" role="alert"><div><b>${dif.titulo}</b><p>${dif.texto}</p></div></div>
+        ${sc ? '' : linea('Efectivo esperado', menos(t.debe)) + linea('Ya consignado', plata(t.consignado))}${t.base ? linea('Base: se queda en la caja', plata(t.base)) : ''}
+        ${sc && pend >= 0 ? `<div class="cuadre cuadre--ok"><div><b>Efectivo para entregar: ${plata(pend)}</b><p>Es lo cobrado en efectivo, menos los gastos.</p></div></div>` : !dif ? '<div class="cuadre cuadre--ok"><div><b>Todo consignado · queda en $ 0</b></div></div>' : `<div class="cuadre cuadre--${dif.tono}" role="alert"><div><b>${dif.titulo}</b><p>${dif.texto}</p></div></div>
           ${pend > 0 ? '<button type="button" class="btn btn--pet btn--bloque" data-tc-ir>Consignar ahora</button>' : ''}
           <label for="tc-motivo">${pend > 0 ? '¿Por qué no hay plata para consignar?' : '¿De dónde salió esa plata?'}</label><input id="tc-motivo" class="campo" autocomplete="off" maxlength="150" placeholder="Escriba la razón" value="${esc(previo.motivo || '')}">`}
         ${debe ? `<div class="alerta">Además debe ${plata(debe)} de turnos anteriores. Puede cerrar y consignarlos después.</div>` : ''}
-        ${x.nota ? `<p class="nota">${x.nota}</p>` : ''}${o.pie(pend > 0 ? 'Cerrar sin consignar' : 'Hacer cierre')}`, async () => {
+        ${x.nota ? `<p class="nota">${x.nota}</p>` : ''}${o.pie(pend > 0 && !sc ? 'Cerrar sin consignar' : 'Hacer cierre')}`, async () => {
         x.antes?.(f); // lo propio de cada puesto; si falta algo, avisa con un error
-        const motivo = escrito(), mal = revisar({ cerrar: true, pendiente: pend, motivo });
+        const motivo = sc && pend > 0 ? MOTIVO_ENTREGA : escrito(), mal = revisar({ cerrar: true, pendiente: pend, motivo });
         if (mal) { $('#tc-motivo', f).focus(); throw new Error('FALTA_RAZON'); }
         let r;
         try { r = await rpc(x.funcion, { ...x.datos, p_id: t.id, p_consig: null, p_esperado: pend, p_valor: 0, p_saldo: 0, p_medio: null, p_comprobante: '', p_nota: '', p_motivo: motivo }); }
@@ -207,16 +210,16 @@
       try { panel = await rpc('turnos_revisar', { p_punto: o.punto, p_todas: todas }); await cargar(); } catch (e) { return o.avisar(o.textoError(e), 'mal'); }
       const adm = !!est?.admin, b = (que, id, t) => `<button type="button" class="enlace" data-tc="${que}" data-id="${esc(id)}">${t}</button>`;
       const acc = (k) => b('copia', k.id, 'Reimprimir') + (!adm || k.anulado ? '' : (k.estado !== 'confirmada' ? b('confirmada', k.id, 'Confirmar') : '') + b('con_diferencia', k.id, 'Con diferencia') + b('anulada', k.id, 'Anular'));
-      const { f } = o.abrir(`<h2 id="dlg-t">Consignaciones y saldos</h2>
+      const { f } = o.abrir(`<h2 id="dlg-t">${o.sinConsignar ? 'Turnos sin cerrar' : 'Consignaciones y saldos'}</h2>${o.sinConsignar ? '' : `
         <h3 class="t-sec">${todas ? 'Últimas consignaciones' : 'Por verificar'}</h3><div class="lista">${panel.consignaciones.map((k) => fila(k, acc(k))).join('') || '<p class="vacio">No hay consignaciones por verificar.</p>'}</div>
         <button type="button" class="enlace" data-tc="${todas ? 'pocas' : 'todas'}">${todas ? 'Ver solo las que faltan por verificar' : 'Ver también las verificadas'}</button>
         <h3 class="t-sec">Saldo por persona</h3><div class="lista">${panel.saldos.map((p) => `<div class="fila"><div class="fila__d"><b>${esc(p.nombre)}</b></div><div class="fila__v"><b>${plata(p.total)}</b></div></div>
           ${p.turnos.map((t) => `<div class="cuenta-l"><span>Turno ${esc(turnoTxt(t))} · ${esc(cuando(t.abierto_en))} ${adm ? b('ajustar', t.turno, 'Ajustar') : ''}</span><b>${plata(t.saldo)}</b></div>`).join('')}`).join('') || '<p class="vacio">Nadie debe plata por consignar.</p>'}</div>
         ${panel.favores?.length ? `<h3 class="t-sec">Gastos que pasaron el efectivo</h3><div class="lista">${panel.favores.map((t) => `<div class="fila fila--caja"><div class="fila__d"><b>${esc(t.nombre)}</b><small>Turno ${esc(turnoTxt(t))} · ${esc(cuando(t.abierto_en))}${t.motivo ? ` · ${esc(t.motivo)}` : ''}</small></div>
           <div class="fila__v"><b>${plata(t.valor)}</b></div>${adm ? `<div class="fila__acc">${b('favor', t.turno, 'Ya se arregló')}</div>` : ''}</div>`).join('')}</div>` : ''}
-        <h3 class="t-sec">Turnos sin cerrar</h3><div class="lista">${panel.turnos.map((t) => `<div class="fila fila--caja"><div class="fila__d"><b>${esc(t.nombre)}</b><small>Turno ${esc(turnoTxt(t))} · desde ${esc(cuando(t.abierto_en))}${t.estado === 'en_gracia' ? ' · ya terminó, falta cerrar' : ''}${t.vence_en ? ` · se cierra solo ${esc(cuando(t.vence_en).toLowerCase())}` : ''}</small></div>
+        <h3 class="t-sec">Turnos sin cerrar</h3>`}<div class="lista">${panel.turnos.map((t) => `<div class="fila fila--caja"><div class="fila__d"><b>${esc(t.nombre)}</b><small>Turno ${esc(turnoTxt(t))} · desde ${esc(cuando(t.abierto_en))}${t.estado === 'en_gracia' ? ' · ya terminó, falta cerrar' : ''}${t.vence_en ? ` · se cierra solo ${esc(cuando(t.vence_en).toLowerCase())}` : ''}</small></div>
           <div class="fila__v"><b>${menos(t.pendiente)}</b></div>${adm ? `<div class="fila__acc">${b('forzar', t.id, 'Forzar cierre')}</div>` : ''}</div>`).join('') || '<p class="vacio">No hay turnos abiertos.</p>'}</div>
-        ${!adm ? '<p class="nota">Solo un administrador puede verificar, anular o ajustar.</p>' : `<h3 class="t-sec">Caja y papel</h3>${linea('Base que se queda en la caja', plata(est.base))}${linea('Papel', '80 mm')}${b('config', '', 'Cambiar la base')}`}
+        ${!adm ? `<p class="nota">Solo un administrador puede ${o.sinConsignar ? 'forzar un cierre' : 'verificar, anular o ajustar'}.</p>` : `<h3 class="t-sec">Caja y papel</h3>${linea('Base que se queda en la caja', plata(est.base))}${linea('Papel', '80 mm')}${b('config', '', 'Cambiar la base')}`}
         <p class="estado" role="alert"></p><div class="dlg__acc dlg__acc--uno"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button></div>`, null);
       f.addEventListener('click', (e) => { const x = e.target.closest('[data-tc]'); if (x) accion(x, todas); });
     };
@@ -237,7 +240,7 @@
           await rpc('turnos_verificar', { p_punto: o.punto, p_id: id, p_estado: tc, p_nota: elMotivo() }); return volver(todas, anula ? 'Consignación anulada.' : 'Quedó con diferencia.');
         }, true);
       }
-      if (tc === 'forzar') return o.abrir(`<h2 id="dlg-t">¿Forzar el cierre?</h2><p>El turno se cierra ya, con lo que tenga. Lo que falte por consignar queda en el saldo de la persona.${llen ? ' La lectura final se calcula con lo despachado.' : ''}</p>${motivo('Motivo')}${o.pie('Forzar cierre')}`, async () => {
+      if (tc === 'forzar') return o.abrir(`<h2 id="dlg-t">¿Forzar el cierre?</h2><p>El turno se cierra ya, con lo que tenga.${o.sinConsignar ? '' : ' Lo que falte por consignar queda en el saldo de la persona.'}${llen ? ' La lectura final se calcula con lo despachado.' : ''}</p>${motivo('Motivo')}${o.pie('Forzar cierre')}`, async () => {
         await rpc('turnos_forzar_cierre', { p_punto: o.punto, p_turno: id, p_motivo: elMotivo() }); return volver(todas, 'Turno cerrado.');
       }, true);
       if (tc === 'favor') {
@@ -253,7 +256,7 @@
           await rpc('turnos_ajustar_saldo', { p_punto: o.punto, p_turno: id, p_queda: n('#tc-q'), p_motivo: elMotivo() }); return volver(todas, 'Saldo ajustado.');
         }, true); return conPuntos(f);
       }
-      const { f } = o.abrir(`<h2 id="dlg-t">Base de la caja</h2><label for="tc-b">Base que se queda en la caja</label><input id="tc-b" class="campo campo--num" inputmode="numeric" autocomplete="off" value="${num(est.base)}"><p class="nota">Vale desde el próximo turno que se abra. No se consigna.</p>${o.pie('Guardar')}`, async () => {
+      const { f } = o.abrir(`<h2 id="dlg-t">Base de la caja</h2><label for="tc-b">Base que se queda en la caja</label><input id="tc-b" class="campo campo--num" inputmode="numeric" autocomplete="off" value="${num(est.base)}"><p class="nota">Vale desde el próximo turno que se abra.${o.sinConsignar ? '' : ' No se consigna.'}</p>${o.pie('Guardar')}`, async () => {
         await rpc('turnos_configurar', { p_punto: o.punto, p_base: n('#tc-b'), p_ancho: 80 }); return volver(todas, 'Guardado.');
       }, true); conPuntos(f);
     };
@@ -270,6 +273,6 @@
     k = /SALDO_MAYOR saldo=(\d+)/.exec(m); return k ? `No puede consignar más de lo que debe de turnos anteriores: ${plata(k[1])}.` : null;
   };
 
-  const api = { MEDIOS, CAJA_FUERTE, FRANJAS, ERRORES, franja, vence, revisar, diferencia, textoPendiente, textoError, crear };
+  const api = { MEDIOS, CAJA_FUERTE, MOTIVO_ENTREGA, FRANJAS, ERRORES, franja, vence, revisar, diferencia, textoPendiente, textoError, crear };
   if (nodo) module.exports = api; else raiz.TurnosCaja = api;
 })(typeof window !== 'undefined' ? window : globalThis);

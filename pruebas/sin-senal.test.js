@@ -136,7 +136,7 @@ test('«Cerrar sesión» no se puede con algo por enviar, ni con red ni sin red'
 test('sin internet se bloquea lo que no se puede dejar en cola', () => {
   const sel = (s) => s.match(/SS\.bloquear\(\(\) => navigator\.onLine, ([\s\S]*?), avisar\)/)[1];
   for (const x of ['#cerrar-turno', '#t-consignar', '[data-tc-saldo]', '[data-tab="reportes"]', '[data-cuenta="empresas"]', '#form-pago', '[data-emp-pagar]', '#form-cli', '#t-xlsx', '#mc-guardar', '#form-anular']) assert.ok(sel(llen).includes(x), 'Llenadero ' + x);
-  for (const x of ['[data-abrir-turno]', '[data-cerrar-turno]', '[data-consignar]', '[data-pagar-mes]', '[data-mensual-nuevo]', '#m-pagar-varios', '[data-cr-abono]', '#form-gasto', '[data-otro]', '[data-cambiar-hora]', '#m-excel', '#form-tarifas']) assert.ok(sel(parq).includes(x), 'Parqueadero ' + x);
+  for (const x of ['[data-abrir-turno]', '[data-cerrar-turno]', '[data-revisar-caja]', '[data-pagar-mes]', '[data-mensual-nuevo]', '#m-pagar-varios', '[data-cr-abono]', '#form-gasto', '[data-otro]', '[data-cambiar-hora]', '#m-excel', '#form-tarifas']) assert.ok(sel(parq).includes(x), 'Parqueadero ' + x);
   for (const x of ['#form-despacho', '#form-gasto', '#form-placa', '#p-nuevo']) assert.ok(!sel(llen).split(',').some((y) => y.includes(x)), 'Llenadero sí deja ' + x);
   // Al tocar: avisa y no sigue; con red no estorba
   const ev = {}; globalThis.document = { addEventListener: (t, f) => { ev[t] = f; } }; let red = false; const dicho = [];

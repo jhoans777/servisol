@@ -53,10 +53,10 @@ test('aviso del cierre: lo que falta, o los gastos que pasaron el efectivo', () 
   assert.ok(!/sobra/i.test(g.titulo + g.texto));
 });
 
-test('un solo botón de consignar y otro de hacer cierre en cada página', () => {
+test('un solo botón de hacer cierre en cada página; consignar, solo en el Llenadero', () => {
   for (const p of ['llenadero', 'parqueadero']) {
     const h = fs.readFileSync(path.join(__dirname, `../${p}.html`), 'utf8');
-    assert.strictEqual(h.match(/>Consignar</g).length, 1, p);
+    assert.strictEqual((h.match(/>Consignar</g) || []).length, p === 'llenadero' ? 1 : 0, p);
     assert.strictEqual(h.match(/>Hacer cierre</g).length, 1, p);
     assert.ok(!/Consignar y cerrar|Consignar plata/.test(h), p);
   }

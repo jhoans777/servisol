@@ -25,3 +25,14 @@ test('«Mi firma» está en todos los perfiles, también sin señal', () => {
   assert.equal(leer('js/sesion.js').match(/data-firma>Mi firma/g).length, 2, 'administrador y personal en la página principal');
   assert.match(leer('js/zona.js'), /startsWith\('firma_'\)/, 'al salir se borra del aparato');
 });
+
+test('Parqueadero: el cierre dice cuánto efectivo se entrega, sin consignaciones; el del Llenadero no cambia', () => {
+  const d = { sede: 'Parqueadero', turno: 1, abrio: 'Ana', abiertoEn: e.entrada_en, cerro: 'Ana', cerradoEn: e.salida_en, efectivo: 50000, transferencias: 0, tarjeta: 0, gastos: 8000 };
+  const t = T.texto(T.cierre({ ...d, entrega: true }), 42);
+  assert.match(t, /EFECTIVO PARA ENTREGAR/); assert.match(t, /\$ ?42\.000/); assert.doesNotMatch(t, /onsign|SALDO|undefined/);
+  assert.match(T.texto(T.cierre({ ...d, efectivo: 3000, entrega: true, motivo: 'De la base' }), 42), /GASTOS SOBRE EL EFECTIVO[\s\S]*5\.000[\s\S]*De la base/);
+  assert.match(T.texto(T.cierre({ ...d, sede: 'Llenadero', consignaciones: [], pendiente: 42000, saldo: true }), 42), /Consignaciones[\s\S]*SALDO PENDIENTE/);
+  const p = leer('parqueadero.html') + leer('js/parqueadero/app.js');
+  assert.doesNotMatch(p, /data-consignar|Por consignar|por verificar/); assert.match(p, /sinConsignar: true/); assert.match(p, /data-salieron="dia"/);
+  assert.doesNotMatch(leer('js/llenadero/app.js'), /sinConsignar/);
+});

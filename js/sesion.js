@@ -80,6 +80,7 @@
   </dialog>`);
 
   const dlg = $('#ingreso');
+  CFG.pc.cuidarClave('in-usuario', 'in-clave');
   const vista = (n) => $(`[data-vista="${n}"]`, dlg);
   const poner = (form, txt, ok = false) => { const e = $('.ingreso__estado', form); e.textContent = txt; e.classList.toggle('ok', ok); };
 
@@ -96,8 +97,7 @@
   });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-ver]'); if (!b) return;
-    const inp = document.getElementById(b.dataset.ver), ver = inp.type === 'password';
-    inp.type = ver ? 'text' : 'password'; b.textContent = ver ? 'Ocultar' : 'Ver';
+    b.textContent = CFG.pc.ver(document.getElementById(b.dataset.ver)) ? 'Ocultar' : 'Ver';
   });
 
   /* ---------- Perfil ---------- */
@@ -368,6 +368,7 @@
       await sb.auth.signOut();
       return !p ? 'Su cuenta todavía no tiene acceso. Hable con el administrador.' : 'Su cuenta está bloqueada. Hable con el administrador.';
     }
+    CFG.pc.entro(p.rol);
     perfil = p; dlg.close(); pintarSesion();
     if (p.rol === 'admin') mostrarInicio(true);
     avisar(`Bienvenido, ${p.nombre.split(' ')[0]}.`);
@@ -379,7 +380,7 @@
       const ed = await cargarEditor().catch(() => null);
       if (ed && (await ed.salir()) === false) return;
     }
-    try { await (await obtenerCliente()).auth.signOut(); } catch {}
+    try { const sb = await obtenerCliente(); try { await sb.auth.signOut(); } catch {} await CFG.pc.olvidar(sb); } catch {}
     Object.keys(localStorage).filter((k) => k.startsWith('firma_')).forEach((k) => localStorage.removeItem(k)); // la firma no se queda en el aparato
     perfil = null; pintarSesion(); avisar('Sesión cerrada.');
   };
@@ -492,10 +493,12 @@
     // Solo para quien trabaja aquí: sin internet, Inicio muestra un aviso con «Reintentar» (sw-internet.js)
     if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw-internet.js', { scope: './' }).catch(() => {});
     obtenerCliente().then(async (sb) => {
+      if (await CFG.pc.vencida()) return CFG.pc.olvidar(sb); // computador compartido: el empleado ya cerró el navegador
       const { data } = await sb.auth.getSession();
       if (!data.session) return;
       const p = await leerPerfil(sb, data.session.user.id).catch(() => null);
       if (p && p.activo) {
+        CFG.pc.entro(p.rol);
         perfil = p; pintarSesion();
         if (p.rol === 'admin' && location.hash === '#inicio') mostrarInicio(true);
         if (p.rol !== 'empleado' && location.hash === '#usuarios') { location.replace('usuarios.html'); return; }

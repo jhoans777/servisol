@@ -42,7 +42,7 @@
   const tarifaDe = (v) => { const t = D.tarifas.find((x) => x.vehiculo === v); return { dia: Number(t?.valor_dia || 0), hora: t?.valor_hora == null ? null : Number(t.valor_hora), mes: Number(t?.valor_mes || 0) }; };
   const cuentaTipo = (v, en, sa) => { const t = tarifaDe(v); return t.dia ? C.cuenta(v, en, sa, t.dia, t.hora) : { dias: 0, horas: 0, total: null }; };
   let sb = null, yo = null, jefe = false, D = VACIO, vista = 'placa', cargado = false;
-  let filtro = 'todos', intento = null; // intento: { placa, id } para no registrar dos veces si se repite el envío
+  let filtro = 'todos', todoElDia = false, intento = null; // intento: { placa, id } para no registrar dos veces si se repite el envío
   /* ---------- Sin señal (js/sin-senal.js): contingencia con UN solo equipo en caseta ----------
      Se guardan aquí las entradas y las salidas de contado, con su hora real, y suben en ese orden (supabase/86). Lo demás pide internet. */
   const SS = window.SinSenal, Q = SS.crear('parqueadero');
@@ -180,6 +180,9 @@
     FALTA_FECHA_PAGO: 'Escriba la fecha del próximo pago.',
     ESTA_INACTIVA: 'Esa placa está en Inactivos: reactívela desde allí y conserva sus datos.',
     ...window.TurnosCaja.ERRORES,
+    // Aquí no se consigna (sinConsignar)
+    TURNO_VENCIDO: 'Su turno ya terminó. Haga el cierre. Para seguir registrando, abra el turno nuevo.',
+    TURNO_CERRADO: 'Ese turno ya se cerró.',
   };
   const sinInstalar = (e) => Z.sinInstalar(e) || e?.code === '42703'; // 42703: falta una columna nueva
   const textoBase = Z.errores(ERRORES, { etiqueta: 'Parqueadero', sinRed: 'No hay conexión: no se guardó. Intente de nuevo cuando vuelva la señal.',
@@ -230,8 +233,8 @@
   };
   const colsMes = () => COLS_MES + (jefe ? ',comprobante_ruta_drive' : ''); // dónde quedó en Drive solo lo ven los jefes
   const LISTAS = ['mensuales', 'tarifas', 'inactivos', 'ultimos', ...(CREDITOS ? ['creditos'] : [])];
-  // Consignar, cerrar, saldos y verificación: js/turnos-caja.js
-  const caja = window.TurnosCaja.crear({ punto: 'parqueadero', sb: () => sb, abrir, pie, avisar, textoError: (e) => textoError(e), alCambiar: () => { cierres = null; return cargar(); } });
+  // Cerrar el turno y turnos sin cerrar: js/turnos-caja.js. Sin consignaciones ni saldos (pedido del 2026-12-30)
+  const caja = window.TurnosCaja.crear({ punto: 'parqueadero', sinConsignar: true, sb: () => sb, abrir, pie, avisar, textoError: (e) => textoError(e), alCambiar: () => { cierres = null; return cargar(); } });
   // Reportes (jefes): js/parqueadero/reportes.js
   const reportes = window.ParqReportes.crear({ rpc, Z, Excel: window.ParqExcel, quien: () => yo.nombre, visible: () => vista === 'reportes',
     textoError: (e) => Z.sinInstalar(e) ? 'Falta instalar los reportes en Supabase (archivo 89).' : /SIN_PERMISO/.test(e?.message) ? textoError(e) : 'No se pudo cargar el reporte. Revise la conexión.' });
@@ -357,7 +360,7 @@
     });
     return vaciando;
   };
-  // Consignar y hacer cierre: con todo subido, para que la caja esté completa
+  // Hacer cierre: con todo subido, para que la caja esté completa
   const cajaCompleta = async () => {
     if (Q.lista().length) await vaciar();
     if (Q.lista().length) avisar('Hay entradas o salidas por enviar. Espere la señal y toque «Enviar ahora» antes de tocar la caja.', 'mal');
@@ -380,7 +383,7 @@
     if (!Q.lista().length) avisar('Todo quedó enviado.', 'ok'); else if (caida) avisar('El servidor no contestó. Lo guardado sigue en este equipo.', 'mal');
   });
   // Sin internet no se tocan turnos, caja, mensualidades, créditos, horas, cobros hechos ni reportes
-  SS.bloquear(() => navigator.onLine, '[data-abrir-turno],[data-cerrar-turno],[data-consignar],[data-tc-saldo],[data-revisar-caja],#form-gasto,[data-quitar-gasto],[data-hora],[data-cambiar-hora],[data-vehiculo],[data-fechas],[data-agregar-salida],[data-salio-antes],[data-otro],[data-corregir],[data-anular-cobro],[data-anular-entrada],[data-mio],[data-reentrar],[data-tr],[data-reporte-dia],[data-cambiar-placa],[data-cubrio],'
+  SS.bloquear(() => navigator.onLine, '[data-abrir-turno],[data-cerrar-turno],[data-revisar-caja],#form-gasto,[data-quitar-gasto],[data-hora],[data-cambiar-hora],[data-vehiculo],[data-fechas],[data-agregar-salida],[data-salio-antes],[data-otro],[data-corregir],[data-anular-cobro],[data-anular-entrada],[data-mio],[data-reentrar],[data-tr],[data-reporte-dia],[data-cambiar-placa],[data-cubrio],'
     + '[data-mensual],[data-mensual-nuevo],[data-pagar-mes],[data-anular-mes],[data-eliminar-mes],[data-eliminar-placa],[data-reactivar],[data-plazo],#m-pagar-varios,#m-cuenta,#m-excel,[data-cr-abono],[data-anular-abono],[data-credito-nuevo],#form-tarifas,[data-tab="horario"],[data-tab="tarifas"],[data-tab="creditos"],[data-sub="dia"],[data-sub="horario"],[data-excel-horario],#campana,#tipos [data-tipo="objeto"]', avisar);
   const porRevisar = SS.bandeja({ punto: 'parqueadero', rpc: (n, d) => Z.rpc(sb, n, d, 20000), abrir, pie, textoError: (e) => textoError(e), el: $('#por-revisar') });
   window.addEventListener('online', () => { if (yo) { caida = false; vaciar(); cargar(siViejas()); } });
@@ -677,8 +680,10 @@
         <div class="pl__acc"><button type="button" class="btn btn--claro btn--chico" data-salida="${esc(e.id)}" aria-label="Dar salida a ${esc(C.mostrar(e.placa))}">Salida</button><div class="pl__en">${esMio(e) ? `<button type="button" class="enlace" data-mio="${esc(e.id)}" aria-label="Corregir la placa o el tipo de ${esc(C.mostrar(e.placa))}">Corregir</button>` : ''}${e.tipo === 'diario' ? `<button type="button" class="enlace" data-recibo="${esc(e.id)}|entrada" aria-label="Ver el recibo de entrada de ${esc(C.mostrar(e.placa))}">Recibo</button>` : ''}<button type="button" class="enlace" data-hora="${esc(e.id)}" aria-label="Cambiar la hora de entrada de ${esc(C.mostrar(e.placa))}">Hora</button>${jefe ? `<button type="button" class="enlace" data-anular-entrada="${esc(e.id)}" aria-label="Anular la entrada de ${esc(C.mostrar(e.placa))}">Anular</button>` : ''}</div></div>${ver ? fichaCarro(e, c) : ''}</div>`;
     }).join('') : `<p class="vacio">${!cargado ? 'Cargando…' : todosA.length ? 'Ningún carro coincide.' + (sinRed() ? ' Sin internet la lista puede estar incompleta: pudo entrar en otro equipo.' : '') : 'No hay carros adentro.'}</p>`;
 
-    // Con turno abierto: lo que salió en este turno (el de la noche pasa de medianoche). Sin turno: lo de hoy.
-    const t0 = D.turno?.abierto_en ? ms(D.turno.abierto_en) : null;
+    // Con turno abierto: lo que salió en este turno (el de la noche pasa de medianoche) o, si lo escoge, todo lo de hoy. Sin turno: lo de hoy.
+    const conTurno = !!D.turno?.abierto_en, t0 = conTurno && !todoElDia ? ms(D.turno.abierto_en) : null;
+    $('#salieron-ver').hidden = !conTurno;
+    $$('#salieron-ver button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.salieron === 'dia') === todoElDia)));
     const sal = D.estadias.filter((e) => e.estado === 'cerrada' && (t0 ? ms(e.salida_en) >= t0 : hoyStr(e.salida_en) === hoyStr())).sort((a, b) => ms(b.salida_en) - ms(a.salida_en));
     // Lo de crédito es deuda de la empresa: no es plata recaudada
     const suma = (medio) => sal.reduce((s, e) => s + (e.medio === medio && !e.cobro_anulado ? Number(e.cobrado || 0) : 0), 0);
@@ -993,6 +998,7 @@
       const id = b.dataset.carro; carroAbierto = carroAbierto === id ? null : id;
       pintarAdentro(); $(`[data-carro="${id}"]`)?.focus({ preventScroll: true });
     });
+    $('#salieron-ver').addEventListener('click', (e) => { const b = e.target.closest('[data-salieron]'); if (b) { todoElDia = b.dataset.salieron === 'dia'; pintarAdentro(); } });
     $('#a-filtro').addEventListener('click', (e) => { const b = e.target.closest('[data-filtro]'); if (b) { filtro = b.dataset.filtro; pintarAdentro(); } });
     document.addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-salida],[data-hora],[data-vehiculo],[data-fechas],[data-agregar-salida],[data-corregir],[data-anular-cobro],[data-anular-entrada],[data-mio],[data-reentrar]'); if (!b) return;
@@ -1048,33 +1054,20 @@
     : `<span class="badge ${d < 0 ? 'badge--mal' : 'badge--co'}">${d < 0 ? 'Falta' : 'Sobra'} ${plata(Math.abs(d))}</span>`;
   const filaGasto = (g, quitar) => `<div class="fila"><div class="fila__d"><b>${esc(g.concepto)}</b><small>${hora(g.creado_en)} · ${esc(g.nombre)}</small></div><div class="fila__v"><b>${plata(g.valor)}</b></div>
     ${quitar ? `<div class="fila__acc"><button type="button" class="borrar" data-quitar-gasto="${esc(g.id)}" aria-label="Quitar el gasto ${esc(g.concepto)}">${ic('basura')}</button></div>` : ''}</div>`;
-  /* ---------- Consignaciones y tiquete de cierre (71) ---------- */
-  const filaConsig = (k, turnoId) => caja.fila(k, `<button type="button" class="enlace" data-reimp-consig="${esc(k.id)}" data-turno="${esc(turnoId)}">Reimprimir</button>`);
+  /* ---------- Tiquete de cierre (71) ---------- */
   // Turno abierto (D.turno), por cerrar o cerrado (cierres): sus datos y las cuentas
   const porCerrar = () => caja.estado()?.gracia || [];
   const turnoDe = (id) => { const v = [D.turno, ...porCerrar()].find((x) => x?.id === id); if (v) return { t: v, c: v }; const t = cierres?.lista?.find((x) => x.id === id); return t && { t, c: t.cuentas }; };
   const liquidado = (t) => !!t.cerrado_en && t.efectivo != null; // en gracia todavía no tiene valores
-  const tirillaCierre = (t, copia, consignaciones = t.consignaciones) => TT.cierre({ sede: 'Parqueadero', turno: t.numero, franja: t.franja, abrio: t.abierto_por_nombre, abiertoEn: t.abierto_en, participantes: t.participantes,
-    cerro: t.cerrado_por_nombre, cerradoEn: t.liquidado_en || t.cerrado_en, efectivo: t.efectivo, transferencias: t.transferencias, tarjeta: t.tarjeta || 0, gastos: t.gastos, base: t.base,
-    consignaciones: consignaciones || [], consignado: t.neto != null ? t.consignado : null, pendiente: t.pendiente ?? t.esperado, saldo: t.neto != null, contado: t.contado, motivo: t.motivo, copia });
-  const accionConsig = (x) => {
-    const d = turnoDe(x.dataset.turno || x.dataset.reimpCierre); if (!d) return;
-    if ('reimpCierre' in x.dataset) return imprimir(tirillaCierre(d.t, true, d.c.consignaciones));
-    const k = d.c.consignaciones?.find((y) => y.id === x.dataset.reimpConsig); if (k) imprimir(caja.tiquete(k, true, d.c));
-  };
-  const ventanaConsignar = async (id) => { // un solo botón: recibe lo del turno y lo de turnos anteriores
-    if (!(await cajaCompleta())) return;
-    await cargar(); // con lo último de la caja
-    const t = id ? turnoDe(id)?.t : null;
-    if (id && !t) return avisar(ERRORES.TURNO_CERRADO, 'mal');
-    caja.consignar(t);
-  };
+  const motivoDe = (t) => (t.motivo === window.TurnosCaja.MOTIVO_ENTREGA ? '' : t.motivo); // el que pone la página no se muestra
+  const tirillaCierre = (t, copia) => TT.cierre({ entrega: true, sede: 'Parqueadero', turno: t.numero, franja: t.franja, abrio: t.abierto_por_nombre, abiertoEn: t.abierto_en, participantes: t.participantes,
+    cerro: t.cerrado_por_nombre, cerradoEn: t.liquidado_en || t.cerrado_en, efectivo: t.efectivo, transferencias: t.transferencias, tarjeta: t.tarjeta || 0, gastos: t.gastos, base: t.base, motivo: motivoDe(t), copia });
   // Su turno terminó y falta cerrarlo: franja en todas las pestañas y una ventana una sola vez
   const recordarCierre = () => {
     const t = porCerrar()[0] || (yaTermino() ? D.turno : null), espera = t && t === D.turno, aviso = $('#cierre-aviso');
     aviso.hidden = !cargado || !t;
     if (aviso.hidden) return;
-    const txt = `Su ${nombreTurno(t).toLowerCase()} ya terminó. Consigne y ciérrelo antes de las ${hora(t.vence_en)}; si no, se cierra solo y lo que falte queda en su saldo.${espera ? ` Si no ha llegado su relevo, puede seguir cobrando hasta las ${hora(ms(t.hasta) + ESPERA)}` : ''}`;
+    const txt = `Su ${nombreTurno(t).toLowerCase()} ya terminó. Ciérrelo antes de las ${hora(t.vence_en)}; si no, se cierra solo.${espera ? ` Si no ha llegado su relevo, puede seguir cobrando hasta las ${hora(ms(t.hasta) + ESPERA)}` : ''}`;
     const x = `<div><b>No olvide cerrar su turno</b><p>${txt}</p></div><button type="button" class="btn btn--rojo" data-cerrar-turno="${esc(t.id)}">Hacer cierre</button>`;
     if (aviso.dataset.x !== x) { aviso.innerHTML = x; aviso.dataset.x = x; }
     // Si está escribiendo o con una ventana abierta no se interrumpe: sale en el siguiente repaso
@@ -1097,25 +1090,22 @@
   let sub = 'turno'; // turno | dia | horario
   const cargarSub = () => { if (sub === 'dia') cargarDia(); else if (sub === 'horario') cargarSemana(); };
   const pintarTurno = () => {
-    const t = D.turno, enTurno = sub === 'turno', ve = veCaja() && enTurno, mio = esMiTurno(), e = caja.estado();
+    const t = D.turno, enTurno = sub === 'turno', ve = veCaja() && enTurno, mio = esMiTurno();
     $$('#t-sub button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sub === sub)));
     $('#turno-caja').hidden = !enTurno;
-    const kpisDe = (x) => `<div class="kpis">${kpi('Por consignar', menos(x.pendiente), 'De este turno', true) + kpi('Efectivo esperado', menos(x.debe), 'Efectivo menos gastos') + kpi('Consignado', plata(x.consignado), plural(x.consignaciones.filter((k) => !k.anulado).length, 'consignación', 'consignaciones'))}${kpi('Transferencias', plata(x.transferencias), carros(x.carros_tr))}${kpi('Tarjeta', plata(x.tarjeta), carros(x.carros_tj))}${kpi('Cobrado en el turno', plata(x.efectivo + x.transferencias + (x.tarjeta || 0)), carros(x.carros_ef + x.carros_tr + (x.carros_tj || 0)))}${x.abonos_n ? kpi('Abonos de empresas', plata(x.abonos), 'Ya están sumados') : ''}${kpi('Gastos', plata(x.gastos), plural(x.lista.length, 'gasto', 'gastos'))}</div>`;
+    const kpisDe = (x) => `<div class="kpis">${kpi('Efectivo para entregar', menos(x.debe), 'Efectivo menos gastos', true) + kpi('Efectivo', plata(x.efectivo), carros(x.carros_ef))}${kpi('Transferencias', plata(x.transferencias), carros(x.carros_tr))}${kpi('Tarjeta', plata(x.tarjeta), carros(x.carros_tj))}${kpi('Cobrado en el turno', plata(x.efectivo + x.transferencias + (x.tarjeta || 0)), carros(x.carros_ef + x.carros_tr + (x.carros_tj || 0)))}${x.abonos_n ? kpi('Abonos de empresas', plata(x.abonos), 'Ya están sumados') : ''}${kpi('Gastos', plata(x.gastos), plural(x.lista.length, 'gasto', 'gastos'))}</div>`;
     const gente = t && Object.entries(t.por_persona || {});
-    const cabeza = !t ? '' : `<div class="tarjeta turno-cab"><div><b>${esc(nombreTurno(t))}</b><small>${esc(t.participantes?.join(' y ') || t.nombre)} · desde ${esc(cuando(t.abierto_en))} · termina a las ${hora(t.hasta)}</small>${t.base ? `<small>Base en la caja: ${plata(t.base)} (no se consigna)</small>` : ''}</div><span class="badge badge--ok">Abierto</span></div>`;
-    // Los que ya terminaron: solo consignar y hacer cierre. Con un turno nuevo abierto, el botón de consignar es el de abajo y este se consigna desde su cierre
+    const cabeza = !t ? '' : `<div class="tarjeta turno-cab"><div><b>${esc(nombreTurno(t))}</b><small>${esc(t.participantes?.join(' y ') || t.nombre)} · desde ${esc(cuando(t.abierto_en))} · termina a las ${hora(t.hasta)}</small>${t.base ? `<small>Base en la caja: ${plata(t.base)}</small>` : ''}</div><span class="badge badge--ok">Abierto</span></div>`;
+    // Los que ya terminaron: solo hacer cierre
     const gracia = porCerrar().map((g) => `<div class="tarjeta turno-cab"><div><b>${esc(nombreTurno(g))}</b><small>Terminó. Se cierra solo a las ${hora(g.vence_en)}</small></div><span class="badge badge--co">Falta cerrar</span></div>${kpisDe(g)}
-      ${g.consignaciones.length ? `<div class="tarjeta lista">${g.consignaciones.map((k) => filaConsig(k, g.id)).join('')}</div>` : ''}
-      <div class="flot-dos">${mio ? '' : `<button type="button" class="btn btn--claro btn--alto" data-consignar="${esc(g.id)}"${g.pendiente <= 0 && !e.saldo.total ? ' disabled' : ''}>Consignar</button>`}<button type="button" class="btn btn--rojo btn--alto" data-cerrar-turno="${esc(g.id)}">Hacer cierre</button></div>`).join('');
+      <button type="button" class="btn btn--rojo btn--bloque btn--alto" data-cerrar-turno="${esc(g.id)}">Hacer cierre</button>`).join('');
     $('#turno-caja').innerHTML = !cargado ? '<p class="vacio">Cargando…</p>'
-      : `${caja.bloqueSaldo(mio ? t.pendiente : null, !mio && !gracia)}${gracia}${mio ? cabeza + (yaTermino() ? '<button type="button" class="btn btn--claro btn--bloque" data-abrir-turno>Sigo yo: abrir el turno nuevo</button>' : '') : tarjetaAbrir('Para registrar carros y cobrar hay que abrirlo.')}`
+      : `${gracia}${mio ? cabeza + (yaTermino() ? '<button type="button" class="btn btn--claro btn--bloque" data-abrir-turno>Sigo yo: abrir el turno nuevo</button>' : '') : tarjetaAbrir('Para registrar carros y cobrar hay que abrirlo.')}`
         + (ve && !mio ? cabeza : '') + (ve ? kpisDe(t) + (gente.length > 1 ? `<div class="tarjeta">${gente.map(([n, v]) => linea(`Efectivo que cobró ${esc(n)}`, plata(v))).join('')}</div>` : '') : '')
-        + (jefe ? `<button type="button" class="btn btn--claro btn--bloque" data-revisar-caja>Consignaciones y saldos${e?.por_verificar ? ` · ${num(e.por_verificar)} por verificar` : ''}</button>` : '');
+        + (jefe ? '<button type="button" class="btn btn--claro btn--bloque" data-revisar-caja>Turnos sin cerrar</button>' : '');
     $('#turno-gastos').hidden = !ve; $('#form-gasto').hidden = !mio;
     $('#turno-cerrar').hidden = !(mio && enTurno);
-    $('#turno-consig').hidden = !ve;
-    if (mio) { const bc = $('#turno-cerrar [data-consignar]'); bc.dataset.consignar = t.id; bc.disabled = t.pendiente <= 0 && !e?.saldo?.total; $('#turno-cerrar [data-cerrar-turno]').dataset.cerrarTurno = t.id; }
-    if (ve) $('#consigs').innerHTML = t.consignaciones.length ? t.consignaciones.map((k) => filaConsig(k, t.id)).join('') : '<p class="vacio">Sin consignaciones en este turno.</p>';
+    if (mio) $('#turno-cerrar [data-cerrar-turno]').dataset.cerrarTurno = t.id;
     if (ve) $('#gastos').innerHTML = t.lista.length ? t.lista.map((g) => filaGasto(g, true)).join('') : '<p class="vacio">Sin gastos en este turno.</p>';
     $('#turno-dia').hidden = sub !== 'dia';
     if (!jefe) $('#turno-horario').hidden = sub !== 'horario';
@@ -1156,9 +1146,8 @@
   // Lo que cambió un jefe después de cerrado el turno
   const corregido = (t) => liquidado(t) && ((t.neto != null ? t.cuentas.debe !== t.neto : (t.cuentas.pendiente ?? t.cuentas.debe) !== t.esperado) || t.cuentas.transferencias !== t.transferencias || (t.cuentas.tarjeta || 0) !== (t.tarjeta || 0));
   const horario = (t) => `${hora(t.abierto_en)} a ${t.cerrado_en ? (hoyStr(t.cerrado_en) === hoyStr(t.abierto_en) ? hora(t.cerrado_en) : cuando(t.cerrado_en)) : 'ahora'}`;
-  // Lo que quedó sin consignar al cerrar; en los cierres de antes, el resultado del conteo
-  const resultado = (t) => t.neto == null ? descuadre(t.contado - t.esperado) : !t.pendiente ? '<span class="badge badge--ok">Todo consignado</span>'
-    : `<span class="badge badge--${t.pendiente > 0 ? 'mal' : 'co'}">${t.pendiente > 0 ? 'Quedó debiendo' : 'Sobró'} ${plata(Math.abs(t.pendiente))}</span>`;
+  // Lo que se entrega al cerrar; en los cierres de antes, el resultado del conteo
+  const resultado = (t) => t.neto == null ? descuadre(t.contado - t.esperado) : t.neto < 0 ? `<span class="badge badge--co">Gastos de más ${plata(-t.neto)}</span>` : `<span class="badge">Entrega ${plata(t.neto)}</span>`;
   /* ---------- Transferencias del día y reporte por WhatsApp (solo jefes, supabase/90) ---------- */
   const RD = window.ParqReporteDia;
   const verTransfer = (c) => {
@@ -1177,10 +1166,10 @@
   };
   // Lo que conviene mirar ese día; va también en el mensaje
   const porMirar = (c, d) => {
-    const l = c.transfer?.lista || [], ks = c.lista.flatMap((t) => t.cuentas.consignaciones || []).filter((k) => k.estado === 'pendiente'), hoy = d === hoyStr();
+    const l = c.transfer?.lista || [], hoy = d === hoyStr();
     const viejos = hoy ? abiertas().filter((e) => e.tipo === 'diario' && Date.now() - ms(e.entrada_en) > 7 * 864e5) : [], falta = l.filter((x) => !x.estado), no = l.filter((x) => x.estado === 'no_llego'), rep2 = l.filter((x) => x.repetida);
     return [falta.length && `${plural(falta.length, 'transferencia', 'transferencias')} sin revisar por ${plata(RD.total(falta))}`, no.length && `${plural(no.length, 'transferencia no llegó', 'transferencias no llegaron')} al banco: ${no.map((x) => C.mostrar(x.placa)).join(', ')}`,
-      rep2.length && `Número de comprobante repetido: ${rep2.map((x) => C.mostrar(x.placa)).join(', ')}`, ks.length && `${plural(ks.length, 'consignación', 'consignaciones')} por verificar por ${plata(RD.total(ks))}`,
+      rep2.length && `Número de comprobante repetido: ${rep2.map((x) => C.mostrar(x.placa)).join(', ')}`,
       viejos.length && `${plural(viejos.length, 'carro diario lleva', 'carros diarios llevan')} más de 7 días adentro: ${viejos.slice(0, 5).map((e) => C.mostrar(e.placa)).join(', ')}${viejos.length > 5 ? '…' : ''}`,
       hoy && c.sinHorario && 'Mañana falta gente en Horarios'].filter(Boolean);
   };
@@ -1189,7 +1178,7 @@
     const texto = RD.dia({ fecha: fechaLarga(d), revisar: porMirar(c, d), transfer: c.transfer?.lista || [],
       // Lo de gerencia y administración: carros, mensualidades y abonos que no pasaron por la caja
       admin: (c.recibieron || []).reduce((s, q) => ({ efectivo: s.efectivo + Number(q.efectivo), transferencias: s.transferencias + Number(q.transferencia), tarjeta: s.tarjeta + Number(q.tarjeta) }), { efectivo: 0, transferencias: 0, tarjeta: 0 }),
-      turnos: [...c.lista].reverse().map((t) => ({ quien: t.participantes?.join(' y ') || t.abierto_por_nombre, franja: FR[t.franja], efectivo: t.cuentas.efectivo, transferencias: t.cuentas.transferencias, tarjeta: t.cuentas.tarjeta, gastos: t.cuentas.gastos, pendiente: t.cuentas.pendiente })) });
+      turnos: [...c.lista].reverse().map((t) => ({ quien: t.participantes?.join(' y ') || t.abierto_por_nombre, franja: FR[t.franja], efectivo: t.cuentas.efectivo, transferencias: t.cuentas.transferencias, tarjeta: t.cuentas.tarjeta, gastos: t.cuentas.gastos })) });
     abrir(`<h2 id="dlg-t">Enviar el reporte</h2><p>Se abre WhatsApp para que usted elija el chat o el grupo.</p><label for="rd-txt">Mensaje</label><textarea id="rd-txt" class="campo" rows="12">${esc(texto)}</textarea>${pie('Abrir WhatsApp')}`, () => { window.open(RD.enlace($('#rd-txt').value), '_blank', 'noopener'); });
   };
   const pintarDia = () => {
@@ -1201,8 +1190,7 @@
     if (!l) { $('#dia-kpis').innerHTML = ''; $('#dia-especiales').innerHTML = ''; $('#dia-carros').innerHTML = ''; $('#dia-meses').innerHTML = ''; $('#dia-reporte').innerHTML = ''; $('#dia-transfer').innerHTML = ''; $('#dia-turnos').innerHTML = `<p class="vacio">${c?.error ? esc(c.error) : 'Cargando…'}</p>`; return; }
     const suma = (k) => l.reduce((s, t) => s + (t.cuentas[k] || 0), 0), nG = l.reduce((s, t) => s + t.cuentas.lista.length, 0);
     $('#dia-kpis').innerHTML = !l.length ? '' : kpi('Cobrado', plata(suma('efectivo') + suma('transferencias') + suma('tarjeta')), carros(suma('carros_ef') + suma('carros_tr') + suma('carros_tj')), true)
-      + kpi('Efectivo a entregar', menos(suma('debe')), 'Ya sin gastos') + kpi('Transferencias', plata(suma('transferencias')), carros(suma('carros_tr'))) + kpi('Tarjeta', plata(suma('tarjeta')), carros(suma('carros_tj'))) + kpi('Gastos', plata(suma('gastos')), plural(nG, 'gasto', 'gastos'))
-      + (suma('consignado') ? kpi('Consignado', plata(suma('consignado')), 'De estos turnos') : '');
+      + kpi('Efectivo a entregar', menos(suma('debe')), 'Ya sin gastos') + kpi('Transferencias', plata(suma('transferencias')), carros(suma('carros_tr'))) + kpi('Tarjeta', plata(suma('tarjeta')), carros(suma('carros_tj'))) + kpi('Gastos', plata(suma('gastos')), plural(nG, 'gasto', 'gastos'));
     const mirar = jefe && c.transfer ? porMirar(c, d) : [];
     $('#dia-reporte').innerHTML = !jefe || !c.transfer || !(l.length || c.recibieron?.length) ? '' : `${mirar.length ? `<div class="cuadre cuadre--amb">${ic('alerta')}<div><b>Para revisar</b>${mirar.map((x) => `<p>${esc(x)}.</p>`).join('')}</div></div>` : ''}<button type="button" class="btn btn--wa btn--bloque" data-reporte-dia>${ic('wa')}<span>Enviar reporte por WhatsApp</span></button>`;
     $('#dia-transfer').innerHTML = jefe && c.transfer ? verTransfer(c) : '';
@@ -1233,14 +1221,12 @@
     const c = t.cuentas;
     abrir(`<h2 id="dlg-t">${esc(nombreTurno(t))}</h2><p>${esc(t.participantes?.join(' y ') || t.abierto_por_nombre)} · ${esc(cuando(t.abierto_en))}${t.cerrado_en ? ` a ${hoyStr(t.cerrado_en) === hoyStr(t.abierto_en) ? hora(t.cerrado_en) : esc(cuando(t.cerrado_en))}` : ' · sigue abierto'}</p>
       ${linea('Efectivo · ' + carros(c.carros_ef), plata(c.efectivo))}${linea('Gastos', plata(c.gastos))}${linea('Transferencias · ' + carros(c.carros_tr), plata(c.transferencias))}${linea('Tarjeta · ' + carros(c.carros_tj), plata(c.tarjeta))}${c.abonos_n ? linea('De eso, abonos de empresas', plata(c.abonos)) : ''}
-      ${c.consignaciones ? linea('Efectivo esperado', menos(c.debe)) + linea('Consignado', plata(liquidado(t) && t.consignado != null ? t.consignado : c.consignado)) : ''}
-      ${!liquidado(t) ? linea('Por consignar', menos(c.pendiente ?? c.debe)) : t.neto != null ? linea('Al cerrar', resultado(t)) : linea(t.pendiente != null ? 'Pendiente en mano al cerrar' : 'Debía tener al cerrar', menos(t.esperado)) + linea('Contó', plata(t.contado)) + linea('Resultado', resultado(t))}
-      ${t.motivo ? `<div class="alerta">Motivo: ${esc(t.motivo)}</div>` : ''}
+      ${!liquidado(t) || t.neto != null ? linea('Efectivo para entregar', menos(liquidado(t) ? t.neto : c.debe)) : linea(t.pendiente != null ? 'Pendiente en mano al cerrar' : 'Debía tener al cerrar', menos(t.esperado)) + linea('Contó', plata(t.contado)) + linea('Resultado', resultado(t))}
+      ${motivoDe(t) ? `<div class="alerta">Motivo: ${esc(motivoDe(t))}</div>` : ''}
       ${t.cerrado_por_nombre && t.cerrado_por !== t.abierto_por ? `<div class="alerta alerta--info">Lo cerró ${esc(t.cerrado_por_nombre)}.</div>` : ''}
-      ${corregido(t) ? `<div class="alerta">Después de cerrar se corrigieron o agregaron cobros. Ahora el efectivo daría ${menos(c.debe)}, las transferencias ${plata(c.transferencias)} y la tarjeta ${plata(c.tarjeta)}.${t.ajuste ? ' Lo que debe el empleado ya se corrigió.' : ''}</div>` : ''}
+      ${corregido(t) ? `<div class="alerta">Después de cerrar se corrigieron o agregaron cobros. Ahora el efectivo daría ${menos(c.debe)}, las transferencias ${plata(c.transferencias)} y la tarjeta ${plata(c.tarjeta)}.</div>` : ''}
       ${(() => { const l = (cierres?.meses || []).filter((x) => x.turno_id === t.id); return l.length ? `<h3 class="t-sec">Mensualidades</h3><div class="lista">${l.map((x) => filaMes(x, false, true)).join('')}</div>` : ''; })()}
       ${c.lista.length ? `<h3 class="t-sec">Gastos</h3><div class="lista">${c.lista.map((g) => filaGasto(g)).join('')}</div>` : ''}
-      ${c.consignaciones?.length ? `<h3 class="t-sec">Consignaciones</h3><div class="lista">${c.consignaciones.map((k) => filaConsig(k, t.id)).join('')}</div>` : ''}
       <div class="dlg__acc${liquidado(t) && t.pendiente != null ? '' : ' dlg__acc--uno'}"><button type="button" class="btn btn--claro" data-cerrar>Volver</button>${liquidado(t) && t.pendiente != null ? `<button type="button" class="btn btn--pet" data-reimp-cierre="${esc(t.id)}">Reimprimir cierre</button>` : ''}</div>`);
   };
 
@@ -2018,6 +2004,11 @@
       async () => { await abrirTurno(); seguir(); return false; }, true);
     return false;
   };
+  /* Al hacer su cierre, el EMPLEADO sale de su cuenta (varios trabajan en el mismo equipo): al tocar «Listo», a los 3 minutos o si recarga.
+     Sigue adentro si ya abrió el turno que viene o le falta cerrar otro. */
+  const SALIR = 'parq_salir', saleTras = (id) => yo.rol === 'empleado' && !(esMiTurno() && D.turno.id !== id) && !porCerrar().some((g) => g.id !== id);
+  const salirSolo = () => { clearTimeout(relojSalir); $('#cuenta-menu [data-salir]').click(); };
+  let relojSalir = 0;
   const ventanaCierre = async (id, aviso = '', previo = {}) => {
     if (!(await cajaCompleta())) return;
     if (!aviso) await cargar();
@@ -2030,7 +2021,8 @@
       transfer = [...c.filter((x) => !x.cobro_anulado).map((x) => ({ que: 'carro', placa: x.placa, valor: x.cobrado, en: x.salida_en, referencia: x.referencia })), ...m.filter((x) => !x.anulado).map((x) => ({ que: 'mes', placa: x.placa, valor: x.valor, en: x.creado_en, foto: x.foto }))];
     } catch (e) { console.warn('[Parqueadero] transferencias del turno', e); transfer = null; }
     caja.cerrar(t, {
-      alGuardar: (x) => !transfer ? '' : `<a class="btn btn--wa btn--bloque" target="_blank" rel="noopener" href="${esc(RD.enlace(RD.turno({ nombre: nombreTurno(x), quien: x.participantes?.join(' y ') || x.abierto_por_nombre, efectivo: x.efectivo, transferencias: x.transferencias, tarjeta: x.tarjeta, gastos: x.gastos, consignado: x.consignado, pendiente: x.pendiente, transfer })))}">${ic('wa')}<span>Enviar reporte por WhatsApp</span></a>`,
+      alTerminar: () => { if (localStorage.getItem(SALIR) === yo.id) salirSolo(); },
+      alGuardar: (x) => (!saleTras(t.id) ? '' : (localStorage.setItem(SALIR, yo.id), relojSalir = setTimeout(salirSolo, 180000), '<p>Imprima el cierre y envíe el reporte. Al tocar <b>Listo</b> se cierra su sesión.</p>')) + (!transfer ? '' : `<a class="btn btn--wa btn--bloque" target="_blank" rel="noopener" href="${esc(RD.enlace(RD.turno({ nombre: nombreTurno(x), quien: x.participantes?.join(' y ') || x.abierto_por_nombre, efectivo: x.efectivo, transferencias: x.transferencias, tarjeta: x.tarjeta, gastos: x.gastos, transfer })))}">${ic('wa')}<span>Enviar reporte por WhatsApp</span></a>`),
       funcion: 'parq_cerrar_turno', datos: {},
       arriba: `<p>${esc(nombreTurno(t))}</p>${linea('Cobrado en efectivo · ' + carros(t.carros_ef), plata(t.efectivo))}${linea('Gastos', menos(-t.gastos))}${linea('Transferencias · ' + carros(t.carros_tr), plata(t.transferencias))}${linea('Tarjeta · ' + carros(t.carros_tj), plata(t.tarjeta))}${t.abonos_n ? linea('De eso, abonos de empresas', plata(t.abonos)) : ''}`,
       nota: t.participantes?.length > 1 ? 'El turno se cierra para las dos personas.' : '',
@@ -2057,8 +2049,8 @@
       finally { ocupado(b, false); }
     });
     document.addEventListener('click', async (e) => {
-      const x = e.target.closest('[data-abrir-turno],[data-cerrar-turno],[data-consignar],[data-reimp-consig],[data-reimp-cierre],[data-revisar-caja],[data-tc-saldo],[data-quitar-gasto],[data-ver-turno],[data-tr],[data-tr-dia],[data-reporte-dia],#dia-ant,#dia-sig'); if (!x) return;
-      if ('reimpConsig' in x.dataset || 'reimpCierre' in x.dataset) return accionConsig(x);
+      const x = e.target.closest('[data-abrir-turno],[data-cerrar-turno],[data-reimp-cierre],[data-revisar-caja],[data-quitar-gasto],[data-ver-turno],[data-tr],[data-tr-dia],[data-reporte-dia],#dia-ant,#dia-sig'); if (!x) return;
+      if ('reimpCierre' in x.dataset) { const d = turnoDe(x.dataset.reimpCierre); if (d) imprimir(tirillaCierre(d.t, true)); return; }
       if (x.id === 'dia-ant') return moverDia(-1);
       if (x.id === 'dia-sig') return moverDia(1);
       if ('reporteDia' in x.dataset) return enviarReporteDia();
@@ -2078,7 +2070,7 @@
       }
       if (x.disabled) return;
       ocupado(x, true);
-      try { if ('abrirTurno' in x.dataset) await abrirTurno(); else if ('revisarCaja' in x.dataset) await caja.abrirPanel(); else if ('tcSaldo' in x.dataset) await ventanaConsignar(null); else if ('consignar' in x.dataset) await ventanaConsignar(x.dataset.consignar); else await ventanaCierre(x.dataset.cerrarTurno); }
+      try { if ('abrirTurno' in x.dataset) await abrirTurno(); else if ('revisarCaja' in x.dataset) await caja.abrirPanel(); else await ventanaCierre(x.dataset.cerrarTurno); }
       catch (err) {
         if (!/SIN_HORARIO|TURNO_TEMPRANO/.test(err?.message)) avisar(textoError(err), 'mal');
         else abrir(`<h2 id="dlg-t">Todavía no puede abrir turno</h2><p>${esc(textoError(err))}</p><div class="dlg__acc dlg__acc--uno"><button type="button" class="btn btn--claro" data-cerrar>Entendido</button></div>`, null, true);
@@ -3210,7 +3202,10 @@
   Z.sesion({ etiqueta: 'Parqueadero', app: 'parqueadero', cache: 'parq_', sinSenal: true, antesDeSalir: salir, alSalir: () => { if (yo) Q.borrarFoto(); },
     alEntrar: async (cliente, p, j) => {
       if (yo) return location.reload(); // entró otra vez porque la sesión se había vencido
-      sb = cliente; yo = p; jefe = j; await iniciarApp();
+      sb = cliente; yo = p; jefe = j;
+      const sale = localStorage.getItem('parq_salir') === p.id; localStorage.removeItem('parq_salir');
+      await iniciarApp();
+      if (sale) $('#cuenta-menu [data-salir]').click(); // recargó después de hacer el cierre
     } });
   // Para abrir sin señal. Es el mismo de los avisos de mensualidades: una página solo puede tener uno
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw-avisos.js', { scope: './parqueadero.html' }).catch((e) => console.warn('[Parqueadero] sin modo sin señal', e));

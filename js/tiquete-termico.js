@@ -152,7 +152,9 @@
       ...(d.credito != null ? [{ a: 'Credito', b: plata(d.credito) }] : []),
       ...(Number(d.administracion) ? [{ a: 'Cobro administracion', b: plata(d.administracion) }] : []),
       { a: 'Gastos', b: plata(d.gastos) },
-      ...(Number(d.base) ? [{ a: 'Base (no se consigna)', b: plata(d.base) }] : []),
+      ...(Number(d.base) ? [{ a: d.entrega ? 'Base (se queda)' : 'Base (no se consigna)', b: plata(d.base) }] : []),
+      // entrega (Parqueadero): no se consigna; el cierre dice cuánto efectivo se entrega
+      ...(d.entrega ? [{ raya: true }, { t: neto < 0 ? 'GASTOS SOBRE EL EFECTIVO' : 'EFECTIVO PARA ENTREGAR', c: true, n: true }, { t: plata(Math.abs(neto)), c: true, g: true, n: true }, ...(d.motivo ? [{ t: `Motivo: ${d.motivo}` }] : [])] : [
       { a: 'Efectivo esperado', b: plata(neto), n: true },
       { raya: true },
       { t: 'Consignaciones', n: true },
@@ -173,6 +175,7 @@
           { t: diferencia(pendiente, contado, consignado), c: true, g: true, n: true },
           ...(d.motivo && contado !== pendiente ? [{ t: `Motivo: ${d.motivo}` }] : []),
         ]),
+      ]),
       ]),
       { raya: true },
       ...firmas(),

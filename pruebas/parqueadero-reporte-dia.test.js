@@ -12,9 +12,9 @@ const transfer = [
 
 test('el reporte del día suma turnos y administración, y trae cada transferencia con su estado', () => {
   const t = R.dia({ fecha: 'Martes 5 de enero', transfer, revisar: ['Mañana falta gente en Horarios'], admin: { efectivo: 0, transferencias: 1050000, tarjeta: 0 },
-    turnos: [{ quien: 'Ana', franja: 'Día', efectivo: 50000, transferencias: 24000, tarjeta: 0, gastos: 5000, pendiente: 20000 }] });
+    turnos: [{ quien: 'Ana', franja: 'Día', efectivo: 50000, transferencias: 24000, tarjeta: 0, gastos: 5000 }] });
   assert.match(t, /Total cobrado: \*\$1\.124\.000\*/);
-  assert.match(t, /Día, Ana: \$74\.000 \(falta consignar \$20\.000\)/);
+  assert.match(t, /Día, Ana: \$74\.000$/m);
   assert.match(t, /Transferencias: 3 por \$1\.074\.000/);
   assert.match(t, /ABC-123 \$20\.000 ref\. 778812 ✅ llegó/);
   assert.match(t, /CAS-060 y 2 más \$1\.050\.000 \(mensualidad\) con foto ⏳ por revisar/);
@@ -23,9 +23,11 @@ test('el reporte del día suma turnos y administración, y trae cada transferenc
   assert.match(t, /Para revisar\*\n• Mañana falta gente/);
 });
 
-test('el del turno dice si faltó plata, y no inventa transferencias', () => {
-  const x = { nombre: 'Turno N.° 4 · Día', quien: 'Ana', efectivo: 50000, transferencias: 0, tarjeta: 0, gastos: 0, consignado: 30000, pendiente: 20000, transfer: [] };
-  assert.match(R.turno(x), /Consignado \$30\.000 · Faltó \$20\.000/);
+test('el del turno dice cuánto efectivo se entrega, y no inventa transferencias', () => {
+  const x = { nombre: 'Turno N.° 4 · Día', quien: 'Ana', efectivo: 50000, transferencias: 0, tarjeta: 0, gastos: 20000, transfer: [] };
+  assert.match(R.turno(x), /Efectivo para entregar \$30\.000/);
+  assert.match(R.turno({ ...x, gastos: 60000 }), /gastos pasaron el efectivo por \$10\.000/);
+  assert.doesNotMatch(R.turno(x), /onsign/);
   assert.match(R.turno(x), /No hubo transferencias/);
   assert.match(R.enlace('a & b'), /^https:\/\/wa\.me\/\?text=a%20%26%20b$/);
 });

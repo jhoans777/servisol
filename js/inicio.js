@@ -1,7 +1,7 @@
 /* Servisol Group · Tablero «Inicio» del administrador.
    Lo carga js/sesion.js SOLO cuando entra un administrador. Todos los números llegan ya calculados de
-   web.inicio_resumen (supabase/66), que vuelve a revisar que sea administrador: aquí no se aplican tarifas y la única suma es el total
-   de contado del Parqueadero: la caja de los turnos más lo que cobró administración (supabase/84).
+   web.inicio_resumen (supabase/66), que vuelve a revisar que sea administrador: aquí no se aplican tarifas.
+   Lo que ingresó al Parqueadero sale de web.parq_reporte (supabase/89) y de los abonos.
    Lo único aparte es quién está en la estación (Servi 10): sale del cuadro de turnos, que el administrador puede leer. */
 (function (raiz) {
   'use strict';
@@ -18,7 +18,6 @@
   const hoyCo = (ms = Date.now()) => new Date(ms).toLocaleDateString('en-CA', { timeZone: TZ });
   const horaCo = (t) => new Date(t).toLocaleTimeString('es-CO', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
   const fecha = (f) => { const [a, m, d] = f.split('-').map(Number); return `${d} ${MESES[m - 1].slice(0, 3)} ${a}`; };
-  const momento = (t) => { const f = hoyCo(new Date(t).getTime()); return `${f === hoyCo() ? 'hoy' : fecha(f)}, ${horaCo(t)}`; };
   const finDeMes = (ym) => { const [a, m] = ym.split('-').map(Number); return `${ym}-${dos(new Date(Date.UTC(a, m, 0)).getUTCDate())}`; };
   const nombreMes = (ym) => { const [a, m] = ym.split('-').map(Number); return `${MESES[m - 1][0].toUpperCase()}${MESES[m - 1].slice(1)} ${a}`; };
   const ultimosMeses = (hoy, n = 24) => {
@@ -50,9 +49,9 @@
   const cifra = (t, v, nota = '') => `<div class="cifra"><dt>${t}</dt><dd>${v}${nota ? `<small>${nota}</small>` : ''}</dd></div>`;
   const cifras = (texto, ...c) => `<p class="tab__per">${esc(texto)}</p><dl class="cifras">${c.join('')}</dl>`;
   // Renglón que NO depende del filtro: lleva siempre su insignia
-  const fila = (t, marca, v, nota = '', tono = '') => `<div class="ren${tono ? ` ren--${tono}` : ''}"><dt>${t} ${insignia(marca)}</dt><dd>${v}${nota ? `<small>${nota}</small>` : ''}</dd></div>`;
+  const fila = (t, marca, v, nota = '') => `<div class="ren"><dt>${t} ${insignia(marca)}</dt><dd>${v}${nota ? `<small>${nota}</small>` : ''}</dd></div>`;
   const filas = (...f) => `<dl class="rens">${f.join('')}</dl>`;
-  const VIVO = 'Tiempo real', F30 = 'Fijo 30 días', QNA = 'Quincena actual', TOTAL = 'Acumulado total';
+  const VIVO = 'Tiempo real';
 
   /* ---------- Servi 10: quién está en la estación ----------
      x: { cuadro: filas de s10_cuadro con su bombero, celadores: s10_celadores_bomba }. Misma regla que «En turno ahora» (inicio_personal, supabase/66).
@@ -77,50 +76,48 @@
     return { cuadro: a.data, celadores: b.data || [] };
   };
 
+  /* ---------- Parqueadero: lo que ingresó en el período ----------
+     Diarios y mensualidades (web.parq_reporte, supabase/89) más los abonos de las empresas a crédito, que el reporte no trae.
+     El reporte recibe hasta 800 días: un rango más largo se pide por partes. */
+  const partes = (desde, hasta) => {
+    const l = []; let a = desde;
+    while (a <= hasta) { const b = new Date(Date.parse(a) + 699 * 864e5).toISOString().slice(0, 10), fin = b < hasta ? b : hasta; l.push([a, fin]); a = new Date(Date.parse(fin) + 864e5).toISOString().slice(0, 10); }
+    return l;
+  };
+  // Suma una columna. Supabase entrega máximo 1.000 filas por vez
+  const sumar = async (pedir, campo) => {
+    for (let i = 0, s = 0; ; i += 1000) {
+      const { data, error } = await pedir().order('id').range(i, i + 999);
+      if (error) throw error;
+      s += data.reduce((x, a) => x + Number(a[campo]), 0); if (data.length < 1000) return s;
+    }
+  };
+  const leerAbonosParq = (sb, desde, hasta) => {
+    const fin = new Date(Date.parse(hasta + 'T00:00:00-05:00') + 864e5).toISOString();
+    return sumar(() => sb.from('parq_abonos').select('id,monto').eq('estado', 'activo').gte('fecha', `${desde}T00:00:00-05:00`).lt('fecha', fin), 'monto');
+  };
+  const leerIngresoParq = async (sb, desde, hasta) => {
+    const [abonos, ...rs] = await Promise.all([leerAbonosParq(sb, desde, hasta), ...partes(desde, hasta).map(([a, b]) => sb.rpc('parq_reporte', { p_desde: a, p_hasta: b }))]);
+    const mal = rs.find((x) => x.error); if (mal) throw mal.error;
+    return rs.flatMap((x) => x.data.dias).reduce((s, d) => s + Number(d.diarios) + Number(d.meses), abonos);
+  };
+
+  /* ---------- Llenadero: lo que pagaron de créditos en el mes del período (el último, si son varios) ----------
+     web.llen_recaudo (supabase/76) es la plata que de verdad entró: pagos y anticipos, sin ajustes ni saldo a favor usado. */
+  const leerCreditosMes = (sb, ym) => sumar(() => sb.from('llen_recaudo').select('id,valor_total').eq('estado', 'activo').gte('fecha_pago', `${ym}-01`).lte('fecha_pago', finDeMes(ym)), 'valor_total');
+
   /* ---------- Tarjetas: cada una recibe su parte del resumen y el texto del período ---------- */
   const CUERPO = {
-    llenadero: (d, per) => {
-      const t = d.turno, m = d.medidor;
-      return cifras(per,
-        cifra('Agua vendida', `${V(d.m3)} m³`, plural(d.despachos, 'despacho', 'despachos')),
-        cifra('Contado', V(d.contado, plata), `${V(d.contado_m3)} m³`),
-        cifra('Crédito', V(d.credito, plata), `${V(d.credito_m3)} m³`),
-        cifra('Abonos a créditos', V(d.abonos, plata), 'recibidos'))
-      + filas(
-        fila('Deuda de créditos', TOTAL, V(d.deuda, plata)),
-        fila('Vendido', F30, V(d.vendido_30, plata)),
-        fila('Turno abierto', VIVO, t ? esc(t.operador) : 'Ninguno', t ? `${t.de_ayer ? '<b>Tiene ventas de días anteriores: falta cerrarlo.</b> ' : ''}Desde ${momento(t.abierto_en)}` : '', t?.de_ayer ? 'ojo' : ''),
-        fila('Efectivo por consignar', VIVO, t ? V(t.por_consignar, plata) : SIN, t && !hay(t.por_consignar) ? 'Falta instalar las consignaciones' : ''),
-        fila('Cierres por revisar', VIVO, V(d.cierres_revisar), !hay(d.cierres_revisar) ? 'Falta instalar las consignaciones' : Number(d.saldo_cerrados) > 0 ? `Turnos cerrados que deben ${plata(d.saldo_cerrados)} por consignar` : 'Ningún turno cerrado debe plata', Number(d.cierres_revisar) > 0 ? 'ojo' : ''),
-        fila('Medidor contra despachado', 'Último turno cerrado', m ? (Number(m.diferencia) === 0 ? 'Cuadra' : `${Number(m.diferencia) > 0 ? '+' : ''}${num(m.diferencia)} m³`) : SIN,
-          m ? `Medidor ${num(m.medidor)} · despachado ${num(m.despachado)} m³` : '', m && Number(m.diferencia) !== 0 ? 'ojo' : ''));
-    },
-    parqueadero: (d, per) => cifras(per,
-        ...(d.administracion ? [cifra('Contado en total', V(Number(d.efectivo_periodo) + Number(d.administracion.efectivo), plata), 'turnos más administración')] : []),
-        cifra(d.administracion ? 'Caja de turnos' : 'Contado que debió quedar', V(d.efectivo_periodo, plata), 'efectivo cobrado menos gastos'),
-        ...(d.administracion ? [cifra('Administración / Gerencia', V(d.administracion.efectivo, plata), `efectivo · ${plural(d.administracion.carros, 'carro diario', 'carros diarios')}${[['transferencia', 'transferencia'], ['tarjeta', 'tarjeta']].filter(([k]) => Number(d.administracion[k])).map(([k, t]) => ` · ${t} ${plata(d.administracion[k])}`).join('')}`)] : []),
-        cifra('Pagaron los mensuales', V(d.mensuales_valor, plata), plural(d.mensuales_placas, 'vehículo', 'vehículos')))
-      + filas(
-        fila('Carros adentro', VIVO, V(d.adentro)),
-        fila('Debe haber en caja', 'Turno abierto', d.turno ? V(d.turno.debe_haber, plata) : 'Sin turno', d.turno ? `${esc(d.turno.nombre)} · desde ${momento(d.turno.abierto_en)}` : '')),
+    // Plata que entró: lo de contado más lo que pagaron de créditos en el período
+    llenadero: (d, per, r) => cifras(per,
+        cifra('Agua despachada', `${V(d.m3)} m³`, plural(d.despachos, 'despacho', 'despachos')),
+        cifra('Plata que entró', V(Number(d.contado) + Number(d.abonos), plata), Number(d.abonos) ? `contado ${plata(d.contado)} · créditos ${plata(d.abonos)}` : 'contado y pagos de créditos'))
+      + filas(fila('Pagaron de créditos', nombreMes(r.hasta.slice(0, 7)), V(r.creditosMes, plata), `Todavía deben ${plata(d.deuda)}`)),
+    // Todo lo que entró en el período: diarios, mensualidades y abonos de empresas, por cualquier medio, sin restar gastos
+    parqueadero: (d, per, r) => cifras(per, cifra('Plata que ingresó', V(r.ingresoParq, plata), 'diarios, mensualidades y abonos'))
+      + filas(fila('Carros adentro', VIVO, V(d.adentro))),
     remisiones: (d, per) => cifras(per, cifra('Viajes hechos', V(d.viajes)))
       + filas(fila('Conductores activos', VIVO, V(d.conductores))),
-    // Une dos partes del resumen (personal y nómina): si falla una, la otra se muestra
-    personal: (d, per, r) => {
-      const e = d.ok ? d.en_turno : null, q = r.nomina || {}, nov = d.ok ? d.novedades : null;
-      const estado = !q.ok ? SIN : q.con_deuda > 0 ? `Se deben ${plural(q.quincenas_debidas, 'quincena', 'quincenas')}` : q.pendientes > 0 ? `${plural(q.pendientes, 'pendiente', 'pendientes')}` : 'Al día';
-      return `<div class="tab__dos"><div>${filas(
-        fila('En turno ahora', VIVO, e ? num(e.total) : SIN),
-        ...(e ? [['Llenadero', e.llenadero, 'han despachado hoy'], ['Parqueadero', e.parqueadero, 'con celadores'], ['En ruta', e.ruta, ''], ['Servi 10', e.servi10, 'programados']]
-          .map(([t, n, x]) => `<div class="ren ren--sub"><dt>${t}${x ? ` <small>${x}</small>` : ''}</dt><dd>${num(n)}</dd></div>`) : []),
-        fila('Empleados', VIVO, d.ok ? num(d.nomina + d.bomberos) : SIN, d.ok ? `${num(d.nomina)} en nómina general · ${num(d.bomberos)} en Servi 10` : ''))}</div>
-      <div>${filas(
-        fila('Total a pagar', QNA, V(q.total, plata), q.ok ? `Nómina general · ya pagado ${plata(q.pagado)}${q.sin_valor ? ` · <b>${plural(q.sin_valor, 'persona', 'personas')} sin valor todavía</b>` : ''}` : ''),
-        fila('Total Servi 10', QNA, hay(q.bomberos_total) ? plata(q.bomberos_total) : SIN, q.ok && !hay(q.bomberos_total) ? 'Aparece al cerrar la quincena de Servi 10' : ''),
-        fila('Estado de pagos', VIVO, estado, q.ok ? `${num(q.al_dia)} al día · ${num(q.pendientes)} pendientes · ${plural(q.con_deuda, 'persona', 'personas')} con quincenas debidas` : '', q.con_deuda > 0 ? 'mal' : q.pendientes > 0 ? 'ojo' : ''),
-        fila('Próximo pago', QNA, q.proximo_pago ? fecha(q.proximo_pago) : SIN),
-        fila('Novedades', VIVO, nov ? num(nov.vacaciones + nov.incapacidades) : SIN, nov ? `${num(nov.vacaciones)} en vacaciones · ${plural(nov.incapacidades, 'incapacidad', 'incapacidades')}` : ''))}</div></div>`;
-    },
     servi10: (d, per, r) => {
       const x = r.estacion, l = x ? enEstacion(x, Date.now()) : [];
       return `<div class="turno"><p class="turno__t">En la estación ahora ${insignia(VIVO)}</p>${!x ? `<p class="tab__nota">${SIN}</p>`
@@ -128,23 +125,18 @@
         <a class="recuerda__ir" href="servi10.html#cuadro">Ver cuadro →</a></div>`
         + filas(fila('Bomberos activos', VIVO, V(d.bomberos)));
     },
-    usuarios: (d) => filas(
-      fila('Cuentas activas', VIVO, V(d.activas), `${plural(d.admin, 'administrador', 'administradores')} · ${plural(d.gerente, 'gerente', 'gerentes')} · ${plural(d.empleado, 'empleado', 'empleados')}`),
-      fila('Cuentas bloqueadas', VIVO, V(d.bloqueadas))),
   };
   const TARJETAS = [
     { id: 'servi10', ic: 'servi10', titulo: 'EDS Servi 10', href: 'servi10.html' },
-    { id: 'llenadero', ic: 'llenadero', titulo: 'Llenadero de agua', href: 'llenadero.html', ancha: true },
+    { id: 'llenadero', ic: 'llenadero', titulo: 'Llenadero de agua', href: 'llenadero.html' },
     { id: 'parqueadero', ic: 'parqueadero', titulo: 'Parqueadero', href: 'parqueadero.html' },
-    { id: 'personal', ic: 'nomina', titulo: 'Empleados y nómina', href: 'nomina.html', ancha: true },
-    { id: 'remisiones', ic: 'remisiones', titulo: 'Entregas', href: 'entregas.html' },
-    { id: 'usuarios', ic: 'usuarios', titulo: 'Usuarios', href: 'usuarios.html' },
+    { id: 'remisiones', ic: 'remisiones', titulo: 'Servicios', href: 'entregas.html' },
   ];
   // r: respuesta de la base, o null mientras carga
   const cuerpo = (id, r, per) => {
     if (!r) return '<p class="tab__nota">Cargando…</p>';
     const d = r[id] || {};
-    if (!d.ok && !(id === 'personal' && r.nomina?.ok)) return `<p class="tab__nota">${SIN} Este módulo no se pudo calcular.</p>`;
+    if (!d.ok) return `<p class="tab__nota">${SIN} Este módulo no se pudo calcular.</p>`;
     return CUERPO[id](d, per, r);
   };
   const errorTexto = (e) => {
@@ -177,7 +169,7 @@
       </div>
       <p class="filtro__error" role="alert" data-error hidden></p>
       <div class="tablero">${TARJETAS.map((t) => `
-        <article class="tab${t.ancha ? ' tab--ancha' : ''}" aria-labelledby="tab-${t.id}">
+        <article class="tab" aria-labelledby="tab-${t.id}">
           <header><span class="mod__ic">${op.ic(t.ic)}</span><h2 id="tab-${t.id}">${t.titulo}</h2>
             <a class="tab__ir" href="${t.href}" aria-label="Abrir ${t.titulo}">Abrir →</a></header>
           <div class="tab__cuerpo" data-cuerpo="${t.id}"></div>
@@ -204,11 +196,13 @@
       pedidoEn = Date.now();
       try {
         const sb = await op.sb();
-        const [{ data, error }, estacion] = await Promise.all([sb.rpc('inicio_resumen', { p_desde: r.desde, p_hasta: r.hasta }),
-          leerEstacion(sb).catch((e) => { console.warn('[Inicio] turnos de Servi 10', e); return null; })]); // si falla, lo demás se ve igual
+        const [{ data, error }, estacion, ingresoParq, creditosMes] = await Promise.all([sb.rpc('inicio_resumen', { p_desde: r.desde, p_hasta: r.hasta }),
+          leerEstacion(sb).catch((e) => { console.warn('[Inicio] turnos de Servi 10', e); return null; }),
+          leerIngresoParq(sb, r.desde, r.hasta).catch((e) => { console.warn('[Inicio] ingresos del Parqueadero', e); return null; }),
+          leerCreditosMes(sb, r.hasta.slice(0, 7)).catch((e) => { console.warn('[Inicio] créditos del Llenadero', e); return null; })]); // si falla, lo demás se ve igual
         if (mio !== turno || !vivo) return;
         if (error) throw error;
-        datos = { ...data, estacion }; textoDatos = r.texto; pintar();
+        datos = { ...data, estacion, ingresoParq, creditosMes }; textoDatos = r.texto; pintar();
         hora.textContent = `Actualizado a las ${horaCo(data.generado_en)}`;
       } catch (e) {
         if (mio !== turno || !vivo) return;
@@ -247,7 +241,7 @@
     };
   };
 
-  const I = { montar, rango, cuerpo, hoyCo, fecha, plata, num, ultimosMeses, errorTexto, enEstacion };
+  const I = { montar, rango, cuerpo, hoyCo, fecha, plata, num, ultimosMeses, errorTexto, enEstacion, partes };
   if (typeof module !== 'undefined' && module.exports) module.exports = I;
   else raiz.SERVISOL_INICIO = I;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -30,20 +30,8 @@ test('los meses pasan bien de un año a otro', () => assert.deepEqual(I.ultimosM
 test('cargando, cero y sin datos se distinguen', () => {
   assert.match(I.cuerpo('llenadero', null, 'Hoy'), /Cargando…/);
   const l = I.cuerpo('llenadero', datos(), 'Hoy');
-  assert.match(l, /\$ 0/); assert.match(l, /Sin datos/); assert.match(l, /\$ 1\.250\.000/); assert.match(l, /Acumulado total/);
+  assert.match(l, /\$ 0/); assert.match(l, /Sin datos/); assert.match(l, /\$ 1\.250\.000/);
   assert.match(I.cuerpo('parqueadero', datos(), 'Hoy'), /Sin datos/);
-});
-test('cierres por revisar: cuánto deben los turnos cerrados', () => {
-  const a = datos(); Object.assign(a.llenadero, { cierres_revisar: 2, saldo_cerrados: 45000 });
-  assert.match(I.cuerpo('llenadero', a, 'Hoy'), /Turnos cerrados que deben \$ 45\.000 por consignar/);
-  Object.assign(a.llenadero, { cierres_revisar: 0, saldo_cerrados: 0 });
-  assert.match(I.cuerpo('llenadero', a, 'Hoy'), /Ningún turno cerrado debe plata/);
-});
-test('si falla la nómina, el personal se sigue viendo (y al revés)', () => {
-  const a = datos(); a.nomina = { ok: false };
-  assert.match(I.cuerpo('personal', a, 'Hoy'), /5 en nómina general · 2 en Servi 10/);
-  const b = datos(); b.personal = { ok: false };
-  assert.match(I.cuerpo('personal', b, 'Hoy'), /\$ 900\.000/);
 });
 test('los errores se dicen en palabras', () => {
   assert.match(I.errorTexto({ code: 'PGRST202' }), /66-inicio/);
@@ -70,9 +58,20 @@ test('Servi 10: lista, sin turnos y sin datos se distinguen; el inventario ya no
   d.estacion = null; assert.match(I.cuerpo('servi10', d, 'Hoy'), /Sin datos/);
 });
 
-test('Parqueadero: lo de administración va aparte de la caja y suma en el total', () => {
-  const d = datos(); d.parqueadero = { ok: true, efectivo_periodo: 100000, mensuales_valor: 350000, mensuales_placas: 1, adentro: 0, turno: null, administracion: { carros: 2, efectivo: 40000, transferencia: 20000, tarjeta: 0 } };
-  const h = I.cuerpo('parqueadero', d, 'Hoy');
-  assert.match(h, /Contado en total<\/dt><dd>\$ 140\.000/); assert.match(h, /Caja de turnos<\/dt><dd>\$ 100\.000/); assert.match(h, /Administración \/ Gerencia<\/dt><dd>\$ 40\.000/); assert.match(h, /\$ 350\.000/);
-  delete d.parqueadero.administracion; assert.match(I.cuerpo('parqueadero', d, 'Hoy'), /Contado que debió quedar<\/dt><dd>\$ 100\.000/);
+test('Llenadero resumido: agua, plata que entró y créditos del mes', () => {
+  const d = datos(); Object.assign(d.llenadero, { m3: 120, despachos: 9, contado: 300000, abonos: 200000, cierres_revisar: 2 }); d.creditosMes = 750000;
+  const h = I.cuerpo('llenadero', d, 'Hoy');
+  assert.match(h, /Agua despachada<\/dt><dd>120 m³/); assert.match(h, /Plata que entró<\/dt><dd>\$ 500\.000<small>contado \$ 300\.000 · créditos \$ 200\.000/); assert.match(h, /Diciembre 2026[\s\S]*\$ 750\.000<small>Todavía deben \$ 1\.250\.000/);
+  assert.ok(!/Cierres|Medidor|Turno|consignar|30 días/i.test(h));
+  d.creditosMes = null; assert.match(I.cuerpo('llenadero', d, 'Hoy'), /Sin datos/);
+});
+test('Parqueadero: solo carros adentro y lo que ingresó', () => {
+  const d = datos(); d.parqueadero = { ok: true, efectivo_periodo: 100000, mensuales_valor: 350000, adentro: 7, turno: null }; d.ingresoParq = 510000;
+  const h = I.cuerpo('parqueadero', d, 'Hoy'); assert.match(h, /Plata que ingresó<\/dt><dd>\$ 510\.000/); assert.match(h, /Carros adentro[\s\S]*<dd>7/); assert.ok(!/caja|350\.000|100\.000/i.test(h));
+  d.ingresoParq = null; assert.match(I.cuerpo('parqueadero', d, 'Hoy'), /Plata que ingresó<\/dt><dd><span class="sin">Sin datos/); // si falla, no dice $ 0
+});
+test('un rango largo se pide por partes, sin días repetidos ni perdidos', () => {
+  assert.deepEqual(I.partes(HOY, HOY), [[HOY, HOY]]);
+  const p = I.partes('2023-12-20', '2026-12-22'); assert.equal(p.length, 2); assert.equal(p[0][0], '2023-12-20'); assert.equal(p[1][1], '2026-12-22');
+  assert.equal(Date.parse(p[1][0]) - Date.parse(p[0][1]), 864e5);
 });

@@ -444,9 +444,8 @@ html[data-admin]:not([data-hub]) .pag-editar{display:inline-flex}
 .filtro__error[hidden]{display:none}
 
 /* Tarjetas */
-.tablero{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.tablero{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 .tab{padding:22px;border-radius:20px;background:var(--t-tarjeta);box-shadow:0 0 0 1px var(--t-linea);min-width:0}
-.tab--ancha{grid-column:span 2}
 .tab header{display:flex;align-items:center;gap:12px;margin-bottom:16px}
 .tab h2{margin:0;font:600 18px/1.25 "Sora",sans-serif;letter-spacing:-.02em;color:inherit}
 .tab__ir{margin-left:auto;padding:10px 0;border:0;background:none;color:var(--t-acento);font:600 14.5px "Inter",sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer}
@@ -463,12 +462,8 @@ html[data-admin]:not([data-hub]) .pag-editar{display:inline-flex}
 .ren{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-top:1px solid var(--t-linea);font-size:14.5px}
 .ren dt{min-width:0}
 .ren dd{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
-.ren--sub{padding:3px 0 3px 14px;border:0;color:var(--t-suave);font-size:14px}
-.ren--ojo dd{color:var(--t-ojo)}
-.ren--mal dd{color:var(--t-mal)}
 .fijo{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--t-fijo);color:var(--t-fijo-txt);font:600 11.5px/1.6 "Inter",sans-serif;white-space:nowrap}
 .sin{color:var(--t-suave);font:500 14.5px "Inter",sans-serif;letter-spacing:0}
-.tab__dos{display:grid;grid-template-columns:1fr 1fr;gap:0 32px}
 .turno{display:flex;flex-direction:column;gap:10px;margin:0 0 14px;padding:14px 16px;border-radius:14px;background:var(--t-caja);box-shadow:0 0 0 1px var(--t-linea);font-size:14.5px;line-height:1.45}
 .turno__t{margin:0;font-weight:600}
 .turno__l{display:grid;gap:8px;margin:0;padding:0;list-style:none}
@@ -599,7 +594,6 @@ html[data-editando] .linea{position:relative;box-shadow:0 0 0 2px #f0d48a}
   .adm__tab{padding:0 10px}
   .adm__tab small{display:none}
   .adm__ver span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-  .tablero{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:dense} /* sin huecos: Parqueadero sube al lado de Servi 10 */
   .ed-linea{top:-12px}
 }
 @media (max-width:700px){
@@ -611,8 +605,6 @@ html[data-editando] .linea{position:relative;box-shadow:0 0 0 2px #f0d48a}
   .hub__in{padding:28px 16px 48px}
   .tablero{grid-template-columns:minmax(0,1fr);gap:14px}
   .tab{padding:18px 16px}
-  .tab--ancha{grid-column:auto}
-  .tab__dos{grid-template-columns:1fr}
   .cifras{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px}
   .cifra dd{font-size:19px}
   .filtro__modos{flex:1 1 100%}

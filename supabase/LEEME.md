@@ -760,3 +760,13 @@ Pegue `106-servicios-fotos-viejas.sql` en **SQL Editor → New query**, dele **R
 - **Servicios → Historial → Recibos en este computador** (Chrome o Edge; gerente y administrador): escoja la carpeta y cada servicio queda como imagen en `AA-MM/DD-MM Empresa - No. 5.jpg`, con la foto del conductor al lado. Se guarda solo mientras Servicios esté abierto. Esto funciona sin el 106.
 - La imagen de la carpeta no lleva la firma registrada de nadie, porque se hace sola.
 - **Borrar de Supabase las fotos viejas** (solo administrador, necesita el 106): servicios de hace más de 3 meses, y solo las fotos que están iguales en la carpeta. **No se puede deshacer:** desde ahí la única copia es la de la carpeta, y el cliente ya no la ve en su portal.
+
+### Google Drive automático (107 y función `drive`)
+1. En **Edge Functions → Secrets** deben estar `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` (Google Cloud → Clientes → «Servisol pagina»). No se escriben en ningún archivo.
+2. Pegue `107-drive-automatico.sql` en **SQL Editor → New query**, dele **Run** y revise que las 4 filas digan `true`. Va después del 60 y del 106. Se puede repetir y al instalarlo no sube ni borra nada.
+3. En **Edge Functions → Deploy a new function → Via Editor**, póngale `drive`, pegue `functions/drive/index.ts`, dele **Deploy** y apague **Verify JWT**.
+4. Publique la página, entre a `servisol.com.co/drive.html` como administrador, toque **Conectar Google Drive** y acepte el permiso. En Google la app debe estar **En producción**: si está en «Prueba», el permiso se vence cada 7 días.
+- Cada 15 minutos sube lo nuevo o corregido a la carpeta **Comprobantes Servisol** del Drive, sin ninguna página abierta. Desde ahí el computador deja de guardar en su carpeta.
+- Borra **solo fotos** de Supabase: a los 30 días de la entrega en Servicios y al mes del pago en Parqueadero, si Drive confirma que las tiene iguales y llevan más de un día allá. **No se puede deshacer:** desde ahí la única copia es la del Drive, y el cliente ya no la ve en su portal. Queda anotado en la auditoría.
+- Si alguien bota un archivo del Drive **antes** de que se borre de Supabase, se sube otra vez. Después ya no hay de dónde.
+- `functions/drive/index.ts` no se edita a mano: lo arma `node supabase/functions/drive/armar.mjs`. Hágalo, y vuelva a poner la función, si cambian `js/empresa.js`, `js/tiquete-termico.js` o `js/qr.js`.

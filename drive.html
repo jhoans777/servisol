@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Google Drive · Servisol Group</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b4f56">
+<script src="js/tema.js"></script>
+<link rel="icon" href="img/favicon.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/zona.css">
+<link rel="stylesheet" href="css/usuarios.css">
+<link rel="stylesheet" href="css/cuenta.css">
+<link rel="stylesheet" href="css/barra.css">
+<style>
+.dr{max-width:640px}.dr .estado{color:var(--tinta-suave)}.dr .estado--mal{color:var(--mal)}.dr .estado:empty{display:none}
+.dr-datos{margin:0 0 14px}.dr-datos div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--linea)}.dr-datos dt{color:var(--tinta-suave)}.dr-datos dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere}
+.dr-b{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}.dr ul{margin:8px 0 0;padding-left:20px}.dr li{margin:6px 0}
+</style>
+</head>
+<body>
+
+<div class="cargando" id="cargando" role="status"><img src="img/logo-servisol-nav.png" alt="" width="1120" height="450"><span>Cargando…</span></div>
+
+<!-- Entrar -->
+<main class="entrar" id="entrar" hidden>
+  <div class="entrar__arriba">
+    <img src="img/logo-servisol-nav.png" alt="Servisol Group" width="1120" height="450">
+    <h1>Google Drive</h1>
+    <p>Administración</p>
+  </div>
+  <form class="entrar__caja" id="form-entrar" novalidate>
+    <label for="en-usuario">Correo o cédula</label>
+    <input id="en-usuario" class="campo campo--grande" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+    <label for="en-clave">Contraseña</label>
+    <div class="clave">
+      <input id="en-clave" class="campo campo--grande" type="password" autocomplete="current-password" required>
+      <button type="button" class="clave__ver" data-ver="en-clave" aria-label="Mostrar contraseña">Ver</button>
+    </div>
+    <p class="estado" role="alert"></p>
+    <button type="submit" class="btn btn--rojo btn--bloque">Ingresar</button>
+  </form>
+</main>
+
+<!-- Sin permiso -->
+<main class="sinpermiso" id="sinpermiso" hidden>
+  <img src="img/logo-servisol-nav.png" alt="Servisol Group" width="1120" height="450">
+  <h1>Esta página es del administrador</h1>
+  <p>Desde aquí se conecta el Google Drive de la empresa.</p>
+  <button type="button" class="btn btn--claro" data-salir>Cerrar sesión</button>
+  <a class="entrar__volver" href="index.html">← Volver a la página de Servisol</a>
+</main>
+
+<!-- Aplicación -->
+<div class="app" id="app" hidden>
+  <nav class="adm" id="adm" aria-label="Administración"></nav>
+  <div class="contenido us">
+    <header class="us-cab"><div><h1>Google Drive</h1><p>Los recibos y las fotos se guardan solos, sin tener la página abierta.</p></div></header>
+    <main class="dr">
+      <section class="tarjeta" id="dr-caja" aria-live="polite"></section>
+      <section class="tarjeta" style="margin-top:12px"><h2>Qué hace</h2><ul>
+        <li>Cada 15 minutos sube lo nuevo a la carpeta <b>Comprobantes Servisol</b>: los recibos y las fotos de Servicios, y los comprobantes mensuales del Parqueadero.</li>
+        <li>Borra <b>solo las fotos</b> de Supabase, a los 30 días en Servicios y al mes en Parqueadero, después de comprobar que en Drive están completas. Desde ahí se ven solo en Drive.</li>
+        <li>Los servicios, los pagos, los recibos y las firmas no se borran.</li>
+        <li>Solo puede ver los archivos que sube la página, no lo demás de su Drive.</li></ul></section>
+    </main>
+  </div>
+</div>
+
+<div class="aviso" id="aviso" role="status" aria-live="polite" hidden></div>
+
+<script src="js/supabase.js"></script>
+<script src="js/barra.js"></script>
+<script src="js/zona.js"></script>
+<script src="js/drive/estado.js"></script>
+<script src="js/drive/app.js"></script>
+</body>
+</html>

@@ -3,7 +3,7 @@
    con internet pasan igual que siempre; sin internet sale el aviso en vez del error del navegador.
    Lo registra js/zona.js. Servicios, Llenadero y Parqueadero tienen el suyo (sw.js) y no pasan por aquí. */
 'use strict';
-const PAGINAS = ['', 'index.html', 'servi10.html', 'nomina.html', 'usuarios.html', 'portal.html', 'clientes.html'];
+const PAGINAS = ['', 'index.html', 'servi10.html', 'nomina.html', 'usuarios.html', 'portal.html', 'clientes.html', 'drive.html'];
 const AVISO = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sin internet · Servisol</title>
 <link rel="icon" href="data:,"><style>
 :root{color-scheme:light;--fondo:#f4f7f7;--sup:#fff;--tinta:#16252b;--suave:#4f6169;--rojo:#c8161d;--borde:rgba(22,37,43,.12)}

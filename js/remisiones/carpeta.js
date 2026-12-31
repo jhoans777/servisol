@@ -26,7 +26,9 @@
   const montar = (K) => {
     const { $, esc, plural, ocupado, hoyStr } = window.Zona, MODO = { mode: 'readwrite' };
     const caja = $('#h-carpeta'), tira = $('#carpeta-permiso');
-    if (typeof window.showDirectoryPicker !== 'function' || typeof indexedDB === 'undefined' || matchMedia('(pointer:coarse)').matches) return { revisar: () => {} };
+    // Con Google Drive conectado (SQL 107) lo guarda Supabase, y este computador ya no escribe en su carpeta
+    const enDrive = () => (window.ServisolDrive ? window.ServisolDrive.montar({ sb: K.sb, admin: K.admin, que: 'Los recibos y las fotos', dibujar: (h) => { caja.hidden = false; caja.innerHTML = h; } }) : Promise.resolve(false));
+    if (typeof window.showDirectoryPicker !== 'function' || typeof indexedDB === 'undefined' || matchMedia('(pointer:coarse)').matches) { enDrive(); return { revisar: () => {} }; }
     const bd = (modo, hacer) => new Promise((ok, mal) => {
       const a = indexedDB.open('servisol-servicios-carpeta', 1);
       a.onupgradeneeded = () => a.result.createObjectStore('carpeta');
@@ -154,7 +156,7 @@
     const decir = (t, esMal = false) => { texto = t; mal = esMal; const e = $('.estado', caja); if (e) { e.textContent = t; e.classList.toggle('estado--mal', esMal); } };
     const pintar = () => {
       const pide = !!mango && permiso !== 'granted'; tira.hidden = !pide; caja.hidden = false;
-      caja.innerHTML = `<h2>Recibos en este computador</h2><p class="nota nota--0">${!mango ? 'Escoja una carpeta y cada servicio quedará ahí como imagen, con la foto del conductor. Se guarda solo mientras Servicios esté abierto.' : `Carpeta: <b>${esc(mango.name)}</b>${pide ? '' : ' · se guarda solo mientras Servicios esté abierto'}`}</p>
+      caja.innerHTML = `<h2>Recibos en este computador</h2>${K.admin ? '<p class="nota nota--0"><a class="enlace" href="drive.html">Conectar Google Drive</a> para que se guarden sin tener la página abierta.</p>' : ''}<p class="nota nota--0">${!mango ? 'Escoja una carpeta y cada servicio quedará ahí como imagen, con la foto del conductor. Se guarda solo mientras Servicios esté abierto.' : `Carpeta: <b>${esc(mango.name)}</b>${pide ? '' : ' · se guarda solo mientras Servicios esté abierto'}`}</p>
         <p class="estado${mal ? ' estado--mal' : ''}" role="status">${esc(texto)}</p>
         <div class="carpeta__b">${pide ? '<button type="button" class="btn btn--pet" data-c-permiso>Permitir</button>' : mango ? `<button type="button" class="btn btn--claro" data-c-ya${trabajando ? ' disabled' : ''}>Guardar todo ahora</button>` : ''}
           <button type="button" class="btn btn--${mango ? 'claro' : 'pet'}" data-c-elegir${trabajando ? ' disabled' : ''}>${mango ? 'Cambiar carpeta' : 'Escoger carpeta'}</button>
@@ -165,6 +167,7 @@
       const d = b.dataset; if ('cElegir' in d) elegir(); else if ('cPermiso' in d) autorizar(); else if ('cYa' in d) guardar('todo'); else borrarViejas(b);
     });
     (async () => {
+      if (await enDrive()) return;
       try { mango = (await bd('readonly', (s) => s.get('mango'))) || null; hechos = (await bd('readonly', (s) => s.get('hechos'))) || {}; permiso = mango ? await mango.queryPermission(MODO) : 'ninguna'; } catch (e) { console.warn('[Servicios] carpeta', e); mango = null; }
       pintar(); if (lista()) await abrirAlDia();
       // También con la pestaña atrás: por eso no mira si está escondida

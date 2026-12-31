@@ -2780,6 +2780,8 @@
   };
   const armarRespaldo = async () => {
     const c = $('#m-respaldo');
+    // Con Google Drive conectado (SQL 107) lo guarda Supabase, y este computador ya no escribe en su carpeta
+    if (await window.ServisolDrive?.montar({ sb, admin: yo.rol === 'admin', que: 'Los comprobantes', dibujar: (h) => { c.innerHTML = `<section class="tarjeta">${h}</section>`; } })) return;
     if (!R6.puede) { c.innerHTML = '<p class="nota resp__no">El respaldo de comprobantes en carpeta está disponible en Chrome/Edge desde PC.</p>'; return; }
     resp.mes = mesActual();
     c.innerHTML = `<details class="tarjeta resp"><summary><b>Respaldo de comprobantes</b><span class="badge" data-r-cuenta></span></summary>

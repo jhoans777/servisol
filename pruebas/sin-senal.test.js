@@ -70,7 +70,7 @@ const trabajador = (archivo, scope, { red = (u) => resp(u), viejas = [] } = {}) 
 const lista = (n) => { const t = trabajador('sw.js', 'x'); return vm.runInContext(`PAGINAS['${n}']`, t.cx); };
 
 test('sw.js: cada página tiene su copia con versión, completa y sin tocar las otras', async () => {
-  assert.equal(lista('entregas.html').copia, 'servisol-remisiones-8', 'la copia de Entregas');
+  assert.equal(lista('entregas.html').copia, 'servisol-remisiones-9', 'la copia de Entregas');
   for (const [p, copia] of [['llenadero.html', 'servisol-llenadero-'], ['parqueadero.html', 'servisol-parqueadero-']]) {
     const { archivos, copia: c } = lista(p); assert.match(c, new RegExp(`^${copia}\\d+$`));
     for (const f of archivos) assert.ok(fs.existsSync(path.join(__dirname, '..', f)), f);
@@ -102,7 +102,7 @@ test('los avisos del Parqueadero siguen, uno solo por aviso, y no dependen de la
 
 test('Inicio, Servi 10, Nómina, Usuarios y las del Portal: aviso con «Reintentar», y las demás páginas no pasan por ahí', async () => {
   const t = trabajador('sw-internet.js', '', { red: () => { throw new TypeError('Failed to fetch'); } }), ir = (p) => t.lanzar('fetch', { request: { method: 'GET', mode: 'navigate', url: 'https://x.test/' + p } });
-  for (const p of ['', 'index.html#hub', 'servi10.html', 'nomina.html', 'usuarios.html', 'portal.html', 'clientes.html']) { const x = await (await ir(p)).text(); assert.ok(x.includes('Esta sección necesita internet.') && x.includes('Reintentar'), p); }
+  for (const p of ['', 'index.html#hub', 'servi10.html', 'nomina.html', 'usuarios.html', 'portal.html', 'clientes.html', 'drive.html']) { const x = await (await ir(p)).text(); assert.ok(x.includes('Esta sección necesita internet.') && x.includes('Reintentar'), p); }
   for (const p of ['entregas.html', 'llenadero.html', 'parqueadero.html']) assert.equal(await ir(p), undefined, p);
   assert.equal(await t.lanzar('fetch', { request: { method: 'GET', mode: 'cors', url: 'https://x.test/js/zona.js' } }), undefined);
   assert.ok(leer('js/zona.js').includes("register('sw-internet.js', { scope: './' })"));

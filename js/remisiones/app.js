@@ -765,7 +765,7 @@
     const im = (local, ruta, alt) => (local ? `<img class="miniatura" src="${local}" alt="${alt}">` : ruta ? `<img class="miniatura" data-ruta="${esc(ruta)}" alt="${alt}">` : '');
     const mapa = jefe && r.lat != null ? `<a class="enlace" href="https://www.google.com/maps?q=${Number(r.lat)},${Number(r.lng)}" target="_blank" rel="noopener">Ver dónde se entregó${r.ubicacion_precision ? ` (a ${num(r.ubicacion_precision)} m)` : ''}</a>` : '';
     const p = E.politica(D.ajustes, D.clientes.find((c) => c.id === r.cliente_id)), falta = jefe && r.numero && r.estado === 'vigente' ? [p.foto === 'obligatorio' && !r.foto_entrega_url && !r.foto_archivada_en && 'la foto', p.gps === 'obligatorio' && r.lat == null && 'la ubicación'].filter(Boolean) : [];
-    return `${falta.length ? `<div class="alerta">Falta ${falta.join(' y ')}.</div>` : ''}${im(r.firma, r.firma_url, 'Firma de quien recibió')}${im(r.foto, r.foto_entrega_url, 'Foto del servicio')}${jefe && r.foto_archivada_en && !r.foto_entrega_url ? '<p class="nota">La foto está en la carpeta del computador.</p>' : ''}${mapa}`;
+    return `${falta.length ? `<div class="alerta">Falta ${falta.join(' y ')}.</div>` : ''}${im(r.firma, r.firma_url, 'Firma de quien recibió')}${im(r.foto, r.foto_entrega_url, 'Foto del servicio')}${jefe && r.foto_archivada_en && !r.foto_entrega_url ? `<p class="nota">La foto ya no está en la página: quedó en ${r.foto_archivada_por ? 'la carpeta del computador' : 'Google Drive'}.</p>` : ''}${mapa}`;
   };
   /* --- Correcciones: el conductor ya no las pide (SQL 96); las que quedaron pendientes las resuelve el jefe --- */
   const QUE = { cliente: 'El cliente', direccion: 'La dirección', servicio: 'El servicio', cantidad: 'La cantidad', repetida: 'Está repetida', otro: 'Otra cosa' };

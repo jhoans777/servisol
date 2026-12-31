@@ -23,7 +23,13 @@
   };
   const extDe = (tipo) => ({ 'image/webp': 'webp', 'image/png': 'png' }[tipo] || 'jpg');
   const peso = (b) => b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
-  const puros = { limpiar, nombreBase, nombrar, extDe, peso };
+  // Lo que falta por guardar solo: fotos nuevas, cambiadas, con otro nombre o que ya no están en la carpeta.
+  // hechos: { id del pago: { foto, nombre } } de este computador; hay: nombres de la carpeta del mes, en minúscula
+  const porGuardar = (pagos, nombres, hechos, hay) => pagos.filter((x) => {
+    const n = nombres.get(x.id), h = hechos[x.id];
+    return n && !(h && h.foto === x.foto && h.nombre.replace(/\.\w+$/, '') === n && hay.has(h.nombre.toLowerCase()));
+  });
+  const puros = { limpiar, nombreBase, nombrar, porGuardar, extDe, peso };
   if (typeof module !== 'undefined' && module.exports) { module.exports = puros; return; }
 
   /* ---------- Carpeta ---------- */
@@ -39,12 +45,17 @@
       t.onerror = t.onabort = () => { d.close(); mal(t.error); };
     };
   });
-  let mango = null;
-  const iniciar = async () => { if (puede) try { mango = (await bd('readonly', (s) => s.get(LLAVE))) || null; } catch (e) { console.warn('[Parqueadero] carpeta:', e); } };
+  let mango = null, hechos = {}, dia = '';
+  const iniciar = async () => { if (puede) try { mango = (await bd('readonly', (s) => s.get(LLAVE))) || null; hechos = (await bd('readonly', (s) => s.get('hechos'))) || {}; dia = (await bd('readonly', (s) => s.get('dia'))) || ''; } catch (e) { console.warn('[Parqueadero] carpeta:', e); } };
+  const recordar = () => bd('readwrite', (s) => { s.put(dia, 'dia'); return s.put(hechos, 'hechos'); }).catch((e) => console.warn('[Parqueadero] carpeta:', e));
+  // Sin preguntar nada: para lo que corre solo
+  const permiso = async () => { try { return mango ? await mango.queryPermission(MODO) : 'ninguna'; } catch { return 'prompt'; } };
+  const enMes = async (mes) => { const l = new Set(); for await (const n of (await mango.getDirectoryHandle(mes, { create: true })).keys()) l.add(n.toLowerCase()); return l; };
   // Las dos que siguen se llaman directo desde un toque: el navegador lo exige
   const elegir = async () => {
     const h = await window.showDirectoryPicker({ id: 'parq-comprobantes', startIn: 'documents', ...MODO });
-    mango = h;
+    if (!mango || !await mango.isSameEntry(h).catch(() => false)) { hechos = {}; dia = ''; }
+    mango = h; await recordar();
     await bd('readwrite', (s) => s.put(h, LLAVE)).catch(() => {}); // si no se puede recordar, sirve por esta vez
   };
   const autorizar = async () => {
@@ -61,5 +72,5 @@
     const p = await pesoDe(mes, nombre); // se lee otra vez de la carpeta: tiene que haber quedado completo
     if (!p || p !== blob.size) throw new Error('ARCHIVO_VACIO');
   };
-  window.ParqRespaldo = { ...puros, puede, iniciar, elegir, autorizar, escribir, pesoDe, nombre: () => mango?.name || '' };
+  window.ParqRespaldo = { ...puros, puede, iniciar, elegir, autorizar, escribir, pesoDe, permiso, enMes, recordar, hechos: () => hechos, dia: () => dia, ponerDia: (d) => { dia = d; }, nombre: () => mango?.name || '' };
 })();

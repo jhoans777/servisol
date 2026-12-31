@@ -113,7 +113,7 @@
     NUMERO_USADO: 'Ese número es menor que el de un servicio ya hecho.',
   };
   const sinInstalar = Z.sinInstalar;
-  const deServidor = Z.errores(ERRORES, { etiqueta: 'Servicios', instalar: 'Falta instalar Servicios en Supabase (archivos 17, 18, 72, 77, 78, 79, 83, 96, 97, 98 y 99).' }), textoError = (e) => e?.texto || deServidor(e);
+  const deServidor = Z.errores(ERRORES, { etiqueta: 'Servicios', instalar: 'Falta instalar Servicios en Supabase (archivos 17, 18, 72, 77, 78, 79, 83, 96, 97, 98, 99 y 106).' }), textoError = (e) => e?.texto || deServidor(e);
   const rpc = (nombre, datos) => Z.rpc(sb, nombre, datos, 15000);
   const ventana = Z.ventana(textoError), { dlg, pie } = ventana;
   const abrir = (...a) => { guardia(); return ventana.abrir(...a); };
@@ -706,7 +706,7 @@
      ========================================================= */
   let H = { que: 'remisiones', lista: [], listo: false }, pedidoH = 0;
   /* Lo del jefe. V trae lo que no puede quedar escondido por la fecha: salidas abiertas y lo que está por revisar */
-  let V = { abiertas: [], ultimas: [], remisiones: [], revisar_remisiones: [], revisar_salidas: [], km: [], fallas: [], problemas: [], correcciones: [], asignaciones: [], conductores: [], documentos: [] }, vistoEn = null, rep = null, vivo = null, aju = null, asig = null, ven = null, cli = null, docs = null;
+  let V = { abiertas: [], ultimas: [], remisiones: [], revisar_remisiones: [], revisar_salidas: [], km: [], fallas: [], problemas: [], correcciones: [], asignaciones: [], conductores: [], documentos: [] }, vistoEn = null, rep = null, vivo = null, aju = null, asig = null, ven = null, cli = null, docs = null, carpeta = null;
   // Los documentos (SOAT y demás) no se usan: V.documentos queda vacío
   let pidiendoV = null;
   const cargarVivo = () => (pidiendoV = pidiendoV || (async () => {
@@ -721,14 +721,14 @@
   const eventosJefe = () => {
     const K = { sb, yo, admin, rpc, abrir, pie, confirmado, pedirMotivo, numeroDe, textoError, chapa, placaTxt, ic, todas, leer, filaRem, abiertasHtml, cantidadDe, co, refrescar, cargar, cargarVivo, ajustes, irA, avisar,
       datos: () => D, vivo: () => V, cargado: () => cargado, alDia: () => ponerAlDia(), abrirRem: verRemision, abrirSal: verSalida, sumarCambio: () => { cambio++; } };
-    docs = K.docs = window.RemDocumentos.montar(K); ven = window.RemVentas.montar(K); cli = window.RemClientes.montar(K); vivo = window.RemVivo.montar(K); aju = window.RemAjustes.montar(K); rep = R.montar(K); asig = window.RemAsignar.montar(K); K.abrirOtro = verAlerta; K.verAvisos = ventanaAvisos; K.telefono = telefonoDe;
+    docs = K.docs = window.RemDocumentos.montar(K); ven = window.RemVentas.montar(K); cli = window.RemClientes.montar(K); vivo = window.RemVivo.montar(K); aju = window.RemAjustes.montar(K); rep = R.montar(K); asig = window.RemAsignar.montar(K); carpeta = window.RemCarpeta.montar(K); K.abrirOtro = verAlerta; K.verAvisos = ventanaAvisos; K.telefono = telefonoDe;
     document.addEventListener('click', async (e) => { const b = e.target.closest('[data-actualizar]'); if (!b) return; ocupado(b, true); await alDia(); ocupado(b, false); });
   };
   const haceDias = (t) => Math.round((Date.parse(hoyStr()) - Date.parse(hoyStr(t))) / 864e5);
   const abiertasHtml = () => !V.abiertas.length ? '' : `<section class="tarjeta sin-cerrar"><h2>Salidas sin cerrar <small>todas las fechas</small></h2><div class="lista">${V.abiertas.map((s) => { const n = haceDias(s.salio_en);
     return `<button type="button" class="fila fila--btn" data-sal="${esc(s.id)}">${chapa(s.placa)}<span class="fila__d"><b>${esc(s.conductor_nombre)}</b><small>Salió ${esc(cuando(s.salio_en))}</small></span><span class="badge badge--${n ? 'mal' : 'co'}">${n ? 'Hace ' + plural(n, 'día', 'días') : 'En ruta'}</span></button>`; }).join('')}</div></section>`;
   // Después de cambiar algo se vuelve a leer lo que está en pantalla
-  const refrescar = (t) => { cambio++; cargar(); cargarVivo(); if (vista === 'historial') cargarHistorial(); if (vista === 'reportes') rep.refrescar(); if (vista === 'ventas') ven.cargar(); if (vista === 'clientes') cli.cargar(); avisar(t, 'ok'); };
+  const refrescar = (t) => { cambio++; cargar(); cargarVivo(); carpeta?.revisar(); if (vista === 'historial') cargarHistorial(); if (vista === 'reportes') rep.refrescar(); if (vista === 'ventas') ven.cargar(); if (vista === 'clientes') cli.cargar(); avisar(t, 'ok'); };
   const pintarRecientes = () => { $('#historial').innerHTML = mio().rems.slice(0, 20).map(filaMia).join('') || '<p class="vacio">Todavía no ha hecho servicios.</p>'; };
   const cargarHistorial = async () => {
     const n = ++pedidoH, m = /^\d{4}-(0[1-9]|1[0-2])$/.test($('#h-mes').value) ? $('#h-mes').value : hoyStr().slice(0, 7);
@@ -764,8 +764,8 @@
   const comprobante = (r) => {
     const im = (local, ruta, alt) => (local ? `<img class="miniatura" src="${local}" alt="${alt}">` : ruta ? `<img class="miniatura" data-ruta="${esc(ruta)}" alt="${alt}">` : '');
     const mapa = jefe && r.lat != null ? `<a class="enlace" href="https://www.google.com/maps?q=${Number(r.lat)},${Number(r.lng)}" target="_blank" rel="noopener">Ver dónde se entregó${r.ubicacion_precision ? ` (a ${num(r.ubicacion_precision)} m)` : ''}</a>` : '';
-    const p = E.politica(D.ajustes, D.clientes.find((c) => c.id === r.cliente_id)), falta = jefe && r.numero && r.estado === 'vigente' ? [p.foto === 'obligatorio' && !r.foto_entrega_url && 'la foto', p.gps === 'obligatorio' && r.lat == null && 'la ubicación'].filter(Boolean) : [];
-    return `${falta.length ? `<div class="alerta">Falta ${falta.join(' y ')}.</div>` : ''}${im(r.firma, r.firma_url, 'Firma de quien recibió')}${im(r.foto, r.foto_entrega_url, 'Foto del servicio')}${mapa}`;
+    const p = E.politica(D.ajustes, D.clientes.find((c) => c.id === r.cliente_id)), falta = jefe && r.numero && r.estado === 'vigente' ? [p.foto === 'obligatorio' && !r.foto_entrega_url && !r.foto_archivada_en && 'la foto', p.gps === 'obligatorio' && r.lat == null && 'la ubicación'].filter(Boolean) : [];
+    return `${falta.length ? `<div class="alerta">Falta ${falta.join(' y ')}.</div>` : ''}${im(r.firma, r.firma_url, 'Firma de quien recibió')}${im(r.foto, r.foto_entrega_url, 'Foto del servicio')}${jefe && r.foto_archivada_en && !r.foto_entrega_url ? '<p class="nota">La foto está en la carpeta del computador.</p>' : ''}${mapa}`;
   };
   /* --- Correcciones: el conductor ya no las pide (SQL 96); las que quedaron pendientes las resuelve el jefe --- */
   const QUE = { cliente: 'El cliente', direccion: 'La dirección', servicio: 'El servicio', cantidad: 'La cantidad', repetida: 'Está repetida', otro: 'Otra cosa' };

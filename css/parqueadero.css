@@ -391,6 +391,9 @@ input[type=date].campo,input[type=time].campo{min-width:0;padding:0 10px;-webkit
 #m-respaldo{margin:0 0 12px}
 #m-respaldo[hidden]{display:none}
 .resp__no{margin:0}
+.carpeta-permiso{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}
+.carpeta-permiso[hidden]{display:none}
+.carpeta-permiso .btn{flex:none}
 .resp summary{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;list-style:none}
 .resp summary::-webkit-details-marker{display:none}
 .resp summary b::after{content:'';display:inline-block;width:7px;height:7px;margin-left:10px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-3px) rotate(45deg)}

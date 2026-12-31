@@ -10,7 +10,7 @@
 const LETRAS = 'servisol-letras-1';
 const ARCHIVOS = ['entregas.html', 'remisiones.html', 'manifest.json', 'css/zona.css', 'css/barra.css', 'css/remisiones.css', 'js/tema.js', 'js/vendor/supabase-2.120.0.js', 'js/vendor/jspdf-3.0.4.js', 'js/supabase.js', 'js/barra.js', 'js/zona.js',
   'js/firma.js', 'js/empresa.js', 'js/qr.js', 'js/logo-termico.js', 'js/logo-servicom.js', 'js/tiquete-termico.js', 'js/impresora.js', 'js/parqueadero/excel.js', 'js/parqueadero/avisos.js', 'js/remisiones/calculos.js', 'js/remisiones/cola.js', 'js/remisiones/tiquete.js', 'js/remisiones/evidencia.js', 'js/remisiones/asignar.js', 'js/remisiones/documentos.js', 'js/remisiones/ventas.js', 'js/remisiones/clientes.js',
-  'js/remisiones/reportes.js', 'js/remisiones/vivo.js', 'js/remisiones/ajustes.js', 'js/remisiones/app.js', 'img/logo-servisol-nav.png', 'img/favicon.png', 'img/apple-touch-icon.png'];
+  'js/remisiones/reportes.js', 'js/remisiones/vivo.js', 'js/remisiones/ajustes.js', 'js/remisiones/carpeta.js', 'js/remisiones/app.js', 'img/logo-servisol-nav.png', 'img/favicon.png', 'img/apple-touch-icon.png'];
 const COMUNES = ['css/zona.css', 'css/barra.css', 'js/tema.js', 'js/vendor/supabase-2.120.0.js', 'js/supabase.js', 'js/barra.js', 'js/zona.js', 'js/sin-senal.js', 'js/mi-turno.js', 'js/empresa.js', 'js/tiquete-termico.js', 'js/turnos-caja.js', 'js/parqueadero/excel.js',
   'img/logo-servisol-nav.png', 'img/favicon.png', 'img/apple-touch-icon.png'];
 const ARCHIVOS_LLENADERO = ['llenadero.html', 'js/logo-termico.js', 'manifest-llenadero.json', 'css/llenadero-placas.css', 'css/llenadero-remision.css', 'css/llenadero-empresas.css', 'css/llenadero-informes.css', 'css/llenadero-mes.css', 'js/vendor/jspdf-3.0.4.js', 'js/firma.js', 'js/impresora.js',
@@ -20,9 +20,9 @@ const ARCHIVOS_PARQUEADERO = ['parqueadero.html', 'manifest-parqueadero.json', '
   'js/parqueadero/respaldo.js', 'js/firma.js', 'js/parqueadero/recibo.js', 'js/parqueadero/logo-servi10.js', 'js/impresora.js', 'js/parqueadero/avisos.js', 'js/parqueadero/reportes.js', 'js/parqueadero/reporte-dia.js', 'js/parqueadero/app.js', ...COMUNES];
 // Al cambiar una lista se sube el número de su copia
 const PAGINAS = {
-  'entregas.html': { copia: 'servisol-remisiones-7', archivos: ARCHIVOS },
+  'entregas.html': { copia: 'servisol-remisiones-8', archivos: ARCHIVOS },
   'llenadero.html': { copia: 'servisol-llenadero-6', archivos: ARCHIVOS_LLENADERO },
-  'parqueadero.html': { copia: 'servisol-parqueadero-7', archivos: ARCHIVOS_PARQUEADERO },
+  'parqueadero.html': { copia: 'servisol-parqueadero-8', archivos: ARCHIVOS_PARQUEADERO },
 };
 const PAGINA = Object.keys(PAGINAS).find((p) => self.registration.scope.endsWith('/' + p)) || 'entregas.html';
 const COPIA = PAGINAS[PAGINA].copia, FAMILIA = COPIA.replace(/\d+$/, '');

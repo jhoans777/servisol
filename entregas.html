@@ -89,6 +89,8 @@
     <div class="alerta alerta--mal" id="falla" role="alert" hidden></div>
     <button type="button" class="alerta alerta--mal alerta--btn" id="sesion" hidden>Su sesión se venció. Toque aquí para entrar otra vez. Lo guardado en este celular no se pierde.</button>
 
+    <div class="alerta carpeta-permiso" id="carpeta-permiso" hidden><span>Los recibos no se están guardando: el navegador pide permiso para usar la carpeta.</span><button type="button" class="btn btn--pet btn--chico" data-c-permiso>Permitir</button></div>
+
     <main id="vistas">
       <section class="vista" data-vista="vivo" aria-label="En vivo" hidden><div id="vivo" class="pila"></div></section>
       <section class="vista" data-vista="viaje" aria-label="Mi día"><div id="viaje"></div></section>
@@ -106,6 +108,7 @@
         <p class="nota nota--0" id="h-resumen"></p>
         </div>
         <div class="tarjeta lista" id="historial"></div>
+        <section class="tarjeta carpeta" id="h-carpeta" hidden></section>
       </section>
       <section class="vista" data-vista="clientes" aria-label="Clientes" hidden><div id="clientes" class="pila"></div></section>
       <section class="vista" data-vista="ventas" aria-label="Ventas" hidden><div id="ventas" class="pila"></div></section>
@@ -146,6 +149,7 @@
 <script src="js/remisiones/ventas.js"></script>
 <script src="js/remisiones/clientes.js"></script>
 <script src="js/remisiones/ajustes.js"></script>
+<script src="js/remisiones/carpeta.js"></script>
 <script src="js/remisiones/app.js"></script>
 </body>
 </html>

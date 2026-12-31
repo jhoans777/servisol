@@ -19,7 +19,8 @@
   /* ---------- Tiquete térmico ---------- */
   const lista = (r, o = {}) => {
     const l = TT.remision({ numero: r.numero, provisional: r.codigo_provisional, fecha: r.entregado_en, salida: r.salio_en, cliente: r.cliente, direccion: r.direccion, ciudad: r.ciudad,
-      conductor: r.conductor_nombre, placa: placaTxt(r.placa), km: o.km, items: r.items, observaciones: r.observaciones, recibe: r.recibe_nombre, cedula: r.recibe_cedula, firmada: !!r.firma_url, firma: mia(),
+      conductor: r.conductor_nombre, placa: placaTxt(r.placa), km: o.km, items: r.items, observaciones: r.observaciones, recibe: r.recibe_nombre, cedula: r.recibe_cedula, firmada: !!r.firma_url, firma: o.archivo ? null : mia(), // la copia para la carpeta sale sola: no lleva la firma de quien tenga la página abierta
+     
       lineas: lineasDe(o), qr: o.ajustes?.tiquete_qr === false ? '' : enlace(r), copia: o.copia, anulada: r.estado === 'anulada' });
     return o.ajustes?.tiquete_ascii ? TT.sencillo(l) : l;
   };
@@ -113,8 +114,8 @@
     g.scale(E, E); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000'; g.textBaseline = 'top'; g.drawImage(dib, (w * L + M0 * 2 - aw) / 2, M0, aw, ah);
     reng.forEach((x, i) => { if (x.f) { g.lineWidth = 2; g.lineCap = g.lineJoin = 'round'; g.stroke(new Path2D(window.Firma.ruta(x.f, M0 + w * L / 2 - 110, top + i * H, 220, H * 3 + 12))); } g.font = `${x.n ? 700 : 400} 16px Consolas, "Roboto Mono", monospace`; [...x.t].forEach((l, j) => g.fillText(l, M0 + j * L, top + i * H)); });
     if (qr) { const m = window.ServisolQR.matriz(qr), e = lado / m.length, x0 = (w * L + M0 * 2 - lado) / 2, y0 = reng.length * H + top + 7; m.forEach((f, j) => f.forEach((n, i) => { if (n) g.fillRect(x0 + i * e, y0 + j * e, e + 0.3, e + 0.3); })); }
-    const b = await new Promise((ok) => c.toBlob(ok, 'image/png'));
-    return new File([b], `${nombre(r)}.png`, { type: 'image/png' });
+    const tipo = o.archivo ? 'jpeg' : 'png', b = await new Promise((ok) => c.toBlob(ok, `image/${tipo}`, 0.85));
+    return new File([b], `${nombre(r)}.${o.archivo ? 'jpg' : 'png'}`, { type: `image/${tipo}` });
   };
   window.RemTiquete = { lista, imprimir, hacer, imagen, titulo };
 })();

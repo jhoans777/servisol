@@ -204,3 +204,7 @@ a.btn{text-decoration:none}
 @media print{.fila__d b,.fila__d small{white-space:normal!important}.dias i{-webkit-print-color-adjust:exact;print-color-adjust:exact}.rep-sec{break-inside:auto}#rep-abiertas,#sesion{display:none!important}}
 .cl-texto{white-space:pre-wrap;overflow-wrap:anywhere;font:500 14px/1.5 "Inter",sans-serif;background:var(--fondo);border-radius:12px;padding:12px;margin:0 0 12px}
 .marca input{flex:none}
+/* Recibos en una carpeta del computador */
+.carpeta{margin-top:12px}.carpeta h2{margin:0 0 4px;font-size:16px}.carpeta .estado{margin:8px 0 0;color:var(--tinta-suave)}.carpeta .estado:empty{display:none}.carpeta .estado--mal{color:var(--mal)}
+.carpeta__b{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px}
+.carpeta-permiso{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}.carpeta-permiso[hidden]{display:none}.carpeta-permiso .btn{flex:none}

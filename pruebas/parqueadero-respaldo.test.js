@@ -21,3 +21,10 @@ test('peso y extensión', () => {
   assert.deepEqual([R.peso(145408), R.peso(10), R.peso(1.5 * 1024 * 1024)], ['142 KB', '1 KB', '1,5 MB']);
   assert.deepEqual(['image/webp', 'image/jpeg', 'image/png'].map(R.extDe), ['webp', 'jpg', 'png']);
 });
+test('guardar solo: únicamente lo que falta, cambió o ya no está', () => {
+  const l = [p('a', 'Norte', 'ABC123', '05'), p('b', 'Sur', 'XYZ999', 10), p('c', 'Este', 'QQQ111', 11, { foto: null })], n = R.nombrar(l, '2026-11');
+  const hechos = { a: { foto: 'pagos/a.jpg', nombre: 'Norte - ABC123 - 2026-11.webp' }, b: { foto: 'pagos/b.jpg', nombre: 'Sur - XYZ999 - 2026-11.jpg' } }, hay = new Set(Object.values(hechos).map((x) => x.nombre.toLowerCase()));
+  const q = (pagos = l, h = hechos, c = hay) => R.porGuardar(pagos, n, h, c).map((x) => x.id);
+  assert.deepEqual(q(), []); assert.deepEqual(q(l, {}), ['a', 'b']); assert.deepEqual(q(l, hechos, new Set()), ['a', 'b']);
+  assert.deepEqual(q([{ ...l[0], foto: 'pagos/a-2.webp' }, l[1]]), ['a']);
+});

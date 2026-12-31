@@ -332,6 +332,7 @@ reglas y funciones: no borra pagos ni fotos). **Corra el 59 y el 60 seguidos y p
   nadie. Si un empleado cambia una foto, la anterior queda guardada, porque él no puede borrar.
 - En Mensuales → **Respaldo de comprobantes** (Chrome o Edge en PC), el jefe guarda las fotos del mes en su carpeta de Google Drive para escritorio, en
   `AAAA-MM/Empresa - PLACA - AAAA-MM.webp`. El mes es el de la fecha en que se registró el pago.
+- Con la carpeta ya escogida, las fotos se guardan solas mientras el Parqueadero esté abierto en ese computador: al abrir, lo que falte; después, cada 5 minutos.
 - Después de guardar un mes anterior sin errores puede borrar esas fotos de Supabase. El pago queda igual y dice dónde está el archivo en Drive.
   **No se puede deshacer:** si después se borra el archivo de Drive, no hay otra copia.
 
@@ -753,3 +754,9 @@ Pegue `104-firma-todos.sql` en **SQL Editor → New query**, dele **Run** y revi
 Pegue `105-nomina-desde-enero.sql` en **SQL Editor → New query**, dele **Run** y revise que las 3 filas digan `true`. Va después del 62. Se puede repetir y no borra nada.
 - La primera quincena que sale pendiente es la del 1 al 15 de enero. Diciembre de 2026 se pagó por fuera de la página.
 - Si vuelve a correr el 51 o el 62, corra otra vez el 105.
+
+### Servicios: recibos en una carpeta y fotos viejas (106)
+Pegue `106-servicios-fotos-viejas.sql` en **SQL Editor → New query**, dele **Run** y revise que las 4 filas digan `true`. Va después del 98. Se puede repetir y al instalarlo no borra nada.
+- **Servicios → Historial → Recibos en este computador** (Chrome o Edge; gerente y administrador): escoja la carpeta y cada servicio queda como imagen en `AA-MM/DD-MM Empresa - No. 5.jpg`, con la foto del conductor al lado. Se guarda solo mientras Servicios esté abierto. Esto funciona sin el 106.
+- La imagen de la carpeta no lleva la firma registrada de nadie, porque se hace sola.
+- **Borrar de Supabase las fotos viejas** (solo administrador, necesita el 106): servicios de hace más de 3 meses, y solo las fotos que están iguales en la carpeta. **No se puede deshacer:** desde ahí la única copia es la de la carpeta, y el cliente ya no la ve en su portal.

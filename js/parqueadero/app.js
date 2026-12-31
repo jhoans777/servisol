@@ -2764,7 +2764,8 @@
     finally { b.disabled = false; }
   };
   /* ---------- Respaldo de comprobantes en una carpeta (solo jefes, Chrome o Edge en PC) ----------
-     Nada de esto corre solo: las fotos se descargan al pulsar "Guardar" y se borran de Supabase al confirmarlo. */
+     Con la carpeta escogida se guardan solas mientras la página esté abierta: al abrir, lo que falte; después, cada 5 minutos lo de este mes.
+     Borrarlas de Supabase nunca corre solo: hay que guardar el mes con el botón y confirmarlo. */
   const R6 = window.ParqRespaldo, PEND = 'parq_archivo_pend';
   const mesActual = () => hoyStr().slice(0, 7);
   const resp = { mes: '', ocupado: false, hecho: null }; // hecho: el respaldo sin errores de esta sesión { mes, items: [{ id, placa, foto, nombre, bytes }] }
@@ -2794,7 +2795,7 @@
       resp.mes = e.target.value; resp.hecho = null; decir(''); pintarRespaldo();
     });
     $('[data-r-elegir]').addEventListener('click', async () => {
-      try { await R6.elegir(); resp.hecho = null; decir(''); } catch (e) { if (e?.name !== 'AbortError') decir('No se pudo usar esa carpeta. Elija otra.', true); }
+      try { await R6.elegir(); resp.hecho = null; decir(''); guardarSolo(true); } catch (e) { if (e?.name !== 'AbortError') decir('No se pudo usar esa carpeta. Elija otra.', true); }
       pintarRespaldo();
     });
     $('[data-r-guardar]').addEventListener('click', () => {
@@ -2803,8 +2804,10 @@
       abrir(`<h2 id="dlg-t">${faltan === 1 ? 'Falta 1 placa' : `Faltan ${faltan} placas`} por pagar</h2><p>En ${resp.mes} van ${ok} de ${n} al día. Puede guardar lo que hay y repetirlo después: no se duplica nada.</p>${pie('Guardar igual')}`, () => { respaldar(); }, true);
     });
     $('[data-r-borrar]').addEventListener('click', ventanaBorrarFotos);
+    $('#carpeta-permiso button').addEventListener('click', async () => { if (await R6.autorizar()) guardarSolo(); else pedirPermiso(true); });
     await R6.iniciar();
     pintarRespaldo();
+    guardarSolo(); setInterval(guardarSolo, 300000); // también con la pestaña atrás
     terminarPendiente().catch(() => {}); // si la página se cerró entre borrar y marcar
   };
   const decir = (t, mal = false) => { const e = $('[data-r-estado]'); e.textContent = t; e.classList.toggle('resp__e--mal', mal); };
@@ -2815,7 +2818,7 @@
     g.classList.toggle('btn--pet', todo); g.classList.toggle('btn--claro', !todo);
     g.disabled = resp.ocupado || !R6.nombre() || !cargado;
     $('[data-r-elegir]').textContent = R6.nombre() ? 'Cambiar carpeta' : 'Elegir carpeta';
-    $('[data-r-carpeta]').textContent = R6.nombre() ? `${R6.nombre()} / ${resp.mes}` : 'Elija la carpeta de Google Drive en este computador.';
+    $('[data-r-carpeta]').textContent = R6.nombre() ? `${R6.nombre()} / ${resp.mes} · se guardan solos mientras el Parqueadero esté abierto` : 'Elija la carpeta de Google Drive en este computador.';
     ['[data-r-elegir]', '#r-mes', '#r-excel'].forEach((s) => { $(s).disabled = resp.ocupado; });
     const bb = $('[data-r-borrar]'); bb.hidden = !viejo; bb.textContent = `Borrar fotos de ${resp.mes} en Supabase`; bb.disabled = resp.ocupado || !viejo || h?.mes !== resp.mes;
     $('[data-r-nota]').textContent = !viejo ? 'Las fotos del mes actual siempre quedan en la página.' : bb.disabled ? 'Se habilita al guardar los comprobantes de ese mes sin errores.' : '';
@@ -2825,6 +2828,40 @@
     if (/\.webp$/.test(foto)) return { blob, ext: 'webp' };
     const b = await reducirFoto(blob);
     return b.type === 'image/webp' ? { blob: b, ext: 'webp' } : { blob, ext: R6.extDe(blob.type) };
+  };
+  const pedirPermiso = (si) => { $('#carpeta-permiso').hidden = !si; };
+  // todo === true: se acaba de escoger la carpeta. Una vez al día revisa todos los meses con fotos; las demás veces, solo el actual
+  const guardarSolo = async (todo) => {
+    if (!R6.nombre() || resp.ocupado || !navigator.onLine) return;
+    const p = await R6.permiso(); pedirPermiso(p !== 'granted'); if (p !== 'granted' || resp.ocupado) return;
+    const cols = 'id, placa, empresa, creado_en, foto, anulado, comprobante_ruta_drive', completo = todo === true || R6.dia() !== hoyStr(), fotos = new Map(); let bien = 0, mal = 0;
+    resp.ocupado = true; pintarRespaldo();
+    const ronda = async () => {
+      const ini = new Date(mesActual() + '-01T00:00:00-05:00').toISOString();
+      const l = (await todas(() => { let q = sb.from('parq_mensualidades').select(cols).order('creado_en').order('id'); if (!completo) q = q.gte('creado_en', ini); return q; })).filter((x) => !x.anulado), meses = new Map();
+      l.forEach((x) => { const m = hoyStr(x.creado_en).slice(0, 7); meses.set(m, [...(meses.get(m) || []), x]); });
+      for (const [mes, pagos] of meses) {
+        if (!pagos.some((x) => x.foto)) continue;
+        const nombres = R6.nombrar(pagos, mes);
+        for (const x of R6.porGuardar(pagos, nombres, R6.hechos(), await R6.enMes(mes))) {
+          try {
+            if (!fotos.has(x.foto)) { const { data, error } = await sb.storage.from('parq-comprobantes').download(x.foto); if (error) throw error; if (!data?.size) throw new Error('ARCHIVO_VACIO'); fotos.clear(); fotos.set(x.foto, await paraCarpeta(data, x.foto)); } // un pago de varios carros comparte la foto
+            const a = fotos.get(x.foto), nombre = `${nombres.get(x.id)}.${a.ext}`;
+            await R6.escribir(mes, nombre, a.blob); R6.hechos()[x.id] = { foto: x.foto, nombre }; bien++;
+          } catch (e) { if (e?.name === 'NotAllowedError') throw e; mal++; console.warn('[Parqueadero] guardar solo:', x.placa, e); }
+        }
+      }
+      if (completo && !mal) R6.ponerDia(hoyStr());
+    };
+    try {
+      if (navigator.locks) await navigator.locks.request('servisol-parq-carpeta', { ifAvailable: true }, (c) => (c ? ronda() : null)); else await ronda(); // con dos pestañas escribe una sola
+      if (mal) decir(`${plural(mal, 'comprobante no se pudo guardar', 'comprobantes no se pudieron guardar')}. Se intenta otra vez en unos minutos.`, true);
+      else if (bien) decir(`${plural(bien, 'comprobante guardado solo', 'comprobantes guardados solos')} · ${hora(Date.now())}`);
+    } catch (e) {
+      console.warn('[Parqueadero] guardar solo:', e);
+      if (e?.name === 'NotAllowedError') pedirPermiso(true);
+      else decir(e?.name === 'NotFoundError' ? 'No se encontró la carpeta. Si la movió, elíjala de nuevo.' : 'No se pudo guardar solo. Se intenta otra vez en unos minutos.', true);
+    } finally { if (bien || completo) await R6.recordar(); resp.ocupado = false; pintarRespaldo(); }
   };
   const respaldar = async () => {
     if (resp.ocupado) return;

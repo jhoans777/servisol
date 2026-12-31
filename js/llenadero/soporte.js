@@ -13,7 +13,7 @@ window.LlenSoporte = (() => {
     FOTO_YA_ESTA: 'Esa foto ya fue revisada: solo un administrador la cambia.', SIN_PERMISO: 'No tiene permiso para poner esta foto.', NO_EXISTE: 'Ese registro ya no existe.' };
   const mensaje = window.Zona.errores(ERR, { etiqueta: 'Llenadero', instalar: 'Falta instalar en Supabase el archivo 76.', sinRed: 'No hay señal: la foto no subió. Intente de nuevo.' });
 
-  // Lado mayor 1400 px, en WebP; si el navegador no sabe, en JPG (igual que en el Parqueadero)
+  // Lado mayor 1400 px, en JPG (igual que en el Parqueadero)
   const reducir = async (file) => {
     if (file.type && !/^image\//.test(file.type)) throw new Error('FOTO_NO_LEIDA');
     let img;
@@ -28,8 +28,7 @@ window.LlenSoporte = (() => {
     img.close?.();
     const sacar = (tipo, q) => new Promise((ok) => c.toBlob(ok, tipo, q));
     for (const q of [0.78, 0.6, 0.45]) {
-      let b = await sacar('image/webp', q);
-      if (b?.type !== 'image/webp') b = await sacar('image/jpeg', q);
+      const b = await sacar('image/jpeg', q);
       if (b && b.size <= 2.8 * 1024 * 1024) return b;
     }
     throw new Error('FOTO_NO_LEIDA');

@@ -21,8 +21,8 @@ const ARCHIVOS_PARQUEADERO = ['parqueadero.html', 'manifest-parqueadero.json', '
 // Al cambiar una lista se sube el número de su copia
 const PAGINAS = {
   'entregas.html': { copia: 'servisol-remisiones-9', archivos: ARCHIVOS },
-  'llenadero.html': { copia: 'servisol-llenadero-6', archivos: ARCHIVOS_LLENADERO },
-  'parqueadero.html': { copia: 'servisol-parqueadero-9', archivos: ARCHIVOS_PARQUEADERO },
+  'llenadero.html': { copia: 'servisol-llenadero-7', archivos: ARCHIVOS_LLENADERO },
+  'parqueadero.html': { copia: 'servisol-parqueadero-10', archivos: ARCHIVOS_PARQUEADERO },
 };
 const PAGINA = Object.keys(PAGINAS).find((p) => self.registration.scope.endsWith('/' + p)) || 'entregas.html';
 const COPIA = PAGINAS[PAGINA].copia, FAMILIA = COPIA.replace(/\d+$/, '');

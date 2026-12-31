@@ -2212,7 +2212,7 @@
     : puedeFoto(x) ? `<button type="button" class="foto-b foto-b--falta" data-ver-foto="${esc(x.id)}" aria-label="Poner la foto del comprobante">${ic('camara')}<span>Sin foto</span></button>`
     : '<span class="foto-b foto-b--falta foto-b--solo"><span>Sin foto</span></span>';
   const nombreFoto = (medio) => medio === 'Efectivo' ? 'Foto del recibo' : medio ? 'Pantallazo de la transferencia' : 'Foto del comprobante';
-  // La foto se achica en el celular (lado mayor 1400 px, sin agrandar) y se guarda en WebP; si el navegador no sabe (Safari viejo), en JPG
+  // La foto se achica en el celular (lado mayor 1400 px, sin agrandar) y se guarda en JPG, que se ve como foto en cualquier programa
   const reducirFoto = async (file) => {
     if (file.type && !/^image\//.test(file.type)) throw new Error('FOTO_NO_LEIDA');
     let img;
@@ -2228,8 +2228,7 @@
     img.close?.();
     const sacar = (tipo, q) => new Promise((ok) => c.toBlob(ok, tipo, q));
     for (const q of [0.78, 0.6, 0.45]) {
-      let b = await sacar('image/webp', q);
-      if (b?.type !== 'image/webp') b = await sacar('image/jpeg', q); // sin WebP, el navegador entrega PNG o nada
+      const b = await sacar('image/jpeg', q);
       if (b && b.size <= 2.8 * 1024 * 1024) return b;
     }
     throw new Error('FOTO_NO_LEIDA');
@@ -2825,11 +2824,10 @@
     const bb = $('[data-r-borrar]'); bb.hidden = !viejo; bb.textContent = `Borrar fotos de ${resp.mes} en Supabase`; bb.disabled = resp.ocupado || !viejo || h?.mes !== resp.mes;
     $('[data-r-nota]').textContent = !viejo ? 'Las fotos del mes actual siempre quedan en la página.' : bb.disabled ? 'Se habilita al guardar los comprobantes de ese mes sin errores.' : '';
   };
-  // Una foto vieja (.jpg) se pasa a WebP; si el navegador no sabe hacerlo, queda como está
+  // Las que quedaron en WebP se pasan a JPG para que se vean como foto en la carpeta
   const paraCarpeta = async (blob, foto) => {
-    if (/\.webp$/.test(foto)) return { blob, ext: 'webp' };
-    const b = await reducirFoto(blob);
-    return b.type === 'image/webp' ? { blob: b, ext: 'webp' } : { blob, ext: R6.extDe(blob.type) };
+    if (/\.webp$/.test(foto)) return { blob: await reducirFoto(blob), ext: 'jpg' };
+    return { blob, ext: R6.extDe(blob.type) };
   };
   const pedirPermiso = (si) => { $('#carpeta-permiso').hidden = !si; };
   // todo === true: se acaba de escoger la carpeta. Una vez al día revisa todos los meses con fotos; las demás veces, solo el actual

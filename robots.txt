@@ -1,0 +1,5 @@
+# Las páginas internas llevan "noindex": no se bloquean aquí para que Google pueda leer ese aviso.
+User-agent: *
+Allow: /
+
+Sitemap: https://servisol.com.co/sitemap.xml

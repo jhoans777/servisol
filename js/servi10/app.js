@@ -764,7 +764,7 @@
     for (const delta of cambios) { presentes += delta; pico = Math.max(pico, presentes); }
     return pico > 3 ? pico : qs.filter((x) => x.completa).length;
   };
-  const nivel = (n, h, dom) => (n === 0 ? 'cero' : n === 1 ? (dom || h < SOLO_HASTA ? 'solo-ok' : 'solo') : n === 2 ? 'ideal' : n === 3 ? 'mas' : 'exceso');
+  const nivel = (n, h, domFest) => (n === 0 ? 'cero' : n === 1 ? (domFest || h < SOLO_HASTA ? 'solo-ok' : 'solo') : n === 2 ? 'ideal' : n === 3 ? 'mas' : 'exceso');
   const pintarHoras = (lista, dias) => {
     pintarQuien(lista);
     ayudaHoras();
@@ -777,7 +777,7 @@
     const filas = horas.map((h) => `<div class="hm-h${h < SOLO_HASTA ? ' solo-ok' : ''}"><span class="larga">${franjaTxt(h)}</span><span class="corta">${franjaCorta(h)}</span></div>` + dias.map((f) => {
       const qs = quienesHora(lista, f, h), n = ocupacion(qs, h);
       const mio = quien && qs.some((x) => x.b.id === quien);
-      const cls = algo(f) ? nivel(n, h, diaSem(f) === 0) : 'nada';
+      const cls = algo(f) ? nivel(n, h, esDomFest(f)) : 'nada';
       return `<button type="button" class="hm-c hm-c--${cls}${mio ? ' mio' : ''}${esDomFest(f) ? ' dom' : ''}" data-dia-h="${f}" data-h="${h}" aria-label="${esc(`${diaTxt(f)}, ${franjaTxt(h)}: ${n > 3 ? 'Exceso de capacidad · pico de ' : ''}${plural(n, 'bombero', 'bomberos')}`)}">${algo(f) ? n : ''}</button>`;
     }).join('')).join('');
     const pie = dias.map((f) => {
@@ -787,7 +787,7 @@
     const hz = $('#horas');
     hz.style.setProperty('--n', dias.length);
     hz.innerHTML = `<div class="hm-esq">Hora</div>${cab}${filas}<div class="hm-esq hm-esq--pie"><span>Novedades</span></div>${pie}`;
-    $('#hm-ley').innerHTML = `<span><i class="hm-c--cero">0</i>Sin cobertura</span><span><i class="hm-c--solo">1</i>Solo</span><span><i class="hm-c--solo-ok">1</i>Solo de 4 a 6 a. m. o en domingo (permitido)</span><span><i class="hm-c--ideal">2</i>Ideal</span><span><i class="hm-c--mas">3</i>Refuerzo</span><span><i class="hm-c--exceso">4+</i>Exceso de capacidad</span>`;
+    $('#hm-ley').innerHTML = `<span><i class="hm-c--cero">0</i>Sin cobertura</span><span><i class="hm-c--solo">1</i>Solo</span><span><i class="hm-c--solo-ok">1</i>Solo de 4 a 6 a. m. o en domingo o festivo (permitido)</span><span><i class="hm-c--ideal">2</i>Ideal</span><span><i class="hm-c--mas">3</i>Refuerzo</span><span><i class="hm-c--exceso">4+</i>Exceso de capacidad</span>`;
     cerrarPop();
   };
   // Ventanita con quién cubre una hora (al pasar el mouse o al tocar)
@@ -873,9 +873,9 @@
     }, true);
   };
 
-  // Domingos de las cinco semanas anteriores en que descansó, para que se roten
+  // Domingos y festivos de las cinco semanas anteriores en que descansó, para que se roten
   const domingosDescansados = (desde, casilla) => Array.from({ length: 35 }, (_, i) => sumarDias(desde, -i - 1))
-    .filter((f) => diaSem(f) === 0 && casilla(f)?.novedad === 'DES');
+    .filter((f) => esDomFest(f) && casilla(f)?.novedad === 'DES');
   const asignacionAutomatica = () => {
     const A = window.S10Asignar; if (!A) return avisar('No se pudo cargar la asignación automática.', 'mal');
     if (cerrada()) return avisar('Esta quincena ya está cerrada en la nómina: no se puede cambiar.', 'mal');
@@ -913,13 +913,13 @@
     };
     const trabajo = lista.reduce((t, b) => t + dias.filter((f) => celdas[llave(b.id, f)]?.turno_id).length, 0);
     const descansos = lista.reduce((t, b) => t + dias.filter((f) => celdas[llave(b.id, f)]?.novedad === 'DES').length, 0);
-    const dia16 = dias.length > A.DIAS_META ? `<p>Esta quincena tiene ${dias.length} días: se planea sobre 15 (105 h y 2 descansos) y el día ${+dias[dias.length - 1].slice(8)}${diaSem(dias[dias.length - 1]) === 0 ? ' es domingo: también pueden descansar dos' : ' trabajan todos los disponibles'}.</p>` : '';
+    const dia16 = dias.length > A.DIAS_META ? `<p>Esta quincena tiene ${dias.length} días: se planea sobre 15 (105 h y 2 descansos) y el día ${+dias[dias.length - 1].slice(8)}${esDomFest(dias[dias.length - 1]) ? ' es domingo o festivo: también pueden descansar dos' : ' trabajan todos los disponibles'}.</p>` : '';
     if (!trabajo) return hacer().catch((e) => avisar(textoError(e), 'mal'));
     abrir(`<h2 id="dlg-t">¿Asignar el cuadro automáticamente?</h2>
       <p>Ya hay ${plural(trabajo, 'turno de trabajo pintado', 'turnos de trabajo pintados')} en esta quincena: se van a reemplazar por la asignación automática.</p>
       <p>Se respetan las casillas con <b>VAC</b>, <b>INC</b>, <b>NR</b> y <b>PER</b>.</p>
       ${lista.some(turnoFijoDe) ? `<p>Con turno fijo: <b>${lista.filter(turnoFijoDe).map((b) => `${esc(nombreCorto(b))} (${esc(turnoFijoDe(b).codigo)})`).join(', ')}</b>.</p>` : ''}
-      ${descansos ? `<label class="marca"><input type="checkbox" id="mover-des" checked><span>Repartir también los descansos (DES), dando preferencia a los domingos. Quite la marca si pintó descansos a mano que no se deben mover.</span></label>` : ''}${dia16}${pie('Asignar')}`, (g) => { moverDes = !!$('#mover-des', g)?.checked; return hacer(); }, true);
+      ${descansos ? `<label class="marca"><input type="checkbox" id="mover-des" checked><span>Repartir también los descansos (DES), dos personas cada domingo y festivo. Quite la marca si pintó descansos a mano que no se deben mover.</span></label>` : ''}${dia16}${pie('Asignar')}`, (g) => { moverDes = !!$('#mover-des', g)?.checked; return hacer(); }, true);
   };
 
   /* ---------- Excel ---------- */
@@ -929,10 +929,10 @@
     const usados = new Set(lista.flatMap((b) => dias.map((f) => celdas[llave(b.id, f)]?.turno_id)).filter(Boolean));
     const novUsadas = new Set(lista.flatMap((b) => dias.map((f) => celdas[llave(b.id, f)]?.novedad)).filter(Boolean));
     const ROJO = { fondo: '#fde8e8', letra: '#7a1016' }; // encabezado de domingos y festivos en «Por horas»
-    // La hoja que se entrega: blanco y grises, solo con los turnos y novedades que se usaron
+    // La hoja que se entrega: blanco y grises con los descansos en amarillo, solo con los turnos y novedades que se usaron
     const horario = window.S10ExcelCuadro.hoja({
       periodo: `${$('#q-nombre').textContent} de ${q.anio}`,
-      dias: dias.map((f) => ({ dia: DIAS[diaSem(f)], num: +f.slice(8), sombra: diaSem(f) === 0 || !!festivo(f) })),
+      dias: dias.map((f) => ({ ...window.S10ExcelCuadro.fechaDia(f), sombra: esDomFest(f) })),
       filas: lista.map((b) => ({ nombre: b.nombre, celdas: dias.map((f) => {
         const c = celdas[llave(b.id, f)]; if (!c) return null;
         return c.novedad ? { codigo: c.novedad, tipo: 'novedad' } : { codigo: textoCelda(c).txt, tipo: 'turno', tramos: c.tramos || turnos.find((t) => t.id === c.turno_id)?.tramos };
@@ -954,15 +954,15 @@
     const ley = [['cero', '0', 'Sin nadie'], ['solo', '1', 'Uno solo'], ['solo-ok', '1', 'Uno solo (permitido)'], ['ideal', '2', 'Ideal'], ['mas', '3', 'Refuerzo'], ['exceso', '4+', 'Exceso']];
     const leyH = [0, 1].map((r) => { const f = ['']; ley.slice(r * 3, r * 3 + 3).forEach(([n, v, t], i) => { f[1 + i * 5] = color(n, v); f[2 + i * 5] = t; }); return f; });
     const porHoras = {
-      nombre: 'Por horas', titulo: `EDS Servi 10 · Bomberos por hora · ${$('#q-nombre').textContent} de ${q.anio}`, arriba: leyH, alto: 21, fijaNombre: true, imprime: true,
-      columnas: [{ t: 'Hora', ancho: 19 }, ...dias.map((f) => ({ t: `${DIAS[diaSem(f)]} ${+f.slice(8)}${festivo(f) ? ' F' : ''}`, tipo: 'num', ancho: 8.5, ...(diaSem(f) === 0 || festivo(f) ? ROJO : { fondo: '#1f2937', letra: '#ffffff' }) }))],
+      nombre: 'Por horas', titulo: `EDS Servi 10 · Bomberos por hora · ${$('#q-nombre').textContent} de ${q.anio}`, arriba: leyH, alto: 21, altoCab: 34, fijaNombre: true, imprime: true,
+      columnas: [{ t: 'Hora', ancho: 19 }, ...dias.map((f) => ({ t: Object.values(window.S10ExcelCuadro.fechaDia(f)).join('\n') + (festivo(f) ? ' F' : ''), ajusta: true, tipo: 'num', ancho: 10.5, ...(diaSem(f) === 0 || festivo(f) ? ROJO : { fondo: '#1f2937', letra: '#ffffff' }) }))],
       filas: [
         ...Array.from({ length: H_FIN - H_INI }, (_, i) => H_INI + i).map((h) => [franjaTxt(h), ...dias.map((f, i) => {
           if (!gente[i]) return color('nada', '');
           const n = ocupacion(quienesHora(lista, f, h), h);
-          return color(nivel(n, h, diaSem(f) === 0), n);
+          return color(nivel(n, h, esDomFest(f)), n);
         })]), [],
-        ...Array.from({ length: Math.max(0, ...novs.map((x) => x.length)) }, (_, r) => [r ? '' : 'Novedades', ...novs.map((x) => (x[r] ? { v: `${x[r][2]} ${nombreCorto(x[r][0])}`, fondo: x[r][1].c, letra: x[r][1].tx, negrita: true, encoge: true } : ''))]),
+        ...Array.from({ length: Math.max(0, ...novs.map((x) => x.length)) }, (_, r) => [r ? '' : 'Novedades', ...novs.map((x) => (x[r] ? { v: `${x[r][2]} ${nombreCorto(x[r][0])}`, fondo: x[r][2] === 'DES' ? window.S10ExcelCuadro.DESCANSO : x[r][1].c, letra: x[r][2] === 'DES' ? '#000000' : x[r][1].tx, negrita: true, encoge: true } : ''))]),
       ],
     };
     const tabla = {

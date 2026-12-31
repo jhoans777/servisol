@@ -55,7 +55,7 @@ test('quincena de 15 días, 6 bomberos: 105 h y 2 descansos cada uno, cobertura 
   Object.values(res).forEach((x) => { assert.equal(x.h, 105); assert.equal(x.des, 2); assert.equal(x.t7, 1); });
   dias.forEach((f) => {
     const act = P.filter((p) => porId[r.plan[p.id + '|' + f]]).length;
-    assert.equal(act >= (dow(f) === 0 ? 4 : 5), true, f);
+    assert.equal(act >= (dow(f) === 0 || f === '2026-12-08' ? 4 : 5), true, f);
     assert.deepEqual(huecosDia(r, f), [], f);
   });
   // Los dos domingos descansan dos, y no son los mismos
@@ -120,11 +120,15 @@ const maxRacha = (r, dias, id, fijas = {}, previa = 0) => {
   dias.forEach((f) => { const v = fijas[id + '|' + f] || r.plan[id + '|' + f]; if (porId[v]) run++; else { max = Math.max(max, run); run = 0; } });
   return Math.max(max, run);
 };
-test('enero 2027 (4 domingos y festivos): 105 h, 2 descansos y nadie más de 7 días seguidos', () => {
+test('enero 2027 (4 domingos y festivos): 105 h, 2 descansos, dos personas libres en cada uno y nadie más de 8 días seguidos', () => {
   const dias = rango('2027-01-01', 15), r = correr({ dias, festivos: ['2027-01-01', '2027-01-11'], vuelta: 2027 * 24 });
   const res = revisar(r, dias);
   Object.values(res).forEach((x) => { assert.equal(x.h, 105); assert.equal(x.des, 2); assert.equal(x.t7, 1); });
-  P.forEach((p) => assert(maxRacha(r, dias, p.id) <= 7, p.id + ' ' + maxRacha(r, dias, p.id)));
+  P.forEach((p) => assert(maxRacha(r, dias, p.id) <= 8, p.id + ' ' + maxRacha(r, dias, p.id)));
+  for (const cuantos of [5, 6]) for (const fijo of [{}, { b: 't3' }]) {
+    const personas = P.slice(0, cuantos), x = correr({ dias, personas, fijo, festivos: ['2027-01-01', '2027-01-11'], vuelta: 2027 * 24 });
+    ['2027-01-01', '2027-01-03', '2027-01-10', '2027-01-11'].forEach((f) => assert.equal(personas.filter((p) => x.plan[p.id + '|' + f] === 'DES').length, 2, f));
+  }
   dias.forEach((f) => assert.deepEqual(huecosDia(r, f), [], f));
 });
 test('quien viene de muchos días seguidos descansa pronto', () => {
@@ -176,13 +180,10 @@ test('con turnos de 9 h y uno corto, nadie queda solo entre semana aunque haya u
     let solo = 0;
     dias.filter((f) => dow(f)).forEach((f) => { for (let h = 6; h < 22; h++) solo += personas.filter((p) => porId[r.plan[p.id + '|' + f]]?.tramos.some((x) => parseInt(x.desde) <= h && h < parseInt(x.hasta))).length === 1; });
     assert(solo <= 2, 'horas con uno solo: ' + solo);
-    // Domingo: la tarde no queda entera con uno solo, y si el fijo de la mañana trabaja descansa solo 1
+    // Domingo: descansan dos y aun así no queda ninguna hora sin nadie
     dias.filter((f) => !dow(f)).forEach((f) => {
-      let tarde = 0;
-      for (let h = 12; h < 22; h++) tarde += personas.filter((p) => porId[r.plan[p.id + '|' + f]]?.tramos.some((x) => parseInt(x.desde) <= h && h < parseInt(x.hasta))).length === 1;
-      assert(tarde <= 4, f + ' tarde con uno solo: ' + tarde + ' h');
-      const des = personas.filter((p) => r.plan[p.id + '|' + f] === 'DES').length;
-      if (fijo.b) assert(des <= (r.plan['b|' + f] === 'DES' ? 2 : 1), f + ' descansan ' + des);
+      assert.equal(personas.filter((p) => r.plan[p.id + '|' + f] === 'DES').length, 2, f);
+      assert.deepEqual(huecosDia(r, f, personas), [], f);
     });
   }
 });

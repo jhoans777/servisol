@@ -7,7 +7,7 @@
    'borde' le pone líneas negras alrededor a la casilla o al encabezado; 'cuadro', líneas grises.
    'debajo' es un texto pequeño y gris que va en la misma casilla, debajo del valor (con 'ajusta').
    Presentación (opcional): 'encoge' achica el texto de la casilla para que quepa y 'ajusta' lo parte en renglones; en la hoja,
-   'alto' es la altura de los renglones (una fila puede traer la suya en fila.alto), 'fijaNombre' deja quieta la primera columna e 'imprime' la pone acostada y a lo ancho de una página. */
+   'alto' es la altura de los renglones (una fila puede traer la suya en fila.alto; 'altoCab' es la del encabezado), 'fijaNombre' deja quieta la primera columna e 'imprime' la pone acostada y a lo ancho de una página. */
 (function (raiz) {
   'use strict';
   const xml = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -65,7 +65,7 @@
       const r = (titulo ? 3 : 1) + n;
       out.push(`<row r="${r}">${f.map((v, i) => casilla(v, 'texto', `${col(i)}${r}`, C)).join('')}</row>`);
     });
-    out.push(`<row r="${arranca}"${alto}>${columnas.map((c, i) => `<c r="${col(i)}${arranca}" t="inlineStr" s="${c.fondo || c.letra ? C.estilo(c, 'texto', true) : ESTILO.cab}"><is><t xml:space="preserve">${xml(c.t)}</t></is></c>`).join('')}</row>`);
+    out.push(`<row r="${arranca}"${h.altoCab ? ` ht="${h.altoCab}" customHeight="1"` : alto}>${columnas.map((c, i) => `<c r="${col(i)}${arranca}" t="inlineStr" s="${c.fondo || c.letra ? C.estilo(c, 'texto', true) : ESTILO.cab}"><is><t xml:space="preserve">${xml(c.t)}</t></is></c>`).join('')}</row>`);
     filas.forEach((f, n) => {
       const r = arranca + 1 + n;
       out.push(`<row r="${r}"${f.alto ? ` ht="${f.alto}" customHeight="1"` : alto}>${f.map((v, i) => casilla(v, columnas[i]?.tipo || 'texto', `${col(i)}${r}`, C)).join('')}</row>`);

@@ -271,7 +271,7 @@ window.LlenInformes = (() => {
         <div class="fila__v"><b>${plata(g.total)}</b></div>
         <div class="fila__acc"><button type="button" class="inf-btn" data-fac="${esc(g.clave)}" aria-label="PDF del día de ${esc(g.nombre)}">${ctx.ic('hoja')}<span>PDF del día</span></button></div></div>`).join('')}</div>
       <details class="rem-dia"${cerrado ? '' : ' open'}><summary>Factura de cada venta <small>${ventas.length}</small></summary><div class="lista">${ventas.map((d) => `<div class="fila"><span class="chapa">${esc(d.placa)}</span>
-        <div class="fila__d"><b>${esc(d.ec || d.emp)}</b><small>${ctx.hora(d.ts)} · ${M.num(d.m3)} m³ · ${ctx.badgePago(d)}</small></div><div class="fila__acc">${ctx.botonRem(d)}</div></div>`).join('')}</div></details>`);
+        <div class="fila__d"><b>${esc(d.ec || d.emp)}</b><small>${ctx.hora(d.ts)} · ${M.num(d.m3)} m³ · ${ctx.badgePago(d)}</small></div><div class="fila__acc">${window.LlenFotos.boton(d)}${ctx.botonRem(d)}</div></div>`).join('')}</div></details>`);
   };
 
   /* ---------- Turnos anteriores ---------- */

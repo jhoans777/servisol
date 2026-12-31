@@ -770,3 +770,12 @@ Pegue `106-servicios-fotos-viejas.sql` en **SQL Editor → New query**, dele **R
 - Borra **solo fotos** de Supabase: a los 30 días de la entrega en Servicios y al mes del pago en Parqueadero, si Drive confirma que las tiene iguales y llevan más de un día allá. **No se puede deshacer:** desde ahí la única copia es la del Drive, y el cliente ya no la ve en su portal. Queda anotado en la auditoría.
 - Si alguien bota un archivo del Drive **antes** de que se borre de Supabase, se sube otra vez. Después ya no hay de dónde.
 - `functions/drive/index.ts` no se edita a mano: lo arma `node supabase/functions/drive/armar.mjs`. Hágalo, y vuelva a poner la función, si cambian `js/empresa.js`, `js/tiquete-termico.js` o `js/qr.js`.
+
+### Llenadero: fotos de transferencias y pagos de crédito (108)
+1. Pegue `108-llenadero-fotos.sql` en **SQL Editor → New query**, dele **Run** y revise que las 4 filas digan `true`. Va después del 107. Se puede repetir y no cambia ventas, cajas ni pagos.
+2. En **Edge Functions → drive → Code**, reemplace todo por `functions/drive/index.ts` y dele **Deploy**. **Verify JWT** sigue apagado.
+3. Publique la página.
+- En Despacho, una venta de contado por transferencia puede llevar la foto. Sin foto se guarda igual y queda «Falta la foto». Cuenta desde que se instala el 108: lo anterior no sale marcado.
+- La pone quien hizo la venta, el gerente o el administrador. La de los pagos de crédito, solo gerente y administrador. En Reportes sale cuántas faltan.
+- En Drive quedan en `Llenadero/AA-MM/Transferencias` y `Llenadero/AA-MM/Pagos de crédito`. Al mes se borra solo la foto de Supabase, si Drive la tiene igual. Las que mandó el cliente por el portal van a Drive, pero no se borran.
+- Si vuelve a correr el 76 o el 107, corra otra vez el 108.

@@ -1,5 +1,5 @@
 // Servisol Group · Edge Function "drive"
-// Sube a Google Drive los recibos y fotos de Servicios y los comprobantes mensuales del Parqueadero, y borra de Supabase las fotos que ya cumplieron su tiempo.
+// Sube a Google Drive los recibos y fotos de Servicios los comprobantes mensuales del Parqueadero y los del Llenadero, y borra de Supabase las fotos que ya cumplieron su tiempo.
 //   salir / volver  (administrador)  conectar la cuenta de Google desde drive.html
 //   ya              (administrador)  subir lo que falte ahora
 //   reloj           (pg_cron, SQL 107)  lo mismo cada 15 minutos, con su clave secreta
@@ -17,7 +17,7 @@ const CLIENTE = (Deno.env.get('GOOGLE_CLIENT_ID') || '').trim(), SECRETO = (Deno
 const VUELTA = 'https://servisol.com.co/drive.html', PERMISO = 'https://www.googleapis.com/auth/drive.file';
 const RAIZ = 'Comprobantes Servisol', DRIVE = 'https://www.googleapis.com/drive/v3/files', SUBIR = 'https://www.googleapis.com/upload/drive/v3/files';
 const CAMPOS = 'id,name,trashed,size,sha256Checksum', CARPETA = 'application/vnd.google-apps.folder';
-const NOMBRE: Record<string, string> = { servicios: 'Servicios', parqueadero: 'Parqueadero' }, CUBO: Record<string, string> = { servicios: 'rem-evidencias', parqueadero: 'parq-comprobantes' };
+const NOMBRE: Record<string, string> = { servicios: 'Servicios', parqueadero: 'Parqueadero', llenadero: 'Llenadero' }, CUBO: Record<string, string> = { servicios: 'rem-evidencias', parqueadero: 'parq-comprobantes', llenadero: 'llen-comprobantes' };
 const TIEMPO = 75000; // para de tomar trabajos nuevos; el resto sigue en la próxima vuelta
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
@@ -106,9 +106,9 @@ const vuelta = async () => {
     for (const w of t.trabajos) {
       if (Date.now() > fin) break;
       try {
-        const mes = P.mesDe(w), quien = NOMBRE[w.modulo]; let b: Uint8Array, tipo: string, ext: string;
+        const mes = P.carpetaDe(w), quien = NOMBRE[w.modulo]; let b: Uint8Array, tipo: string, ext: string;
         if (w.tipo === 'recibo') { b = await P.recibo(w.datos, t.ajustes || {}); tipo = 'image/png'; ext = 'png'; }
-        else { const f = await bajar(CUBO[w.modulo], w.ruta); b = f.b; ext = w.ruta.split('.').pop()!.toLowerCase(); tipo = ext === 'webp' ? 'image/webp' : 'image/jpeg'; }
+        else { const f = await bajar(w.cubo || CUBO[w.modulo], w.ruta); b = f.b; ext = w.ruta.split('.').pop()!.toLowerCase(); tipo = ext === 'webp' ? 'image/webp' : 'image/jpeg'; }
         const papa = await carpeta(`${RAIZ}/${quien}/${mes}`);
         const nombre = await rpc('drive_nombre', { p_modulo: w.modulo, p_tipo: w.tipo, p_ref: w.ref, p_carpeta: mes, p_base: P.nombre(w), p_ext: ext });
         const x = await subir(b, tipo, nombre, papa, w.drive_id, true);

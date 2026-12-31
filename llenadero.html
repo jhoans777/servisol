@@ -139,6 +139,7 @@
             <button type="button" data-medio="Efectivo">Efectivo</button>
             <button type="button" data-medio="Transferencia">Transferencia</button>
           </div>
+          <div id="venta-foto" hidden></div>
           <div class="total" id="total"></div>
           <div class="valor-otro" id="valor-otro" hidden>
             <label for="valor">Otro valor (COP)</label>
@@ -169,6 +170,7 @@
           <div class="vista__g" id="dia-cuerpo"></div>
         </div>
         <div id="t-saldo"></div>
+        <div id="t-fotos"></div>
         <button type="button" class="btn btn--claro btn--bloque" id="t-revisar" hidden>Consignaciones y saldos</button>
         <div class="kpis" id="turno-kpis"></div>
         <div class="vista__g" id="t-abierto">
@@ -254,6 +256,7 @@
 
       <!-- 4 · REPORTES (informes.js llena solo los resultados: los filtros no se vuelven a pintar) -->
       <section class="vista" data-vista="reportes" aria-label="Reportes" hidden>
+        <div id="rep-fotos"></div>
         <div class="seg seg--pet seg--cuatro" id="rep-partes" role="group" aria-label="Qué ver" hidden>
           <button type="button" data-rep-parte="mes" aria-pressed="true">Mes y reportes</button>
           <button type="button" data-rep-parte="cuentas" aria-pressed="false">Cuentas del mes</button>
@@ -804,6 +807,8 @@
 <script src="js/llenadero/placas.js"></script>
 <script src="js/llenadero/cuenta.js"></script>
 <script src="js/llenadero/soporte.js"></script>
+<script src="js/drive/estado.js"></script>
+<script src="js/llenadero/fotos.js"></script>
 <script src="js/llenadero/pago-viajes.js"></script>
 <script src="js/llenadero/empresas.js"></script>
 <script src="js/llenadero/nuevo-cliente.js"></script>

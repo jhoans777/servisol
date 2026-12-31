@@ -1,4 +1,4 @@
-/* Servisol Group · Google Drive automático: lo que ven Servicios y Parqueadero (jefes).
+/* Servisol Group · Google Drive automático: lo que ven Servicios, Llenadero y Parqueadero (jefes).
    Quien sube y borra es Supabase (función "drive" y SQL 107), sin ninguna página abierta. Aquí solo se muestra cómo va.
    listo(e): ya está subiendo, así que el computador deja de guardar en su carpeta. */
 (function (raiz) {

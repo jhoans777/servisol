@@ -15,7 +15,7 @@
   // "2026-12-22 - C-0045 - Luis - $850.000.webp". Las anuladas no se guardan. Una foto puede servir para el pago y lo que sobró
   const fotos = (h) => {
     const l = [...h.consignaciones.filter((k) => !k.anulado && k.soporte).map((k) => [k.soporte, `${dia(k.creado_en)} - C-${dos(k.numero)} - ${limpiar(k.nombre)} - $${num(k.valor)}`]),
-      ...h.pagos.filter((p) => p.estado === 'activo' && p.soporte).map((p) => [p.soporte, `${p.fecha} - ${p.tipo === 'pago' ? `P-${dos(p.numero)}` : 'Saldo a favor'} - ${limpiar(p.empresa)} - $${num(p.valor)}`])];
+      ...h.pagos.filter((p) => p.estado === 'activo' && p.soporte && !/^drive:/.test(p.soporte)).map((p) => [p.soporte, `${p.fecha} - ${p.tipo === 'pago' ? `P-${dos(p.numero)}` : 'Saldo a favor'} - ${limpiar(p.empresa)} - $${num(p.valor)}`])];
     const rutas = new Set(), nombres = new Set(), out = [];
     for (const [ruta, base] of l) {
       if (rutas.has(ruta)) continue; rutas.add(ruta);

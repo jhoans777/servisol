@@ -18,6 +18,13 @@ test('los nombres son los mismos de la carpeta del computador, con la fecha de C
   }
   assert.equal(P.nombre({ modulo: 'parqueadero', tipo: 'foto', fecha: r.entregado_en, datos: { empresa: 'Transportes: Uno', placa: 'ABC123' } }), 'Transportes Uno - ABC123 - 2026-12');
 });
+test('Llenadero: una carpeta para las transferencias y otra para los pagos de crédito', () => {
+  const w = (datos) => ({ modulo: 'llenadero', tipo: 'foto', fecha: '2026-12-31T17:00:00Z', datos }), v = w({ clase: 'venta', empresa: 'Obras: Norte', placa: 'ABC-123', valor: 64000 });
+  assert.equal(`${P.carpetaDe(v)}/${P.nombre(v)}`, '26-12/Transferencias/31-12 Obras Norte - ABC123 - $ 64.000');
+  const p = w({ clase: 'pago', empresa: 'Obras', numero: 5, valor: 1500000 }), f = w({ clase: 'favor', empresa: 'Obras', valor: 900 });
+  assert.equal(`${P.carpetaDe(p)}/${P.nombre(p)}`, '26-12/Pagos de crédito/31-12 Obras - Pago 5 - $ 1.500.000'); assert.equal(P.nombre(f), '31-12 Obras - Saldo a favor - $ 900');
+  assert.equal(P.carpetaDe({ modulo: 'parqueadero', fecha: r.entregado_en }), P.mesDe({ modulo: 'parqueadero', fecha: r.entregado_en }));
+});
 test('el recibo es un PNG completo, sin la firma registrada, y no se daña con letras raras', async () => {
   for (const [x, a, ancho] of [[r, {}, 32 * 20 + 56], [{ ...r, cliente: '客户 😀 Ñ', observaciones: 'x'.repeat(300) }, { papel_mm: 80, tiquete_ascii: true, tiquete_qr: false }, 42 * 20 + 56]]) {
     const b = Buffer.from(await P.recibo(x, a)); assert.equal(b.subarray(1, 4).toString(), 'PNG'); assert.equal(b.readUInt32BE(16), ancho);

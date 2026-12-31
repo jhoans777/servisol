@@ -4,12 +4,17 @@ const piezas = (TT, QR, L) => {
   const TZ = 'America/Bogota';
   const dia = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: TZ });
   const limpio = (t, largo, si) => String(t ?? '').normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, largo).replace(/[. ]+$/, '') || si;
-  // Los mismos nombres de la carpeta del computador: Servicios «26-12», Parqueadero «2026-12»
-  const mesDe = (w) => (w.modulo === 'servicios' ? dia(w.fecha).slice(2, 7) : dia(w.fecha).slice(0, 7));
+  // Los mismos nombres de la carpeta del computador: Servicios «26-12», Parqueadero «2026-12». Llenadero «26-12», con una carpeta para cada cosa
+  const mesDe = (w) => (w.modulo === 'parqueadero' ? dia(w.fecha).slice(0, 7) : dia(w.fecha).slice(2, 7));
+  const carpetaDe = (w) => mesDe(w) + (w.modulo !== 'llenadero' ? '' : w.datos.clase === 'venta' ? '/Transferencias' : '/Pagos de crédito');
   const nombre = (w) => {
     const d = w.datos;
     if (w.modulo === 'parqueadero') return `${limpio(d.empresa, 80, 'Particular')} - ${limpio(d.placa, 80, '')} - ${mesDe(w)}`;
     const [, m, x] = dia(w.fecha).split('-');
+    if (w.modulo === 'llenadero') {
+      const que = d.clase === 'venta' ? limpio(String(d.placa || '').replace(/-/g, ''), 12, 'Sin placa') : d.clase === 'pago' ? `Pago ${d.numero}` : 'Saldo a favor';
+      return `${x}-${m} ${limpio(d.empresa, 60, 'Particular')} - ${que} - $ ${String(Math.round(Number(d.valor) || 0)).replace(/\B(?=(\d{3})+$)/g, '.')}`;
+    }
     return `${x}-${m} ${limpio(d.cliente, 60, 'Sin nombre')} - No. ${d.numero}${w.tipo === 'foto' ? ' foto' : d.estado === 'anulada' ? ' ANULADO' : ''}`;
   };
 
@@ -46,6 +51,6 @@ const piezas = (TT, QR, L) => {
     if (qr) { const m = QR.matriz(qr), e = Math.floor(lado / m.length), x0 = (W - e * m.length) >> 1, y0 = top + reng.length * L.h + 14; m.forEach((f, j) => f.forEach((si, i) => { if (si) for (let y = 0; y < e; y++) g.fill(15, (y0 + j * e + y) * W + x0 + i * e, (y0 + j * e + y) * W + x0 + (i + 1) * e); })); }
     return png(g, W, H);
   };
-  return { mesDe, nombre, renglones, recibo };
+  return { mesDe, carpetaDe, nombre, renglones, recibo };
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = piezas;

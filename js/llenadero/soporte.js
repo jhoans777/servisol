@@ -1,4 +1,6 @@
-/* Servisol Group · Llenadero: la foto del comprobante de una consignación, de un pago de empresa o de un saldo a favor (supabase/76).
+/* Servisol Group · Llenadero: la foto del comprobante de una consignación, de un pago de empresa, de un saldo a favor (supabase/76)
+   o de una venta por transferencia (supabase/108, con js/llenadero/fotos.js).
+   - La ruta puede empezar por «portal:» (la mandó el cliente) o por «drive:» (ya quedó solo en Google Drive).
    - La foto se achica en el celular antes de subirla y queda en la carpeta privada llen-comprobantes de Supabase.
    - Primero se guarda la consignación o el pago y después la foto: si la señal falla, queda «Falta la foto» y se sube luego.
    - boton() pone «Ver foto» o «Falta la foto»; el toque lo atiende este archivo en cualquier pantalla y, al guardar, avisa con el
@@ -10,8 +12,9 @@ window.LlenSoporte = (() => {
   const IMG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 8"/></svg>';
   let ctx = null; // { sb, avisar }
   const ERR = { FOTO_NO_LEIDA: 'No se pudo leer esa imagen. Tome la foto otra vez o elija otra.', FOTO_NO_VALIDA: 'No se pudo usar esa foto. Tómela otra vez.',
-    FOTO_YA_ESTA: 'Esa foto ya fue revisada: solo un administrador la cambia.', SIN_PERMISO: 'No tiene permiso para poner esta foto.', NO_EXISTE: 'Ese registro ya no existe.' };
-  const mensaje = window.Zona.errores(ERR, { etiqueta: 'Llenadero', instalar: 'Falta instalar en Supabase el archivo 76.', sinRed: 'No hay señal: la foto no subió. Intente de nuevo.' });
+    FOTO_YA_ESTA: 'Esa foto ya fue revisada: solo un administrador la cambia.', SIN_PERMISO: 'No tiene permiso para poner esta foto.', NO_EXISTE: 'Ese registro ya no existe.',
+    FOTO_EN_DRIVE: 'Esa foto ya está guardada en Google Drive y no se cambia.', NO_ES_TRANSFERENCIA: 'Esa venta ya no es por transferencia.' };
+  const mensaje = window.Zona.errores(ERR, { etiqueta: 'Llenadero', instalar: 'Falta instalar en Supabase el archivo 108.', sinRed: 'No hay señal: la foto no subió. Intente de nuevo.' });
 
   // Lado mayor 1400 px, en JPG (igual que en el Parqueadero)
   const reducir = async (file) => {
@@ -53,27 +56,34 @@ window.LlenSoporte = (() => {
         al(b);
       } catch (err) { msg.textContent = mensaje(err); }
     });
-    cont.closest('dialog').addEventListener('close', () => { if (url) URL.revokeObjectURL(url); }, { once: true });
+    cont.closest('dialog')?.addEventListener('close', () => { if (url) URL.revokeObjectURL(url); }, { once: true });
   };
 
-  /* ---------- Subir y dejarla puesta. tipo: 'consignacion' | 'pago' | 'anticipo' ---------- */
+  /* ---------- Subir y dejarla puesta. tipo: 'consignacion' | 'pago' | 'anticipo' | 'venta' ---------- */
   const poner = async (tipo, id, blob) => {
     if (!navigator.onLine) throw new Error('network');
-    const ruta = `${tipo === 'consignacion' ? 'consignaciones' : 'pagos'}/${id}-${Date.now().toString(36)}.${blob.type === 'image/webp' ? 'webp' : 'jpg'}`;
+    const ruta = `${{ consignacion: 'consignaciones', venta: 'ventas' }[tipo] || 'pagos'}/${id}-${Date.now().toString(36)}.${blob.type === 'image/webp' ? 'webp' : 'jpg'}`;
     const { error } = await ctx.sb().storage.from(BALDE).upload(ruta, blob, { contentType: blob.type, upsert: false });
     if (error) { const t = `${error.message || ''} ${error.statusCode || ''}`; throw new Error(/row-level|unauthorized|403/i.test(t) ? 'SIN_PERMISO' : /bucket/i.test(t) ? 'FOTO_NO_VALIDA' : 'network'); }
     await rpc(ctx.sb(), 'llen_poner_soporte', { p_tipo: tipo, p_id: String(id), p_ruta: ruta }, 25000);
     document.dispatchEvent(new CustomEvent('soporte-puesto', { detail: { tipo, id: String(id), ruta } }));
     return ruta;
   };
+  const donde = (ruta) => { const p = /^portal:/.test(ruta), b = ctx.sb().storage.from(p ? 'portal-comprobantes' : BALDE); return [b, p ? ruta.slice(7) : ruta]; };
   const bajar = async (ruta) => {
-    const { data, error } = await ctx.sb().storage.from(BALDE).download(ruta);
+    const [b, r] = donde(ruta), { data, error } = await b.download(r);
     if (error) throw error;
     return data;
   };
 
-  // opcional: en los pagos de crédito la foto no es obligatoria
-  const boton = (tipo, id, ruta, opcional = false) => `<button type="button" class="foto-b${ruta ? '' : opcional ? ' foto-b--opc' : ' foto-b--falta'}" data-soporte="${tipo}" data-id="${esc(id)}" data-ruta="${esc(ruta || '')}"${opcional ? ' data-opcional' : ''}>${ruta ? IMG : CAM}<span>${ruta ? 'Ver foto' : opcional ? 'Poner foto' : 'Falta la foto'}</span></button>`;
+  // opcional: no se marca como faltante, salvo que el servidor la cuente (faltantes: 'pago:5')
+  let faltan = new Set();
+  const boton = (tipo, id, ruta, opc = false) => {
+    if (/^drive:/.test(ruta || '')) return `<span class="foto-b foto-b--solo" title="${esc(ruta.slice(6))}">${IMG}<span>En Drive</span></span>`;
+    const opcional = opc && !faltan.has(`${tipo}:${id}`);
+    return `<button type="button" class="foto-b${ruta ? '' : opcional ? ' foto-b--opc' : ' foto-b--falta'}" data-soporte="${tipo}" data-id="${esc(id)}" data-ruta="${esc(ruta || '')}"${opc ? ' data-opcional' : ''}>${ruta ? IMG : CAM}<span>${ruta ? 'Ver foto' : opcional ? 'Poner foto' : 'Falta la foto'}</span></button>`;
+  };
+  const faltantes = (s) => { faltan = s; $$('[data-soporte][data-opcional]').forEach((b) => { if (!b.dataset.ruta) b.outerHTML = boton(b.dataset.soporte, b.dataset.id, '', true); }); };
 
   /* ---------- Ventana: ver la foto y ponerla o cambiarla ---------- */
   const abrir = async ({ soporte: tipo, id, ruta }) => {
@@ -81,7 +91,7 @@ window.LlenSoporte = (() => {
     if (!d) { d = document.createElement('dialog'); d.id = 'dlg-foto'; d.className = 'dlg dlg--chico'; d.setAttribute('aria-labelledby', 'df-t'); document.body.append(d); d.addEventListener('cancel', (e) => { if ($('[aria-busy="true"]', d)) e.preventDefault(); }); }
     let nueva = null;
     d.innerHTML = `<form class="dlg__caja" novalidate><h2 id="df-t">${ruta ? 'Comprobante' : 'Poner la foto'}</h2>${ruta ? '<div class="foto-g" data-foto-g><p class="vacio">Cargando la foto…</p></div>' : ''}
-      ${ruta ? `<details class="foto-cambiar"><summary>Cambiar la foto</summary>${campo('Foto nueva')}</details>` : campo('Foto del comprobante')}
+      ${/^portal:/.test(ruta) ? '<p class="nota nota--0">La mandó el cliente por el portal.</p>' : ruta ? `<details class="foto-cambiar"><summary>Cambiar la foto</summary>${campo('Foto nueva')}</details>` : campo('Foto del comprobante')}
       <p class="estado" role="alert"></p><div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button><button type="submit" class="btn btn--rojo" hidden>Guardar foto</button></div></form>`;
     const f = $('form', d), b = $('[type=submit]', f), est = $('.estado', f);
     $('[data-cerrar]', f).addEventListener('click', () => d.close());
@@ -94,7 +104,7 @@ window.LlenSoporte = (() => {
     if (!ruta) return;
     const g = $('[data-foto-g]', f);
     try {
-      const { data, error } = await ctx.sb().storage.from(BALDE).createSignedUrl(ruta, 600);
+      const { data, error } = await donde(ruta)[0].createSignedUrl(donde(ruta)[1], 600);
       if (error) throw error;
       g.innerHTML = `<a href="${esc(data.signedUrl)}" target="_blank" rel="noopener"><img src="${esc(data.signedUrl)}" alt="Foto del comprobante"></a>`;
     } catch { g.innerHTML = '<p class="vacio">No se pudo cargar la foto. Revise la señal.</p>'; }
@@ -106,5 +116,5 @@ window.LlenSoporte = (() => {
     // Los botones que ya están en pantalla cambian solos
     document.addEventListener('soporte-puesto', (e) => $$(`[data-soporte="${e.detail.tipo}"]`).forEach((b) => { if (b.dataset.id === e.detail.id) b.outerHTML = boton(e.detail.tipo, e.detail.id, e.detail.ruta, 'opcional' in b.dataset); }));
   };
-  return { iniciar, campo, activar, poner, bajar, boton, mensaje };
+  return { iniciar, campo, activar, poner, bajar, boton, faltantes, mensaje };
 })();

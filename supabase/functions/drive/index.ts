@@ -1,5 +1,5 @@
 // Servisol Group · Edge Function "drive"
-// Sube a Google Drive los recibos y fotos de Servicios y los comprobantes mensuales del Parqueadero, y borra de Supabase las fotos que ya cumplieron su tiempo.
+// Sube a Google Drive los recibos y fotos de Servicios los comprobantes mensuales del Parqueadero y los del Llenadero, y borra de Supabase las fotos que ya cumplieron su tiempo.
 //   salir / volver  (administrador)  conectar la cuenta de Google desde drive.html
 //   ya              (administrador)  subir lo que falte ahora
 //   reloj           (pg_cron, SQL 107)  lo mismo cada 15 minutos, con su clave secreta
@@ -447,12 +447,17 @@ const piezas = (TT, QR, L) => {
   const TZ = 'America/Bogota';
   const dia = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: TZ });
   const limpio = (t, largo, si) => String(t ?? '').normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, largo).replace(/[. ]+$/, '') || si;
-  // Los mismos nombres de la carpeta del computador: Servicios «26-12», Parqueadero «2026-12»
-  const mesDe = (w) => (w.modulo === 'servicios' ? dia(w.fecha).slice(2, 7) : dia(w.fecha).slice(0, 7));
+  // Los mismos nombres de la carpeta del computador: Servicios «26-12», Parqueadero «2026-12». Llenadero «26-12», con una carpeta para cada cosa
+  const mesDe = (w) => (w.modulo === 'parqueadero' ? dia(w.fecha).slice(0, 7) : dia(w.fecha).slice(2, 7));
+  const carpetaDe = (w) => mesDe(w) + (w.modulo !== 'llenadero' ? '' : w.datos.clase === 'venta' ? '/Transferencias' : '/Pagos de crédito');
   const nombre = (w) => {
     const d = w.datos;
     if (w.modulo === 'parqueadero') return `${limpio(d.empresa, 80, 'Particular')} - ${limpio(d.placa, 80, '')} - ${mesDe(w)}`;
     const [, m, x] = dia(w.fecha).split('-');
+    if (w.modulo === 'llenadero') {
+      const que = d.clase === 'venta' ? limpio(String(d.placa || '').replace(/-/g, ''), 12, 'Sin placa') : d.clase === 'pago' ? `Pago ${d.numero}` : 'Saldo a favor';
+      return `${x}-${m} ${limpio(d.empresa, 60, 'Particular')} - ${que} - $ ${String(Math.round(Number(d.valor) || 0)).replace(/\B(?=(\d{3})+$)/g, '.')}`;
+    }
     return `${x}-${m} ${limpio(d.cliente, 60, 'Sin nombre')} - No. ${d.numero}${w.tipo === 'foto' ? ' foto' : d.estado === 'anulada' ? ' ANULADO' : ''}`;
   };
 
@@ -489,7 +494,7 @@ const piezas = (TT, QR, L) => {
     if (qr) { const m = QR.matriz(qr), e = Math.floor(lado / m.length), x0 = (W - e * m.length) >> 1, y0 = top + reng.length * L.h + 14; m.forEach((f, j) => f.forEach((si, i) => { if (si) for (let y = 0; y < e; y++) g.fill(15, (y0 + j * e + y) * W + x0 + i * e, (y0 + j * e + y) * W + x0 + (i + 1) * e); })); }
     return png(g, W, H);
   };
-  return { mesDe, nombre, renglones, recibo };
+  return { mesDe, carpetaDe, nombre, renglones, recibo };
 };
 const P = piezas(ventana.TiqueteTermico, ventana.ServisolQR, LETRAS);
 // ---------- FIN DE LAS PIEZAS ----------
@@ -501,7 +506,7 @@ const CLIENTE = (Deno.env.get('GOOGLE_CLIENT_ID') || '').trim(), SECRETO = (Deno
 const VUELTA = 'https://servisol.com.co/drive.html', PERMISO = 'https://www.googleapis.com/auth/drive.file';
 const RAIZ = 'Comprobantes Servisol', DRIVE = 'https://www.googleapis.com/drive/v3/files', SUBIR = 'https://www.googleapis.com/upload/drive/v3/files';
 const CAMPOS = 'id,name,trashed,size,sha256Checksum', CARPETA = 'application/vnd.google-apps.folder';
-const NOMBRE: Record<string, string> = { servicios: 'Servicios', parqueadero: 'Parqueadero' }, CUBO: Record<string, string> = { servicios: 'rem-evidencias', parqueadero: 'parq-comprobantes' };
+const NOMBRE: Record<string, string> = { servicios: 'Servicios', parqueadero: 'Parqueadero', llenadero: 'Llenadero' }, CUBO: Record<string, string> = { servicios: 'rem-evidencias', parqueadero: 'parq-comprobantes', llenadero: 'llen-comprobantes' };
 const TIEMPO = 75000; // para de tomar trabajos nuevos; el resto sigue en la próxima vuelta
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
@@ -590,9 +595,9 @@ const vuelta = async () => {
     for (const w of t.trabajos) {
       if (Date.now() > fin) break;
       try {
-        const mes = P.mesDe(w), quien = NOMBRE[w.modulo]; let b: Uint8Array, tipo: string, ext: string;
+        const mes = P.carpetaDe(w), quien = NOMBRE[w.modulo]; let b: Uint8Array, tipo: string, ext: string;
         if (w.tipo === 'recibo') { b = await P.recibo(w.datos, t.ajustes || {}); tipo = 'image/png'; ext = 'png'; }
-        else { const f = await bajar(CUBO[w.modulo], w.ruta); b = f.b; ext = w.ruta.split('.').pop()!.toLowerCase(); tipo = ext === 'webp' ? 'image/webp' : 'image/jpeg'; }
+        else { const f = await bajar(w.cubo || CUBO[w.modulo], w.ruta); b = f.b; ext = w.ruta.split('.').pop()!.toLowerCase(); tipo = ext === 'webp' ? 'image/webp' : 'image/jpeg'; }
         const papa = await carpeta(`${RAIZ}/${quien}/${mes}`);
         const nombre = await rpc('drive_nombre', { p_modulo: w.modulo, p_tipo: w.tipo, p_ref: w.ref, p_carpeta: mes, p_base: P.nombre(w), p_ext: ext });
         const x = await subir(b, tipo, nombre, papa, w.drive_id, true);

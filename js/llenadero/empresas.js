@@ -200,7 +200,7 @@ window.LlenEmpresas = (() => {
   const abrirPago = () => {
     if (!det) return;
     const F = window.LlenSoporte, c = $('#pg-foto'); fotoPago = null; idPago = null;
-    c.innerHTML = F.campo('Foto del comprobante <small>(opcional)</small>'); F.activar(c.firstElementChild, (b) => { fotoPago = b; });
+    c.innerHTML = F.campo('Foto del comprobante', 'Si no la tiene ahora, guarde el pago: queda marcado «Falta la foto» para ponerla después.'); F.activar(c.firstElementChild, (b) => { fotoPago = b; });
     fPago.reset(); tipo = 'fechas'; marcadas = new Set(); parte = false; ponerDia('ayer'); decir(fPago, '');
     $('#pg-t').textContent = `Pago de ${det.empresa}`; $('#pg-debe').textContent = soloFavor() ? 'Está al día. Este pago queda como saldo a favor.' : `Debe en total ${plata(det.saldo_pendiente)}${n(det.favor) ? ` y tiene ${plata(det.favor)} a favor` : ''}`; $('#pg-viajes').hidden = soloFavor(); if (soloFavor()) parte = true;
     ['#pg-fecha', '#pg-desde', '#pg-hasta'].forEach((x) => { $(x).max = hoyStr(); }); $('#pg-fecha').value = hoyStr();
@@ -220,9 +220,10 @@ window.LlenEmpresas = (() => {
         p_metodo: $('#pg-metodo').value, p_referencia: $('#pg-ref').value, p_nota: $('#pg-nota').value, p_esperado: esperado, p_valor: parte ? entregaron() : null }, 25000);
       dlgPago.close(); lista = null;
       const texto = g ? `Pago No. ${cifra(g.numero)} guardado por ${plata(g.valor_total)}.${a ? ` Quedan ${plata(a.valor)} a favor.` : ''}` : `Pago guardado: ${plata(a.valor)} a favor.`;
-      abrirDoc(g ? datosPago(g, a) : datosAnticipo(a), foto ? `${texto} Subiendo la foto…` : texto);
+      abrirDoc(g ? datosPago(g, a) : datosAnticipo(a), `${texto} ${foto ? 'Subiendo la foto…' : 'Falta la foto del comprobante.'}`);
+      if (!foto) window.LlenFotos.cargar(true);
       if (foto) { const mio = doc, listo = (t) => { if (doc === mio) $('#do-listo').textContent = `${texto} ${t}`; };
-        window.LlenSoporte.poner(g ? 'pago' : 'anticipo', g ? g.id : a.id, foto).then(() => listo('Foto guardada.'), (e) => { listo('La foto no subió: póngala desde el historial.'); ctx.avisar(`El pago sí quedó guardado. ${window.LlenSoporte.mensaje(e)}`, 'mal'); }); }
+        window.LlenSoporte.poner(g ? 'pago' : 'anticipo', g ? g.id : a.id, foto).then(() => listo('Foto guardada.'), (e) => { window.LlenFotos.cargar(true); listo('La foto no subió: póngala desde el historial.'); ctx.avisar(`El pago sí quedó guardado. ${window.LlenSoporte.mensaje(e)}`, 'mal'); }); }
       if (abierta === cual) cargarDetalle();
     } catch (err) {
       const t = mensaje(err), red = /fetch|network|timeout|abort/i.test(String(err?.message));

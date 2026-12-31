@@ -74,3 +74,11 @@
 /* Guía */
 .guia h3{margin:18px 0 6px;font-size:16px}
 .guia ol{display:grid;gap:8px;margin:0;padding-left:22px;font-size:14.5px;line-height:1.45}
+/* Fotos de las transferencias (fotos.js) */
+.foto-b--solo{cursor:default}
+[data-foto-venta]:empty{display:none}
+#venta-foto .foto-c__b label{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:1 1 130px;margin:0;color:var(--tinta);font-size:13.5px;cursor:pointer}
+.fotos-f summary{cursor:pointer;font-weight:700;color:var(--amb);min-height:28px}
+.fotos-f .lista{margin-top:10px}
+#t-despachos .fila__acc{flex-wrap:wrap;max-width:100%}
+@media (max-width:480px){#t-despachos .fila__acc{gap:6px}#t-despachos .fila__acc .foto-b,#t-despachos .fila__acc .rem-btn{padding:0 7px;gap:4px;font-size:12.5px}}

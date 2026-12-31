@@ -369,7 +369,7 @@
       });
       if (cambio && await cargar()) { cajaEn = anulados.en = 0; } // la caja se vuelve a pedir de una vez, sin esperar 20 s
       if (cambio) { construir(); pintar(); }
-    })().catch((e) => console.warn('[Llenadero] envío:', e)).finally(() => { vaciando = null; estadoRed(); if (otra) { otra = false; if (!caida && !vencida) vaciar(); } });
+    })().catch((e) => console.warn('[Llenadero] envío:', e)).finally(() => { vaciando = null; estadoRed(); LlenFotos.subir(); if (otra) { otra = false; if (!caida && !vencida) vaciar(); } });
     return vaciando;
   };
   const estadoRed = () => {
@@ -428,7 +428,8 @@
     $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#pestanas-arriba').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
     $('#red').addEventListener('click', () => { vaciar(); if (extra.listo) cargarClientes(true); if (vista === 'placas') LlenPlacas.alAbrir(); if (vista === 'reportes') LlenInformes.alAbrir(); cargar(true).then((ok) => { if (ok) { construir(); pintar(); avisar('Datos actualizados.'); } }); });
-    Z.menuCuenta(); window.Firma?.iniciar(sb, yo); LlenSoporte.iniciar({ sb: () => sb, avisar }); eventosGuia();
+    Z.menuCuenta(); window.Firma?.iniciar(sb, yo); LlenSoporte.iniciar({ sb: () => sb, avisar });
+    LlenFotos.iniciar({ sb: () => sb, avisar, jefe: () => esAdmin, admin: () => yo.rol === 'admin', turno: () => S?.turno?.id, enCola: (id) => cola().some((o) => o.t === 'desp' && o.d.id === id) }); eventosGuia();
     eventosDespacho(); eventosTurno(); eventosPlacas(); eventosReportes(); eventosCierreDia();
   };
 
@@ -440,7 +441,7 @@
     $('#cab-titulo').textContent = TITULOS[v];
     $('#medidor').hidden = v === 'placas' || v === 'reportes';
     if (v === 'placas') LlenPlacas.alAbrir();
-    if (v === 'reportes') LlenInformes.alAbrir();
+    if (v === 'reportes') { LlenInformes.alAbrir(); if (esAdmin) LlenFotos.cargar(); }
     pintar();
     window.scrollTo(0, 0);
   };
@@ -648,6 +649,7 @@
       if (b.dataset.modo === 'Crédito') { b.disabled = !credito; b.title = credito ? '' : 'Esta placa no está autorizada para crédito'; }
     });
     $('#medios').hidden = ui.modo !== 'Contado';
+    LlenFotos.mostrar(ui.modo === 'Contado' && ui.medio === 'Transferencia' && !viaje && !ui.editId);
     $$('[data-medio]').forEach((b) => b.setAttribute('aria-pressed', String(ui.medio === b.dataset.medio)));
     const tarifa = c.m ? Math.round(c.auto / c.m) : 0, aCredito = credito && modoDe(p) === 'Crédito', pactado = aCredito ? LlenPrecios.deEmpresa(S.precios, p.empresa) : null;
     // A crédito, el empleado cobra siempre el precio de la empresa
@@ -671,7 +673,7 @@
   // Tras guardar: la remisión del último despacho, a la mano
   const ultimoHtml = () => {
     const d = !ui.editId && ui.ultimo && S.disp.find((x) => x.id === ui.ultimo);
-    return d ? `<div class="alerta alerta--info ultimo"><span>Guardado: <b>${esc(d.placa)}</b> · ${d.m3} m³ · ${d.entrega ? `servicio a ${esc(d.ec)}` : plata(d.valor)}</span>${d.entrega ? '' : `<button type="button" class="btn btn--pet btn--chico" data-rem="${esc(d.id)}">${ic('impresora')}<span>Generar factura</span></button>`}</div>` : '';
+    return d ? `<div class="alerta alerta--info ultimo"><span>Guardado: <b>${esc(d.placa)}</b> · ${d.m3} m³ · ${d.entrega ? `servicio a ${esc(d.ec)}` : plata(d.valor)}</span>${d.entrega ? '' : `<button type="button" class="btn btn--pet btn--chico" data-rem="${esc(d.id)}">${ic('impresora')}<span>Generar factura</span></button>${LlenFotos.boton(d)}`}</div>` : '';
   };
 
   const limpiarFormulario = () => {
@@ -707,9 +709,10 @@
     if (!viaje && empTxt && empTxt !== 'Particular' && !(p && empTxt === p.empresa) && S.nombres[placa] !== empTxt) ops.push({ t: 'nombre', placa, nombre: empTxt });
     const editando = !!viejo;
     ui.ultimo = d.id;
+    const conFoto = !editando && LlenFotos.tomar(d), sinFoto = !editando && !conFoto && d.medio === 'Transferencia';
     limpiarFormulario();
     encolar(...ops);
-    avisar(editando ? 'Despacho corregido.' : `${viaje ? 'Carga para el servicio guardada' : 'Despacho guardado'}: ${c.m} m³${navigator.onLine ? '' : ' (se sube cuando vuelva la señal)'}`, 'ok');
+    avisar(editando ? 'Despacho corregido.' : `${viaje ? 'Carga para el servicio guardada' : 'Despacho guardado'}: ${c.m} m³${navigator.onLine ? '' : ' (se sube cuando vuelva la señal)'}${sinFoto ? '. Falta la foto del comprobante' : conFoto && !navigator.onLine ? '. No cierre la página hasta que suba la foto' : ''}`, 'ok');
     if (editando) irA('turno'); else { window.scrollTo({ top: 0, behavior: 'smooth' }); }
     return d.id;
   };
@@ -818,7 +821,7 @@
     <div class="fila"><span class="chapa">${esc(d.placa)}</span>
       <div class="fila__d"><b>${esc(d.ec || d.emp)}</b><small>${hora(d.ts)} · ${esc(d.operador)}${d.vale ? ' · ' + esc(d.vale) : ''}${d.porAdmin ? ' · administración' : ''}${d.pend ? ' · <span class="pendiente">por subir</span>' : ''}</small></div>
       <div class="fila__v"><b>${d.m3} m³</b>${badgePago(d)}</div>
-      ${acciones ? `<div class="fila__acc">${botonRem(d)}${acciones === 'factura' ? '' : `<button type="button" data-editar="${esc(d.id)}" aria-label="Corregir">${ic('lapiz')}</button><button type="button" class="borrar" data-borrar="${esc(d.id)}" aria-label="Anular" title="Anular">${ic('basura')}</button>`}</div>` : ''}
+      ${acciones ? `<div class="fila__acc">${LlenFotos.boton(d)}${botonRem(d)}${acciones === 'factura' ? '' : `<button type="button" data-editar="${esc(d.id)}" aria-label="Corregir">${ic('lapiz')}</button><button type="button" class="borrar" data-borrar="${esc(d.id)}" aria-label="Anular" title="Anular">${ic('basura')}</button>`}</div>` : ''}
     </div>`;
 
   const cuadreHtml = (st) => {
@@ -830,7 +833,7 @@
   };
 
   const pintarTurno = () => {
-    LlenInformes.pintarTurno(); LlenCierreDia.pintar();
+    LlenInformes.pintarTurno(); LlenCierreDia.pintar(); if (vista === 'turno' && !esAdmin) LlenFotos.cargar();
     const registra = puede(), conCaja = !!S.turno && !S.turno.admin, mio = !!S.turno?.mio;
     pintarSaldo();
     $('#t-abierto').hidden = !S.turno; $('#turno-kpis').hidden = !S.turno;

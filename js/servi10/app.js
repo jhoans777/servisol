@@ -606,11 +606,16 @@
     const t = turnos.find((x) => x.id === c.turno_id);
     return { txt: t ? t.codigo : '?', st: `--c:${t ? t.color : '#999'};--tx:${t ? t.tx : '#fff'}` };
   };
+  // En el cuadro solo se pintan estas; incapacidad, permiso y no remunerado se registran desde Personal
+  const NOV_PINCEL = ['DES', 'VAC'];
+  // Horario corto para los botones: 4am–1pm; el partido va en dos renglones
+  const horaCorta = (h) => { const [a, m] = h.split(':').map(Number); return `${a % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''}${a % 24 < 12 ? 'am' : 'pm'}`; };
+  const tramosCortos = (l) => l.map((x) => `${horaCorta(x.desde)}–${horaCorta(x.hasta)}`).join('\n');
   const pintarPincel = () => {
     const act = turnos.filter((t) => t.activo);
-    const boton = (val, cod, titulo, st) => `<button type="button" role="radio" aria-checked="${pincelSel === val}" data-pincel="${esc(val)}" style="${st}" title="${esc(titulo)}"><b>${esc(cod)}</b><small>${esc(titulo)}</small></button>`;
-    $('#pincel').innerHTML = act.map((t) => boton(t.id, t.codigo, textoTramos(t.tramos), `--c:${t.color};--tx:${t.tx}`)).join('')
-      + Object.entries(NOVEDADES).map(([k, n]) => boton(k, k, n.t, `--c:${n.c};--tx:${n.tx}`)).join('')
+    const boton = (val, cod, titulo, st, corto = titulo) => `<button type="button" role="radio" aria-checked="${pincelSel === val}" data-pincel="${esc(val)}" style="${st}" title="${esc(titulo)}"><b>${esc(cod)}</b><small>${esc(corto)}</small></button>`;
+    $('#pincel').innerHTML = act.map((t) => boton(t.id, t.codigo, textoTramos(t.tramos), `--c:${t.color};--tx:${t.tx}`, tramosCortos(t.tramos))).join('')
+      + NOV_PINCEL.map((k) => boton(k, k, NOVEDADES[k].t, `--c:${NOVEDADES[k].c};--tx:${NOVEDADES[k].tx}`)).join('')
       + boton('', '⌫', 'Borrar', '--c:var(--sup);--tx:var(--tinta)');
     const s = pincelSel === null ? null : pincelSel === '' ? 'Borrar' : NOVEDADES[pincelSel]?.t || ('Turno ' + (turnos.find((t) => t.id === pincelSel)?.codigo || ''));
     $('#pincel-ayuda').textContent = s ? `Pintando: ${s}. Toque las casillas (en computador puede arrastrar).` : 'Elija un turno o una novedad y toque las casillas del cuadro.';
@@ -651,7 +656,8 @@
     $('[data-auto]').hidden = cerrada();
     $('#cuadro').classList.toggle('bloqueado', cerrada());
     if (cerrada()) $('#q-avisos').innerHTML = `<div class="n-cerrada"><b>Quincena cerrada</b><span>La nómina de esta quincena ya se cerró: el cuadro no se puede cambiar.</span></div>`;
-    $('#leyenda').innerHTML = Object.entries(NOVEDADES).map(([k, n]) => `<span><i style="--c:${n.c};--tx:${n.tx}">${k}</i>${n.t}</span>`).join('')
+    const puestas = new Set(lista.flatMap((b) => dias.map((f) => celdas[llave(b.id, f)]?.novedad)));
+    $('#leyenda').innerHTML = Object.entries(NOVEDADES).filter(([k]) => NOV_PINCEL.includes(k) || puestas.has(k)).map(([k, n]) => `<span><i style="--c:${n.c};--tx:${n.tx}">${k}</i>${n.t}</span>`).join('')
       + '<span><i class="lf">F</i>Festivo</span><span><i class="ld"></i>Domingo o festivo</span>';
   };
   const nomTurno = (c) => 'Turno ' + (turnos.find((t) => t.id === c.turno_id)?.codigo || '?');
@@ -1489,8 +1495,8 @@
      - Incapacidad: 2/3 del día, nunca menos del mínimo diario. Vacaciones y permisos: día completo.
      - Auxilio de transporte: por los días trabajados (no en vacaciones ni incapacidad), si gana hasta 2 mínimos.
      - Hora ordinaria = salario / (jornada semanal × 30 / 6). Con 42 h son 210 horas al mes.
-     - Horas extra: por semana de lunes a domingo, lo que pase de la jornada semanal. La semana se paga
-       en la quincena donde cae su domingo.
+     - Horas extra: solo lo que pase de 105 horas en la quincena (decisión del usuario, 2026-12-31; antes era por
+       semana, lo que pasara de la jornada semanal). Son las últimas horas trabajadas de la quincena.
      - Recargo nocturno sobre las horas ordinarias de noche; dominical o festivo sobre toda hora en esos días.
      - Salud y pensión sobre lo devengado sin el auxilio de transporte.
      El gerente se liquida igual, pero sin horas: ni recargos ni extras. De sus casillas solo cuentan las ausencias. */
@@ -1518,25 +1524,13 @@
     const inc = Math.min(n.INC, pagados), vac = Math.min(n.VAC, pagados - inc);
     const trabajo = pagados - inc - vac;
 
-    // Horas: extra por semana (lunes a domingo) cuyo domingo cae en la quincena
-    const jornada = Number(v.jornada_semanal), extra = new Set(), h = { total: 0, noc: 0, df: 0, exD: 0, exN: 0, nocYa: 0 };
-    dias.filter((f) => diaSem(f) === 0).forEach((dom) => {
-      let acum = 0;
-      for (let i = 6; i >= 0; i--) {
-        const f = sumarDias(dom, -i);
-        if ((b.fecha_ingreso && f < b.fecha_ingreso) || (b.retiro && f > b.retiro)) continue; // la semana puede empezar en la quincena anterior
-        const c = casilla(f); if (!c?.tramos) continue;
-        pedazos(c).forEach((p, k) => { acum += 0.25; if (acum > jornada + 1e-9) extra.add(f + '|' + k); });
-      }
-    });
-    const revisar = new Set(reales); extra.forEach((k) => revisar.add(k.split('|')[0]));
-    revisar.forEach((f) => {
+    // Horas de la quincena en orden: desde que se completan las 105, son extra
+    const tope = window.S10Asignar.MAX_HORAS, h = { total: 0, noc: 0, df: 0, exD: 0, exN: 0 };
+    reales.forEach((f) => {
       const c = casilla(f); if (!c?.tramos) return;
-      const enQ = f >= desde && f <= hasta;
-      pedazos(c).forEach((p, k) => {
-        const ex = extra.has(f + '|' + k);
-        if (enQ) { h.total += 0.25; if (p.df) h.df += 0.25; if (p.noc && !ex) h.noc += 0.25; }
-        if (ex) { if (p.noc) h.exN += 0.25; else h.exD += 0.25; if (!enQ && p.noc) h.nocYa += 0.25; } // nocYa: su recargo nocturno ya se pagó en la quincena anterior
+      pedazos(c).forEach((p) => {
+        h.total += 0.25; if (p.df) h.df += 0.25;
+        if (h.total > tope + 1e-9) { if (p.noc) h.exN += 0.25; else h.exD += 0.25; } else if (p.noc) h.noc += 0.25;
       });
     });
 
@@ -1548,7 +1542,7 @@
       rec_noc: peso(h.noc * horaVal * pct('recargo_nocturno')),
       rec_df: peso(h.df * horaVal * pct('dominical')),
       ex_d: peso(h.exD * horaVal * (1 + pct('extra_diurna'))),
-      ex_n: peso(h.exN * horaVal * (1 + pct('extra_nocturna')) - h.nocYa * horaVal * pct('recargo_nocturno')),
+      ex_n: peso(h.exN * horaVal * (1 + pct('extra_nocturna'))),
       aux: b.auxilio_transporte && S <= 2 * Number(v.smmlv) ? peso(Number(v.aux_transporte) / 30 * trabajo) : 0,
       hora: horaVal,
     };
@@ -1595,8 +1589,6 @@
       const sinSal = ls.filter((r) => !r.salario).map((r) => esc(r.nombre));
       if (sinSal.length) av.push(`Sin salario en la ficha: <b>${sinSal.join(', ')}</b>.`);
       if (pendientes.size) av.push('Hay casillas del cuadro sin guardar todavía.');
-      const finQ = dias[dias.length - 1];
-      if (diaSem(finQ) !== 0) av.push(`La semana que termina después del ${+finQ.slice(8)} paga sus horas extra en la próxima quincena.`);
     }
     $('#n-avisos').innerHTML = av.length ? `<div class="cuadre cuadre--amb"><div><b>Antes de cerrar</b>${av.map((x) => `<p>${x}</p>`).join('')}</div></div>` : '';
     $('#nomina').innerHTML = ls.map((r) => `<button type="button" class="fila fila--btn" data-nom="${esc(r.bombero_id)}">

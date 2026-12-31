@@ -156,11 +156,11 @@ html[data-tema="oscuro"] .turno__d small.noc{background:#000;box-shadow:inset 0 
 .q-acc{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .q-guardado{font-size:12.5px;font-weight:600;color:var(--tinta-suave)}
 .q-guardado.mal{color:var(--mal)}
-.pincel{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:thin}
-.pincel button{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:64px;height:58px;padding:4px 8px;border:0;border-radius:12px;
+.pincel{display:grid;grid-template-columns:repeat(auto-fit,minmax(58px,1fr));gap:6px;padding:2px 2px 6px} /* todos a la vista, sin correr la barra */
+.pincel button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:0;height:46px;padding:2px 3px;border:0;border-radius:10px;
   background:var(--c);color:var(--tx);box-shadow:inset 0 0 0 1px rgba(0,0,0,.1);transition:transform 160ms var(--ease-out),box-shadow 150ms ease}
-.pincel button b{font:800 22px/1 "Barlow Condensed",sans-serif}
-.pincel button small{font-size:10px;font-weight:600;opacity:.9;white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.pincel button b{font:800 17px/1 "Barlow Condensed",sans-serif}
+.pincel button small{font:600 12px/1 "Barlow Condensed",sans-serif;opacity:.95;white-space:pre;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .pincel button:active{transform:scale(.95)}
 .pincel button[aria-checked="true"]{box-shadow:0 0 0 3px var(--sup),0 0 0 6px var(--s10-negro);transform:translateY(-2px)}
 html[data-tema="oscuro"] .pincel button[aria-checked="true"]{box-shadow:0 0 0 3px var(--sup),0 0 0 6px #fff}

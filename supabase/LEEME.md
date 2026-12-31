@@ -779,3 +779,10 @@ Pegue `106-servicios-fotos-viejas.sql` en **SQL Editor → New query**, dele **R
 - La pone quien hizo la venta, el gerente o el administrador. La de los pagos de crédito, solo gerente y administrador. En Reportes sale cuántas faltan.
 - En Drive quedan en `Llenadero/AA-MM/Transferencias` y `Llenadero/AA-MM/Pagos de crédito`. Al mes se borra solo la foto de Supabase, si Drive la tiene igual. Las que mandó el cliente por el portal van a Drive, pero no se borran.
 - Si vuelve a correr el 76 o el 107, corra otra vez el 108.
+
+### Servi 10: dominical y festivo nocturno (109)
+1. Pegue `109-servi10-dominical-nocturno.sql` en **SQL Editor → New query**, dele **Run** y revise que las 2 filas digan `true`. Se puede repetir y no cambia turnos ni quincenas cerradas.
+2. Publique la página.
+- El valor es el **total** de la hora (215 % = el 100 % del sueldo más 115 % de recargo). Se cambia en Servi 10 → Parámetros.
+- La hora extra nocturna ya no se usa: toda hora extra se paga con el mismo porcentaje y, si es de noche, con su recargo nocturno.
+- Si vuelve a correr el 34, corra otra vez el 109.

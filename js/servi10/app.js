@@ -51,6 +51,7 @@
     TRAMOS_NO_VALIDOS: 'Revise las horas: cada tramo necesita hora de entrada y de salida distintas.',
     TURNO_MUY_LARGO: 'Un turno no puede pasar de 16 horas.',
     FALTA_FECHA: 'Elija desde qué fecha valen estos valores.',
+    DOMINICAL_NOCTURNO: 'El dominical nocturno es el valor total de la hora: debe estar entre 100 y 400 %.',
     HORA_NO_VALIDA: 'Revise las horas del horario nocturno (0 a 23).',
     PORCENTAJE_NO_VALIDO: 'Revise los porcentajes: números de hasta 3 cifras, con 2 decimales como máximo.',
     VALOR_FUERA_DE_RANGO: 'Algún valor está fuera de lo permitido. Revise los números.',
@@ -361,6 +362,8 @@
      VALORES DE NÓMINA
      ========================================================= */
   const pctTxt = (n) => numH(n) + ' %';
+  // Hora nocturna de domingo o festivo: valor TOTAL de la hora (215 % = 100 % que ya va en el sueldo + 115 % de recargo)
+  const domNoc = (v) => Number(v.dominical_nocturno ?? 215);
   const pintarValores = () => {
     const v = vigentes();
     if (!cargado) { $('#vigentes').innerHTML = '<p class="vacio">Cargando…</p>'; $('#historial').innerHTML = ''; return; }
@@ -374,8 +377,8 @@
         <div class="valor"><small>Horario nocturno</small><b>${hora12(v.nocturno_desde + ':00')} – ${hora12(v.nocturno_hasta + ':00')}</b></div>
         <div class="valor valor--rojo"><small>Recargo nocturno</small><b>${pctTxt(v.recargo_nocturno)}</b></div>
         <div class="valor valor--rojo"><small>Dominical y festivo</small><b>${pctTxt(v.dominical)}</b></div>
-        <div class="valor"><small>Hora extra diurna</small><b>${pctTxt(v.extra_diurna)}</b></div>
-        <div class="valor"><small>Hora extra nocturna</small><b>${pctTxt(v.extra_nocturna)}</b></div>
+        <div class="valor valor--rojo"><small>Dominical nocturno (total)</small><b>${pctTxt(domNoc(v))}</b></div>
+        <div class="valor"><small>Hora extra</small><b>${pctTxt(v.extra_diurna)}</b></div>
         <div class="valor"><small>Salud (descuento)</small><b>${pctTxt(v.salud)}</b></div>
         <div class="valor"><small>Pensión (descuento)</small><b>${pctTxt(v.pension)}</b></div>
       </div>
@@ -383,7 +386,7 @@
       ${prox ? `<div class="alerta alerta--info prox">Ya hay valores nuevos programados desde el <b>${fechaTxt(prox.desde)}</b>.</div>` : ''}`;
     $('#historial').innerHTML = valores.map((x) => `<button type="button" class="fila fila--btn hist" data-valores="${esc(x.desde)}">
       <span class="fila__d"><b>Desde el ${fechaTxt(x.desde)}${x === v ? '<span class="badge badge--ok">Vigente</span>' : x.desde > hoy ? '<span class="badge badge--co">Programado</span>' : ''}</b>
-        <small>Mínimo ${plata(x.smmlv)} · Jornada ${numH(x.jornada_semanal)} h · Nocturno ${pctTxt(x.recargo_nocturno)} · Dominical ${pctTxt(x.dominical)}${x.nota ? ' · ' + esc(x.nota) : ''}</small></span>
+        <small>Mínimo ${plata(x.smmlv)} · Jornada ${numH(x.jornada_semanal)} h · Nocturno ${pctTxt(x.recargo_nocturno)} · Dominical ${pctTxt(x.dominical)} · Dominical nocturno ${pctTxt(domNoc(x))}${x.nota ? ' · ' + esc(x.nota) : ''}</small></span>
       ${ic('flecha')}</button>`).join('');
   };
   const fechaTxt = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -408,9 +411,10 @@
       <div class="g2">
         ${pct('v-noc', 'Recargo nocturno', 'recargo_nocturno')}
         ${pct('v-dom', 'Dominical y festivo', 'dominical')}
-        ${pct('v-ed', 'Hora extra diurna', 'extra_diurna')}
-        ${pct('v-en', 'Hora extra nocturna', 'extra_nocturna')}
+        <div><label for="v-dn">Dominical nocturno (total)</label><div class="pct"><input id="v-dn" class="campo" inputmode="decimal" value="${esc(numH(domNoc(x)))}" data-pct></div></div>
+        ${pct('v-ed', 'Hora extra', 'extra_diurna')}
       </div>
+      <p class="ayuda">El dominical nocturno es el valor completo de la hora: 215 % es el 100 % que ya va en el sueldo más 115 % de recargo. Reemplaza al nocturno y al dominical en esas horas, no se suma.</p>
       <h3 class="sec">Descuentos al bombero</h3>
       <div class="g2">
         ${pct('v-salud', 'Salud', 'salud')}
@@ -422,10 +426,12 @@
       const v = (id) => $(id, g).value.trim();
       const desde = editar ? base.desde : v('#v-desde');
       if (!desde) throw new Error('FALTA_FECHA');
+      const dn = Number(v('#v-dn').replace(',', '.'));
+      if (!(dn >= 100 && dn <= 400)) throw new Error('DOMINICAL_NOCTURNO');
       await rpc('s10_guardar_parametros', { p: {
         desde, smmlv: soloNum(v('#v-smmlv')), aux_transporte: soloNum(v('#v-aux')), jornada_semanal: v('#v-jornada'),
         nocturno_desde: v('#v-nd'), nocturno_hasta: v('#v-nh'), recargo_nocturno: v('#v-noc'), dominical: v('#v-dom'),
-        extra_diurna: v('#v-ed'), extra_nocturna: v('#v-en'), salud: v('#v-salud'), pension: v('#v-pension'), nota: v('#v-nota'),
+        extra_diurna: v('#v-ed'), extra_nocturna: x.extra_nocturna ?? 75 /* ya no se usa; la base lo pide */, dominical_nocturno: dn, salud: v('#v-salud'), pension: v('#v-pension'), nota: v('#v-nota'),
       } });
       await cargar();
       avisar('Valores guardados.', 'ok');
@@ -1497,7 +1503,10 @@
      - Hora ordinaria = salario / (jornada semanal × 30 / 6). Con 42 h son 210 horas al mes.
      - Horas extra: solo lo que pase de 105 horas en la quincena (decisión del usuario, 2026-12-31; antes era por
        semana, lo que pasara de la jornada semanal). Son las últimas horas trabajadas de la quincena.
-     - Recargo nocturno sobre las horas ordinarias de noche; dominical o festivo sobre toda hora en esos días.
+       Se pagan todas con el mismo porcentaje; si son de noche llevan además su recargo nocturno (usuario, 2026-12-31:
+       ya no hay hora extra nocturna).
+     - Cada hora lleva un solo recargo: nocturno, dominical o festivo, o dominical nocturno (domingo o festivo de noche).
+       El dominical nocturno se guarda como valor total de la hora (215 %): se paga lo que pasa de 100, que ya va en el sueldo.
      - Salud y pensión sobre lo devengado sin el auxilio de transporte.
      El gerente se liquida igual, pero sin horas: ni recargos ni extras. De sus casillas solo cuentan las ausencias. */
   const liquidar = (b) => {
@@ -1525,28 +1534,28 @@
     const trabajo = pagados - inc - vac;
 
     // Horas de la quincena en orden: desde que se completan las 105, son extra
-    const tope = window.S10Asignar.MAX_HORAS, h = { total: 0, noc: 0, df: 0, exD: 0, exN: 0 };
+    const tope = window.S10Asignar.MAX_HORAS, h = { total: 0, noc: 0, df: 0, dn: 0, ex: 0 };
     reales.forEach((f) => {
       const c = casilla(f); if (!c?.tramos) return;
       pedazos(c).forEach((p) => {
-        h.total += 0.25; if (p.df) h.df += 0.25;
-        if (h.total > tope + 1e-9) { if (p.noc) h.exN += 0.25; else h.exD += 0.25; } else if (p.noc) h.noc += 0.25;
+        h.total += 0.25; if (h.total > tope + 1e-9) h.ex += 0.25;
+        if (p.df && p.noc) h.dn += 0.25; else if (p.df) h.df += 0.25; else if (p.noc) h.noc += 0.25;
       });
     });
 
     const r = {
       bombero_id: b.id, tipo: b.tipo || 'bombero', nombre: b.nombre, cedula: b.cedula, cargo: b.cargo, medio_pago: b.medio_pago, numero_cuenta: b.numero_cuenta,
       salario: S, dias: pagados, dias_trabajo: trabajo, vac, inc, nr: n.NR, per: n.PER, des: n.DES, turnos: n.turnos, vacias: n.vacias,
-      horas: h.total, h_noc: h.noc, h_df: h.df, h_ex_d: h.exD, h_ex_n: h.exN,
+      horas: h.total, h_noc: h.noc, h_df: h.df, h_dn: h.dn, h_ex_d: h.ex,
       sueldo: peso(diaVal * trabajo), vacaciones: peso(diaVal * vac), incapacidad: peso(diaInc * inc),
       rec_noc: peso(h.noc * horaVal * pct('recargo_nocturno')),
       rec_df: peso(h.df * horaVal * pct('dominical')),
-      ex_d: peso(h.exD * horaVal * (1 + pct('extra_diurna'))),
-      ex_n: peso(h.exN * horaVal * (1 + pct('extra_nocturna'))),
+      rec_dn: peso(h.dn * horaVal * (domNoc(v) / 100 - 1)),
+      ex_d: peso(h.ex * horaVal * (1 + pct('extra_diurna'))),
       aux: b.auxilio_transporte && S <= 2 * Number(v.smmlv) ? peso(Number(v.aux_transporte) / 30 * trabajo) : 0,
       hora: horaVal,
     };
-    r.devengado = r.sueldo + r.vacaciones + r.incapacidad + r.rec_noc + r.rec_df + r.ex_d + r.ex_n;
+    r.devengado = r.sueldo + r.vacaciones + r.incapacidad + r.rec_noc + r.rec_df + r.rec_dn + r.ex_d;
     r.salud = peso(r.devengado * pct('salud'));
     r.pension = peso(r.devengado * pct('pension'));
     r.novedades = nomNov.filter((x) => x.bombero_id === b.id).map((x) => ({ id: x.id, tipo: x.tipo, concepto: x.concepto, valor: Number(x.valor) }));
@@ -1580,7 +1589,7 @@
     $('#n-kpis').innerHTML = `
       <div class="kpi kpi--rojo"><small>Total a pagar</small><b>${plata(tot('neto'))}</b><em>${plural(ls.length, 'empleado', 'empleados')}</em></div>
       <div class="kpi kpi--os"><small>Devengado</small><b>${plata(tot('devengado'))}</b><em>+ ${plata(tot('aux'))} de auxilio</em></div>
-      <div class="kpi"><small>Recargos y extras</small><b>${plata(tot('rec_noc') + tot('rec_df') + tot('ex_d') + tot('ex_n'))}</b><em>${numH(tot('h_ex_d') + tot('h_ex_n'))} h extra</em></div>
+      <div class="kpi"><small>Recargos y extras</small><b>${plata(tot('rec_noc') + tot('rec_df') + tot('rec_dn') + tot('ex_d'))}</b><em>${numH(tot('h_ex_d'))} h extra</em></div>
       <div class="kpi"><small>Descuentos</small><b>${plata(tot('total_desc'))}</b><em>salud, pensión y otros</em></div>`;
     const av = [];
     if (!cer) {
@@ -1593,7 +1602,7 @@
     $('#n-avisos').innerHTML = av.length ? `<div class="cuadre cuadre--amb"><div><b>Antes de cerrar</b>${av.map((x) => `<p>${x}</p>`).join('')}</div></div>` : '';
     $('#nomina').innerHTML = ls.map((r) => `<button type="button" class="fila fila--btn" data-nom="${esc(r.bombero_id)}">
         <span class="av-b${esGerente(r) ? ' av-b--g' : ''}" aria-hidden="true">${esc((r.nombre.trim()[0] || '?').toUpperCase())}</span>
-        <span class="fila__d"><b>${esc(r.nombre)}</b><small>${esGerente(r) ? 'Gerente · ' : ''}${plural(r.dias, 'día', 'días')}${esGerente(r) ? '' : ` · ${numH(r.horas)} h`}${r.h_ex_d + r.h_ex_n ? ` · ${numH(r.h_ex_d + r.h_ex_n)} extra` : ''}${r.h_df ? ` · ${numH(r.h_df)} dom/fest` : ''}${r.otros_desc ? ' · descuentos ' + plata(r.otros_desc) : ''}</small></span>
+        <span class="fila__d"><b>${esc(r.nombre)}</b><small>${esGerente(r) ? 'Gerente · ' : ''}${plural(r.dias, 'día', 'días')}${esGerente(r) ? '' : ` · ${numH(r.horas)} h`}${r.h_ex_d ? ` · ${numH(r.h_ex_d)} extra` : ''}${r.h_df + r.h_dn ? ` · ${numH(r.h_df + r.h_dn)} dom/fest` : ''}${r.otros_desc ? ' · descuentos ' + plata(r.otros_desc) : ''}</small></span>
         <span class="fila__v"><b>${plata(r.neto)}</b><small>${esc(r.medio_pago || '')}</small></span>
         ${ic('flecha')}</button>`).join('') || '<p class="vacio">No hay empleados en esta quincena.</p>';
   };
@@ -1606,8 +1615,8 @@
     add('Incapacidad', plural(r.inc, 'día', 'días'), r.incapacidad);
     add('Recargo nocturno', numH(r.h_noc) + ' h', r.rec_noc);
     add('Dominical y festivo', numH(r.h_df) + ' h', r.rec_df);
-    add('Horas extra diurnas', numH(r.h_ex_d) + ' h', r.ex_d);
-    add('Horas extra nocturnas', numH(r.h_ex_n) + ' h', r.ex_n);
+    add('Dominical y festivo nocturno', numH(r.h_dn) + ' h', r.rec_dn);
+    add('Horas extra', numH(r.h_ex_d) + ' h', r.ex_d);
     add('Auxilio de transporte', plural(r.dias_trabajo, 'día', 'días'), r.aux);
     r.novedades.filter((x) => x.tipo === 'pago').forEach((x) => add(x.concepto, '', x.valor));
     const D = [];
@@ -1733,14 +1742,14 @@
     const $c = (t, ancho = 13) => ({ t, tipo: 'plata', ancho }), h = (t) => ({ t, tipo: 'num', ancho: 9 });
     const hoja = {
       nombre: 'Nómina', titulo: `EDS Servi 10 · Nómina ${$('#n-nombre').textContent} de ${q.anio}${cerrada() ? ' (cerrada)' : ' (sin cerrar)'}`,
-      columnas: [{ t: 'Empleado', ancho: 24 }, { t: 'Cédula', ancho: 12 }, $c('Salario'), h('Días'), h('Horas'), h('H. noct.'), h('H. dom/fest'), h('H. extra diur.'), h('H. extra noct.'),
-        $c('Sueldo'), $c('Vacaciones'), $c('Incapacidad'), $c('Rec. nocturno'), $c('Dominical/fest.'), $c('Extra diurna'), $c('Extra nocturna'), $c('Aux. transporte'), $c('Otros pagos'),
+      columnas: [{ t: 'Empleado', ancho: 24 }, { t: 'Cédula', ancho: 12 }, $c('Salario'), h('Días'), h('Horas'), h('H. noct.'), h('H. dom/fest'), h('H. dom. noct.'), h('H. extra'),
+        $c('Sueldo'), $c('Vacaciones'), $c('Incapacidad'), $c('Rec. nocturno'), $c('Dominical/fest.'), $c('Dom. nocturno'), $c('Horas extra'), $c('Aux. transporte'), $c('Otros pagos'),
         $c('Salud'), $c('Pensión'), $c('Otros descuentos'), $c('Neto a pagar', 14), { t: 'Medio de pago', ancho: 13 }, { t: 'Cuenta', ancho: 16 }],
-      filas: ls.map((r) => [r.nombre, r.cedula || '', r.salario, r.dias, r.horas, r.h_noc, r.h_df, r.h_ex_d, r.h_ex_n,
-        r.sueldo, r.vacaciones, r.incapacidad, r.rec_noc, r.rec_df, r.ex_d, r.ex_n, r.aux, r.otros_pagos, r.salud, r.pension, r.otros_desc, r.neto, r.medio_pago || '', r.numero_cuenta || '']),
+      filas: ls.map((r) => [r.nombre, r.cedula || '', r.salario, r.dias, r.horas, r.h_noc, r.h_df, r.h_dn, r.h_ex_d,
+        r.sueldo, r.vacaciones, r.incapacidad, r.rec_noc, r.rec_df, r.rec_dn, r.ex_d, r.aux, r.otros_pagos, r.salud, r.pension, r.otros_desc, r.neto, r.medio_pago || '', r.numero_cuenta || '']),
     };
     const T = (k) => ls.reduce((t, r) => t + Number(r[k] || 0), 0);
-    hoja.filas.push([], ['TOTAL', '', '', '', T('horas'), T('h_noc'), T('h_df'), T('h_ex_d'), T('h_ex_n'), T('sueldo'), T('vacaciones'), T('incapacidad'), T('rec_noc'), T('rec_df'), T('ex_d'), T('ex_n'), T('aux'), T('otros_pagos'), T('salud'), T('pension'), T('otros_desc'), T('neto')]);
+    hoja.filas.push([], ['TOTAL', '', '', '', T('horas'), T('h_noc'), T('h_df'), T('h_dn'), T('h_ex_d'), T('sueldo'), T('vacaciones'), T('incapacidad'), T('rec_noc'), T('rec_df'), T('rec_dn'), T('ex_d'), T('aux'), T('otros_pagos'), T('salud'), T('pension'), T('otros_desc'), T('neto')]);
     const nov = { nombre: 'Novedades', columnas: [{ t: 'Empleado', ancho: 24 }, { t: 'Tipo', ancho: 11 }, { t: 'Concepto', ancho: 24 }, $c('Valor')],
       filas: ls.flatMap((r) => r.novedades.map((x) => [r.nombre, x.tipo === 'pago' ? 'Pago' : 'Descuento', x.concepto, x.valor])) };
     const bytes = X.libro(nov.filas.length ? [hoja, nov] : [hoja]);

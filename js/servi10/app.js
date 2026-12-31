@@ -683,9 +683,10 @@
     }));
     if (cortos.length) av.push(`Descanso entre turnos:<ul>${cortos.map((x) => `<li>${x}</li>`).join('')}</ul>`);
     // Descansos de la quincena (solo si el bombero ya está completo y no tiene otras novedades)
+    const [desMin, desMax] = A.descansosMeta(dias.length);
     act.forEach((b) => {
       const r = res.get(b.id);
-      if (!r.vacias && !(r.VAC + r.INC + r.NR + r.PER) && r.DES !== A.DES_META) av.push(`<b>${esc(b.nombre)}</b> tiene ${plural(r.DES, 'descanso', 'descansos')} en la quincena (lo acordado son ${A.DES_META}).`);
+      if (!r.vacias && !(r.VAC + r.INC + r.NR + r.PER) && (r.DES < desMin || r.DES > desMax)) av.push(`<b>${esc(b.nombre)}</b> tiene ${plural(r.DES, 'descanso', 'descansos')} en la quincena (lo acordado son ${desMin === desMax ? desMin : `${desMin} o ${desMax}`}).`);
       const s = seguidos(b, dias);
       if (r.total > A.MAX_HORAS) av.push(`<strong class="s10-exceso">${esc(b.nombre)} acumula ${numH(r.total)} h. Máximo quincenal de ${A.MAX_HORAS} h.</strong>`);
       if (s.max > A.MAX_RACHA) av.push(`<b>${esc(b.nombre)}</b> trabaja ${s.max} días seguidos sin descanso (hasta el ${+s.hasta.slice(8)}).`);
@@ -913,13 +914,14 @@
     };
     const trabajo = lista.reduce((t, b) => t + dias.filter((f) => celdas[llave(b.id, f)]?.turno_id).length, 0);
     const descansos = lista.reduce((t, b) => t + dias.filter((f) => celdas[llave(b.id, f)]?.novedad === 'DES').length, 0);
-    const dia16 = dias.length > A.DIAS_META ? `<p>Esta quincena tiene ${dias.length} días: se planea sobre 15 (105 h y 2 descansos) y el día ${+dias[dias.length - 1].slice(8)}${esDomFest(dias[dias.length - 1]) ? ' es domingo o festivo: también pueden descansar dos' : ' trabajan todos los disponibles'}.</p>` : '';
+    const [desMin, desMax] = A.descansosMeta(dias.length);
+    const reglas = `<p>Cada bombero queda con ${A.MAX_HORAS} horas y ${desMin === desMax ? desMin : `${desMin} o ${desMax}`} descansos, sin turnos de más de 10 horas.</p>`;
     if (!trabajo) return hacer().catch((e) => avisar(textoError(e), 'mal'));
     abrir(`<h2 id="dlg-t">¿Asignar el cuadro automáticamente?</h2>
       <p>Ya hay ${plural(trabajo, 'turno de trabajo pintado', 'turnos de trabajo pintados')} en esta quincena: se van a reemplazar por la asignación automática.</p>
       <p>Se respetan las casillas con <b>VAC</b>, <b>INC</b>, <b>NR</b> y <b>PER</b>.</p>
       ${lista.some(turnoFijoDe) ? `<p>Con turno fijo: <b>${lista.filter(turnoFijoDe).map((b) => `${esc(nombreCorto(b))} (${esc(turnoFijoDe(b).codigo)})`).join(', ')}</b>.</p>` : ''}
-      ${descansos ? `<label class="marca"><input type="checkbox" id="mover-des" checked><span>Repartir también los descansos (DES), dos personas cada domingo y festivo. Quite la marca si pintó descansos a mano que no se deben mover.</span></label>` : ''}${dia16}${pie('Asignar')}`, (g) => { moverDes = !!$('#mover-des', g)?.checked; return hacer(); }, true);
+      ${descansos ? `<label class="marca"><input type="checkbox" id="mover-des" checked><span>Repartir también los descansos (DES), dos personas cada domingo y festivo. Quite la marca si pintó descansos a mano que no se deben mover.</span></label>` : ''}${reglas}${pie('Asignar')}`, (g) => { moverDes = !!$('#mover-des', g)?.checked; return hacer(); }, true);
   };
 
   /* ---------- Excel ---------- */

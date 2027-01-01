@@ -795,3 +795,9 @@ Pegue `106-servicios-fotos-viejas.sql` en **SQL Editor → New query**, dele **R
 - Los bomberos ganan el salario mínimo de Parámetros; el gerente, el de su ficha.
 - El trabajador abre su comprobante en `comprobante.html?servi10` con su cédula. El enlace vence a los 90 días.
 - Si vuelve a correr el 34 o el 37, corra otra vez el 110.
+
+### Servi 10: captura del pago (111)
+1. Pegue `111-servi10-capturas.sql` en **SQL Editor → New query**, dele **Run** y revise que las 3 filas digan `true`. Va después del 110. Se puede repetir y no borra nada.
+2. Publique la página.
+- La captura (Nequi, Bancolombia…) se achica antes de guardarla y queda con el pago. El trabajador la ve en su enlace, con la cédula. Si el pago se anula, se borra.
+- Si vuelve a correr el 110, corra otra vez el 111.

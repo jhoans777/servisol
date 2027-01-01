@@ -27,10 +27,11 @@
       const d = await r.json();
       if (d.error) { estado(MAL[d.error] || MAL.VENCIDO); return; }
       const q = { anio: d.anio, mes: d.mes, quincena: d.quincena }, c = d.snapshot, nombre = N.archivo(c.nombre, q);
-      const url = URL.createObjectURL(await C.pdf({ ...d, pagado: true }, q, nombre, null, d.firma ? { trazos: d.firma, nombre: d.firma_nombre } : null));
+      const captura = d.captura ? await C.medir(d.captura).catch(() => null) : null; // la del pago (Servi 10, supabase/111): segunda hoja del PDF
+      const url = URL.createObjectURL(await C.pdf({ ...d, pagado: true }, q, nombre, captura, d.firma ? { trazos: d.firma, nombre: d.firma_nombre } : null));
       $('#detalle').innerHTML = `<p><b>${esc(c.nombre)}</b><br>${N.periodo(q)}<br>Pagado el ${N.fechaCorta(d.fecha_pago)} · ${esc(d.metodo_pago)}</p>
         <table class="q-resumen"><tbody>${N.renglones(c, c.tipo).map(([t, v, menos]) => `<tr><td>${esc(t)}</td><td>${menos ? '- ' : ''}${N.plata(v)}</td></tr>`).join('')}</tbody>
-        <tfoot><tr><td>NETO PAGADO</td><td>${N.plata(c.neto)}</td></tr></tfoot></table>`;
+        <tfoot><tr><td>NETO PAGADO</td><td>${N.plata(c.neto)}</td></tr></tfoot></table>${captura ? `<p><b>Soporte del pago</b></p><img src="${captura.datos}" alt="Captura del pago" style="display:block;max-width:100%;max-height:70vh;margin:8px auto 16px;border-radius:12px">` : ''}`;
       $('#bajar').href = url; $('#bajar').download = nombre; $('#ver').href = url;
       $('#form').hidden = true; $('#listo').hidden = false; $('#sub').textContent = 'Ya puede descargarlo';
       $('#bajar').focus();

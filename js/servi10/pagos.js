@@ -75,8 +75,19 @@
   const resumen = (rs, neto, titulo) => `<table class="q-resumen"><tbody>${rs.map(([t, v, menos]) => `<tr><td>${esc(t)}</td><td>${menos ? '- ' : ''}${plata(v)}</td></tr>`).join('')}</tbody><tfoot><tr><td>${titulo}</td><td>${plata(neto)}</td></tr></tfoot></table>`;
 
   /* ---------- Captura del pago (Nequi, Bancolombia…) ----------
-     Se achica y se le baja la calidad. No se sube a ninguna parte: queda en la carpeta, al lado del comprobante. */
-  const fotos = new Map(); // por pago, solo en esta visita
+     Se achica y se le baja la calidad. Queda guardada con el pago (supabase/111), en la carpeta al lado del comprobante,
+     y el trabajador la ve en su enlace. */
+  const fotos = new Map(); // por pago: la captura, o null si se sabe que no tiene
+  const traerCaptura = async (p) => {
+    if (fotos.has(p.id) || p.metodo_pago === 'Efectivo') return fotos.get(p.id) || null;
+    try { const d = await ctx.captura(p.id), f = d ? await C.medir(d) : null; if (!fotos.has(p.id)) fotos.set(p.id, f); }
+    catch (e) { console.warn('[Servi 10] captura', e); }
+    return fotos.get(p.id) || null;
+  };
+  const pintarCaja = (caja, x) => {
+    const i = $('.q-mini', caja); i.hidden = !x; if (x) i.src = x.datos;
+    $('[data-x="sincaptura"]', caja).hidden = !x; $('label', caja).textContent = x ? 'Cambiar captura' : 'Anexar captura del pago';
+  };
   const achicar = (archivo) => C.leerFoto(archivo, 1300, 0.5);
   const NO_ES_FOTO = 'No se pudo leer esa captura. Use una imagen JPG o PNG.';
   const cajaCaptura = (foto) => `<div class="q-foto" data-captura><label class="btn btn--claro btn--chico" for="c-foto">${foto ? 'Cambiar captura' : 'Anexar captura del pago'}</label>
@@ -130,17 +141,15 @@
       await ctx.recargar();
       const hecho = pagoDe(r.bombero_id, q);
       if (!hecho) return true; // quedó pagado; al recargar se ve
-      if (foto && hecho.metodo_pago !== 'Efectivo') fotos.set(hecho.id, foto);
+      const captura = hecho.metodo_pago === 'Efectivo' ? null : foto;
+      fotos.set(hecho.id, captura);
+      if (captura) try { await subirCaptura(hecho, captura); } catch (e) { console.warn('[Servi 10] captura', e); avisar('El pago quedó guardado, pero la captura no. Anéxela otra vez aquí.', 'mal'); fotos.set(hecho.id, null); }
       certificado(hecho, true);
       return false; // la ventana sigue abierta, ahora con el comprobante
     });
     const caja = $('[data-captura]', g), metodo = () => { caja.hidden = $('#p-metodo', g).value === 'Efectivo'; };
     $('#p-metodo', g).addEventListener('change', metodo); metodo();
-    oirCaptura(g, (x) => {
-      foto = x;
-      const i = $('.q-mini', caja); i.hidden = !x; if (x) i.src = x.datos;
-      $('[data-x="sincaptura"]', caja).hidden = !x; $('label', caja).textContent = x ? 'Cambiar captura' : 'Anexar captura del pago';
-    });
+    oirCaptura(g, (x) => { foto = x; pintarCaja(caja, x); });
     const ver = () => { $('[data-resumen]', g).innerHTML = resumen(renglones(fila), fila.neto, 'Neto a pagar'); };
     g.addEventListener('input', (ev) => {
       if (!ev.target.closest('[data-prestamo]')) return;
@@ -162,14 +171,18 @@
 
   /* ---------- Comprobante en PDF ---------- */
   const pdfs = new Map(), guardados = new WeakMap();
-  const ponerCaptura = (p, foto) => { if (foto) fotos.set(p.id, foto); else fotos.delete(p.id); pdfs.delete(p.id); };
+  const subirCaptura = async (p, foto) => {
+    await ctx.rpc('s10_guardar_captura', { p_pago: p.id, p_datos: foto?.datos || '' });
+    fotos.set(p.id, foto); pdfs.delete(p.id);
+  };
+  const SIN_SUBIR = 'No se pudo guardar la captura. Revise la conexión e intente de nuevo.';
   const cert = (p) => ({ pagado: true, fecha_pago: p.fecha_pago, metodo_pago: p.metodo_pago, nombre: p.snapshot.nombre, tipo: 'servi10', debe: [],
     snapshot: { ...p.snapshot, puestos: ['servi10'], descuentos: p.snapshot.total_desc, nota: '' } });
   // La cédula solo si hay otro empleado con el mismo nombre
   const extra = (p) => { const igual = (t) => N.archivo(t, p).toLowerCase(); return ctx.bomberos().some((b) => b.id !== p.bombero_id && igual(b.nombre) === igual(p.snapshot.nombre)) ? p.snapshot.cedula : ''; };
   const pdfDe = (p) => {
     if (!pdfs.has(p.id)) {
-      const t = C.pdf(cert(p), p, N.archivo(p.snapshot.nombre, p, extra(p)), fotos.get(p.id), window.Firma?.mia());
+      const t = traerCaptura(p).then((foto) => C.pdf(cert(p), p, N.archivo(p.snapshot.nombre, p, extra(p)), foto, window.Firma?.mia()));
       pdfs.set(p.id, t); t.catch(() => { if (pdfs.get(p.id) === t) pdfs.delete(p.id); });
     }
     return pdfs.get(p.id);
@@ -205,7 +218,13 @@
       <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button></div>
       ${ctx.yo.rol === 'admin' ? '<button type="button" class="enlace enlace--rojo borrar" data-x="anular">Anular este pago</button>' : ''}`);
     const est = (t) => { if (vigente()) $('[data-est]', g).textContent = t; else avisar(t); };
-    oirCaptura(g, (x) => { ponerCaptura(p, x); certificado(p, !!x); }); // se abre de nuevo con la captura y, si hay carpeta, la guarda
+    oirCaptura(g, async (x) => {
+      est('Guardando la captura…');
+      try { await subirCaptura(p, x); } catch (e) { console.warn('[Servi 10] captura', e); return est(SIN_SUBIR); }
+      if (!x) avisar('Captura quitada. Si ya estaba en su carpeta, ese archivo sigue ahí.');
+      if (vigente()) certificado(p, !!x); // se abre de nuevo con la captura y, si hay carpeta, la guarda
+    });
+    traerCaptura(p).then((x) => { const caja = $('[data-captura]', g); if (caja && x && vigente()) pintarCaja(caja, x); });
     pdfDe(p).then(async (x) => {
       file = x; $$('[data-x]', g).forEach((b) => { b.disabled = false; });
       if (recien && C.carpeta.estado() === 'lista') est(await guardarFoto(x, p));
@@ -266,27 +285,31 @@
       if (texto.value.includes(N.ADJUNTO)) texto.value = texto.value.replace(N.ADJUNTO, () => N.textoEnlace(u));
       else texto.value = `${texto.value.trimEnd()}\n\n${N.textoEnlace(u)}`;
     }).catch((e) => console.warn('[Servi 10] enlace', e));
-    const queda = () => (!conEnlace ? (p.snapshot.cedula ? `No se pudo crear el enlace: adjunte el PDF en ${app}.` : `Sin cédula en la ficha no hay enlace: adjunte el PDF en ${app}.`)
-      : fotos.has(p.id) ? `El comprobante va en el mensaje. La captura no: para enviarla, adjunte el PDF en ${app}.` : 'El comprobante ya va en el mensaje: no tiene que adjuntar nada.');
+    const queda = () => (!conEnlace ? (p.snapshot.cedula ? 'No se pudo crear el enlace' : 'Sin cédula en la ficha no hay enlace') + `: adjunte en ${app} los archivos que se guardan de este pago.`
+      : `${fotos.get(p.id) ? 'El comprobante y la captura ya van' : 'El comprobante ya va'} en el enlace del mensaje: no tiene que adjuntar nada.`);
     const alistar = () => {
-      const mio = ++turno, foto = fotos.has(p.id);
+      const mio = ++turno;
       file = null; principal.disabled = true;
-      if ($('#m-foto', g)) { $('[data-x="sinfoto"]', g).hidden = !foto; $('[for="m-foto"]', g).textContent = foto ? 'Cambiar captura' : 'Anexar captura del pago'; }
       Promise.all([pdfDe(p), enlace]).then(([x]) => {
         if (mio !== turno) return;
+        const foto = !!fotos.get(p.id);
+        if ($('#m-foto', g)) { $('[data-x="sinfoto"]', g).hidden = !foto; $('[for="m-foto"]', g).textContent = foto ? 'Cambiar captura' : 'Anexar captura del pago'; }
         file = x; principal.disabled = false;
         if (!vigente()) return;
         if (comparte()) principal.textContent = 'Compartir el PDF';
         if ($('[data-x="compartir"]', g)) $('[data-x="compartir"]', g).hidden = !puede();
-        est((foto ? 'Captura anexada: va en la segunda hoja del PDF. ' : '') + (comparte() ? (correo ? 'El correo queda copiado: elija su app de correo y péguelo en "Para".' : 'Elija WhatsApp y el contacto.') : queda()));
+        est((foto && comparte() ? 'La captura va en la segunda hoja del PDF. ' : '') + (comparte() ? (correo ? 'El correo queda copiado: elija su app de correo y péguelo en "Para".' : 'Elija WhatsApp y el contacto.') : queda()));
       }).catch((e) => { console.warn('[Servi 10] PDF', e); if (mio === turno && vigente()) est(SIN_PDF); });
     };
-    const ponerFoto = (foto) => { ponerCaptura(p, foto); alistar(); };
+    const ponerFoto = async (foto) => {
+      try { await subirCaptura(p, foto); } catch (e) { console.warn('[Servi 10] captura', e); principal.disabled = !file; return est(SIN_SUBIR); }
+      alistar();
+    };
     alistar();
     $('#m-foto', g)?.addEventListener('change', async (ev) => {
       const i = ev.target, archivo = i.files[0]; if (!archivo) return;
       est('Preparando la captura…'); principal.disabled = true;
-      try { ponerFoto(await achicar(archivo)); }
+      try { await ponerFoto(await achicar(archivo)); }
       catch (e) { console.warn('[Servi 10] foto', e); principal.disabled = !file; est(NO_ES_FOTO); }
       i.value = '';
     });

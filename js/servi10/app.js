@@ -60,6 +60,7 @@
     PRESTAMO_MAYOR: 'La cuota es mayor que lo que debe del préstamo. Actualice la página.',
     CUOTA_NO_VALIDA: 'La cuota debe ser mayor que cero y no pasar de lo que debe.',
     VALORES_CAMBIARON: 'Los valores cambiaron mientras tanto. Ya se actualizaron: cierre, revise y vuelva a pagar.',
+    CAPTURA_NO_VALIDA: 'No se pudo usar esa captura. Pruebe con otra imagen.',
     CORREO_NO_VALIDO: 'El correo no es válido.',
     SIN_RED: 'No se pudo revisar la nómina antes de pagar. Revise la conexión e intente de nuevo.',
     DOMINICAL_NOCTURNO: 'El dominical nocturno es el valor total de la hora: debe estar entre 100 y 400 %.',
@@ -164,7 +165,8 @@
     $('#red').addEventListener('click', async () => { await guardarPendientes(); const ok = (await cargar()) && (await cargarCuadro()) && (await cargarVac()) && (await cargarNom()) && (await window.S10Inv.cargar()); avisar(ok ? 'Información actualizada.' : 'No se pudo actualizar.', ok ? '' : 'mal'); });
     eventos(); eventosCuadro(); eventosVac(); eventosNom();
     window.S10Inv.iniciar({ sb, rpc, abrir, pie });
-    P.iniciar({ rpc, abrir, pie, campo, yo, q: () => q, filas: listaNomina, recargar: recargarNomina, lineas: lineasComprobante, bomberos: () => bomberos, bombero: (id) => bomberos.find((b) => b.id === id) });
+    const captura = async (id) => { const { data, error } = await sb.from('s10_nom_capturas').select('datos').eq('pago_id', id).maybeSingle(); if (error) throw error; return data?.datos || null; };
+    P.iniciar({ rpc, captura, abrir, pie, campo, yo, q: () => q, filas: listaNomina, recargar: recargarNomina, lineas: lineasComprobante, bomberos: () => bomberos, bombero: (id) => bomberos.find((b) => b.id === id) });
     const pedida = ['#personal','#vacaciones'].includes(location.hash) ? 'bomberos' : location.hash.slice(1);
     irA(TITULOS[pedida] ? pedida : 'cuadro');
     await cargar(); await Promise.all([cargarCuadro(), cargarVac(), cargarNom(), window.S10Inv.cargar()]);

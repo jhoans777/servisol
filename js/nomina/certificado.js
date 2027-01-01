@@ -30,6 +30,13 @@
     return { datos: l.toDataURL('image/jpeg', calidad), ancho: l.width, alto: l.height };
   };
 
+  // Una foto ya guardada (data:image/jpeg…) con sus medidas, como la entrega leerFoto. Otra cosa: null
+  const medir = async (datos) => {
+    if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(datos || '')) return null;
+    const i = new Image(); i.src = datos; await i.decode();
+    return { datos, ancho: i.naturalWidth, alto: i.naturalHeight };
+  };
+
   /* Una hoja carta dibujada en un lienzo: tiene solo las funciones de jsPDF que usa el comprobante, para que la foto JPG
      salga igual al PDF sin repetir el diseño. K: puntos por milímetro; calidad baja a propósito, para que pese poco. */
   const K = 4.4, CALIDAD = 0.45, PT = 25.4 / 72;
@@ -199,5 +206,5 @@
     setTimeout(() => { i.remove(); URL.revokeObjectURL(u); }, 300000);
   };
 
-  window.NomCertificado = { pdf, jpg, leerFoto, carpeta, guardar, imprimir };
+  window.NomCertificado = { pdf, jpg, leerFoto, medir, carpeta, guardar, imprimir };
 })();

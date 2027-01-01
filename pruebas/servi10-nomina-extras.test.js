@@ -10,7 +10,7 @@ const liquidar = (turnos) => { // turnos: { día: [desde, hasta] }
   dias.forEach((f, i) => { const t = turnos[i + 1]; celdas['b|' + f] = t ? { fecha: f, turno_id: 'x', tramos: [{ desde: t[0], hasta: t[1] }] } : { fecha: f, novedad: 'DES' }; });
   const min = (h) => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
   const dep = {
-    domNoc: (v) => Number(v.dominical_nocturno ?? 215), window: { S10Asignar: A }, celdas, nomNov: [], llave: (b, f) => b + '|' + f, rangoQ: () => ({ desde: dias[0], hasta: dias[14], dias }), vigentes: () => V,
+    jornadaQ: (v) => Math.round(Number(v.jornada_semanal) * 250) / 100, domNoc: (v) => Number(v.dominical_nocturno ?? 215), window: { S10Asignar: A }, celdas, nomNov: [], llave: (b, f) => b + '|' + f, rangoQ: () => ({ desde: dias[0], hasta: dias[14], dias }), vigentes: () => V,
     casillaNomina: (b, c) => c, esGerente: () => false, peso: Math.round, aMin: min, durTramo: (t) => (min(t.hasta) - min(t.desde) + 1440) % 1440,
     esDomFest: (f) => FEST.includes(f) || new Date(f).getUTCDay() === 0, diaSem: (f) => new Date(f).getUTCDay(), sumarDias: (f, n) => new Date(Date.parse(f) + n * 864e5).toISOString().slice(0, 10),
   };

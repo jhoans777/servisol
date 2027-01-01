@@ -55,7 +55,7 @@
     HORA_NO_VALIDA: 'Revise las horas del horario nocturno (0 a 23).',
     PORCENTAJE_NO_VALIDO: 'Revise los porcentajes: números de hasta 3 cifras, con 2 decimales como máximo.',
     VALOR_FUERA_DE_RANGO: 'Algún valor está fuera de lo permitido. Revise los números.',
-    JORNADA_NO_VALIDA: 'La jornada semanal va de 1 a 60 horas.',
+    JORNADA_NO_VALIDA: 'La jornada quincenal va de 40 a 150 horas, sin decimales.',
     QUINCENA_CERRADA: 'Esa quincena ya está cerrada en la nómina: no se puede cambiar. El administrador puede reabrirla.',
     SOLO_ADMIN: 'Solo el administrador puede hacer esto.',
     FALTA_CONCEPTO: 'Escriba el concepto.',
@@ -362,6 +362,8 @@
      VALORES DE NÓMINA
      ========================================================= */
   const pctTxt = (n) => numH(n) + ' %';
+  // La base guarda la jornada por semana (42 h); aquí se muestra y se escribe por quincena: 15 días de 30 al mes = 2,5 veces (105 h)
+  const jornadaQ = (v) => Math.round(Number(v.jornada_semanal) * 250) / 100;
   // Hora nocturna de domingo o festivo: valor TOTAL de la hora (215 % = 100 % que ya va en el sueldo + 115 % de recargo)
   const domNoc = (v) => Number(v.dominical_nocturno ?? 215);
   const pintarValores = () => {
@@ -373,7 +375,7 @@
       <div class="valores">
         <div class="valor valor--negro"><small>Salario mínimo</small><b>${plata(v.smmlv)}</b></div>
         <div class="valor valor--negro"><small>Auxilio de transporte</small><b>${plata(v.aux_transporte)}</b></div>
-        <div class="valor"><small>Jornada semanal</small><b>${numH(v.jornada_semanal)} h</b></div>
+        <div class="valor"><small>Jornada quincenal</small><b>${numH(jornadaQ(v))} h</b></div>
         <div class="valor"><small>Horario nocturno</small><b>${hora12(v.nocturno_desde + ':00')} – ${hora12(v.nocturno_hasta + ':00')}</b></div>
         <div class="valor valor--rojo"><small>Recargo nocturno</small><b>${pctTxt(v.recargo_nocturno)}</b></div>
         <div class="valor valor--rojo"><small>Dominical y festivo</small><b>${pctTxt(v.dominical)}</b></div>
@@ -386,7 +388,7 @@
       ${prox ? `<div class="alerta alerta--info prox">Ya hay valores nuevos programados desde el <b>${fechaTxt(prox.desde)}</b>.</div>` : ''}`;
     $('#historial').innerHTML = valores.map((x) => `<button type="button" class="fila fila--btn hist" data-valores="${esc(x.desde)}">
       <span class="fila__d"><b>Desde el ${fechaTxt(x.desde)}${x === v ? '<span class="badge badge--ok">Vigente</span>' : x.desde > hoy ? '<span class="badge badge--co">Programado</span>' : ''}</b>
-        <small>Mínimo ${plata(x.smmlv)} · Jornada ${numH(x.jornada_semanal)} h · Nocturno ${pctTxt(x.recargo_nocturno)} · Dominical ${pctTxt(x.dominical)} · Dominical nocturno ${pctTxt(domNoc(x))}${x.nota ? ' · ' + esc(x.nota) : ''}</small></span>
+        <small>Mínimo ${plata(x.smmlv)} · Jornada quincenal ${numH(jornadaQ(x))} h · Nocturno ${pctTxt(x.recargo_nocturno)} · Dominical ${pctTxt(x.dominical)} · Dominical nocturno ${pctTxt(domNoc(x))}${x.nota ? ' · ' + esc(x.nota) : ''}</small></span>
       ${ic('flecha')}</button>`).join('');
   };
   const fechaTxt = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -403,7 +405,7 @@
         ${campo('v-aux', 'Auxilio de transporte', x.aux_transporte ? num(x.aux_transporte) : '', 'inputmode="numeric" data-plata')}
       </div>
       <div class="g3">
-        ${campo('v-jornada', 'Jornada semanal (horas)', x.jornada_semanal != null ? numH(x.jornada_semanal) : '', 'inputmode="decimal" data-pct')}
+        ${campo('v-jornada', 'Jornada quincenal (horas)', x.jornada_semanal != null ? numH(jornadaQ(x)) : '105', 'inputmode="numeric" data-pct')}
         ${horasSel('v-nd', 'Nocturno desde', 'nocturno_desde')}
         ${horasSel('v-nh', 'Nocturno hasta', 'nocturno_hasta')}
       </div>
@@ -426,10 +428,12 @@
       const v = (id) => $(id, g).value.trim();
       const desde = editar ? base.desde : v('#v-desde');
       if (!desde) throw new Error('FALTA_FECHA');
+      const jq = Number(v('#v-jornada').replace(',', '.'));
+      if (!(Number.isInteger(jq) && jq >= 40 && jq <= 150)) throw new Error('JORNADA_NO_VALIDA');
       const dn = Number(v('#v-dn').replace(',', '.'));
       if (!(dn >= 100 && dn <= 400)) throw new Error('DOMINICAL_NOCTURNO');
       await rpc('s10_guardar_parametros', { p: {
-        desde, smmlv: soloNum(v('#v-smmlv')), aux_transporte: soloNum(v('#v-aux')), jornada_semanal: v('#v-jornada'),
+        desde, smmlv: soloNum(v('#v-smmlv')), aux_transporte: soloNum(v('#v-aux')), jornada_semanal: String(jq / 2.5),
         nocturno_desde: v('#v-nd'), nocturno_hasta: v('#v-nh'), recargo_nocturno: v('#v-noc'), dominical: v('#v-dom'),
         extra_diurna: v('#v-ed'), extra_nocturna: x.extra_nocturna ?? 75 /* ya no se usa; la base lo pide */, dominical_nocturno: dn, salud: v('#v-salud'), pension: v('#v-pension'), nota: v('#v-nota'),
       } });
@@ -1500,8 +1504,8 @@
      - Sueldo: salario / 30 por cada día pagado (la quincena son 15 días; los no remunerados se descuentan).
      - Incapacidad: 2/3 del día, nunca menos del mínimo diario. Vacaciones y permisos: día completo.
      - Auxilio de transporte: por los días trabajados (no en vacaciones ni incapacidad), si gana hasta 2 mínimos.
-     - Hora ordinaria = salario / (jornada semanal × 30 / 6). Con 42 h son 210 horas al mes.
-     - Horas extra: solo lo que pase de 105 horas en la quincena (decisión del usuario, 2026-12-31; antes era por
+     - Hora ordinaria = salario / (jornada quincenal × 2). Con 105 h son 210 horas al mes.
+     - Horas extra: solo lo que pase de la jornada quincenal, 105 h (decisión del usuario, 2026-12-31; antes era por
        semana, lo que pasara de la jornada semanal). Son las últimas horas trabajadas de la quincena.
        Se pagan todas con el mismo porcentaje; si son de noche llevan además su recargo nocturno (usuario, 2026-12-31:
        ya no hay hora extra nocturna).
@@ -1528,13 +1532,13 @@
     const contratados = Math.min(15, diasCom(ini, fin));
     const todoNR = reales.length && reales.every((f) => casilla(f)?.novedad === 'NR');
     const pagados = todoNR ? 0 : Math.max(0, contratados - n.NR);
-    const diaVal = S / 30, horaVal = S / (Number(v.jornada_semanal) * 30 / 6);
+    const diaVal = S / 30, horaVal = S / (jornadaQ(v) * 2);
     const diaInc = Math.min(diaVal, Math.max(diaVal * 2 / 3, Number(v.smmlv) / 30));
     const inc = Math.min(n.INC, pagados), vac = Math.min(n.VAC, pagados - inc);
     const trabajo = pagados - inc - vac;
 
-    // Horas de la quincena en orden: desde que se completan las 105, son extra
-    const tope = window.S10Asignar.MAX_HORAS, h = { total: 0, noc: 0, df: 0, dn: 0, ex: 0 };
+    // Horas de la quincena en orden: desde que se completa la jornada quincenal, son extra
+    const tope = jornadaQ(v), h = { total: 0, noc: 0, df: 0, dn: 0, ex: 0 };
     reales.forEach((f) => {
       const c = casilla(f); if (!c?.tramos) return;
       pedazos(c).forEach((p) => {

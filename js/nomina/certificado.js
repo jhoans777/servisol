@@ -66,9 +66,9 @@
     // Desglose
     let y = 118;
     letra(8.5, SUAVE, true); txt('CONCEPTO', m, y); txt('VALOR', der, y, 'right'); linea(y + 2.5, PET, 0.4); y += 9;
-    const filas = N.renglones(c, c.tipo);
+    const filas = N.renglones(c, c.tipo), paso = Math.min(8.6, 86 / filas.length); // con muchos renglones se aprietan para que quepan las firmas
     for (const [t, v, menos] of filas) {
-      letra(10.5); txt(t, m, y); txt(`${menos ? '- ' : ''}${N.plata(v)}`, der, y, 'right'); linea(y + 2.8); y += 8.6;
+      letra(10.5); txt(t, m, y); txt(`${menos ? '- ' : ''}${N.plata(v)}`, der, y, 'right'); linea(y + paso * 0.33); y += paso;
     }
     if (Number(c.descuentos) > 0) { letra(9, SUAVE); txt('Total descuentos', m, y); txt(`- ${N.plata(c.descuentos)}`, der, y, 'right'); y += 8; }
     linea(y - 4, PET, 0.6);
@@ -107,27 +107,29 @@
       t.onerror = t.onabort = () => { d.close(); mal(t.error); };
     };
   });
+  let clave = 'comprobantes'; // cada nómina recuerda su carpeta: la general 'comprobantes', Servi 10 'servi10'
   let mango = null, permiso = 'ninguna'; // 'ninguna' | 'granted' | 'prompt' | 'denied'
   const carpeta = {
     disponible: hayCarpetas,
     estado: () => (!mango ? 'ninguna' : permiso === 'granted' ? 'lista' : 'autorizar'),
     nombre: () => mango?.name || '',
-    iniciar: async () => {
+    iniciar: async (k) => {
+      if (k) clave = k;
       if (!hayCarpetas) return;
-      try { mango = (await bd('readonly', (s) => s.get('comprobantes'))) || null; permiso = mango ? await mango.queryPermission(MODO) : 'ninguna'; } catch { mango = null; }
+      try { mango = (await bd('readonly', (s) => s.get(clave))) || null; permiso = mango ? await mango.queryPermission(MODO) : 'ninguna'; } catch { mango = null; }
     },
     // Estas dos se llaman directo desde un toque de la persona: el navegador lo exige
     elegir: async () => {
-      const h = await window.showDirectoryPicker({ id: 'nomina-comprobantes', startIn: 'documents', ...MODO });
+      const h = await window.showDirectoryPicker({ id: 'nomina-' + clave, startIn: 'documents', ...MODO });
       mango = h; permiso = await h.queryPermission(MODO);
-      await bd('readwrite', (s) => s.put(h, 'comprobantes')).catch(() => {}); // si no se puede recordar, sirve por esta vez
+      await bd('readwrite', (s) => s.put(h, clave)).catch(() => {}); // si no se puede recordar, sirve por esta vez
     },
     autorizar: async () => {
       if (!mango || permiso === 'granted') return permiso === 'granted';
       try { permiso = await mango.requestPermission(MODO); } catch { permiso = 'prompt'; }
       return permiso === 'granted';
     },
-    quitar: async () => { mango = null; permiso = 'ninguna'; await bd('readwrite', (s) => s.delete('comprobantes')); },
+    quitar: async () => { mango = null; permiso = 'ninguna'; await bd('readwrite', (s) => s.delete(clave)); },
     // Escribe en {carpeta}/AAAA-MM/ y devuelve la ruta; si el archivo ya estaba, lo reemplaza
     guardar: async (file, mes) => {
       const sub = await mango.getDirectoryHandle(mes, { create: true });

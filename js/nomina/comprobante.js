@@ -10,6 +10,7 @@
     VENCIDO: 'Este enlace ya venció o no es válido. Pida que se lo envíen de nuevo.',
     BLOQUEADO: 'Hubo muchos intentos con otra cédula. Pida que se lo envíen de nuevo.',
   };
+  const ver = location.search === '?servi10' ? 's10_ver_certificado' : 'nom_ver_certificado'; // Servi 10 tiene su nómina aparte (supabase/110)
   const token = location.hash.slice(1), boton = $('#form button'), estado = (t) => { $('#estado').textContent = t; };
   if (!/^[0-9a-f-]{36}$/i.test(token)) { estado(MAL.VENCIDO); boton.disabled = true; }
 
@@ -20,7 +21,7 @@
     if (cedula.length < 5) return estado('Escriba su número de cédula completo.');
     estado(''); boton.disabled = true; boton.textContent = 'Abriendo…';
     try {
-      const r = await fetch(`${S.url}/rest/v1/rpc/nom_ver_certificado`, { method: 'POST', body: JSON.stringify({ p_token: token, p_cedula: cedula }),
+      const r = await fetch(`${S.url}/rest/v1/rpc/${ver}`, { method: 'POST', body: JSON.stringify({ p_token: token, p_cedula: cedula }),
         headers: { apikey: S.clave, 'Content-Type': 'application/json', 'Content-Profile': 'web' } });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const d = await r.json();

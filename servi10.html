@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Sora:wght@600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/zona.css">
-<link rel="stylesheet" href="css/servi10.css?v=20261231y">
+<link rel="stylesheet" href="css/servi10.css?v=20261231z">
 <link rel="stylesheet" href="css/barra.css">
 </head>
 <body class="s10">
@@ -128,8 +128,10 @@
             <button type="button" class="q-flecha" data-q="1" aria-label="Quincena siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
           </div>
           <div class="q-acc">
-            <button type="button" class="btn btn--claro btn--chico" data-n-imprimir>Comprobantes</button>
+            <button type="button" class="btn btn--claro btn--chico" id="n-prestamos">Préstamos</button>
+            <button type="button" class="btn btn--claro btn--chico" data-n-imprimir title="Imprimir los comprobantes de todos">Imprimir todos</button>
             <button type="button" class="btn btn--claro btn--chico" data-n-excel>Exportar a Excel</button>
+            <button type="button" class="btn btn--claro btn--chico q-carpeta" id="n-carpeta" hidden><i aria-hidden="true"></i><span>Escoger carpeta</span></button>
             <button type="button" class="btn btn--rojo btn--chico" data-n-cerrar>Cerrar quincena</button>
           </div>
         </div>
@@ -137,7 +139,7 @@
         <div class="kpis" id="n-kpis"></div>
         <div id="n-avisos"></div>
         <div class="tarjeta lista" id="nomina"></div>
-        <p class="ayuda">Sale del cuadro de la quincena y de los valores vigentes. Las horas extra cuentan solo después de la jornada quincenal (105 h). El gerente gana sueldo fijo, sin horas. Toque a una persona para ver el detalle y agregar préstamos, faltantes u otros pagos.</p>
+        <p class="ayuda">Sale del cuadro de la quincena y de los valores vigentes. Las horas extra cuentan solo después de la jornada quincenal (105 h). El gerente gana sueldo fijo, sin horas. Los bomberos ganan el salario mínimo de Parámetros. Toque a una persona para ver el detalle, marcarle el pago, enviarle el comprobante o agregar faltantes y otros pagos.</p>
       </section>
 
       <!-- Bomberos -->
@@ -202,7 +204,11 @@
 <script src="js/servi10/personal.js?v=20261224c"></script>
 <script src="js/servi10/excel-cuadro.js?v=20261231s"></script>
 <script src="js/servi10/inventario.js?v=20261223b"></script>
-<!-- ?v= cambia en cada publicación de app.js, asignar.js, personal.js, inventario.js o servi10.css: así, al recargar, nadie se queda con la versión vieja -->
-<script src="js/servi10/app.js?v=20261231y"></script>
+<!-- ?v= cambia en cada publicación de app.js, asignar.js, personal.js, pagos.js, inventario.js, js/nomina/*.js o servi10.css: así, al recargar, nadie se queda con la versión vieja -->
+<script src="js/empresa.js"></script>
+<script src="js/nomina/calculo.js?v=20261231a"></script>
+<script src="js/nomina/certificado.js?v=20261231b"></script>
+<script src="js/servi10/pagos.js?v=20261231b"></script>
+<script src="js/servi10/app.js?v=20261231z"></script>
 </body>
 </html>

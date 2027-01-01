@@ -75,6 +75,7 @@
   // Qué impide pagar esta fila ('' = nada)
   const falta = (f, c) => {
     if (f.pagado) return '';
+    if (c.renglones) return c.neto > 0 ? '' : 'Los descuentos superan el pago'; // Servi 10: ya llega liquidada
     if (f.tipo === 'por_turno') {
       if (!f.reporte) return SIN_REPORTE;
       if (!c.turnos) return 'Sin turnos en el reporte';
@@ -96,7 +97,8 @@
   const conteo = (c) => [['D', c.d], ['N', c.n], ['C1', c.c1], ['C2', c.c2]].filter(([, n]) => n > 0).map(([k, n]) => `${k}: ${n}`).join(', ');
   const cuentaTurnos = (c) => `${nTurnos(c.turnos)}${c.turnos ? ` (${conteo(c)})` : ''} × ${plata(c.valor_turno)}`;
   // Renglones del pago: [texto, valor, esDescuento]. Los usan la ventana, el PDF y los mensajes
-  const renglones = (c, tipo) => tipo === 'por_turno' ? [
+  // Servi 10 (js/servi10/pagos.js) los trae ya armados en la liquidación
+  const renglones = (c, tipo) => c.renglones || (tipo === 'por_turno' ? [
     [cuentaTurnos(c), c.subtotal, false],
     ...(c.ajuste ? [[`${c.ajuste > 0 ? 'Ajuste' : 'Descuento'}${c.nota ? `: ${c.nota.slice(0, 45)}` : ''}`, Math.abs(c.ajuste), c.ajuste < 0]] : []),
   ] : [
@@ -107,7 +109,7 @@
     [`Salud (${pct(c.salud_pct)})`, c.salud, true],
     [`Pensión (${pct(c.pension_pct)})`, c.pension, true],
     ['Préstamo o anticipo', c.prestamo, true],
-  ].filter(([, v], i) => i === 0 || Number(v) > 0);
+  ].filter(([, v], i) => i === 0 || Number(v) > 0));
 
   // En el mensaje, este renglón se cambia por el enlace apenas la base lo entrega
   const ADJUNTO = 'Se adjunta el comprobante de pago en PDF.';
@@ -123,7 +125,7 @@
     if (listo) l.push('', ...detalle, `${e === 'pagado' ? 'NETO PAGADO' : 'Neto por pagar'}: ${plata(c.neto)}`);
     l.push('', `Estado: ${textoEstado(f, pago, hoy)}${e === 'debe' ? ` (${debe.map((x) => fechaCorta(x.pago)).join(', ')})` : ''}`);
     if (e === 'pagado') l.push(`Fecha de pago: ${fechaCorta(f.fecha_pago)} (${f.metodo_pago})`, '', ADJUNTO);
-    l.push('', 'Servisol Group');
+    l.push('', c.renglones ? 'EDS Servi 10 · Servisol Group' : 'Servisol Group');
     return l.join('\n');
   };
   const asunto = (f, q) => `${f.pagado ? 'Comprobante de pago' : 'Estado de su pago'} de nómina · ${periodo(q)}`;

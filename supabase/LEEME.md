@@ -786,3 +786,12 @@ Pegue `106-servicios-fotos-viejas.sql` en **SQL Editor → New query**, dele **R
 - El valor es el **total** de la hora (215 % = el 100 % del sueldo más 115 % de recargo). Se cambia en Servi 10 → Parámetros.
 - La hora extra nocturna ya no se usa: toda hora extra se paga con el mismo porcentaje y, si es de noche, con su recargo nocturno.
 - Si vuelve a correr el 34, corra otra vez el 109.
+
+### Servi 10: pagos por persona, préstamos y comprobante (110)
+1. Pegue `110-servi10-pagos.sql` en **SQL Editor → New query**, dele **Run** y revise que las 4 filas digan `true`. Va después del 109. Se puede repetir y no borra nada.
+2. Publique la página **después** de instalarlo: sin el 110 la Nómina de Servi 10 no carga.
+- **Pagar** guarda la liquidación tal como quedó y bloquea los turnos y descuentos de esa persona en esa quincena. Solo el administrador anula un pago, con motivo.
+- La cuota del préstamo se descuenta al marcar el pago. Anularlo la devuelve.
+- Los bomberos ganan el salario mínimo de Parámetros; el gerente, el de su ficha.
+- El trabajador abre su comprobante en `comprobante.html?servi10` con su cédula. El enlace vence a los 90 días.
+- Si vuelve a correr el 34 o el 37, corra otra vez el 110.

@@ -51,6 +51,17 @@
     TRAMOS_NO_VALIDOS: 'Revise las horas: cada tramo necesita hora de entrada y de salida distintas.',
     TURNO_MUY_LARGO: 'Un turno no puede pasar de 16 horas.',
     FALTA_FECHA: 'Elija desde qué fecha valen estos valores.',
+    YA_PAGADO: 'A esa persona ya se le marcó el pago de esta quincena.',
+    PAGO_HECHO: 'Ya se le marcó el pago de esa quincena: sus turnos y descuentos no se pueden cambiar. El administrador puede anular el pago.',
+    TIENE_PAGOS: 'Esta ficha tiene pagos o préstamos: no se puede borrar. Márquela como retirada.',
+    FECHA_PAGO: 'Revise la fecha en que se pagó: no puede ser después de hoy.',
+    AUN_NO_EMPIEZA: 'Esa quincena todavía no empieza.',
+    NETO_NO_VALIDO: 'Los descuentos superan el pago. Revise los descuentos o baje la cuota del préstamo.',
+    PRESTAMO_MAYOR: 'La cuota es mayor que lo que debe del préstamo. Actualice la página.',
+    CUOTA_NO_VALIDA: 'La cuota debe ser mayor que cero y no pasar de lo que debe.',
+    VALORES_CAMBIARON: 'Los valores cambiaron mientras tanto. Ya se actualizaron: cierre, revise y vuelva a pagar.',
+    CORREO_NO_VALIDO: 'El correo no es válido.',
+    SIN_RED: 'No se pudo revisar la nómina antes de pagar. Revise la conexión e intente de nuevo.',
     DOMINICAL_NOCTURNO: 'El dominical nocturno es el valor total de la hora: debe estar entre 100 y 400 %.',
     HORA_NO_VALIDA: 'Revise las horas del horario nocturno (0 a 23).',
     PORCENTAJE_NO_VALIDO: 'Revise los porcentajes: números de hasta 3 cifras, con 2 decimales como máximo.',
@@ -153,6 +164,7 @@
     $('#red').addEventListener('click', async () => { await guardarPendientes(); const ok = (await cargar()) && (await cargarCuadro()) && (await cargarVac()) && (await cargarNom()) && (await window.S10Inv.cargar()); avisar(ok ? 'Información actualizada.' : 'No se pudo actualizar.', ok ? '' : 'mal'); });
     eventos(); eventosCuadro(); eventosVac(); eventosNom();
     window.S10Inv.iniciar({ sb, rpc, abrir, pie });
+    P.iniciar({ rpc, abrir, pie, campo, yo, q: () => q, filas: listaNomina, recargar: recargarNomina, lineas: lineasComprobante, bomberos: () => bomberos, bombero: (id) => bomberos.find((b) => b.id === id) });
     const pedida = ['#personal','#vacaciones'].includes(location.hash) ? 'bomberos' : location.hash.slice(1);
     irA(TITULOS[pedida] ? pedida : 'cuadro');
     await cargar(); await Promise.all([cargarCuadro(), cargarVac(), cargarNom(), window.S10Inv.cargar()]);
@@ -175,10 +187,12 @@
   /* =========================================================
      BOMBEROS
      ========================================================= */
+  const P = window.S10Pagos;
+  const sueldoHoy = (b) => P.sueldoMes(b, vigentes()); // bombero: el mínimo de Parámetros; gerente: el de su ficha
   const faltas = (b) => {
     const f = [];
     if (!b.cedula) f.push('Falta cédula');
-    if (!b.salario) f.push('Falta salario');
+    if (esGerente(b) && !b.salario) f.push('Falta salario');
     if (b.medio_pago !== 'Efectivo' && !b.numero_cuenta) f.push('Falta número de cuenta');
     if (!b.eps || !b.pension) f.push('Falta EPS o pensión');
     return f;
@@ -186,7 +200,7 @@
   const pintarBomberos = () => {
     const act = bomberos.filter((b) => b.activo);
     pintarPersonal(act);
-    const nomina = act.reduce((t, b) => t + Number(b.salario), 0), jefes = act.filter(esGerente).length;
+    const nomina = act.reduce((t, b) => t + sueldoHoy(b), 0), jefes = act.filter(esGerente).length;
     const incompletos = act.filter((b) => faltas(b).length).length;
     $('#b-kpis').innerHTML = `
       <div class="kpi kpi--os"><small>Bomberos activos</small><b>${cargado ? num(act.length - jefes) : '–'}</b><em>${cargado ? (jefes ? `+ ${plural(jefes, 'gerente', 'gerentes')} · ` : '') + plural(bomberos.length - act.length, 'retirado', 'retirados') : ''}</em></div>
@@ -204,7 +218,7 @@
       <span class="av-b${b.activo && esGerente(b) ? ' av-b--g' : ''}" aria-hidden="true">${esc((b.nombre.trim()[0] || '?').toUpperCase())}</span>
       <span class="fila__d"><b>${esc(b.nombre)}</b><small>${esc(sub)}</small>${esGerente(b) ? '<span class="badge badge--ok">Gerente</span> ' : ''}${estadoPersona(b)}
         ${f.length ? `<span class="faltas">${f.map((x) => `<span class="badge badge--mal">${esc(x)}</span>`).join('')}</span>` : ''}</span>
-      <span class="fila__v"><b>${b.salario ? plata(b.salario) : '–'}</b><small>${b.activo ? 'al mes' : 'retirado ' + esc(b.retiro || '')}</small></span>
+      <span class="fila__v"><b>${sueldoHoy(b) ? plata(sueldoHoy(b)) : '–'}</b><small>${b.activo ? (esGerente(b) ? 'al mes' : 'mínimo al mes') : 'retirado ' + esc(b.retiro || '')}</small></span>
       ${ic('flecha')}</button>`;
   };
 
@@ -225,10 +239,12 @@
         ${campo('f-cargo', 'Cargo', x.cargo, 'maxlength="60"')}
         ${campo('f-ingreso', 'Fecha de ingreso', x.fecha_ingreso, 'type="date"')}
       </div>
+      ${campo('f-correo', 'Correo <small>(para enviarle el comprobante de pago)</small>', x.correo, 'type="email" inputmode="email" maxlength="120"')}
 
       <h3 class="sec">Pago</h3>
       <div class="g2">
-        ${campo('f-salario', 'Salario básico al mes', x.salario ? num(x.salario) : '', 'inputmode="numeric" data-plata placeholder="$"')}
+        <div data-si-gerente>${campo('f-salario', 'Salario básico al mes', x.salario ? num(x.salario) : '', 'inputmode="numeric" data-plata placeholder="$"')}</div>
+        <div data-si-bombero><label for="f-minimo">Salario básico al mes</label><input id="f-minimo" class="campo" readonly value="${esc(plata(vigentes()?.smmlv || 0))} · mínimo de Parámetros"></div>
         <div><label for="f-medio">Medio de pago</label><select id="f-medio" class="campo">${MEDIOS.map((m) => `<option${m === x.medio_pago ? ' selected' : ''}>${m}</option>`).join('')}</select></div>
       </div>
       <div data-cuenta-caja>${campo('f-cuenta', 'Número de cuenta o celular', x.numero_cuenta, 'inputmode="numeric" maxlength="24" data-cuenta')}</div>
@@ -246,7 +262,8 @@
       ${b ? (b.activo ? '<button type="button" class="btn btn--claro f-estado" data-retirar>Retirar empleado</button>' : '<button type="button" class="btn btn--claro f-estado" data-reactivar>Volver a activar</button>') : ''}
       ${pie(b ? 'Guardar cambios' : 'Agregar')}
       ${b ? '<button type="button" class="enlace enlace--rojo borrar" data-borrar>Borrar esta ficha (si se creó por error)</button>' : ''}`, async (g) => {
-      const v = (id) => $(id, g).value.trim();
+      const v = (id) => $(id, g).value.trim(), correo = v('#f-correo').toLowerCase();
+      if (correo && !window.NomCalculo.correoValido(correo)) throw new Error('CORREO_NO_VALIDO');
       const id = await rpc('s10_guardar_bombero', { p: {
         id: b?.id ?? null, nombre: v('#f-nombre'), cedula: v('#f-cedula'), telefono: v('#f-tel'), tipo: v('#f-tipo'), cargo: v('#f-cargo'),
         fecha_ingreso: v('#f-ingreso'), salario: soloNum(v('#f-salario')), medio_pago: v('#f-medio'),
@@ -254,6 +271,7 @@
         eps: v('#f-eps'), pension: v('#f-pension'), nota: v('#f-nota'),
         activo: b ? b.activo : true, retiro: $('#f-retiro', g) ? v('#f-retiro') || b.retiro : '',
       } });
+      if (correo !== (b?.correo || '')) await rpc('s10_guardar_correo', { p_id: id, p_correo: correo });
       await cargar();
       if (b && (b.tipo || 'bombero') !== v('#f-tipo')) await Promise.all([cargarCuadro(), cargarVac()]); // al pasar a gerente se le quitan los turnos que venían
       avisar(b ? 'Cambios guardados.' : 'Empleado agregado.', 'ok');
@@ -263,8 +281,9 @@
     $('#f-medio', f).addEventListener('change', medio); medio();
     const tipo = () => {
       const g = $('#f-tipo', f).value === 'gerente', c = $('#f-cargo', f);
+      $('[data-si-gerente]', f).hidden = !g; $('[data-si-bombero]', f).hidden = g;
       $('#f-tipo-nota', f).textContent = g ? `Sueldo fijo, sin horas extra ni recargos. No entra en el cuadro de turnos.${b && !esGerente(b) ? ' Al guardar se le quitan los turnos y descansos que tenga puestos de hoy en adelante.' : ''}`
-        : 'Entra en el cuadro de turnos. Se le pagan sueldo, recargos y horas extra.';
+        : 'Entra en el cuadro de turnos. Gana el salario mínimo de Parámetros, más recargos y horas extra.';
       if (Object.values(TIPOS).includes(c.value.trim())) c.value = TIPOS[g ? 'gerente' : 'bombero']; // un cargo escrito a mano no se toca
     };
     $('#f-tipo', f).addEventListener('change', tipo); tipo();
@@ -559,6 +578,7 @@
   const poner = (b, f, valor) => {
     const k = llave(b, f), act = celdas[k], actual = act ? (act.novedad || act.turno_id) : '';
     if (actual === (valor || '')) return false;
+    if (P.deFecha(b, f)) { avisar(ERRORES.PAGO_HECHO, 'mal'); return false; }
     if (protegida(b,f)) { avisar('Edite esta novedad desde Personal.', 'mal'); return false; }
     aplicarLocal(k, valor);
     pendientes.set(k, valor || '');
@@ -855,6 +875,7 @@
   /* ---------- Copiar la quincena anterior ---------- */
   // Copia día por día corriendo el patrón: el día 1 de esta quincena toma lo del día 1 de la anterior, etc.
   const copiarAnterior = () => {
+    if (P.hayPagos()) return avisar(CON_PAGOS, 'mal');
     const { dias } = rangoQ(), ant = rangoQ(moverQ(q, -1)).dias;
     const lista = paraTurnos();
     const ocupadas = lista.reduce((t, b) => t + dias.filter((f) => celdas[llave(b.id, f)]).length, 0);
@@ -878,9 +899,12 @@
     }, true);
   };
 
+  const CON_PAGOS = 'En esta quincena ya hay pagos marcados: el cuadro completo no se puede copiar, vaciar ni asignar de nuevo. Cambie a mano los turnos de quien falta por pagar.';
+
   /* ---------- Asignación automática (reglas en js/servi10/asignar.js) ---------- */
   const vaciarHorario = async () => {
     if (!cuadroCargado || cerrada()) return;
+    if (P.hayPagos()) return avisar(CON_PAGOS, 'mal');
     await guardarPendientes();
     if (guardando || pendientes.size) return avisar('Espere a que termine el guardado.', 'mal');
     const { desde, hasta } = rangoQ();
@@ -914,6 +938,7 @@
   const asignacionAutomatica = () => {
     const A = window.S10Asignar; if (!A) return avisar('No se pudo cargar la asignación automática.', 'mal');
     if (cerrada()) return avisar('Esta quincena ya está cerrada en la nómina: no se puede cambiar.', 'mal');
+    if (P.hayPagos()) return avisar(CON_PAGOS, 'mal');
     const { dias } = rangoQ(), lista = paraTurnos();
     if (!lista.length) return avisar('Primero agregue los bomberos en la pestaña "Bomberos".', 'mal');
     if (!A.usables(turnos).length) return avisar('Agregue al menos un turno en la pestaña "Turnos".', 'mal');
@@ -1481,16 +1506,18 @@
   const cargarNom = async () => {
     const k = qLlave();
     try {
-      const [n, c] = await Promise.all([
+      const [n, c, pg, pr] = await Promise.all([
         sb.from('s10_nom_novedades').select('*').eq('anio', q.anio).eq('mes', q.mes).eq('quincena', q.n).order('creado_en'),
         sb.from('s10_nom_cierres').select('*').eq('anio', q.anio).eq('mes', q.mes).eq('quincena', q.n).maybeSingle(),
+        paginas(() => sb.from('s10_nom_pagos').select('*').order('creado_en').order('id')),
+        paginas(() => sb.from('s10_prestamos').select('*').order('creado_en').order('id')),
       ]);
       if (n.error || c.error) throw n.error || c.error;
       if (k !== qLlave()) return false; // cambió de quincena mientras cargaba
-      nomNov = n.data; cierre = c.data; nomCargado = true; nomLlave = k;
+      P.poner(pg, pr); nomNov = n.data; cierre = c.data; nomCargado = true; nomLlave = k;
       return true;
     } catch (e) {
-      if (vista === 'nomina') fallo(Z.sinInstalar(e) ? 'Falta instalar la nómina de Servi 10 en Supabase (archivo 37).' : 'No se pudo cargar la nómina.');
+      if (vista === 'nomina') fallo(Z.sinInstalar(e) ? 'Falta instalar la nómina de Servi 10 en Supabase (archivos 37 y 110).' : 'No se pudo cargar la nómina.');
       return false;
     } finally { if (vista === 'nomina') pintarNomina(); else if (vista === 'cuadro') pintarCuadro(); }
   };
@@ -1516,7 +1543,7 @@
     return out;
   };
 
-  /* Liquidación de un bombero en la quincena (salario fijo):
+  /* Liquidación de un bombero en la quincena (el mínimo de Parámetros; el gerente, el sueldo de su ficha):
      - Sueldo: salario / 30 por cada día pagado (la quincena son 15 días; los no remunerados se descuentan).
      - Incapacidad: 2/3 del día, nunca menos del mínimo diario. Vacaciones y permisos: día completo.
      - Auxilio de transporte: por los días trabajados (no en vacaciones ni incapacidad), si gana hasta 2 mínimos.
@@ -1537,7 +1564,7 @@
     const fin = b.retiro && b.retiro < hasta ? b.retiro : hasta;
     if (ini > fin) return null; // no trabajó en esta quincena
     const casilla = (f) => casillaNomina(b, celdas[llave(b.id, f)]);
-    const S = Number(b.salario) || 0, pct = (k) => Number(v[k]) / 100;
+    const S = window.S10Pagos.sueldoMes(b, v), pct = (k) => Number(v[k]) / 100;
     const reales = dias.filter((f) => f >= ini && f <= fin);
     const n = { VAC: 0, INC: 0, NR: 0, PER: 0, DES: 0, turnos: 0, vacias: 0 };
     reales.forEach((f) => {
@@ -1587,12 +1614,20 @@
     return r;
   };
   const listaNomina = () => {
-    if (cerrada()) return gerentesPrimero(cierre.resultado);
-    const { desde, hasta, dias } = rangoQ();
-    return gerentesPrimero(bomberos).filter((b) => (b.activo || (b.retiro && b.retiro >= desde) || dias.some((f) => celdas[llave(b.id, f)])) && (!b.fecha_ingreso || b.fecha_ingreso <= hasta))
-      .map(liquidar).filter(Boolean);
+    const { desde, hasta, dias } = rangoQ(), cuota = (r) => P.conPrestamos(r, P.cuotasDe(r.bombero_id, P.quincena()));
+    const ls = (cerrada() ? cierre.resultado : bomberos.filter((b) => (b.activo || (b.retiro && b.retiro >= desde) || dias.some((f) => celdas[llave(b.id, f)])) && (!b.fecha_ingreso || b.fecha_ingreso <= hasta))
+      .map(liquidar).filter(Boolean))
+      .map((r) => { const p = P.pagoDe(r.bombero_id); return p ? { ...p.snapshot, pago: p } : cuota(r); }); // lo pagado no se recalcula
+    P.pagosDeQ().forEach((p) => { if (!ls.some((r) => r.bombero_id === p.bombero_id)) ls.push({ ...p.snapshot, pago: p }); });
+    return gerentesPrimero(ls);
+  };
+  const recargarNomina = async () => {
+    await guardarPendientes();
+    if (pendientes.size) return false;
+    return (await Promise.all([cargar(), cargarCuadro(), cargarNom()])).every(Boolean);
   };
 
+  const estadoPago = (r) => { const e = P.estado(r, bomberos.find((b) => b.id === r.bombero_id)); return `<span class="n-estado">${e.html}<small>${esc(e.plazo)}</small></span>`; };
   const pintarNomina = () => {
     const { dias } = rangoQ();
     $('#n-nombre').textContent = `${q.n === 1 ? 'Primera' : 'Segunda'} quincena de ${MESES[q.mes - 1]}`;
@@ -1601,14 +1636,14 @@
     if (!cargado || !cuadroCargado || !nomCargado || nomLlave !== qLlave()) {
       $('#nomina').innerHTML = '<p class="vacio">Cargando…</p>'; $('#n-kpis').innerHTML = ''; $('#n-avisos').innerHTML = ''; $('#n-estado').innerHTML = ''; return;
     }
-    const ls = listaNomina(), cer = cerrada();
+    const ls = listaNomina(), cer = cerrada(), pagadas = ls.filter((r) => r.pago);
     const tot = (k) => ls.reduce((t, r) => t + Number(r[k] || 0), 0);
     $('#n-estado').innerHTML = cer
       ? `<div class="n-cerrada"><b>Quincena cerrada</b><span>por ${esc(cierre.cerrada_por_nombre || '—')} el ${fechaCorta(cierre.cerrada_en.slice(0, 10))}. El cuadro y la nómina ya no cambian.</span>${yo.rol === 'admin' ? '<button type="button" class="enlace" data-n-reabrir>Reabrir</button>' : ''}</div>`
       : '';
     $('[data-n-cerrar]').hidden = cer;
     $('#n-kpis').innerHTML = `
-      <div class="kpi kpi--rojo"><small>Total a pagar</small><b>${plata(tot('neto'))}</b><em>${plural(ls.length, 'empleado', 'empleados')}</em></div>
+      <div class="kpi kpi--rojo"><small>Total a pagar</small><b>${plata(tot('neto'))}</b><em>${pagadas.length ? `${pagadas.length} de ${ls.length} pagados · faltan ${plata(tot('neto') - pagadas.reduce((t, r) => t + r.neto, 0))}` : plural(ls.length, 'empleado', 'empleados')}</em></div>
       <div class="kpi kpi--os"><small>Devengado</small><b>${plata(tot('devengado'))}</b><em>+ ${plata(tot('aux'))} de auxilio</em></div>
       <div class="kpi"><small>Recargos y extras</small><b>${plata(tot('rec_noc') + tot('rec_df') + tot('rec_dn') + tot('ex_d'))}</b><em>${numH(tot('h_ex_d'))} h extra</em></div>
       <div class="kpi"><small>Descuentos</small><b>${plata(tot('total_desc'))}</b><em>salud, pensión y otros</em></div>`;
@@ -1617,13 +1652,13 @@
       const vacias = tot('vacias');
       if (vacias) av.push(`El cuadro tiene <b>${plural(vacias, 'casilla vacía', 'casillas vacías')}</b>: esos días no suman horas.`);
       const sinSal = ls.filter((r) => !r.salario).map((r) => esc(r.nombre));
-      if (sinSal.length) av.push(`Sin salario en la ficha: <b>${sinSal.join(', ')}</b>.`);
+      if (sinSal.length) av.push(`Sin salario (en la ficha del gerente o en Parámetros): <b>${sinSal.join(', ')}</b>.`);
       if (pendientes.size) av.push('Hay casillas del cuadro sin guardar todavía.');
     }
     $('#n-avisos').innerHTML = av.length ? `<div class="cuadre cuadre--amb"><div><b>Antes de cerrar</b>${av.map((x) => `<p>${x}</p>`).join('')}</div></div>` : '';
     $('#nomina').innerHTML = ls.map((r) => `<button type="button" class="fila fila--btn" data-nom="${esc(r.bombero_id)}">
         <span class="av-b${esGerente(r) ? ' av-b--g' : ''}" aria-hidden="true">${esc((r.nombre.trim()[0] || '?').toUpperCase())}</span>
-        <span class="fila__d"><b>${esc(r.nombre)}</b><small>${esGerente(r) ? 'Gerente · ' : ''}${plural(r.dias, 'día', 'días')}${esGerente(r) ? '' : ` · ${numH(r.horas)} h`}${r.h_ex_d ? ` · ${numH(r.h_ex_d)} extra` : ''}${r.h_df + r.h_dn ? ` · ${numH(r.h_df + r.h_dn)} dom/fest` : ''}${r.otros_desc ? ' · descuentos ' + plata(r.otros_desc) : ''}</small></span>
+        <span class="fila__d"><b>${esc(r.nombre)}</b><small>${esGerente(r) ? 'Gerente · ' : ''}${plural(r.dias, 'día', 'días')}${esGerente(r) ? '' : ` · ${numH(r.horas)} h`}${r.h_ex_d ? ` · ${numH(r.h_ex_d)} extra` : ''}${r.h_df + r.h_dn ? ` · ${numH(r.h_df + r.h_dn)} dom/fest` : ''}${r.otros_desc ? ' · descuentos ' + plata(r.otros_desc) : ''}${r.prestamo ? ' · préstamo ' + plata(r.prestamo) : ''}</small>${estadoPago(r)}</span>
         <span class="fila__v"><b>${plata(r.neto)}</b><small>${esc(r.medio_pago || '')}</small></span>
         ${ic('flecha')}</button>`).join('') || '<p class="vacio">No hay empleados en esta quincena.</p>';
   };
@@ -1644,14 +1679,16 @@
     if (r.salud) D.push(['Salud', '', r.salud]);
     if (r.pension) D.push(['Pensión', '', r.pension]);
     r.novedades.filter((x) => x.tipo === 'descuento').forEach((x) => D.push([x.concepto, '', x.valor]));
+    (r.prestamos || []).forEach((x) => D.push([x.concepto, `queda debiendo ${plata(x.saldo)}`, x.valor]));
     return { pagos: L, desc: D };
   };
   const detalleNomina = (id) => {
     const r = listaNomina().find((x) => x.bombero_id === id); if (!r) return;
-    const { pagos, desc } = lineasComprobante(r), cer = cerrada();
+    const { pagos, desc } = lineasComprobante(r), cer = cerrada() || !!r.pago, empezo = rangoQ().desde <= Z.hoyStr();
     const tabla = (ls) => ls.map(([t, d, v]) => `<tr><td>${esc(t)}${d ? `<small>${esc(d)}</small>` : ''}</td><td>${plata(v)}</td></tr>`).join('');
     const { f } = abrir(`<h2 id="dlg-t">${esc(r.nombre)}</h2>
       <p>${esc($('#n-nombre').textContent)} de ${q.anio} · Salario ${plata(r.salario)}${esGerente(r) ? '' : ` · Hora ordinaria ${plata(peso(r.hora))}`}</p>
+      ${estadoPago(r)}
       <div class="n-dias">
         ${esGerente(r) ? `<span><b>${r.dias}</b>días pagados</span>` : `<span><b>${r.turnos}</b>turnos</span><span><b>${r.des}</b>descansos</span>`}${r.vac ? `<span><b>${r.vac}</b>vacaciones</span>` : ''}${r.inc ? `<span><b>${r.inc}</b>incapacidad</span>` : ''}${r.per ? `<span><b>${r.per}</b>permisos</span>` : ''}${r.nr ? `<span><b>${r.nr}</b>no remun.</span>` : ''}
       </div>
@@ -1665,10 +1702,13 @@
       ${r.novedades.length && !cer ? `<h3 class="sec">Otros pagos y descuentos</h3><ul class="n-nov">${r.novedades.map((x) => `<li><span>${x.tipo === 'pago' ? '+' : '−'} ${esc(x.concepto)} · ${plata(x.valor)}</span><button type="button" class="enlace enlace--rojo" data-quitar-nov="${x.id}">Quitar</button></li>`).join('')}</ul>` : ''}
       <p class="estado" role="alert"></p>
       <div class="dlg__acc">
-        ${cer ? '' : '<button type="button" class="btn btn--claro" data-agregar-nov>Agregar préstamo, faltante u otro</button>'}
-        <button type="button" class="btn btn--rojo" data-cerrar>Listo</button>
-      </div>`, async () => false, true);
+        ${cer ? '' : '<button type="button" class="btn btn--claro" data-agregar-nov>Agregar faltante, bono u otro</button>'}
+        ${r.pago ? '<button type="button" class="btn btn--rojo" data-comprobante>Comprobante</button>' : empezo ? '<button type="button" class="btn btn--rojo" data-pagar>Pagar</button>' : ''}
+      </div>
+      <button type="button" class="enlace borrar" data-cerrar>Cerrar</button>`, async () => false, true);
     f.addEventListener('click', async (ev) => {
+      if (ev.target.closest('[data-pagar]')) return P.pagar(r);
+      if (ev.target.closest('[data-comprobante]')) return P.certificado(r.pago);
       if (ev.target.closest('[data-agregar-nov]')) novedadNomina(r);
       const qn = ev.target.closest('[data-quitar-nov]');
       if (qn) {
@@ -1678,7 +1718,7 @@
       }
     });
   };
-  const CONCEPTOS = { descuento: ['Préstamo', 'Faltante', 'Anticipo'], pago: ['Bonificación', 'Reintegro'] };
+  const CONCEPTOS = { descuento: ['Faltante', 'Anticipo', 'Uniforme'], pago: ['Bonificación', 'Reintegro'] };
   const novedadNomina = (r) => {
     const { f } = abrir(`<h2 id="dlg-t">Agregar a ${esc(r.nombre)}</h2>
       <div class="seg" role="group" aria-label="Tipo" style="margin-top:4px">
@@ -1686,7 +1726,7 @@
         <button type="button" data-tipo="pago" aria-pressed="false">Pago</button>
       </div>
       <div class="chips" id="nv-chips"></div>
-      ${campo('nv-concepto', 'Concepto', 'Préstamo', 'maxlength="80"')}
+      ${campo('nv-concepto', 'Concepto', 'Faltante', 'maxlength="80"')}
       ${campo('nv-valor', 'Valor', '', 'inputmode="numeric" data-plata placeholder="$"')}
       ${pie('Agregar')}`, async (g) => {
       const tipo = $('[data-tipo][aria-pressed="true"]', g).dataset.tipo;
@@ -1710,15 +1750,16 @@
   const cerrarQuincena = () => {
     const ls = listaNomina();
     if (!ls.length) return avisar('No hay nada que cerrar en esta quincena.', 'mal');
-    const vacias = ls.reduce((t, r) => t + r.vacias, 0);
+    const vacias = ls.reduce((t, r) => t + r.vacias, 0), faltan = ls.filter((r) => !r.pago);
     abrir(`<h2 id="dlg-t">¿Cerrar la ${esc($('#n-nombre').textContent.toLowerCase())}?</h2>
       <p>Total a pagar: <b>${plata(ls.reduce((t, r) => t + r.neto, 0))}</b> a ${plural(ls.length, 'empleado', 'empleados')}.</p>
       <p>Al cerrarla, el cuadro y la nómina de esta quincena quedan como están y ya no se pueden cambiar. Solo el administrador puede reabrirla.</p>
+      ${faltan.length ? `<p class="alerta">Falta marcar el pago de: <b>${faltan.map((r) => esc(r.nombre)).join(', ')}</b>. Se puede marcar después de cerrar.</p>` : ''}
       ${vacias ? `<p class="alerta">Ojo: el cuadro tiene ${plural(vacias, 'casilla vacía', 'casillas vacías')}.</p>` : ''}
       ${pie('Cerrar quincena')}`, async () => {
       await guardarPendientes();
       const v = vigentes(rangoQ().desde);
-      await rpc('s10_cerrar_quincena', { p_anio: q.anio, p_mes: q.mes, p_quincena: q.n, p_resultado: listaNomina(), p_parametros: v });
+      await rpc('s10_cerrar_quincena', { p_anio: q.anio, p_mes: q.mes, p_quincena: q.n, p_resultado: listaNomina().map(({ pago, ...r }) => r), p_parametros: v });
       await cargarNom(); avisar('Quincena cerrada.', 'ok');
     }, true);
   };
@@ -1765,12 +1806,12 @@
       nombre: 'Nómina', titulo: `EDS Servi 10 · Nómina ${$('#n-nombre').textContent} de ${q.anio}${cerrada() ? ' (cerrada)' : ' (sin cerrar)'}`,
       columnas: [{ t: 'Empleado', ancho: 24 }, { t: 'Cédula', ancho: 12 }, $c('Salario'), h('Días'), h('Horas'), h('H. noct.'), h('H. dom/fest'), h('H. dom. noct.'), h('H. extra'),
         $c('Sueldo'), $c('Vacaciones'), $c('Incapacidad'), $c('Rec. nocturno'), $c('Dominical/fest.'), $c('Dom. nocturno'), $c('Horas extra'), $c('Aux. transporte'), $c('Otros pagos'),
-        $c('Salud'), $c('Pensión'), $c('Otros descuentos'), $c('Neto a pagar', 14), { t: 'Medio de pago', ancho: 13 }, { t: 'Cuenta', ancho: 16 }],
+        $c('Salud'), $c('Pensión'), $c('Otros descuentos'), $c('Préstamos'), $c('Neto a pagar', 14), { t: 'Medio de pago', ancho: 13 }, { t: 'Cuenta', ancho: 16 }, { t: 'Estado', ancho: 14 }, { t: 'Fecha de pago', ancho: 13 }, { t: 'Pagado por', ancho: 14 }],
       filas: ls.map((r) => [r.nombre, r.cedula || '', r.salario, r.dias, r.horas, r.h_noc, r.h_df, r.h_dn, r.h_ex_d,
-        r.sueldo, r.vacaciones, r.incapacidad, r.rec_noc, r.rec_df, r.rec_dn, r.ex_d, r.aux, r.otros_pagos, r.salud, r.pension, r.otros_desc, r.neto, r.medio_pago || '', r.numero_cuenta || '']),
+        r.sueldo, r.vacaciones, r.incapacidad, r.rec_noc, r.rec_df, r.rec_dn, r.ex_d, r.aux, r.otros_pagos, r.salud, r.pension, r.otros_desc, r.prestamo || 0, r.neto, r.medio_pago || '', r.numero_cuenta || '', r.pago ? 'Pagado' : 'Sin pagar', r.pago ? r.pago.fecha_pago.split('-').reverse().join('/') : '', r.pago ? r.pago.metodo_pago : '']),
     };
     const T = (k) => ls.reduce((t, r) => t + Number(r[k] || 0), 0);
-    hoja.filas.push([], ['TOTAL', '', '', '', T('horas'), T('h_noc'), T('h_df'), T('h_dn'), T('h_ex_d'), T('sueldo'), T('vacaciones'), T('incapacidad'), T('rec_noc'), T('rec_df'), T('rec_dn'), T('ex_d'), T('aux'), T('otros_pagos'), T('salud'), T('pension'), T('otros_desc'), T('neto')]);
+    hoja.filas.push([], ['TOTAL', '', '', '', T('horas'), T('h_noc'), T('h_df'), T('h_dn'), T('h_ex_d'), T('sueldo'), T('vacaciones'), T('incapacidad'), T('rec_noc'), T('rec_df'), T('rec_dn'), T('ex_d'), T('aux'), T('otros_pagos'), T('salud'), T('pension'), T('otros_desc'), T('prestamo'), T('neto')]);
     const nov = { nombre: 'Novedades', columnas: [{ t: 'Empleado', ancho: 24 }, { t: 'Tipo', ancho: 11 }, { t: 'Concepto', ancho: 24 }, $c('Valor')],
       filas: ls.flatMap((r) => r.novedades.map((x) => [r.nombre, x.tipo === 'pago' ? 'Pago' : 'Descuento', x.concepto, x.valor])) };
     const bytes = X.libro(nov.filas.length ? [hoja, nov] : [hoja]);

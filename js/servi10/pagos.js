@@ -39,7 +39,14 @@
     return out;
   };
 
-  const api = { PRIMERA, limites, sueldoMes, cuotas, conPrestamos, debe };
+  // Dónde queda el comprobante dentro de la carpeta escogida: Servi 10 / 2027-01 / Nombre del empleado
+  const ruta = (nombre, q, extra = '', carpeta = '') => {
+    const limpio = String(nombre || '').normalize('NFC').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '') || 'Empleado';
+    const r = [N.carpetaMes(q), limpio + (extra ? ' ' + extra : '')];
+    return carpeta.toLowerCase().replace(/[^a-z0-9]/g, '') === 'servi10' ? r : ['Servi 10', ...r]; // si ya escogió una que se llama así, no se repite
+  };
+
+  const api = { PRIMERA, limites, sueldoMes, cuotas, conPrestamos, debe, ruta };
   if (enNode) { module.exports = api; return; }
 
   /* =========================================================
@@ -67,10 +74,33 @@
   const renglones = (r) => { const { pagos: p, desc } = ctx.lineas(r), t = ([a, d]) => (d ? `${a} (${d})` : a); return [...p.map((x) => [t(x), x[2], false]), ...desc.map((x) => [t(x), x[2], true])]; };
   const resumen = (rs, neto, titulo) => `<table class="q-resumen"><tbody>${rs.map(([t, v, menos]) => `<tr><td>${esc(t)}</td><td>${menos ? '- ' : ''}${plata(v)}</td></tr>`).join('')}</tbody><tfoot><tr><td>${titulo}</td><td>${plata(neto)}</td></tr></tfoot></table>`;
 
+  /* ---------- Captura del pago (Nequi, Bancolombia…) ----------
+     Se achica y se le baja la calidad. No se sube a ninguna parte: queda en la carpeta, al lado del comprobante. */
+  const fotos = new Map(); // por pago, solo en esta visita
+  const achicar = (archivo) => C.leerFoto(archivo, 1300, 0.5);
+  const NO_ES_FOTO = 'No se pudo leer esa captura. Use una imagen JPG o PNG.';
+  const cajaCaptura = (foto) => `<div class="q-foto" data-captura><label class="btn btn--claro btn--chico" for="c-foto">${foto ? 'Cambiar captura' : 'Anexar captura del pago'}</label>
+    <input type="file" id="c-foto" class="oculto" accept="image/*"><button type="button" class="enlace" data-x="sincaptura"${foto ? '' : ' hidden'}>Quitar</button>
+    <img alt="Captura del pago" class="q-mini"${foto ? ` src="${foto.datos}"` : ' hidden'}>
+    <small>${MOVIL ? '' : 'También puede pegarla con Ctrl + V.'}</small></div>`;
+  // alCambiar(foto o null)
+  const oirCaptura = (g, alCambiar) => {
+    const caja = $('[data-captura]', g); if (!caja) return;
+    const leer = async (a) => {
+      try { alCambiar(await achicar(a)); } catch (e) { console.warn('[Servi 10] captura', e); avisar(NO_ES_FOTO, 'mal'); }
+    };
+    $('#c-foto', g).addEventListener('change', (ev) => { const a = ev.target.files[0]; ev.target.value = ''; if (a) leer(a); });
+    $('[data-x="sincaptura"]', g).addEventListener('click', (ev) => { ev.stopPropagation(); alCambiar(null); });
+    g.addEventListener('paste', (ev) => {
+      const a = [...(ev.clipboardData?.files || [])].find((x) => x.type.startsWith('image/'));
+      if (a && !caja.hidden) { ev.preventDefault(); leer(a); }
+    });
+  };
+
   /* ---------- Marcar pagado ---------- */
   const pagar = (r) => {
     const q = quincena(), hoy = hoyStr(), [, hasta] = limites(q), { antes } = estado(r, ctx.bombero(r.bombero_id));
-    let fila = r;
+    let fila = r, foto = null;
     const { f: g } = ctx.abrir(`<h2 id="dlg-t">Pagar a ${esc(r.nombre)}</h2>
       <p>Quincena del ${N.periodo(q)}</p>
       ${antes.length ? `<div class="alerta">Todavía falta pagarle la del ${antes.map((x) => N.fechaCorta(x.pago)).join(' y la del ')}. Aquí va a pagar la del ${N.fechaCorta(N.fechaPago(q))}.</div>` : ''}
@@ -82,6 +112,7 @@
         <div><label for="p-metodo">Método de pago</label><select id="p-metodo" class="campo">${METODOS.map((m) => `<option${m === (r.medio_pago || 'Efectivo') ? ' selected' : ''}>${m}</option>`).join('')}</select></div>
       </div>
       ${(r.prestamos || []).map((p, i) => ctx.campo(`p-pr${i}`, `${esc(p.concepto)}: cuota a descontar <small>(debe ${plata(p.valor + p.saldo)})</small>`, num(p.valor), `inputmode="numeric" data-plata data-prestamo="${i}"`)).join('')}
+      ${cajaCaptura(null)}
       <p>Márquelo cuando el dinero ya esté entregado: después estos valores y sus turnos de esta quincena quedan fijos.</p>
       ${ctx.pie('Marcar pagado')}`, async (d) => {
       if (fila.neto < 0) throw new Error('NETO_NO_VALIDO');
@@ -93,14 +124,22 @@
       if (!ahora) throw new Error('VALORES_CAMBIARON');
       if (ahora.pago) throw new Error('YA_PAGADO');
       if (conPrestamos(ahora, []).neto !== conPrestamos(r, []).neto || JSON.stringify(ahora.prestamos) !== JSON.stringify(r.prestamos)) throw new Error('VALORES_CAMBIARON');
-      const foto = { ...fila }; delete foto.pago;
-      await ctx.rpc('s10_marcar_pagado', { p: { bombero_id: r.bombero_id, ...q, fecha_pago: $('#p-fecha', d).value, metodo_pago: $('#p-metodo', d).value, snapshot: { ...foto, renglones: renglones(fila) } } });
+      const liquidada = { ...fila }; delete liquidada.pago;
+      await ctx.rpc('s10_marcar_pagado', { p: { bombero_id: r.bombero_id, ...q, fecha_pago: $('#p-fecha', d).value, metodo_pago: $('#p-metodo', d).value, snapshot: { ...liquidada, renglones: renglones(fila) } } });
       avisar('Pago guardado.', 'ok');
       await ctx.recargar();
       const hecho = pagoDe(r.bombero_id, q);
       if (!hecho) return true; // quedó pagado; al recargar se ve
+      if (foto && hecho.metodo_pago !== 'Efectivo') fotos.set(hecho.id, foto);
       certificado(hecho, true);
       return false; // la ventana sigue abierta, ahora con el comprobante
+    });
+    const caja = $('[data-captura]', g), metodo = () => { caja.hidden = $('#p-metodo', g).value === 'Efectivo'; };
+    $('#p-metodo', g).addEventListener('change', metodo); metodo();
+    oirCaptura(g, (x) => {
+      foto = x;
+      const i = $('.q-mini', caja); i.hidden = !x; if (x) i.src = x.datos;
+      $('[data-x="sincaptura"]', caja).hidden = !x; $('label', caja).textContent = x ? 'Cambiar captura' : 'Anexar captura del pago';
     });
     const ver = () => { $('[data-resumen]', g).innerHTML = resumen(renglones(fila), fila.neto, 'Neto a pagar'); };
     g.addEventListener('input', (ev) => {
@@ -122,23 +161,30 @@
   }, true);
 
   /* ---------- Comprobante en PDF ---------- */
-  const fotos = new Map(), pdfs = new Map(), guardados = new WeakMap(); // la foto de la transferencia no se sube a ninguna parte
+  const pdfs = new Map(), guardados = new WeakMap();
+  const ponerCaptura = (p, foto) => { if (foto) fotos.set(p.id, foto); else fotos.delete(p.id); pdfs.delete(p.id); };
   const cert = (p) => ({ pagado: true, fecha_pago: p.fecha_pago, metodo_pago: p.metodo_pago, nombre: p.snapshot.nombre, tipo: 'servi10', debe: [],
     snapshot: { ...p.snapshot, puestos: ['servi10'], descuentos: p.snapshot.total_desc, nota: '' } });
+  // La cédula solo si hay otro empleado con el mismo nombre
+  const extra = (p) => { const igual = (t) => N.archivo(t, p).toLowerCase(); return ctx.bomberos().some((b) => b.id !== p.bombero_id && igual(b.nombre) === igual(p.snapshot.nombre)) ? p.snapshot.cedula : ''; };
   const pdfDe = (p) => {
     if (!pdfs.has(p.id)) {
-      const igual = (x) => N.archivo(x.snapshot.nombre, p).toLowerCase(), repetido = pagos.some((x) => x.id !== p.id && x.bombero_id !== p.bombero_id && mismaQ(x, p) && igual(x) === igual(p));
-      const t = C.pdf(cert(p), p, N.archivo(p.snapshot.nombre, p, repetido ? p.snapshot.cedula : ''), fotos.get(p.id), window.Firma?.mia());
+      const t = C.pdf(cert(p), p, N.archivo(p.snapshot.nombre, p, extra(p)), fotos.get(p.id), window.Firma?.mia());
       pdfs.set(p.id, t); t.catch(() => { if (pdfs.get(p.id) === t) pdfs.delete(p.id); });
     }
     return pdfs.get(p.id);
   };
-  const guardarPdf = async (file, p, otra = false) => {
+  // En la carpeta queda una foto JPG liviana; el PDF es para imprimir, compartir y el enlace del trabajador
+  const guardarFoto = async (file, p, otra = false) => {
     if (C.carpeta.estado() === 'autorizar') await C.carpeta.autorizar();
     if (!otra && guardados.has(file)) return guardados.get(file);
-    const r = await C.guardar(file, N.carpetaMes(p));
-    guardados.set(file, r.texto); pintarCarpeta();
-    return r.texto;
+    const sitio = ruta(p.snapshot.nombre, p, extra(p), C.carpeta.nombre()), nombre = file.name.replace(/\.pdf$/, '.jpg'), captura = fotos.get(p.id);
+    const r = await C.guardar(await C.jpg(cert(p), p, nombre, null, window.Firma?.mia()), sitio);
+    // La captura va en su propio archivo: así, guardar otra vez el comprobante otro día no la borra
+    if (captura) await C.guardar(new File([await (await fetch(captura.datos)).blob()], nombre.replace(/^Comprobante/, 'Captura'), { type: 'image/jpeg' }), sitio);
+    const texto = r.texto + (captura ? ' · con la captura del pago' : '');
+    guardados.set(file, texto); pintarCarpeta();
+    return texto;
   };
   const sinCarpeta = () => C.carpeta.disponible && !MOVIL && C.carpeta.estado() === 'ninguna';
   const SIN_PDF = 'No se pudo preparar el PDF. Revise la conexión y vuelva a abrir esta ventana.';
@@ -147,9 +193,10 @@
     const { f: g, vigente } = ctx.abrir(`<h2 id="dlg-t">Comprobante de pago</h2>
       <p>${esc(p.snapshot.nombre)} · ${N.periodo(p)}\nPagado el ${N.fechaCorta(p.fecha_pago)} · ${esc(p.metodo_pago)}${p.pagado_por_nombre ? ` · lo marcó ${esc(p.pagado_por_nombre)}` : ''}</p>
       ${resumen(p.snapshot.renglones, p.neto, 'NETO PAGADO')}
-      <p class="alerta alerta--info" role="status" data-est>Preparando el PDF…</p>
+      ${p.metodo_pago === 'Efectivo' ? '' : cajaCaptura(fotos.get(p.id))}
+      <p class="alerta alerta--info" role="status" data-est>Preparando el comprobante…</p>
       <div class="q-opc">
-        <button type="button" class="btn btn--rojo" data-x="guardar" disabled>${!sinCarpeta() ? (C.carpeta.estado() === 'ninguna' ? 'Descargar PDF' : 'Guardar PDF') : 'Escoger carpeta y guardar'}</button>
+        <button type="button" class="btn btn--rojo" data-x="guardar" disabled>${!sinCarpeta() ? (C.carpeta.estado() === 'ninguna' ? 'Descargar' : 'Guardar') : 'Escoger carpeta y guardar'}</button>
         <button type="button" class="btn btn--claro" data-x="imprimir" disabled>Imprimir</button>
         <button type="button" class="btn btn--claro" data-x="correo">Enviar por correo</button>
         <button type="button" class="btn btn--claro" data-x="whatsapp">Enviar por WhatsApp</button>
@@ -158,10 +205,11 @@
       <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button></div>
       ${ctx.yo.rol === 'admin' ? '<button type="button" class="enlace enlace--rojo borrar" data-x="anular">Anular este pago</button>' : ''}`);
     const est = (t) => { if (vigente()) $('[data-est]', g).textContent = t; else avisar(t); };
+    oirCaptura(g, (x) => { ponerCaptura(p, x); certificado(p, !!x); }); // se abre de nuevo con la captura y, si hay carpeta, la guarda
     pdfDe(p).then(async (x) => {
       file = x; $$('[data-x]', g).forEach((b) => { b.disabled = false; });
-      if (recien && C.carpeta.estado() === 'lista') est(await guardarPdf(x, p));
-      else if (vigente()) est(guardados.get(x) || `Listo: ${x.name}`);
+      if (recien && C.carpeta.estado() === 'lista') est(await guardarFoto(x, p));
+      else if (vigente()) est(guardados.get(x) || 'Comprobante listo.');
     }).catch((e) => { console.warn('[Servi 10] PDF', e); if (vigente()) est(SIN_PDF); });
     g.addEventListener('click', async (ev) => {
       const x = ev.target.closest('[data-x]')?.dataset.x; if (!x) return;
@@ -170,9 +218,9 @@
       if (x === 'imprimir') return C.imprimir(file);
       if (x === 'guardar' && sinCarpeta()) { // la primera vez se escoge; queda recordada en este computador
         try { await C.carpeta.elegir(); } catch (e) { if (e?.name !== 'AbortError') { console.warn('[Servi 10] carpeta', e); est('No se pudo usar esa carpeta. Escoja otra.'); } return; }
-        pintarCarpeta(); if (vigente()) { $('[data-x="guardar"]', g).textContent = 'Guardar PDF'; $('[data-x="bajar"]', g).hidden = true; }
+        pintarCarpeta(); if (vigente()) { $('[data-x="guardar"]', g).textContent = 'Guardar'; $('[data-x="bajar"]', g).hidden = true; }
       }
-      est(await guardarPdf(file, p, true));
+      try { est(await guardarFoto(file, p, true)); } catch (e) { console.warn('[Servi 10]', e); est('No se pudo guardar el comprobante. Intente de nuevo.'); }
     });
   };
 
@@ -189,8 +237,8 @@
       ${correo ? ctx.campo('m-para', 'Correo', b.correo, 'type="email" inputmode="email" maxlength="120" placeholder="nombre@correo.com"')
         : ctx.campo('m-para', 'Celular', b.telefono, 'type="tel" inputmode="tel" maxlength="20" placeholder="300 000 0000"')}
       <label for="m-texto">Mensaje</label><textarea id="m-texto" class="campo" rows="10">${esc(N.mensaje(f, f.snapshot, p, hoyStr()))}</textarea>
-      ${p.metodo_pago !== 'Efectivo' ? `<div class="q-foto"><label class="btn btn--claro btn--chico" for="m-foto">Anexar foto de la transferencia</label>
-        <input type="file" id="m-foto" class="oculto" accept="image/*"><button type="button" class="enlace" data-x="sinfoto" hidden>Quitar foto</button></div>` : ''}
+      ${p.metodo_pago !== 'Efectivo' ? `<div class="q-foto"><label class="btn btn--claro btn--chico" for="m-foto">Anexar captura del pago</label>
+        <input type="file" id="m-foto" class="oculto" accept="image/*"><button type="button" class="enlace" data-x="sinfoto" hidden>Quitar captura</button></div>` : ''}
       <p class="alerta alerta--info" role="status" data-est>Preparando el comprobante…</p>
       <button type="button" class="btn btn--rojo btn--bloque" data-x="enviar" disabled>Abrir ${app}</button>
       <div class="q-cortos">${MOVIL ? '' : '<button type="button" class="enlace" data-x="compartir" hidden>Compartir el PDF</button>'}<a class="enlace" data-x="abrir" target="_blank" rel="noopener" href="#">Abrir ${app}</a></div>
@@ -219,27 +267,27 @@
       else texto.value = `${texto.value.trimEnd()}\n\n${N.textoEnlace(u)}`;
     }).catch((e) => console.warn('[Servi 10] enlace', e));
     const queda = () => (!conEnlace ? (p.snapshot.cedula ? `No se pudo crear el enlace: adjunte el PDF en ${app}.` : `Sin cédula en la ficha no hay enlace: adjunte el PDF en ${app}.`)
-      : fotos.has(p.id) ? `El comprobante va en el mensaje. La foto no: para enviarla, adjunte el PDF en ${app}.` : 'El comprobante ya va en el mensaje: no tiene que adjuntar nada.');
+      : fotos.has(p.id) ? `El comprobante va en el mensaje. La captura no: para enviarla, adjunte el PDF en ${app}.` : 'El comprobante ya va en el mensaje: no tiene que adjuntar nada.');
     const alistar = () => {
       const mio = ++turno, foto = fotos.has(p.id);
       file = null; principal.disabled = true;
-      if ($('#m-foto', g)) { $('[data-x="sinfoto"]', g).hidden = !foto; $('[for="m-foto"]', g).textContent = foto ? 'Cambiar foto' : 'Anexar foto de la transferencia'; }
+      if ($('#m-foto', g)) { $('[data-x="sinfoto"]', g).hidden = !foto; $('[for="m-foto"]', g).textContent = foto ? 'Cambiar captura' : 'Anexar captura del pago'; }
       Promise.all([pdfDe(p), enlace]).then(([x]) => {
         if (mio !== turno) return;
         file = x; principal.disabled = false;
         if (!vigente()) return;
         if (comparte()) principal.textContent = 'Compartir el PDF';
         if ($('[data-x="compartir"]', g)) $('[data-x="compartir"]', g).hidden = !puede();
-        est((foto ? 'Foto anexada: va en la segunda hoja del PDF. ' : '') + (comparte() ? (correo ? 'El correo queda copiado: elija su app de correo y péguelo en "Para".' : 'Elija WhatsApp y el contacto.') : queda()));
+        est((foto ? 'Captura anexada: va en la segunda hoja del PDF. ' : '') + (comparte() ? (correo ? 'El correo queda copiado: elija su app de correo y péguelo en "Para".' : 'Elija WhatsApp y el contacto.') : queda()));
       }).catch((e) => { console.warn('[Servi 10] PDF', e); if (mio === turno && vigente()) est(SIN_PDF); });
     };
-    const ponerFoto = (foto) => { if (foto) fotos.set(p.id, foto); else fotos.delete(p.id); pdfs.delete(p.id); alistar(); };
+    const ponerFoto = (foto) => { ponerCaptura(p, foto); alistar(); };
     alistar();
     $('#m-foto', g)?.addEventListener('change', async (ev) => {
       const i = ev.target, archivo = i.files[0]; if (!archivo) return;
-      est('Preparando la foto…'); principal.disabled = true;
-      try { ponerFoto(await C.leerFoto(archivo)); }
-      catch (e) { console.warn('[Servi 10] foto', e); principal.disabled = !file; est('No se pudo leer esa foto. Use una imagen JPG o PNG, o una captura de pantalla.'); }
+      est('Preparando la captura…'); principal.disabled = true;
+      try { ponerFoto(await achicar(archivo)); }
+      catch (e) { console.warn('[Servi 10] foto', e); principal.disabled = !file; est(NO_ES_FOTO); }
       i.value = '';
     });
     g.addEventListener('click', async (ev) => {
@@ -252,7 +300,7 @@
       const w = window.open(url(), '_blank'); // antes de guardar: si no, el navegador la bloquea
       if (w) try { w.opener = null; } catch {}
       const bloqueada = w || MOVIL ? '' : ` El navegador bloqueó la ventana: toque "Abrir ${app}".`;
-      try { est(`${queda()} ${await guardarPdf(file, p)}.${bloqueada}`); } catch (e) { console.warn('[Servi 10]', e); est('No se pudo guardar el PDF. Intente de nuevo.'); }
+      try { est(`${queda()} ${await guardarFoto(file, p)}.${bloqueada}`); } catch (e) { console.warn('[Servi 10]', e); est('No se pudo guardar el comprobante. Intente de nuevo.'); }
     });
   };
 
@@ -273,7 +321,7 @@
     if (!C.carpeta.disponible) return avisar('Este navegador no deja escoger carpeta: los comprobantes quedan en Descargas. Abra la página en Chrome o Edge.', 'mal');
     if (e === 'ninguna') return elegirCarpeta();
     const { f: g } = ctx.abrir(`<h2 id="dlg-t">Carpeta de comprobantes</h2>
-      <p>${e === 'lista' ? 'Vinculada' : 'Guardada de antes, sin autorizar'}: <b>${esc(C.carpeta.nombre())}</b>\nSe guardan por mes: ${esc(C.carpeta.nombre())}/${N.carpetaMes(quincena())}/</p>
+      <p>${e === 'lista' ? 'Vinculada' : 'Guardada de antes, sin autorizar'}: <b>${esc(C.carpeta.nombre())}</b>\nSe guardan en JPG, por mes y empleado: ${esc([C.carpeta.nombre(), ...ruta('Nombre del empleado', quincena(), '', C.carpeta.nombre())].join('/'))}/</p>
       <div class="q-opc"><button type="button" class="btn btn--rojo" data-x="otra">Escoger otra carpeta</button>${e === 'autorizar' ? `<button type="button" class="btn btn--claro" data-x="usar">Seguir usando ${esc(C.carpeta.nombre())}</button>` : ''}<button type="button" class="btn btn--claro" data-x="quitar">Desvincular</button></div>
       <div class="dlg__acc"><button type="button" class="btn btn--claro" data-cerrar>Cerrar</button></div>`, null, true);
     g.addEventListener('click', async (ev) => {

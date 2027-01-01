@@ -22,18 +22,55 @@
     try { await piezas; return await window.LlenComprobantes.preparar(); } catch (e) { piezas = null; throw e; }
   };
 
-  /* La foto del comprobante de la transferencia, liviana (máximo 1600 px) y derecha. No sale de este equipo. */
-  const leerFoto = async (archivo) => {
-    const b = await createImageBitmap(archivo), k = Math.min(1, 1600 / Math.max(b.width, b.height));
+  /* La foto del comprobante de la transferencia, liviana (lado mayor de `max` px) y derecha. No sale de este equipo. */
+  const leerFoto = async (archivo, max = 1600, calidad = 0.85) => {
+    const b = await createImageBitmap(archivo), k = Math.min(1, max / Math.max(b.width, b.height));
     const l = document.createElement('canvas'); l.width = Math.max(1, Math.round(b.width * k)); l.height = Math.max(1, Math.round(b.height * k));
     const x = l.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, l.width, l.height); x.drawImage(b, 0, 0, l.width, l.height); b.close();
-    return { datos: l.toDataURL('image/jpeg', 0.85), ancho: l.width, alto: l.height };
+    return { datos: l.toDataURL('image/jpeg', calidad), ancho: l.width, alto: l.height };
   };
+
+  /* Una hoja carta dibujada en un lienzo: tiene solo las funciones de jsPDF que usa el comprobante, para que la foto JPG
+     salga igual al PDF sin repetir el diseño. K: puntos por milímetro; calidad baja a propósito, para que pese poco. */
+  const K = 4.4, CALIDAD = 0.45, PT = 25.4 / 72;
+  class Lienzo {
+    constructor() { this.hojas = []; this.fotos = []; this.tam = 10; this.negra = 'normal'; this.tinta = '#000'; this.raya = '#000'; this.grueso = 0.2; this.punta = 'butt'; this.union = 'miter'; this.addPage(); }
+    addPage() {
+      const l = document.createElement('canvas'); l.width = Math.round(216 * K); l.height = Math.round(279.4 * K);
+      this.x = l.getContext('2d'); this.x.fillStyle = '#fff'; this.x.fillRect(0, 0, l.width, l.height); this.hojas.push(l);
+    }
+    setFont(_, n) { this.negra = n; } setFontSize(t) { this.tam = t; } setTextColor(...c) { this.tinta = `rgb(${c})`; }
+    setDrawColor(...c) { this.raya = `rgb(${c})`; } setLineWidth(g) { this.grueso = g; } setLineCap(c) { this.punta = c; } setLineJoin(j) { this.union = j; }
+    setProperties() {}
+    letra() { this.x.font = `${this.negra} ${this.tam * PT * K}px Arial, Helvetica, sans-serif`; }
+    getTextWidth(t) { this.letra(); return this.x.measureText(t).width / K; }
+    text(t, x, y, o) { this.letra(); this.x.fillStyle = this.tinta; this.x.textAlign = o?.align || 'left'; this.x.fillText(t, x * K, y * K); }
+    splitTextToSize(t, ancho) {
+      const out = []; let r = '';
+      t.split(' ').forEach((w) => { const s = r ? r + ' ' + w : w; if (r && this.getTextWidth(s) > ancho) { out.push(r); r = w; } else r = s; });
+      return r ? [...out, r] : out;
+    }
+    trazo(ps) {
+      const x = this.x; x.strokeStyle = this.raya; x.lineWidth = Math.max(1, this.grueso * K); x.lineCap = this.punta; x.lineJoin = this.union;
+      x.beginPath(); ps.forEach(([a, b], i) => (i ? x.lineTo(a * K, b * K) : x.moveTo(a * K, b * K))); x.stroke();
+    }
+    line(a, b, c, d) { this.trazo([[a, b], [c, d]]); }
+    lines(pasos, x, y) { const ps = [[x, y]]; pasos.forEach(([a, b]) => { x += a; y += b; ps.push([x, y]); }); this.trazo(ps); }
+    addImage(datos, _, x, y, w, h) { const c = this.x, i = new Image(); i.src = datos; this.fotos.push(i.decode().then(() => c.drawImage(i, x * K, y * K, w * K, h * K))); }
+    // Si hay foto de la transferencia, va debajo, en la misma imagen
+    async archivo(nombre) {
+      await Promise.all(this.fotos);
+      const [h] = this.hojas, l = document.createElement('canvas'); l.width = h.width; l.height = h.height * this.hojas.length;
+      const x = l.getContext('2d'); this.hojas.forEach((c, i) => x.drawImage(c, 0, i * h.height));
+      const b = await new Promise((ok) => l.toBlob(ok, 'image/jpeg', CALIDAD)); if (!b) throw new Error('jpg');
+      return new File([b], nombre, { type: 'image/jpeg' });
+    }
+  }
 
   /* f: la fila pagada · q: la quincena · nombre: cómo se llama el archivo · foto: de leerFoto (va en la segunda hoja)
      firma: { trazos, nombre } de quien lo genera (js/firma.js) */
-  const pdf = async (f, q, nombre, foto = null, firma = null) => {
-    const J = await preparar(), c = f.snapshot, W = 216, m = 20, der = W - m, p = new J({ unit: 'mm', format: 'letter' });
+  const armar = async (f, q, nombre, foto, firma, enJpg) => {
+    const J = await preparar(), c = f.snapshot, W = 216, m = 20, der = W - m, p = enJpg ? new Lienzo() : new J({ unit: 'mm', format: 'letter' });
     const letra = (tam, color = TINTA, negra = false) => { p.setFont('helvetica', negra ? 'bold' : 'normal'); p.setFontSize(tam); p.setTextColor(...color); };
     const txt = (t, x, y, al = 'left') => p.text(limpio(t), x, y, { align: al });
     const linea = (y, color = LINEA, g = 0.2, a = m, b = der) => { p.setDrawColor(...color); p.setLineWidth(g); p.line(a, y, b, y); };
@@ -89,9 +126,12 @@
       const k = Math.min((der - m) / foto.ancho, 222 / foto.alto), w = foto.ancho * k;
       p.addImage(foto.datos, 'JPEG', (W - w) / 2, 38, w, foto.alto * k, 'foto', 'FAST');
     }
+    if (enJpg) return p.archivo(nombre);
     p.setProperties({ title: nombre.replace(/\.pdf$/, ''), author: 'Servisol Group' });
     return new File([p.output('blob')], nombre, { type: 'application/pdf' });
   };
+  const pdf = (f, q, nombre, foto = null, firma = null) => armar(f, q, nombre, foto, firma, false);
+  const jpg = (f, q, nombre, foto = null, firma = null) => armar(f, q, nombre, foto, firma, true);
 
   /* ---------- Carpeta "Comprobantes" (Chrome y Edge de computador) ----------
      El permiso lo da la persona una vez; el navegador lo recuerda en IndexedDB y a veces pide confirmarlo de nuevo. */
@@ -130,12 +170,13 @@
       return permiso === 'granted';
     },
     quitar: async () => { mango = null; permiso = 'ninguna'; await bd('readwrite', (s) => s.delete(clave)); },
-    // Escribe en {carpeta}/AAAA-MM/ y devuelve la ruta; si el archivo ya estaba, lo reemplaza
-    guardar: async (file, mes) => {
-      const sub = await mango.getDirectoryHandle(mes, { create: true });
+    // ruta: 'AAAA-MM', o una lista de subcarpetas. Las crea, escribe y devuelve dónde quedó; si el archivo ya estaba, lo reemplaza
+    guardar: async (file, ruta) => {
+      const subs = [].concat(ruta); let sub = mango;
+      for (const s of subs) sub = await sub.getDirectoryHandle(s, { create: true });
       const w = await (await sub.getFileHandle(file.name, { create: true })).createWritable();
       try { await w.write(file); await w.close(); } catch (e) { await w.abort().catch(() => {}); throw e; }
-      return `${mango.name}/${mes}/${file.name}`;
+      return [mango.name, ...subs, file.name].join('/');
     },
   };
 
@@ -158,5 +199,5 @@
     setTimeout(() => { i.remove(); URL.revokeObjectURL(u); }, 300000);
   };
 
-  window.NomCertificado = { pdf, leerFoto, carpeta, guardar, imprimir };
+  window.NomCertificado = { pdf, jpg, leerFoto, carpeta, guardar, imprimir };
 })();

@@ -39,6 +39,11 @@ test('estados: al día, pendiente, se le debe y pagado', () => {
   assert.equal(t('2027-01-10'), 'Al día'); assert.equal(t('2027-01-15'), 'Pendiente'); assert.equal(t('2027-01-29'), 'Pendiente');
   assert.equal(t('2027-01-30'), 'Se le debe 1 quincena'); assert.equal(t('2027-01-30', true), 'Pagado');
 });
+test('la carpeta: Servi 10 / mes / empleado, con nombres que Windows acepta', () => {
+  assert.deepEqual(P.ruta('Yenifer Julio Batista', Q1), ['Servi 10', '2027-01', 'Yenifer Julio Batista']);
+  assert.deepEqual(P.ruta(' Ana: "La/Mona"  Ruiz. ', { anio: 2026, mes: 12, quincena: 2 }, '123'), ['Servi 10', '2026-12', 'Ana LaMona Ruiz 123']);
+  assert.deepEqual(P.ruta('Ana', Q1, '', 'SERVI 10'), ['2027-01', 'Ana']);
+});
 test('el mensaje lleva cada renglón, el neto y el lugar del enlace', () => {
   const c = { nombre: 'Ana Prueba', tipo: 'servi10', renglones: [['Sueldo (15 días)', 963873, false], ['Dominical y festivo nocturno (5 h)', 52783, false], ['Salud', 40666, true]], neto: 975990 };
   const m = N.mensaje({ pagado: true, nombre: 'Ana Prueba', fecha_pago: '2027-01-15', metodo_pago: 'Nequi', debe: [] }, c, Q1, '2027-01-15');

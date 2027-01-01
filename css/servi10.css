@@ -153,6 +153,13 @@ html[data-tema="oscuro"] .turno__d small.noc{background:#000;box-shadow:inset 0 
 .q-nombre{padding:0 8px;min-width:0}
 .q-nombre b{display:block;font:700 19px/1.1 "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.02em}
 .q-nombre small{font-size:12px;color:#bdbdbd}
+/* Nómina: tocar el nombre abre la lista de quincenas (la lista va encima, invisible) */
+.q-nombre--ir{position:relative;padding-right:34px;border-radius:10px}
+.q-nombre--ir svg{position:absolute;right:8px;top:50%;width:18px;height:18px;margin-top:-9px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.q-nombre--ir select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+.q-nombre--ir select option,.q-nombre--ir select optgroup{background:var(--sup);color:var(--tinta)}
+.q-nombre--ir:focus-within{outline:3px solid var(--s10-rojo);outline-offset:1px}
+@media (hover:hover){.q-nombre--ir:hover{background:rgba(128,128,128,.18)}}
 .q-acc{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .q-guardado{font-size:12.5px;font-weight:600;color:var(--tinta-suave)}
 .q-guardado.mal{color:var(--mal)}

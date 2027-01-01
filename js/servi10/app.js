@@ -508,16 +508,34 @@
     if (mes > 12) { mes = 1; anio++; } if (mes < 1) { mes = 12; anio--; }
     return { anio, mes, n };
   };
+  // Lista de la Nómina: de la más nueva (la que sigue a hoy, o la que se está viendo) hasta la primera de Servi 10
+  const quincenasLista = () => {
+    const hoy = Z.hoyStr(), sig = moverQ({ anio: +hoy.slice(0, 4), mes: +hoy.slice(5, 7), n: +hoy.slice(8, 10) <= 15 ? 1 : 2 }, 1);
+    let x = rangoQ(q).desde > rangoQ(sig).desde ? q : sig; const out = [];
+    for (; rangoQ(x).desde >= PRIMERA_Q; x = moverQ(x, -1)) out.push(x);
+    return out;
+  };
+  const pintarIrA = () => {
+    const anios = new Map();
+    quincenasLista().forEach((x) => anios.set(x.anio, [...(anios.get(x.anio) || []), x]));
+    $('#n-ir').innerHTML = [...anios].map(([a, ls]) => `<optgroup label="${a}">${ls.map((x) => `<option value="${qLlave(x)}"${qLlave(x) === qLlave() ? ' selected' : ''}>${x.n === 1 ? 'Primera' : 'Segunda'} quincena de ${MESES[x.mes - 1]} de ${a}</option>`).join('')}</optgroup>`).join('');
+  };
+  const irAQuincena = async (destino) => {
+    await guardarPendientes();
+    q = destino; cuadroCargado = false; pintar(); estadoGuardado('');
+    await Promise.all([cargarCuadro(), cargarNom()]);
+  };
 
   let celdas = {}, cuadroCargado = false, pincelSel = null, pendientes = new Map(), tGuardar = 0, guardando = false;
   const llave = (b, f) => b + '|' + f;
 
   const cargarCuadro = async () => {
-    const { desde, hasta } = rangoQ();
+    const { desde, hasta } = rangoQ(), k = qLlave();
     const ini = sumarDias(desde, -35); // cinco semanas antes: días seguidos sin descanso y a quién le tocó descansar los domingos
     try {
       const c = await sb.from('s10_cuadro').select('bombero_id, fecha, turno_id, novedad, tramos, horas').gte('fecha', ini).lte('fecha', hasta);
       if (c.error) throw c.error;
+      if (k !== qLlave()) return false; // cambió de quincena mientras cargaba
       celdas = {}; c.data.forEach((x) => { celdas[llave(x.bombero_id, x.fecha)] = x; });
       // lo que aún no se guardó gana sobre lo que llegó del servidor
       pendientes.forEach((v, k) => { aplicarLocal(k, v); });
@@ -1002,11 +1020,9 @@
       pincelSel = pincelSel === b.dataset.pincel ? null : b.dataset.pincel;
       pintarPincel(); ayudaHoras();
     });
-    $$('[data-q]').forEach((b) => b.addEventListener('click', async () => {
+    $$('[data-q]').forEach((b) => b.addEventListener('click', () => {
       if (Number(b.dataset.q) < 0 && esPrimeraQ()) return;
-      await guardarPendientes();
-      q = moverQ(q, Number(b.dataset.q)); cuadroCargado = false; pintar(); estadoGuardado('');
-      await Promise.all([cargarCuadro(), cargarNom()]);
+      irAQuincena(moverQ(q, Number(b.dataset.q)));
     }));
     $('[data-excel]').addEventListener('click', exportarExcel);
     // Vista por horas
@@ -1580,6 +1596,7 @@
   const pintarNomina = () => {
     const { dias } = rangoQ();
     $('#n-nombre').textContent = `${q.n === 1 ? 'Primera' : 'Segunda'} quincena de ${MESES[q.mes - 1]}`;
+    pintarIrA();
     $('#n-rango').textContent = `${dias[0].slice(8)} al ${dias[dias.length - 1].slice(8)} de ${MESES[q.mes - 1]} de ${q.anio}`;
     if (!cargado || !cuadroCargado || !nomCargado || nomLlave !== qLlave()) {
       $('#nomina').innerHTML = '<p class="vacio">Cargando…</p>'; $('#n-kpis').innerHTML = ''; $('#n-avisos').innerHTML = ''; $('#n-estado').innerHTML = ''; return;
@@ -1765,6 +1782,7 @@
 
   const eventosNom = () => {
     $('#nomina').addEventListener('click', (ev) => { const b = ev.target.closest('[data-nom]'); if (b) detalleNomina(b.dataset.nom); });
+    $('#n-ir').addEventListener('change', (ev) => { const [anio, mes, n] = ev.target.value.split('-').map(Number); irAQuincena({ anio, mes, n }); });
     $('[data-n-cerrar]').addEventListener('click', cerrarQuincena);
     $('[data-n-imprimir]').addEventListener('click', imprimirComprobantes);
     $('[data-n-excel]').addEventListener('click', excelNomina);

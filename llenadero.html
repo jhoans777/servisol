@@ -95,6 +95,7 @@
     <div id="sin-senal" role="status" hidden></div>
     <div id="por-revisar" hidden></div>
     <div class="mi-turno" id="mi-turno" hidden></div>
+    <div class="alerta rc-permiso" id="rc-permiso" role="status" hidden><span>Los recibos no se están guardando en su carpeta: el navegador pide permiso otra vez.</span><button type="button" class="btn btn--claro btn--chico" data-rc-permiso>Permitir</button></div>
     <!-- Franja del medidor -->
     <section class="medidor" id="medidor" aria-label="Turno y medidor"></section>
 
@@ -171,7 +172,6 @@
         </div>
         <div id="t-saldo"></div>
         <div id="t-fotos"></div>
-        <button type="button" class="btn btn--claro btn--bloque" id="t-revisar" hidden>Consignaciones y saldos</button>
         <div class="kpis" id="turno-kpis"></div>
         <div class="vista__g" id="t-abierto">
         <div class="tarjeta" id="t-lecturas">
@@ -280,6 +280,7 @@
             <select id="rm-empresa" class="campo" aria-label="Empresa"><option value="">Todas las empresas</option></select>
           </div>
           <div id="rm-cuerpo"></div>
+          <div class="tarjeta" id="rc-carpeta" hidden></div>
 
           <div class="tarjeta">
             <div class="inf-cab"><h2>Descargar Excel</h2><span class="badge badge--cr" data-rm-emp hidden></span></div>
@@ -820,6 +821,7 @@
 <script src="js/logo-termico.js"></script>
 <script src="js/tiquete-termico.js"></script>
 <script src="js/impresora.js"></script>
+<script src="js/llenadero/recibos-carpeta.js"></script>
 <script src="js/turnos-caja.js"></script>
 <script src="js/llenadero/cierre-dia.js"></script>
 <script src="js/llenadero/app.js"></script>

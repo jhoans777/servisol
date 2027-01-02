@@ -158,3 +158,7 @@
 .viaje-ya .enlace{justify-self:start}
 #guardar-imprimir[hidden]{display:none}
 .rem-guardar:has(#guardar-imprimir[hidden]){grid-template-columns:1fr}
+/* Recibos como imagen en una carpeta del computador (recibos-carpeta.js) */
+#rc-carpeta .estado{margin:8px 0 0;color:var(--tinta-suave)}#rc-carpeta .estado:empty{display:none}#rc-carpeta .estado--mal{color:var(--mal)}
+.rc-b{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.rc-permiso{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}.rc-permiso[hidden]{display:none}.rc-permiso .btn{flex:none}

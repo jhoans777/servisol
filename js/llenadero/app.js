@@ -431,6 +431,7 @@
     Z.menuCuenta(); window.Firma?.iniciar(sb, yo); LlenSoporte.iniciar({ sb: () => sb, avisar });
     LlenFotos.iniciar({ sb: () => sb, avisar, jefe: () => esAdmin, admin: () => yo.rol === 'admin', turno: () => S?.turno?.id, enCola: (id) => cola().some((o) => o.t === 'desp' && o.d.id === id) }); eventosGuia();
     eventosDespacho(); eventosTurno(); eventosPlacas(); eventosReportes(); eventosCierreDia();
+    if (esAdmin) window.LlenRecibos.iniciar({ sb: () => sb, traerTodo });
   };
 
   const TITULOS = { despacho: 'Llenadero', turno: 'Turno de hoy', placas: 'Clientes', reportes: 'Reportes' };
@@ -480,12 +481,12 @@
     if (!S.turno) {
       el.className = 'medidor medidor--sin';
       if ($('#abrir-ini', el)?.dataset.tocado) return; // ya está escribiendo la lectura
-      const sug = ultimaLectura();
-      el.innerHTML = `<p><b>No hay un turno abierto.</b> Mire el medidor y escriba con cuánto empieza.${sug != null ? ` <span class="sug">La última lectura fue ${M.num(sug)}.</span>` : ''}</p>
+      // Empieza vacío y sin decir la última lectura: hay que mirar el medidor. Si no coincide, avisa al abrir
+      el.innerHTML = `<p><b>No hay un turno abierto.</b> Vaya al medidor y escriba cuánto marca ahora.</p>
         <form class="abrir" id="form-abrir" novalidate>
-          <label for="abrir-ini">Lectura inicial del medidor</label>
+          <label for="abrir-ini">¿Cuánto marca el medidor?</label>
           <div class="abrir__fila">
-            <input class="campo campo--num" id="abrir-ini" inputmode="numeric" autocomplete="off" value="${sug ?? ''}" placeholder="Ej. 125430">
+            <input class="campo campo--num" id="abrir-ini" inputmode="numeric" autocomplete="off" placeholder="Ej. 125430">
             <button type="submit" class="btn btn--rojo">Abrir turno</button>
           </div></form>`;
       return;
@@ -522,7 +523,7 @@
     if (e.target.id !== 'form-abrir') return;
     e.preventDefault();
     const btn = $('button', e.target), v = soloNum($('#abrir-ini').value);
-    if (!esEntero(v)) return avisar('Escriba la lectura del medidor.', 'mal');
+    if (!esEntero(v)) { avisar('Escriba cuánto marca el medidor.', 'mal'); return $('#abrir-ini').focus(); }
     if (!navigator.onLine) return avisar('Para abrir el turno necesita conexión.', 'mal');
     const antes = ultimaLectura(), dif = antes == null ? 0 : Number(v) - antes;
     if (dif && !(await preguntar('El medidor no coincide', `La última lectura fue ${M.num(antes)} y usted escribió ${M.num(Number(v))}: ${dif > 0 ? `hay ${M.num(dif)} m³ que nadie registró` : `son ${M.num(-dif)} m³ menos`}. Mire otra vez el medidor. Si está bien, ábralo así: queda en el reporte para revisar.`, 'Está bien, abrir'))) return $('#abrir-ini')?.focus();
@@ -919,8 +920,6 @@
     const e = TC.estado(), c = S.turno?.mio && caja?.turno === S.turno.id && !caja.error ? caja.pendiente : null;
     $('#t-saldo').innerHTML = e?.sinInstalar ? `<div class="alerta alerta--mal">${esc(textoCaja({ code: 'PGRST202' }))}</div>` : TC.bloqueSaldo(c, !S.turno?.mio);
     $('#t-mias').innerHTML = TC.bloqueMias();
-    const b = $('#t-revisar'); b.hidden = !esAdmin || !e || !!e.sinInstalar;
-    b.textContent = `Consignaciones y saldos${e?.por_verificar ? ` · ${M.num(e.por_verificar)} por verificar` : ''}`;
   };
   const menos = (n) => (n < 0 ? '− ' : '') + plata(Math.abs(n));
   const linea = (a, b) => `<div class="cuenta-l"><span>${a}</span><b>${b}</b></div>`;
@@ -1049,7 +1048,7 @@
       const bo = e.target.closest('[data-borrar]'); if (bo) anularDespacho(bo.dataset.borrar);
     });
     const alTocar = (id, hacer) => $(id).addEventListener('click', async (e) => { const b = e.currentTarget; ocupado(b, true); try { await hacer(); } finally { ocupado(b, false); } });
-    alTocar('#cerrar-turno', () => cerrarTurno()); alTocar('#t-consignar', () => consignar()); alTocar('#t-revisar', () => TC.abrirPanel());
+    alTocar('#cerrar-turno', () => cerrarTurno()); alTocar('#t-consignar', () => consignar());
     $('#t-saldo').addEventListener('click', (e) => { if (e.target.closest('[data-tc-saldo]')) consignar(); });
     $('#consigs').addEventListener('click', (e) => { const x = e.target.closest('[data-reimp-consig]'), k = x && caja?.consignaciones?.find((y) => y.id === x.dataset.reimpConsig); if (k) TC.reimprimir(k, caja); });
     $('#t-mias').addEventListener('click', (e) => { const x = e.target.closest('[data-tc-mia]'), k = x && TC.estado()?.mias?.find((y) => y.id === x.dataset.tcMia); if (k) TC.reimprimir(k); });
@@ -1134,7 +1133,7 @@
      ========================================================= */
   // Lo que se hizo sin señal y el servidor no pudo guardar: lo revisa un administrador o un gerente
   const porRevisar = SS.bandeja({ punto: 'llenadero', rpc: (n, d) => Z.rpc(sb, n, d, 20000), abrir, pie, textoError: textoCaja, el: $('#por-revisar') });
-  SS.bloquear(() => navigator.onLine, '[data-tab="reportes"],[data-sub="dia"],[data-dia-guardar],[data-dia-anular],#cerrar-turno,#t-consignar,#t-revisar,[data-tc-saldo],#t-xlsx,#rs-xlsx,[data-rd-xlsx],[data-cuenta="empresas"],[data-ver-precios],[data-ver-tarifas],[data-precio],#fp-borrar,'
+  SS.bloquear(() => navigator.onLine, '[data-tab="reportes"],[data-sub="dia"],[data-dia-guardar],[data-dia-anular],#cerrar-turno,#t-consignar,[data-tc-saldo],#t-xlsx,#rs-xlsx,[data-rd-xlsx],[data-cuenta="empresas"],[data-ver-precios],[data-ver-tarifas],[data-precio],#fp-borrar,'
     + '[data-emp-pagar],[data-emp-pagar-de],[data-emp-anular],[data-emp-anular-ant],#form-pago,#form-anular,#form-cli,#form-cap,#form-tarifas,#form-precio,#form-historico,#mc-guardar,#ch-abrir,[data-m-cerrar],[data-m-confirmar],[data-m-reabrir],[data-cap-nueva],[data-cap-reactivar],[data-vehiculo]', avisar);
   const eventosReportes = () => LlenInformes.iniciar({
     sb: () => sb, S: () => S, jefe: () => esAdmin, yo: () => yo, avisar, ic, preguntar, alConfirmar: () => leerEstado(), hora, badgePago, botonRem, traerTodo, tiene, leerPeriodo, leerDia, leerTurnos, irA, visible: () => vista === 'reportes',

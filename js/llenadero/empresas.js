@@ -329,6 +329,8 @@ window.LlenEmpresas = (() => {
   const datosPago = (g, a = null) => ({ favor: a?.estado === 'activo' ? n(a.valor) : 0, ajuste: g.metodo === 'Nota de ajuste', tipo: 'pago', numero: g.numero, empresa: g.empresa, correo: correo(g), fecha: g.fecha_pago, metodo: g.metodo, referencia: g.referencia || '', nota: g.nota || '',
     todo: g.tipo === 'todo', abono: g.tipo === 'abono', dias: V.diasDe(g.detalle || []), placas: g.placas.map(Cap.placaDisplay), valor: n(g.valor_total), saldo: n(g.saldo_despues), registrado: D.fecha(hoyStr(g.registrado_en)),
     despachos: g.detalle.map((d) => ({ ...d, placa: Cap.placaDisplay(d.placa), valor: n(d.valor), pagado: n(d.pagado ?? d.valor), debe: n(d.debe), debia: n(d.pagado ?? d.valor) + n(d.debe) })), anulado: g.estado === 'anulado' ? { motivo: g.motivo_anulacion } : null });
+  // Para guardarlo como imagen en la carpeta (recibos-carpeta.js). Sin firma: nadie lo está firmando
+  const papelPago = (r, sobro) => D.svg(r.numero == null ? datosAnticipo(r) : datosPago(r, sobro));
   const nombreDoc = (r) => `${R.nombreArchivo(r.empresa)}-${r.tipo === 'pago' ? (r.anticipo ? 'Pago-adelantado' : `Pago-${cifra(r.numero)}`) : r.tipo === 'extracto' ? 'ComprasYPagos' : 'EstadoDeCuenta'}-${r.rango ? [...new Set(r.rango)].map(fechaArchivo).join('-al-') : fechaArchivo(r.fecha)}`;
   const conSigno = (v) => (v < 0 ? `${plata(-v)} a su favor` : plata(v));
   const textos = (r) => (r.tipo === 'extracto' ? {
@@ -456,5 +458,5 @@ window.LlenEmpresas = (() => {
   // Para "Nuevo cliente": trae los nombres si aún no están, sin mover lo que se ve en pantalla
   const asegurar = async () => { if (!lista) { const r = await rpc(ctx.sb(), 'llen_resumen_empresas', {}, 20000); lista ||= r || []; } };
   const verTodas = () => { filtro = 'todas'; verLista(); }; // una empresa recién creada no tiene deuda: no saldría en "Con deuda"
-  return { iniciar, comprobante, pintar, refrescar, verLista, verTodas, asegurar, enDetalle: () => !!abierta, despacho, nombres: () => (lista || []).map((e) => e.empresa) };
+  return { iniciar, comprobante, papelPago, pintar, refrescar, verLista, verTodas, asegurar, enDetalle: () => !!abierta, despacho, nombres: () => (lista || []).map((e) => e.empresa) };
 })();

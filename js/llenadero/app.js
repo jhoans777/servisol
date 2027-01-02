@@ -431,7 +431,7 @@
     Z.menuCuenta(); window.Firma?.iniciar(sb, yo); LlenSoporte.iniciar({ sb: () => sb, avisar });
     LlenFotos.iniciar({ sb: () => sb, avisar, jefe: () => esAdmin, admin: () => yo.rol === 'admin', turno: () => S?.turno?.id, enCola: (id) => cola().some((o) => o.t === 'desp' && o.d.id === id) }); eventosGuia();
     eventosDespacho(); eventosTurno(); eventosPlacas(); eventosReportes(); eventosCierreDia();
-    if (esAdmin) window.LlenRecibos.iniciar({ sb: () => sb, traerTodo });
+    if (esAdmin) window.LlenRecibos.iniciar({ sb: () => sb, traerTodo, avisar });
   };
 
   const TITULOS = { despacho: 'Llenadero', turno: 'Turno de hoy', placas: 'Clientes', reportes: 'Reportes' };

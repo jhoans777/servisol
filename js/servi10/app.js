@@ -31,6 +31,7 @@
 
   /* ---------- Errores y ventanas ---------- */
   const ERRORES = {
+    HORARIO_BLOQUEADO: 'El horario de esa quincena está bloqueado. Para cambiarlo, toque «Desbloquear» en Cuadro.',
     SIN_PERMISO: 'No tiene permiso para hacer esto.',
     FALTA_NOMBRE: 'Escriba el nombre.',
     FALTA_RETIRO: 'Elija el último día que trabajó.',
@@ -548,15 +549,23 @@
   };
 
   let celdas = {}, cuadroCargado = false, pincelSel = null, pendientes = new Map(), tGuardar = 0, guardando = false;
+  // Candado de la quincena (archivo 112): la fila si está puesto, null si no, undefined si no está instalado
+  let candado, moviendoCandado = false;
   const llave = (b, f) => b + '|' + f;
 
   const cargarCuadro = async () => {
     const { desde, hasta } = rangoQ(), k = qLlave();
     const ini = sumarDias(desde, -35); // cinco semanas antes: días seguidos sin descanso y a quién le tocó descansar los domingos
     try {
-      const c = await sb.from('s10_cuadro').select('bombero_id, fecha, turno_id, novedad, tramos, horas').gte('fecha', ini).lte('fecha', hasta);
+      const [c, cd] = await Promise.all([
+        sb.from('s10_cuadro').select('bombero_id, fecha, turno_id, novedad, tramos, horas').gte('fecha', ini).lte('fecha', hasta),
+        sb.from('s10_candados').select('*').eq('anio', q.anio).eq('mes', q.mes).eq('quincena', q.n).maybeSingle(),
+      ]);
       if (c.error) throw c.error;
+      if (cd.error && !Z.sinInstalar(cd.error)) throw cd.error;
       if (k !== qLlave()) return false; // cambió de quincena mientras cargaba
+      candado = cd.error ? undefined : cd.data || null;
+      if (candado) { pincelSel = null; quien = null; }
       celdas = {}; c.data.forEach((x) => { celdas[llave(x.bombero_id, x.fecha)] = x; });
       // lo que aún no se guardó gana sobre lo que llegó del servidor
       pendientes.forEach((v, k) => { aplicarLocal(k, v); });
@@ -580,6 +589,7 @@
   const poner = (b, f, valor) => {
     const k = llave(b, f), act = celdas[k], actual = act ? (act.novedad || act.turno_id) : '';
     if (actual === (valor || '')) return false;
+    if (candado) { avisar(ERRORES.HORARIO_BLOQUEADO, 'mal'); return false; }
     if (P.deFecha(b, f)) { avisar(ERRORES.PAGO_HECHO, 'mal'); return false; }
     if (protegida(b,f)) { avisar('Edite esta novedad desde Personal.', 'mal'); return false; }
     aplicarLocal(k, valor);
@@ -606,6 +616,22 @@
       guardando = false;
       if (pendientes.size) { clearTimeout(tGuardar); tGuardar = setTimeout(guardarPendientes, 300); }
     }
+  };
+  // Pone o quita el candado de la quincena que se está viendo
+  const moverCandado = async () => {
+    if (moviendoCandado || !cuadroCargado || candado === undefined || cerrada()) return;
+    const poner = !candado, x = q, b = $('[data-candado]');
+    moviendoCandado = true; b.disabled = true;
+    try {
+      if (poner) {
+        await guardarPendientes();
+        if (guardando || pendientes.size) return avisar('Espere a que termine el guardado.', 'mal');
+      }
+      await rpc('s10_candado', { p_anio: x.anio, p_mes: x.mes, p_quincena: x.n, p_poner: poner });
+      await cargarCuadro();
+      avisar(poner ? 'Horario bloqueado.' : 'Horario desbloqueado: ya se puede cambiar.', 'ok');
+    } catch (e) { avisar(textoError(e), 'mal'); }
+    finally { moviendoCandado = false; b.disabled = false; }
   };
   window.addEventListener('beforeunload', (e) => { if (pendientes.size) { guardarPendientes(); e.preventDefault(); } });
 
@@ -671,7 +697,14 @@
     $('#pincel-ayuda').textContent = s ? `Pintando: ${s}. Toque las casillas (en computador puede arrastrar).` : 'Elija un turno o una novedad y toque las casillas del cuadro.';
   };
   const pintarCuadro = () => {
-    $('[data-vaciar]').hidden = !cuadroCargado || cerrada();
+    const trabado = cuadroCargado && !!candado, bc = $('[data-candado]');
+    bc.hidden = !cuadroCargado || candado === undefined || cerrada();
+    bc.classList.toggle('puesto', trabado);
+    $('span', bc).textContent = trabado ? 'Desbloquear' : 'Bloquear horario';
+    $('[data-vista="cuadro"]').classList.toggle('trabado', trabado || cerrada());
+    $('#q-candado').hidden = !trabado || cerrada();
+    if (trabado) $('#q-candado span').textContent = `${candado.puesto_por_nombre ? `Lo bloqueó ${candado.puesto_por_nombre}` : 'Está bloqueado'}. Para cambiarlo, toque «Desbloquear».`;
+    $('[data-vaciar]').hidden = !cuadroCargado || trabado || cerrada();
     const { dias } = rangoQ();
     $('#q-nombre').textContent = `${q.n === 1 ? 'Primera' : 'Segunda'} quincena de ${MESES[q.mes - 1]}`;
     $('#q-rango').textContent = `${dias[0].slice(8)} al ${dias[dias.length - 1].slice(8)} de ${MESES[q.mes - 1]} de ${q.anio}`;
@@ -702,9 +735,9 @@
 </tfoot>`;
     pintarAvisos(lista, dias);
     pintarHoras(lista, dias);
-    $('[data-copiar]').hidden = cerrada() || esPrimeraQ();
-    $('[data-auto]').hidden = cerrada();
-    $('#cuadro').classList.toggle('bloqueado', cerrada());
+    $('[data-copiar]').hidden = trabado || cerrada() || esPrimeraQ();
+    $('[data-auto]').hidden = trabado || cerrada();
+    $('#cuadro').classList.toggle('bloqueado', trabado || cerrada());
     if (cerrada()) $('#q-avisos').innerHTML = `<div class="n-cerrada"><b>Quincena cerrada</b><span>La nómina de esta quincena ya se cerró: el cuadro no se puede cambiar.</span></div>`;
     const puestas = new Set(lista.flatMap((b) => dias.map((f) => celdas[llave(b.id, f)]?.novedad)));
     $('#leyenda').innerHTML = Object.entries(NOVEDADES).filter(([k]) => NOV_PINCEL.includes(k) || puestas.has(k)).map(([k, n]) => `<span><i style="--c:${n.c};--tx:${n.tx}">${k}</i>${n.t}</span>`).join('')
@@ -867,6 +900,7 @@
   };
   const tocarDia = (f) => {
     if (cerrada()) return avisar('Esta quincena ya está cerrada en la nómina: no se puede cambiar.', 'mal');
+    if (candado) return avisar(ERRORES.HORARIO_BLOQUEADO, 'mal');
     if (!quien) return avisar('Primero elija el bombero (paso 1).');
     if (pincelSel === null) return avisar('Ahora elija el horario o la novedad (paso 2).');
     const c = celdas[llave(quien, f)], act = c ? (c.novedad || c.turno_id) : '';
@@ -1072,6 +1106,7 @@
     hm.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse' && !popFijo) cerrarPop(); });
     document.addEventListener('pointerdown', (ev) => { if (popDe && !ev.target.closest('.hm-c, #hm-pop')) cerrarPop(); });
     window.addEventListener('scroll', cerrarPop, { passive: true });
+    $('[data-candado]').addEventListener('click', moverCandado);
     $('[data-copiar]').addEventListener('click', copiarAnterior);
     $('[data-auto]').addEventListener('click', asignacionAutomatica);
     $('[data-vaciar]').addEventListener('click', vaciarHorario);
@@ -1088,6 +1123,7 @@
     tabla.addEventListener('pointerdown', (ev) => {
       const td = ev.target.closest('td.cel'); if (!td) return;
       if (cerrada()) { avisar('Esta quincena ya está cerrada en la nómina: no se puede cambiar.', 'mal'); return; }
+      if (candado) { avisar(ERRORES.HORARIO_BLOQUEADO, 'mal'); return; }
       if (pincelSel === null) { avisar('Primero elija arriba un turno o una novedad.'); return; }
       if (ev.pointerType === 'mouse') { arrastrando = true; ev.preventDefault(); }
       pintarCelda(td);

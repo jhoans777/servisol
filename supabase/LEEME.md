@@ -801,3 +801,8 @@ Pegue `106-servicios-fotos-viejas.sql` en **SQL Editor → New query**, dele **R
 2. Publique la página.
 - La captura (Nequi, Bancolombia…) se achica antes de guardarla y queda con el pago. El trabajador la ve en su enlace, con la cédula. Si el pago se anula, se borra.
 - Si vuelve a correr el 110, corra otra vez el 111.
+
+### Servi 10: candado del horario (112)
+1. Pegue `112-servi10-candado.sql` en **SQL Editor → New query**, dele **Run** y revise que las 3 filas digan `true`. Va después del 111. Se puede repetir y no borra nada.
+2. Publique la página. Sin el 112 todo sigue igual, pero no sale el botón del candado.
+- En Cuadro, **Bloquear horario** pone el candado a esa quincena: nadie cambia turnos, descansos ni novedades de esos días hasta tocar **Desbloquear**. Aplica en todos los equipos.

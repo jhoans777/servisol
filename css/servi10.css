@@ -161,6 +161,14 @@ html[data-tema="oscuro"] .turno__d small.noc{background:#000;box-shadow:inset 0 
 .q-nombre--ir:focus-within{outline:3px solid var(--s10-rojo);outline-offset:1px}
 @media (hover:hover){.q-nombre--ir:hover{background:rgba(128,128,128,.18)}}
 .q-acc{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+/* Candado del horario: abierto mientras se puede cambiar, cerrado cuando está bloqueado */
+.candado{display:inline-flex;align-items:center;gap:7px}
+.candado svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.candado .arco{transform-origin:16px 11px;transform:rotate(24deg)}
+.candado.puesto .arco{transform:none}
+.candado.puesto{background:var(--s10-rojo);border-color:var(--s10-rojo);color:#fff}
+.candado[hidden],.n-cerrada[hidden]{display:none}
+.trabado .paso-t,.trabado .quien,.trabado .pincel,.trabado #pincel-ayuda{display:none}
 .q-guardado{font-size:12.5px;font-weight:600;color:var(--tinta-suave)}
 .q-guardado.mal{color:var(--mal)}
 .pincel{display:grid;grid-template-columns:repeat(auto-fit,minmax(58px,1fr));gap:6px;padding:2px 2px 6px} /* todos a la vista, sin correr la barra */
